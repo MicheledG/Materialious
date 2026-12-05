@@ -1,0 +1,226 @@
+name: Fork image
+
+# Keeps this fork in sync with upstream, proves the full web image does not
+# break, and publishes it to GHCR. See docs/FORK.md.
+#
+# - schedule / workflow_dispatch: merge upstream/main into main, then build,
+#   test and publish in the SAME run (a push made with GITHUB_TOKEN does not
+#   trigger other workflows, so nothing can be deferred to a new run).
+# - push to main: upstream was merged elsewhere (or the branch was updated
+#   by hand); only build, test and publish.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**/*.md"
+
+permissions:
+  contents: write
+  packages: write
+  issues: write
+
+concurrency:
+  group: fork-image
+  cancel-in-progress: false
+
+env:
+  IMAGE_REPOSITORY: ghcr.io/micheledg/materialious
+  UPSTREAM_URL: https://github.com/Materialious/Materialious.git
+  SYNC_ISSUE_TITLE: Upstream sync conflict
+  FAILURE_LABEL: ci-failure
+
+jobs:
+  sync:
+    name: Sync with upstream
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main with full history
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge upstream/main into main
+        id: merge
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "${UPSTREAM_URL}"
+          git fetch --no-tags upstream main
+          git checkout main
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "main already contains upstream/main, nothing to merge"
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git merge --no-edit upstream/main; then
+            git push origin main
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Merge conflict while syncing with upstream:" >&2
+            git diff --name-only --diff-filter=U >&2 || true
+            git merge --abort || true
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Open or comment on the sync conflict issue
+        if: failure() && steps.merge.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create "${FAILURE_LABEL}" --color B60205 --description "Automatic CI failure" 2>/dev/null || true
+
+          body="$(printf 'The daily sync could not merge `upstream/main` into `main` because of conflicts.\n\nThe merge was aborted; `main` is unchanged. Resolve the conflict locally, push `main`, or run the workflow manually.\n\nRun: %s' "${RUN_URL}")"
+
+          issue_number="$(gh issue list --state open --label "${FAILURE_LABEL}" --search "${SYNC_ISSUE_TITLE} in:title" --json number,title --jq "first(.[] | select(.title == \"${SYNC_ISSUE_TITLE}\") | .number) // empty")"
+
+          if [ -n "${issue_number}" ]; then
+            gh issue comment "${issue_number}" --body "${body}"
+          else
+            gh issue create --title "${SYNC_ISSUE_TITLE}" --label "${FAILURE_LABEL}" --body "${body}"
+          fi
+
+  build-test:
+    name: Build and smoke test
+    # Runs after a successful sync, and on a push (where sync is skipped).
+    # Only a failed or cancelled sync stops it; a failed sync is reported by
+    # the sync job itself.
+    needs: sync
+    if: ${{ !cancelled() && needs.sync.result != 'failure' }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      short-sha: ${{ steps.version.outputs.short-sha }}
+    steps:
+      - name: Check out the updated main
+        uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Read the version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version materialious/package.json)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "short-sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the full web image (linux/amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: ./materialious
+          file: ./materialious/FullDockerfile
+          platforms: linux/amd64
+          load: true
+          tags: materialious:candidate
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Save the candidate image for the publish job
+        # The image is saved from the local daemon, so publish pushes exactly
+        # the bits this job tested.
+        run: docker save materialious:candidate | zstd -T0 -3 -o candidate-image.tar.zst
+
+      - name: Smoke test
+        run: ci/smoke.sh materialious:candidate
+
+      - name: Upload the tested image
+        id: artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-image
+          path: candidate-image.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Fail if the image was not uploaded
+        # A failed upload step is tolerated (the smoke test has already run);
+        # publish must not start without its input.
+        if: steps.artifact.outcome != 'success'
+        run: |
+          echo "The tested image was not uploaded, refusing to publish." >&2
+          exit 1
+
+      - name: Open or comment on the CI failure issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Fork image build failed"
+          gh label create "${FAILURE_LABEL}" --color B60205 --description "Automatic CI failure" 2>/dev/null || true
+          body="$(printf 'The scheduled run failed while building or smoke testing the full web image. Nothing was published, so the NAS keeps running the previous image.\n\nRun: %s' "${RUN_URL}")"
+          issue_number="$(gh issue list --state open --label "${FAILURE_LABEL}" --search "${title} in:title" --json number,title --jq "first(.[] | select(.title == \"${title}\") | .number) // empty")"
+          if [ -n "${issue_number}" ]; then
+            gh issue comment "${issue_number}" --body "${body}"
+          else
+            gh issue create --title "${title}" --label "${FAILURE_LABEL}" --body "${body}"
+          fi
+
+  publish:
+    name: Publish to GHCR
+    needs: build-test
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build-test.outputs.version }}
+      SHORT_SHA: ${{ needs.build-test.outputs.short-sha }}
+    steps:
+      - name: Download the tested image
+        uses: actions/download-artifact@v4
+        with:
+          name: candidate-image
+
+      - name: Load the tested image
+        run: zstd -d candidate-image.tar.zst -c | docker load
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag and push the tested image
+        run: |
+          set -euo pipefail
+          repository="$(printf '%s' "${IMAGE_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -q '^materialious:candidate ' \
+            || { echo "materialious:candidate missing from the loaded image" >&2; exit 1; }
+          for tag in latest "${VERSION}" "sha-${SHORT_SHA}"; do
+            docker tag materialious:candidate "${repository}:${tag}"
+            docker push "${repository}:${tag}"
+          done
+
+      - name: Open or comment on the CI failure issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Fork image publish failed"
+          gh label create "${FAILURE_LABEL}" --color B60205 --description "Automatic CI failure" 2>/dev/null || true
+          body="$(printf 'The scheduled run tested the image but could not publish it to GHCR. The NAS keeps running the previous image.\n\nRun: %s' "${RUN_URL}")"
+          issue_number="$(gh issue list --state open --label "${FAILURE_LABEL}" --search "${title} in:title" --json number,title --jq "first(.[] | select(.title == \"${title}\") | .number) // empty")"
+          if [ -n "${issue_number}" ]; then
+            gh issue comment "${issue_number}" --body "${body}"
+          else
+            gh issue create --title "${title}" --label "${FAILURE_LABEL}" --body "${body}"
+          fi
