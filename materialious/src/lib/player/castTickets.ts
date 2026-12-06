@@ -1,26 +1,15 @@
-import {
-	readCastTicketResponse,
-	ticketedManifestUrl,
-	ticketedMediaUrl,
-	type CastableSource,
-	type CastTicketResponse,
-	type CastTickets
-} from './cast';
+import { ticketedManifestUrl, type CastableSource } from './cast';
 
 // Signed media URLs for the cast receiver.
 //
 // On an instance that gates its proxy, a cast receiver cannot fetch
 // `?local=true` streams: it has no session. This module asks the server
-// (`GET /api/castTicket`) for a short-lived ticket per video and builds the
-// URLs the receiver fetches without one.
-//
-// The ticket's route only reaches the Invidious instance, never the segment
-// CDN a DASH manifest may name: a receiver fetches such a manifest itself and
-// its segments from the CDN, which needs no session. A media file (a live HLS
-// manifest, a progressive MP4) is the instance's own and needs the ticket.
+// (`POST /api/castTicket`) for a short-lived manifest ticket and builds the
+// URL the receiver fetches without one. The manifest route mints the tickets
+// for the video's files itself, so a media ticket never reaches this module.
 //
 // Tickets last minutes, so the answer is a snapshot: `invalidateCastTickets`
-// asks for fresh ones the next time a stream is built.
+// asks for a fresh one the next time a stream is built.
 
 const MINT_URL = '/api/castTicket';
 
@@ -28,26 +17,15 @@ let backendUrl = '';
 
 export interface TicketedStreamInput {
 	videoId?: string;
-	/** The media file the instance serves itself (live HLS, a progressive MP4). */
-	mediaUrl?: string;
+	/** The instance whose manifest is cast: one the server is configured for. */
+	instance?: string;
 	/** The DASH manifest the app would play. */
 	manifestUrl?: string;
+	/** The live HLS manifest. */
+	hlsUrl?: string;
 }
 
-/** Per video, the URLs a receiver fetches instead of the Invidious ones. */
-export interface TicketedStreams {
-	manifest?: string;
-	media?: string;
-}
-
-function withLocal(url: string): string {
-	return `${url}${url.includes('?') ? '&' : '?'}local=true`;
-}
-
-/**
- * The instance the upstream URL belongs to: where the ticket route forwards
- * it to. A URL that does not parse has no instance, so it gets no ticket.
- */
+/** The instance a stream URL belongs to: where a manifest ticket may point. */
 export function upstreamInstance(url: string): string | undefined {
 	try {
 		return new URL(url).origin;
@@ -57,32 +35,22 @@ export function upstreamInstance(url: string): string | undefined {
 }
 
 /**
- * Builds what a receiver can fetch for one video from an answer of
- * `/api/castTicket`. The server tickets a video by its id, so a video without
- * one gets no streams.
+ * The manifest URL a receiver is handed, or `null` when there is none: the
+ * DASH manifest the app plays (or the live HLS one), through this server's
+ * ticketed route.
  */
 export function ticketedStreams(
 	input: TicketedStreamInput,
-	tickets: CastTickets | undefined,
+	ticket: string | undefined,
 	origin: string
-): TicketedStreams | null {
-	if (!input.videoId || !tickets) return null;
-
-	const streams: TicketedStreams = {};
-	if (input.mediaUrl) {
-		const instance = upstreamInstance(input.mediaUrl);
-		if (instance) {
-			streams.media = ticketedMediaUrl(origin, withLocal(input.mediaUrl), instance, tickets.media);
-		}
-	}
-	if (input.manifestUrl && tickets.manifest) {
-		streams.manifest = ticketedManifestUrl(origin, input.manifestUrl, tickets.manifest);
-	}
-
-	return streams.manifest || streams.media ? streams : null;
+): string | null {
+	if (!input.videoId) return null;
+	const manifest = input.manifestUrl ?? input.hlsUrl;
+	if (!manifest || !ticket) return null;
+	return ticketedManifestUrl(origin, input.videoId, manifest, ticket);
 }
 
-let cached: CastTicketResponse | null | undefined;
+let cached: { videoId: string; ticket: string } | null | undefined;
 
 /**
  * The address the app reaches this server on: empty for the hosted instance
@@ -93,47 +61,49 @@ export function configureCastTickets(url: string) {
 	cached = undefined;
 }
 
-async function mintedTickets(): Promise<CastTicketResponse | null> {
-	if (cached !== undefined) return cached;
+async function mintedTicket(input: TicketedStreamInput): Promise<string | null> {
+	const heldInMemory = cached;
+	if (heldInMemory && heldInMemory.videoId === input.videoId) return heldInMemory.ticket;
 
 	try {
-		const response = await fetch(`${backendUrl}${MINT_URL}`, { cache: 'no-store' });
+		const response = await fetch(`${backendUrl}${MINT_URL}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ videoId: input.videoId, instance: input.instance }),
+			cache: 'no-store'
+		});
 		if (!response.ok) return null;
-		cached = readCastTicketResponse(await response.json());
+		const body = (await response.json()) as { ticket?: unknown };
+		if (typeof body.ticket !== 'string' || body.ticket.length === 0) return null;
+		cached = { videoId: input.videoId as string, ticket: body.ticket };
+		return body.ticket;
 	} catch {
 		return null;
 	}
-
-	return cached;
 }
 
 /**
  * The cast source for a video on an instance that requires auth: its ticketed
- * media file, or its ticketed DASH manifest. `null` when it has neither — such
- * a video plays only inside the app.
+ * manifest. `null` when the app has no manifest for it — such a video plays
+ * only inside the app.
  */
 export async function getTicketedCastableSource(
 	input: TicketedStreamInput
 ): Promise<CastableSource | null> {
 	if (!input.videoId) return null;
 
-	const answer = await mintedTickets();
-	if (!answer) return null;
+	const ticket = await mintedTicket(input);
+	if (!ticket) return null;
 
-	const streams = ticketedStreams(input, answer.video[input.videoId], answer.origin);
-	if (!streams) return null;
-	if (streams.media) {
-		return {
-			url: streams.media,
-			mimeType: /\/api\/manifest\/hls|\/latest_version/i.test(streams.media)
-				? 'application/vnd.apple.mpegurl'
-				: 'video/mp4'
-		};
-	}
-	return { url: streams.manifest as string, mimeType: 'application/dash+xml' };
+	const url = ticketedStreams(input, ticket, globalThis.location?.origin ?? '');
+	if (!url) return null;
+	return {
+		url,
+		mimeType: input.hlsUrl ? 'application/vnd.apple.mpegurl' : 'application/dash+xml'
+	};
 }
 
-/** Drops the ticketed streams, so the next cast is built from fresh tickets. */
+/** Drops the ticket, so the next cast is built from a fresh one. */
 export function invalidateCastTickets() {
 	cached = undefined;
 }

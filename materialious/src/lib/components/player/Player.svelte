@@ -37,7 +37,8 @@
 		sponsorBlockDisplayToastStore,
 		sponsorBlockStore,
 		sponsorBlockUrlStore,
-		keybindStore
+		keybindStore,
+		invidiousInstanceStore
 	} from '#lib/store';
 	import { setStatusBarColor } from '#lib/theme/index';
 	import { getVideoYTjs } from '#lib/api/youtubejs/video';
@@ -220,7 +221,8 @@
 		configureCastTickets(getMaterialiousBackendUrl());
 		const source = await getTicketedCastableSource({
 			videoId,
-			mediaUrl: data.video.liveNow ? data.video.hlsUrl : undefined,
+			instance: $invidiousInstanceStore,
+			hlsUrl: data.video.liveNow ? data.video.hlsUrl : undefined,
 			manifestUrl: data.video.liveNow ? undefined : data.video.dashUrl
 		});
 		if (isDestroyed || ticketedSourceVideo !== videoId) return;

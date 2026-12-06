@@ -1,6 +1,9 @@
-import { PUBLISHED_VIDEO_ID } from '#lib/player/cast.ts';
-import { isStreamOfVideo, rewriteManifestUrls } from '#lib/server/castMediaRules';
-import { castTicketKey } from '#lib/server/castTicketKey';
+import {
+	checkCastRequest,
+	looksLikeManifest,
+	rewriteManifestUrls
+} from '#lib/server/castMediaRules';
+import { castPolicy, castTicketKey } from '#lib/server/castTicketKey';
 import { mintMediaTicket, verifyMediaTicket } from '#lib/server/mediaTicket';
 import { forwardedHeaders } from '#lib/server/proxyTarget';
 
@@ -11,24 +14,23 @@ import { error } from '@sveltejs/kit';
 // Serves one file of a cast video to a device without a session: the manifest
 // the app plays, or a media file that manifest names. The ticket in the path
 // was minted for a logged-in user and names the video and what it grants;
-// `src/lib/server/mediaTicket.ts` holds the format and the checks. A DASH
-// manifest is rewritten as it leaves, so the segment URLs it names are
-// ticketed too.
+// `src/lib/server/mediaTicket.ts` holds the format and
+// `src/lib/server/castMediaRules.ts` the rules.
 //
-// This is not the general proxy: that one's allow-list covers the YouTube API
-// hosts, and a ticket must not open them. A ticketed URL reaches the Invidious
-// instance the client named — the origin of the manifest it came from — only.
+// The ticket replaces the session check and nothing else. The upstream is the
+// origin the ticket's request names in `o`, which must be an instance this
+// server is configured for; the URL must be that video's file on it, and a
+// manifest can only be its manifest endpoint. Redirects are followed for a
+// manifest and for media files that end up being one, and never leave the
+// instance.
 
 // A manifest is a small document; anything this large is not one.
 const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
 
-/**
- * The video id in the path, when one is published there. Files are published
- * under `_` — a ticket carries the video they belong to — or, for a manifest
- * the client asks for by id, under that id.
- */
-function ticketVideoId(pathVideoId: string): string | undefined {
-	return pathVideoId === PUBLISHED_VIDEO_ID ? undefined : pathVideoId;
+/** One refusal for every reason: a receiver learns nothing about why. */
+function refuse(): never {
+	throw error(403, 'Invalid media ticket');
 }
 
 export async function GET({ request, params }) {
@@ -37,37 +39,55 @@ export async function GET({ request, params }) {
 	if (PUBLIC_REQUIRE_AUTH === 'false') throw error(404, 'Auth not required');
 
 	const scope = params.scope === 'manifest' ? 'manifest' : 'media';
-	if (params.scope !== scope) throw error(400, 'Not a file of a video');
+	if (params.scope !== scope) refuse();
 
-	const origin = new URL(request.url).origin;
 	const now = Math.floor(Date.now() / 1000);
-	const videoId = ticketVideoId(params.videoId);
-	const verified = verifyMediaTicket(castTicketKey(), params.ticket, { scope, videoId }, now);
-	// One answer for every refusal: a receiver learns nothing about why, and a
-	// tampered ticket is indistinguishable from an expired one.
-	if (!verified.ok) throw error(403, 'Invalid media ticket');
+	const verified = verifyMediaTicket(castTicketKey(), params.ticket, { scope }, now);
+	if (!verified.ok) refuse();
+
+	// The video in the path is the one the ticket must grant: a media file is
+	// one of many URLs a manifest names, so it is published under the ticket's
+	// own video, and a manifest under the video it belongs to.
+	const pathVideoId = params.videoId;
+	if (!/^[A-Za-z0-9_-]{1,64}$/.test(pathVideoId) || pathVideoId !== verified.claims.videoId) {
+		refuse();
+	}
 	const { userId } = verified.claims;
 
-	const params_ = new URL(request.url).searchParams;
-	const upstream = params_.get('u');
-	const instanceUrl = params_.get('o');
-	if (!upstream || !instanceUrl) throw error(400, 'Invalid URL');
+	const search = new URL(request.url).searchParams;
+	const upstream = search.get('u');
+	const instanceOrigin = search.get('o');
+	if (!upstream || !instanceOrigin) refuse();
 
 	let target: URL;
 	let instance: URL;
 	try {
 		target = new URL(upstream);
-		instance = new URL(instanceUrl);
+		instance = new URL(instanceOrigin);
 	} catch {
-		throw error(400, 'Invalid URL');
+		refuse();
 	}
 
-	// A manifest's URL does not name its video, so for one only the ticket
-	// decides, and its video is the URL's video. A media file is whatever the
-	// rewritten manifest says, and carries the video id in its path or `id`.
-	if (scope === 'media' && !isStreamOfVideo(target, verified.claims.videoId, instance)) {
-		throw error(400, 'Not this video');
-	}
+	// `o` is the instance a ticket holder says the file is on. It is trusted
+	// only as far as it is one this server was configured for, and never
+	// inside its own network.
+	const policy = castPolicy();
+	if (!policy.instances.includes(instance.origin)) refuse();
+
+	const ticketVideoId = verified.claims.videoId;
+	const allowed = (url: URL, isRedirect: boolean) =>
+		checkCastRequest({
+			scope,
+			ticketVideoId,
+			target: url,
+			instance,
+			// The manifest scope asks for the manifest; a redirect may turn a
+			// media request into one, which is how a segment can 302 to a
+			// fresh `.mpd`/`.m3u8` on the same instance.
+			allowManifests: scope === 'manifest' || isRedirect
+		});
+
+	if (!allowed(target, false)) refuse();
 
 	// A media request carries no credentials of ours; the ticket is all the
 	// authority there is, and the file is served whole.
@@ -78,15 +98,28 @@ export async function GET({ request, params }) {
 
 	let response: Response;
 	try {
-		response = await fetch(target, {
-			headers,
-			// The ticket's expiry, not a timer, bounds a slow media file.
-			signal: AbortSignal.timeout(scope === 'manifest' ? 30_000 : 10 * 60_000)
-		});
+		for (let redirects = 0; ; redirects++) {
+			response = await fetch(target, {
+				headers,
+				redirect: 'manual',
+				// The ticket's expiry, not a timer, bounds a slow media file.
+				signal: AbortSignal.timeout(scope === 'manifest' ? 30_000 : 10 * 60_000)
+			});
+
+			const location = response.headers.get('location');
+			if (response.status < 300 || response.status >= 400 || !location) break;
+			await response.body?.cancel();
+			if (redirects >= MAX_REDIRECTS) throw new Error('Too many redirects');
+
+			const next = new URL(location, target);
+			if (next.origin !== instance.origin) throw new Error('Redirect leaves the instance');
+			if (!allowed(next, true)) throw new Error('Redirect is not this video');
+			target = next;
+		}
 	} catch (err) {
-		// Details stay in the server log: echoing connection errors back would
-		// let callers probe which hosts are reachable.
-		console.warn(`Cast media request to ${target.host} failed: ${(err as Error).toString()}`);
+		// The URL is not logged: it names the media, and a ticket is in it for
+		// the manifest. Only the instance, which is configured, is.
+		console.warn(`Cast media request to ${instance.host} failed: ${(err as Error).toString()}`);
 		throw error(502, 'Upstream request failed');
 	}
 
@@ -101,22 +134,20 @@ export async function GET({ request, params }) {
 	// would be served to whoever guesses a later URL.
 	responseHeaders.set('Cache-Control', 'private, max-age=60');
 
-	if (scope === 'manifest' && response.ok) {
+	if (response.ok && (scope === 'manifest' || looksLikeManifest(target))) {
 		const text = (await response.text()).slice(0, MAX_MANIFEST_BYTES);
-		// The segments get their own, media-scoped ticket: a manifest ticket
-		// never fetches a stream.
 		const media = mintMediaTicket(
 			castTicketKey(),
-			{ videoId: PUBLISHED_VIDEO_ID, scope: 'media', userId },
+			{ videoId: ticketVideoId, scope: 'media', userId },
 			now
 		);
 		const body = rewriteManifestUrls(
 			text,
 			target,
 			instance,
-			origin,
+			new URL(request.url).origin,
 			media,
-			verified.claims.videoId
+			ticketVideoId
 		);
 		return new Response(body, { status: response.status, headers: responseHeaders });
 	}

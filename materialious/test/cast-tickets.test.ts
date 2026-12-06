@@ -5,45 +5,33 @@ import { test } from 'node:test';
 import { ticketedStreams, upstreamInstance } from '../src/lib/player/castTickets.ts';
 
 const ORIGIN = 'https://materialious.example.org';
-const TICKETS = { media: 'media.ticket', manifest: 'manifest.ticket' };
+const VIDEO = 'dQw4w9WgXcQ';
 const HLS = 'https://invidious.example.org/api/manifest/hls_variant/id/dQw4w9WgXcQ.m3u8';
 const DASH = 'https://invidious.example.org/api/manifest/dash/id/dQw4w9WgXcQ';
 
-const params = (url: string) => new URL(url).searchParams;
-
-test('a media stream gets a ticketed URL that carries its instance', () => {
-	const streams = ticketedStreams({ videoId: 'dQw4w9WgXcQ', mediaUrl: HLS }, TICKETS, ORIGIN);
-	assert.ok(streams?.media);
-
-	const url = new URL(streams.media);
-	assert.equal(url.origin, ORIGIN);
-	assert.equal(url.pathname, '/api/castMedia/media/_/media.ticket');
-	assert.equal(params(url.href).get('u'), `${HLS}?local=true`);
-	assert.equal(params(url.href).get('o'), 'https://invidious.example.org');
-});
-
-test('a media stream on a URL that does not parse gets no ticket', () => {
-	assert.equal(
-		ticketedStreams({ videoId: 'dQw4w9WgXcQ', mediaUrl: 'not a url' }, TICKETS, ORIGIN),
-		null
+test('a video is cast through one ticketed manifest URL', () => {
+	const url = new URL(
+		ticketedStreams({ videoId: VIDEO, manifestUrl: DASH }, 'ticket.sig', ORIGIN) as string
 	);
-});
 
-test('a manifest gets a ticketed URL without ?local=true', () => {
-	const streams = ticketedStreams({ videoId: 'dQw4w9WgXcQ', manifestUrl: DASH }, TICKETS, ORIGIN);
-	assert.ok(streams?.manifest);
-
-	const url = new URL(streams.manifest);
 	assert.equal(url.origin, ORIGIN);
-	assert.equal(url.pathname, '/api/castMedia/manifest/_/manifest.ticket');
-	// The route rewrites the manifest and mints a media ticket for its segments.
-	assert.equal(params(url.href).get('u'), DASH);
+	assert.equal(url.pathname, '/api/castMedia/manifest/dQw4w9WgXcQ/ticket.sig');
+	// The manifest route mints the media tickets: none is built here.
+	assert.equal(url.searchParams.get('u'), DASH);
 });
 
-test('a video without an id or without tickets gets no streams', () => {
-	assert.equal(ticketedStreams({ mediaUrl: HLS }, TICKETS, ORIGIN), null);
-	assert.equal(ticketedStreams({ videoId: 'dQw4w9WgXcQ', mediaUrl: HLS }, undefined, ORIGIN), null);
-	assert.equal(ticketedStreams({ videoId: 'dQw4w9WgXcQ' }, TICKETS, ORIGIN), null);
+test('a live HLS stream is cast through the same manifest route', () => {
+	const url = new URL(
+		ticketedStreams({ videoId: VIDEO, hlsUrl: HLS }, 'ticket.sig', ORIGIN) as string
+	);
+	assert.equal(url.pathname, '/api/castMedia/manifest/dQw4w9WgXcQ/ticket.sig');
+	assert.equal(url.searchParams.get('u'), HLS);
+});
+
+test('a video without an id, without a manifest or without a ticket gets nothing', () => {
+	assert.equal(ticketedStreams({ manifestUrl: DASH }, 'ticket.sig', ORIGIN), null);
+	assert.equal(ticketedStreams({ videoId: VIDEO, manifestUrl: DASH }, undefined, ORIGIN), null);
+	assert.equal(ticketedStreams({ videoId: VIDEO }, 'ticket.sig', ORIGIN), null);
 });
 
 test('upstreamInstance keeps only the origin', () => {

@@ -5,11 +5,7 @@ import { test } from 'node:test';
 import {
 	getCastableSource,
 	isReceiverFetchableUrl,
-	isTicketedMediaUrl,
-	PUBLISHED_VIDEO_ID,
-	readCastTicketResponse,
 	ticketedManifestUrl,
-	ticketedMediaUrl,
 	prepareRemotePlayback,
 	supportsRemotePlayback
 } from '../src/lib/player/cast.ts';
@@ -115,86 +111,33 @@ test('prepareRemotePlayback sets src only with a castable source', () => {
 	assert.equal(prepareRemotePlayback(null, { url: COMPANION_MANIFEST, mimeType: 'x' }), false);
 });
 
-test('published video ids are never a real YouTube id', () => {
-	assert.equal(PUBLISHED_VIDEO_ID.length, 1);
-	assert.match(PUBLISHED_VIDEO_ID, /^[_-]$/);
-});
-
-test('ticketedMediaUrl puts the ticket in the path and the upstream in u', () => {
+test('ticketedManifestUrl names the video and keeps the manifest in u', () => {
 	const url = new URL(
-		ticketedMediaUrl(
+		ticketedManifestUrl(
 			'https://materialious.example.org',
-			'https://invidious.example.org/api/manifest/dash/id/dQw4w9WgXcQ?local=true',
-			'https://invidious.example.org',
+			'dQw4w9WgXcQ',
+			'https://invidious.example.org/api/manifest/dash/id/dQw4w9WgXcQ',
 			'payload.signature'
 		)
 	);
 	assert.equal(url.origin, 'https://materialious.example.org');
-	assert.equal(url.pathname, `/api/castMedia/media/_/${encodeURIComponent('payload.signature')}`);
+	assert.equal(
+		url.pathname,
+		`/api/castMedia/manifest/dQw4w9WgXcQ/${encodeURIComponent('payload.signature')}`
+	);
 	assert.equal(
 		url.searchParams.get('u'),
-		'https://invidious.example.org/api/manifest/dash/id/dQw4w9WgXcQ?local=true'
-	);
-	// The instance the ticket may reach is named separately: the route checks
-	// the upstream against it by origin.
-	assert.equal(url.searchParams.get('o'), 'https://invidious.example.org');
-});
-
-test('ticketedManifestUrl keeps the manifest URL out of the path', () => {
-	const url = new URL(
-		ticketedManifestUrl(
-			'https://materialious.example.org',
-			'https://i.example.org/m.mpd?a=b',
-			't.s'
-		)
-	);
-	assert.equal(url.pathname, `/api/castMedia/manifest/_/${encodeURIComponent('t.s')}`);
-	assert.equal(url.searchParams.get('u'), 'https://i.example.org/m.mpd?a=b');
-});
-
-test('isTicketedMediaUrl recognises only the media route', () => {
-	assert.equal(
-		isTicketedMediaUrl({ url: 'https://m.example.org/api/castMedia/media/_/a.b', mimeType: 'x' }),
-		true
-	);
-	assert.equal(
-		isTicketedMediaUrl({
-			url: 'https://m.example.org/api/castMedia/manifest/_/a.b',
-			mimeType: 'x'
-		}),
-		false
-	);
-	assert.equal(isTicketedMediaUrl({ url: 'not a url', mimeType: 'x' }), false);
-	assert.equal(isTicketedMediaUrl(null), false);
-});
-
-test('readCastTicketResponse accepts a well-formed answer', () => {
-	assert.deepEqual(
-		readCastTicketResponse({
-			origin: 'https://materialious.example.org/some/path',
-			video: { dQw4w9WgXcQ: { media: 'm.s', manifest: 'n.s' } }
-		}),
-		{
-			origin: 'https://materialious.example.org',
-			video: { dQw4w9WgXcQ: { media: 'm.s', manifest: 'n.s' } }
-		}
+		'https://invidious.example.org/api/manifest/dash/id/dQw4w9WgXcQ'
 	);
 });
 
-test('readCastTicketResponse refuses answers from a server without tickets', () => {
-	assert.equal(readCastTicketResponse(null), null);
-	assert.equal(readCastTicketResponse('nope'), null);
-	assert.equal(readCastTicketResponse({}), null);
-	// An empty list is still an answer: the server mints tickets, none was asked for.
-	assert.deepEqual(readCastTicketResponse({ origin: 'https://m.example.org', video: {} }), {
-		origin: 'https://m.example.org',
-		video: {}
-	});
-	assert.deepEqual(
-		readCastTicketResponse({
-			origin: 'https://m.example.org',
-			video: { a: { manifest: 'only-a-manifest' }, b: { media: '' } }
-		}),
-		{ origin: 'https://m.example.org', video: {} }
-	);
+test('prepareRemotePlayback sets src only with a castable source', () => {
+	const element = { src: '' };
+	assert.equal(prepareRemotePlayback(element, { url: COMPANION_MANIFEST, mimeType: 'x' }), true);
+	assert.equal(element.src, COMPANION_MANIFEST);
+
+	const untouched = { src: 'kept' };
+	assert.equal(prepareRemotePlayback(untouched, null), false);
+	assert.equal(untouched.src, 'kept');
+	assert.equal(prepareRemotePlayback(null, { url: COMPANION_MANIFEST, mimeType: 'x' }), false);
 });
