@@ -9,13 +9,26 @@
 
 	let {
 		playerElement,
-		castSource
+		castSource,
+		onCastRequest
 	}: {
 		playerElement: HTMLMediaElement;
 		castSource: CastableSource | null;
+		/** Called before the picker, to fetch a source only the server can make. */
+		onCastRequest?: () => unknown;
 	} = $props();
 
 	async function handleCastClick() {
+		// A source may only be mintable on demand (a signed URL from the
+		// server), and it has to be ready before the receiver is picked.
+		if (!castSource && onCastRequest) {
+			try {
+				await onCastRequest();
+			} catch {
+				// Handled by the unavailable message below.
+			}
+		}
+
 		if (!castSource) {
 			addToast({ data: { text: $_('player.castUnavailable'), icon: 'cast' } });
 			return;

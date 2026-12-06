@@ -51,11 +51,16 @@
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
 	import { getCastableSource, type CastableSource } from '#lib/player/cast';
+	import {
+		configureCastTickets,
+		getTicketedCastableSource,
+		invalidateCastTickets
+	} from '#lib/player/castTickets';
 	import { registerHlsTransmuxer } from '#lib/player/hls';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
-	import { isUnrestrictedPlatform, isYTBackend } from '#lib/backend';
+	import { getMaterialiousBackendUrl, isUnrestrictedPlatform, isYTBackend } from '#lib/backend';
 	import { isOwnBackend } from '#lib/shared/index';
 	import Settings, { setActiveAudioTrack, setActiveVideoTrack } from './settings/Settings.svelte';
 	import CaptionSettings from './settings/CaptionSettings.svelte';
@@ -175,7 +180,8 @@
 	let loadedSource: string | undefined;
 	let playerIsSABR = $state(false);
 	// A cast receiver fetches the stream itself: only a manifest that does not
-	// need this device's session (or the Android app's local proxy) qualifies.
+	// need this device's session (or the Android app's local proxy) qualifies,
+	// unless the server can hand out a signed URL for it.
 	const castDirectlyFetchable = () => (isOwnBackend()?.requireAuth ?? false) === false;
 	const castableSource: CastableSource | null = $derived(
 		getCastableSource(
@@ -187,6 +193,65 @@
 			castDirectlyFetchable()
 		)
 	);
+	// The same, through a signed URL, on an instance that requires auth.
+	let ticketedSource: CastableSource | null = $state(null);
+	let ticketedSourceVideo = '';
+	let castStateListenerAdded = false;
+	const castSource = $derived(ticketedSource ?? castableSource);
+
+	function loadTicketedSource() {
+		const videoId = data.video.videoId;
+		// A companion manifest is not a proxy URL and carries none of this
+		// device's session, so it never needs a ticket.
+		if (castableSource || data.video.fallbackPatch) return;
+
+		// What is cached may be minutes old by the time Cast is tapped.
+		const thisTurn = ticketedSourceVideo !== videoId;
+		if (thisTurn) {
+			ticketedSourceVideo = videoId;
+			ticketedSource = null;
+		} else {
+			invalidateCastTickets();
+		}
+		void mintTicketedSource(videoId);
+	}
+
+	async function mintTicketedSource(videoId: string) {
+		configureCastTickets(getMaterialiousBackendUrl());
+		const source = await getTicketedCastableSource({
+			videoId,
+			mediaUrl: data.video.liveNow ? data.video.hlsUrl : undefined,
+			manifestUrl: data.video.liveNow ? undefined : data.video.dashUrl
+		});
+		if (isDestroyed || ticketedSourceVideo !== videoId) return;
+		// Keep the source already in use for this video: the element is
+		// playing it, and a fresh one would restart the stream.
+		if (source && ticketedSource) return;
+		ticketedSource = source;
+		if (!source || !playerElement || playerElement.src === source.url) return;
+
+		if (!castStateListenerAdded) {
+			castStateListenerAdded = true;
+			playerElement.addEventListener('remoteplaybackstatechange', onCastStateChange);
+		}
+
+		// This page only plays a media file through a manifest; without one
+		// the element sits on Shaka's now departed MediaSource.
+		if (!source.mimeType.startsWith('application/dash')) playerElement.src = source.url;
+	}
+
+	// A receiver cannot be given the MediaSource Shaka owns. Once it is
+	// connected to the ticketed stream and the element still holds Shaka's
+	// source, the page plays the same stream from the URL instead.
+	function onCastStateChange(event: Event) {
+		const remote = (event.target as HTMLMediaElement & { remote?: { state?: string } }).remote;
+		if (remote?.state !== 'connected' || !ticketedSource || !playerElement) return;
+		if (playerElement.src.startsWith(ticketedSource.url)) return;
+		stopStallWatchdog();
+		loadController?.abort();
+		playerElement.src = ticketedSource.url;
+		void playerElement.play().catch(() => undefined);
+	}
 	let sabrSegmentActive = false;
 	let sabrSegmentActivityAt = 0;
 	let playerLoadedListenerAdded = false;
@@ -1836,7 +1901,7 @@
 									}}
 								/>
 								<Airplay {playerElement} />
-								<Cast {playerElement} castSource={castableSource} />
+								<Cast {playerElement} {castSource} onCastRequest={loadTicketedSource} />
 								{#if !audioOnly}
 									<Pip {playerElement} />
 								{/if}

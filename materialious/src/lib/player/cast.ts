@@ -20,6 +20,21 @@ export interface CastSourceInput {
 	sabr?: boolean;
 }
 
+/** A ticket for one video's media files (`media` scope). */
+export interface MediaTicket {
+	media: string;
+}
+
+/** Tickets for one video: its media files, and optionally its manifest. */
+export interface CastTickets extends MediaTicket {
+	manifest?: string;
+}
+
+// A ticketed manifest names the video in its path. Streams whose video is
+// unknown to the ticket are published under this id, which no YouTube video
+// has, so it can never be confused with one.
+export const PUBLISHED_VIDEO_ID = '_';
+
 const DASH_MIME_TYPE = 'application/dash+xml';
 const HLS_MIME_TYPE = 'application/vnd.apple.mpegurl';
 const SABR_SCHEME = 'sabr:';
@@ -93,7 +108,8 @@ export function supportsRemotePlayback(mediaElement: { remote?: unknown } | null
 /**
  * Points a detached media element at `source` so Remote Playback has
  * something to send: the protocol plays the element's `src`, not the
- * MediaSource Shaka fed to it.
+ * MediaSource Shaka fed to it. A ticketed manifest redirects to a file the
+ * local element can play, its <source> too.
  */
 export function prepareRemotePlayback(
 	mediaElement: { src: string } | null | undefined,
@@ -102,4 +118,100 @@ export function prepareRemotePlayback(
 	if (!mediaElement || !source) return false;
 	mediaElement.src = source.url;
 	return true;
+}
+
+const TICKETED_MEDIA_PATH = '/api/castMedia/media/';
+
+/**
+ * True when `source` is this server's ticketed media route, which points the
+ * cast at the stream the app is playing instead of the manifest it came from.
+ */
+export function isTicketedMediaUrl(source: CastableSource | null): boolean {
+	if (!source) return false;
+	try {
+		return new URL(source.url).pathname.startsWith(TICKETED_MEDIA_PATH);
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The URL of one of a video's media files for a device without the user's
+ * session: this server's ticketed route, carrying the ticket in the path, the
+ * upstream URL and the Invidious instance it belongs to. `ticket` is a bearer
+ * credential until it expires; never log it.
+ */
+export function ticketedMediaUrl(
+	origin: string,
+	upstream: string | URL,
+	instance: string | URL,
+	ticket: string
+): string {
+	const url = new URL(
+		`${TICKETED_MEDIA_PATH}${PUBLISHED_VIDEO_ID}/${encodeURIComponent(ticket)}`,
+		origin
+	);
+	url.searchParams.set('u', upstream.toString());
+	url.searchParams.set('o', instance.toString());
+	return url.href;
+}
+
+/**
+ * The manifest URL for the cast receiver: this server's ticket route in place
+ * of the manifest URL. The manifest names segments itself, so the receiver
+ * fetches those where the manifest says, without a credential.
+ */
+export function ticketedManifestUrl(
+	origin: string,
+	manifest: string | URL,
+	ticket: string
+): string {
+	const url = new URL(
+		`/api/castMedia/manifest/${PUBLISHED_VIDEO_ID}/${encodeURIComponent(ticket)}`,
+		origin
+	);
+	url.searchParams.set('u', manifest.toString());
+	return url.href;
+}
+
+/**
+ * What the server answers when it mints tickets (`GET /api/castTicket`): the
+ * origin to build ticketed URLs on, and a ticket per video id.
+ */
+export type CastTicketResponse = {
+	origin: string;
+	video: Record<string, CastTickets>;
+};
+
+function readTickets(value: unknown): CastTickets[] {
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((entry) => {
+		if (typeof entry !== 'object' || entry === null) return [];
+		const { media, manifest } = entry as Record<string, unknown>;
+		if (typeof media !== 'string' || media.length === 0) return [];
+		return [
+			{
+				media,
+				...(typeof manifest === 'string' && manifest.length > 0 ? { manifest } : {})
+			} as CastTickets
+		];
+	});
+}
+
+/**
+ * Reads a server's ticket answer, or returns `null` when it came from a server
+ * that does not mint tickets at all.
+ */
+export function readCastTicketResponse(body: unknown): CastTicketResponse | null {
+	if (typeof body !== 'object' || body === null) return null;
+	const { origin, video } = body as Record<string, unknown>;
+	if (typeof origin !== 'string' || typeof video !== 'object' || video === null) return null;
+
+	const videos: Record<string, CastTickets> = {};
+	for (const [videoId, value] of Object.entries(video as Record<string, unknown>)) {
+		const [tickets] = readTickets([value]);
+		if (tickets) videos[videoId] = tickets;
+	}
+
+	return { origin: new URL(origin).origin, video: videos };
 }
