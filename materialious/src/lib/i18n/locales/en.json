@@ -216,6 +216,7 @@
 		"unableToLoadComments": "Unable to load comments",
 		"addToPlaylist": "Add to playlist",
 		"youtubeJsFallBack": "Local video fallback being used",
+		"castUnavailable": "Cast is unavailable for this video",
 		"defaultLanguage": "Default Language",
 		"defaultSubtitleLanguage": "Default subtitle language",
 		"youtubeJsLoading": "Video failed to load, attempting to reload with local video fallback.",
@@ -258,7 +259,8 @@
 			"opacity": "Opacity",
 			"subtitleOffset": "Subtitle timing",
 			"textShadow": "Text shadow",
-			"reset": "Reset defaults"
+			"reset": "Reset defaults",
+			"cast": "Cast"
 		}
 	},
 	"quickConnect": {

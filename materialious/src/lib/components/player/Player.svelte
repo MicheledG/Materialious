@@ -50,6 +50,7 @@
 	} from '#lib/player/index';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
+	import { getCastableSource, type CastableSource } from '#lib/player/cast';
 	import { registerHlsTransmuxer } from '#lib/player/hls';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { getPublicEnv } from '#lib/env';
@@ -59,6 +60,7 @@
 	import Settings, { setActiveAudioTrack, setActiveVideoTrack } from './settings/Settings.svelte';
 	import CaptionSettings from './settings/CaptionSettings.svelte';
 	import Airplay from './settings/Airplay.svelte';
+	import Cast from './settings/Cast.svelte';
 	import Pip from './settings/Pip.svelte';
 	import FullscreenToggle from './settings/FullscreenToggle.svelte';
 	import Timeline from './Timeline.svelte';
@@ -168,6 +170,23 @@
 	let isDestroyed = false;
 	let loadController: AbortController | undefined;
 	let sabrAdapter: SabrSession | null = null;
+	// The manifest Shaka was loaded with, kept for cast detection; the media
+	// element's own src is a MediaSource once Shaka owns it.
+	let loadedSource: string | undefined;
+	let playerIsSABR = $state(false);
+	// A cast receiver fetches the stream itself: only a manifest that does not
+	// need this device's session (or the Android app's local proxy) qualifies.
+	const castDirectlyFetchable = () => (isOwnBackend()?.requireAuth ?? false) === false;
+	const castableSource: CastableSource | null = $derived(
+		getCastableSource(
+			{
+				source: loadedSource,
+				hlsUrl: data.video.hlsUrl,
+				sabr: playerIsSABR || data.video.fallbackPatch === 'youtubejs'
+			},
+			castDirectlyFetchable()
+		)
+	);
 	let sabrSegmentActive = false;
 	let sabrSegmentActivityAt = 0;
 	let playerLoadedListenerAdded = false;
@@ -761,6 +780,7 @@
 			reportPlaybackError('sabr', error);
 			return;
 		}
+		playerIsSABR = sabrAdapter !== null;
 
 		if (data.video.fallbackPatch === 'youtubejs' && !isYTBackend()) {
 			addToast({ data: { text: $_('player.youtubeJsFallBack') } });
@@ -781,6 +801,9 @@
 				if ($playerAutoPlayStore) playerElement?.play();
 			});
 		}
+
+		// Forget the previous video's source so a stale manifest is never cast.
+		loadedSource = undefined;
 
 		try {
 			if (!data.video.liveNow) {
@@ -828,7 +851,10 @@
 				if (controller.signal.aborted) return;
 				pendingStartTime = startTime;
 				await player.load(dashUrl, startTime);
-				if (!controller.signal.aborted) pendingStartTime = undefined;
+				if (!controller.signal.aborted) {
+					pendingStartTime = undefined;
+					loadedSource = dashUrl;
+				}
 
 				if (data.content.timestamps) {
 					try {
@@ -859,10 +885,12 @@
 						return;
 					}
 					await player.load(data.video.hlsUrl + '?local=true');
+					loadedSource = data.video.hlsUrl + '?local=true';
 				}
 			}
 		} catch (error) {
 			if (controller.signal.aborted) return;
+			loadedSource = undefined;
 			reportPlaybackError(currentPlaybackErrorSource(), error);
 			return;
 		}
@@ -1808,6 +1836,7 @@
 									}}
 								/>
 								<Airplay {playerElement} />
+								<Cast {playerElement} castSource={castableSource} />
 								{#if !audioOnly}
 									<Pip {playerElement} />
 								{/if}
