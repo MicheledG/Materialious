@@ -19,7 +19,7 @@ import { Browser } from '@capacitor/browser';
 import { clearFeedYTjs } from './api/youtubejs/subscriptions';
 import { ensureNoTrailingSlash } from './utils';
 import { isMaterialiousAccountActive, isYTBackend } from './backend';
-import { deleteKeyValue, getKeyValue } from './api/backend/keyvalue';
+import { deleteKeyValue, getKeyValue, type KeyValue } from './api/backend/keyvalue';
 import semver from 'semver';
 import { configBackend } from './api/backend';
 import { backendFetch } from './api/backend/request';
@@ -59,15 +59,32 @@ export async function syncAuthTokenFromCloud(): Promise<void> {
 
 	if (!isMaterialiousAccountActive()) return;
 
+	// A session already held on this device wins. Reads can resolve out of
+	// order (sign-in and layout), and an unreadable or empty remote value must
+	// not wipe a link that still works.
+	if (get(invidiousAuthStore)) return;
+
+	let authTokenFromCloud: KeyValue | null;
 	try {
-		const authTokenFromCloud = await getKeyValue('authToken');
-		if (typeof authTokenFromCloud === 'string')
-			invidiousAuthStore.set(JSON.parse(authTokenFromCloud));
-		else invidiousAuthStore.set(null);
+		authTokenFromCloud = await getKeyValue('authToken');
 	} catch {
 		// Remote Materialious instance is unreachable; log out of the account.
 		authTokenStore.set(undefined);
 		rawMasterKeyStore.set(undefined);
+		invidiousAuthStore.set(null);
+		return;
+	}
+
+	if (typeof authTokenFromCloud !== 'string') {
+		invidiousAuthStore.set(null);
+		return;
+	}
+
+	try {
+		invidiousAuthStore.set(JSON.parse(authTokenFromCloud));
+	} catch {
+		// The stored token cannot be decrypted or parsed on this device; treat
+		// the account as having no Invidious link until it is set again.
 		invidiousAuthStore.set(null);
 	}
 }
@@ -155,6 +172,9 @@ export async function materialiousLogout() {
 		});
 		authTokenStore.set(undefined);
 		rawMasterKeyStore.set(undefined);
+		// `invidiousAuthStore` is persisted in this browser, so a shared device
+		// would otherwise hand the linked Invidious session to the next user.
+		invidiousAuthStore.set(null);
 		clearCaches();
 	}
 
