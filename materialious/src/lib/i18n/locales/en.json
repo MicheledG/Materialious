@@ -337,6 +337,15 @@
 		"settings": "Settings",
 		"login": "Login",
 		"logout": "Logout",
+		"profiles": {
+			"title": "Profiles",
+			"switchTo": "Switch to {{label}}",
+			"remove": "Remove {{label}}",
+			"removeConfirm": "Remove {{label}} from this device?",
+			"removed": "Removed {{label}}",
+			"needsSignIn": "Sign in again",
+			"upToDate": "Up to date"
+		},
 		"customize": "Customize",
 		"lowBandwidthMode": "Low bandwidth mode",
 		"displayThumbnailAvatars": "Thumbnail avatars (Slow)",

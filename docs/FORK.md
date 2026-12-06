@@ -38,20 +38,27 @@ Several accounts on one device, each keeping its own session, master key and set
 **Done — profile registry.** `materialious/src/lib/profiles/` keeps the list of accounts this device has been signed in to (`id`, label, kind, username, server or Invidious instance, when it was added), and which one is active. A profile is a client-side bundle only: the server knows nothing about profiles and needs no schema change.
 
 - The account already signed in stays **profile #1**. Its credentials remain in the storage keys a single-account install has always used (`rawMasterKey`, `materialiousAuthToken`, `authToken`), so upgrading changes nothing on disk and a single user sees no difference.
-- Signing in registers the account, once per server and session, with the username read from `/api/user/me`. Signing out, or pointing the app at another server, removes it from the list.
-- a second profile writes its three credential keys under `<id>`. This is implemented and unit-tested but **switched off** (`namespacingEnabled` in `profiles/store.ts`): nothing can switch profiles yet, so opening the slot would only duplicate the same session.
+- Signing in registers the account, once per server, with the username read from `/api/user/me`, and makes it the active profile. Signing out, or pointing the app at another server, removes it from the list.
+- A profile that is not active writes its three credential keys under `<id>`; the active profile's live in the keys above.
 - Profiles are deduplicated by server (or Invidious instance) and username, case-insensitively.
 
-There is **no switcher UI** yet. What is left for the next steps, in the order the design report recommends:
+**Done — per-profile storage and the switcher.** Settings → Account lists the saved profiles (an avatar, the label, the server); tapping one switches to it, and each row has a delete button with an inline confirmation. It is the same panel on phone and tablet, because the settings sidebar becomes a horizontal strip there. There is no PIN yet.
 
-1. a delegating storage so each profile hydrates its own settings and caches, per-profile secure-storage prefixes on Android, and a per-profile Dexie database (legacy name for profile #1);
-2. `switchProfile()`, which saves the outgoing profile's credentials, tears down the player and watch party, and loads the incoming ones, plus the server-side session activation;
+- **Namespacing.** `createStorage()` now prefixes every key with `<profileId>:` and profile #1's prefix is empty, so a single-account install keeps the keys it always had. The registry, the active profile and the device settings that must survive a switch (which server, insecure requests, updates, native share, title bar) go through `createGlobalStorage()` instead. `profilesNamespaceKeys` in `stores/storage.ts` lists every namespaced key, and `test/profiles-storage-keys.test.ts` fails when a store is added without it.
+- **Switch.** `switchProfile()` in `auth.ts` clears caches, the player, the queued videos and the YouTube.js session, saves the outgoing credentials in its slot, loads the incoming ones into the live keys, sets the namespace, and reloads. The stores are created at import time and cannot be re-pointed, so the reload is what makes the switch atomic. The server session is untouched: no logout, no re-login, no server change.
+- **Local database.** `localDb` stays the single instance of the page. `profileDbName()` reserves the name `materialious` for profile #1 and `materialious-<id>` for the others, but the open instance is not yet created per profile, so local subscriptions and favourites are still shared by the profiles on a device.
+- **Removal.** Deleting a profile erases its credentials, its namespaced settings and its local database, then reloads. Deleting the profile in use hands the device to the next saved profile that still has credentials, or signs it out.
+
+What is left, in the order the design report recommends:
+
+1. a per-profile Dexie instance (legacy name for profile #1) instead of the single shared one;
+2. per-profile secure-storage prefixes on Android (`SecureStorage.setKeyPrefix`) — the namespace above already separates the keys the app writes, so this is about the keystore layout;
 3. Quick Connect into a new profile instead of overwriting the current account;
-4. the switcher itself on phone, tablet and TV, with logout split into "switch profile" and "sign out this profile".
+4. the optional PIN (option B of the report), and logout split into "switch profile" and "sign out this profile".
 
 ### Tests
 
-`npm test` runs the `shared` package's tests and then `node --test test/`. The plain Node runner cannot read TypeScript, so `test/typescript-source.mjs` is loaded with `--import` and resolves `.js`-style relative imports to their `.ts` sources. Modules that are tested must not import `svelte/store`, SvelteKit or the browser: the pure logic lives in `src/lib/profiles/registry.ts` and `src/lib/profiles/credentialKeys.ts`, and `src/lib/profiles/store.ts` is the thin layer that talks to storage.
+`npm test` runs the `shared` package's tests and then `node --test test/`. The plain Node runner cannot read TypeScript, so `test/typescript-source.mjs` is loaded with `--import` and resolves `.js`-style relative imports to their `.ts` sources. Modules that are tested must not import `svelte/store`, SvelteKit or the browser: the pure logic lives in `src/lib/profiles/registry.ts` and `src/lib/profiles/credentialKeys.ts`, and `src/lib/profiles/store.ts` is the thin layer that talks to storage. `test/profiles-storage-keys.test.ts` reads `src/lib/stores/*.ts` as text to check that the profile namespace lists every key they persist.
 
 ## Make the package public once
 

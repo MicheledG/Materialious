@@ -21,6 +21,19 @@ export interface ChannelAvatars {
 	updated: Date;
 }
 
+const LEGACY_DB_NAME = 'materialious';
+
+/**
+ * The local database of a profile: subscriptions, the subscription feed, watch
+ * history and channel avatars of the account using this device. Profile #1
+ * keeps the name a single-account install has always used; each further
+ * profile gets its own database, so nothing written by one account is read by
+ * another.
+ */
+export function profileDbName(profileId: string): string {
+	return profileId === '1' ? LEGACY_DB_NAME : `${LEGACY_DB_NAME}-${profileId}`;
+}
+
 export class MaterialiousDb extends Dexie {
 	favouriteChannels!: Table<FavouriteChannels>;
 	channelSubscriptions!: Table<ChannelSubscriptions>;
@@ -28,8 +41,8 @@ export class MaterialiousDb extends Dexie {
 	watchHistory!: Table<VideoWatchHistory>;
 	channelAvatars!: Table<ChannelAvatars>;
 
-	constructor() {
-		super('materialious');
+	constructor(name = LEGACY_DB_NAME) {
+		super(name);
 		this.version(5).stores({
 			favouriteChannels: 'channelId',
 			channelSubscriptions: 'channelId',
@@ -41,3 +54,17 @@ export class MaterialiousDb extends Dexie {
 }
 
 export const localDb = new MaterialiousDb();
+
+/**
+ * Deletes the local database of a profile being removed from the device. The
+ * live `localDb` is never the database of a profile switched away from, so it
+ * only has to be emptied when the profile being removed is profile #1.
+ */
+export async function eraseProfileDb(profileId: string): Promise<void> {
+	if (profileId === '1') {
+		await localDb.delete();
+		return;
+	}
+
+	await Dexie.delete(profileDbName(profileId));
+}

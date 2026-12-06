@@ -18,7 +18,7 @@
 		type CaptchaPayload
 	} from '#lib/api/backend/quickconnect';
 	import { quickConnectTtlMs } from '#lib/api/backend/quickconnect';
-	import { syncAuthTokenFromCloud } from '#lib/auth';
+	import { registerSignedInProfile, syncAuthTokenFromCloud } from '#lib/auth';
 	import { isAndroidTv } from '#lib/utils';
 
 	interface Props {
@@ -183,6 +183,7 @@
 				stopPolling();
 				phase = 'success';
 				applyQuickConnectCredentials(credentials);
+				registerSignedInProfile();
 				await syncAuthTokenFromCloud();
 				onConnected(credentials);
 				return;

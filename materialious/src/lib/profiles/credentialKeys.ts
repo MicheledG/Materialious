@@ -18,13 +18,21 @@ export const liveCredentialKeys = [masterKeyKey, tokenKey, invidiousKey];
 /** The profile a storage key belongs to. */
 export interface CredentialKey {
 	profileId: string;
-	/** False while profiles share the live keys (see `namespacingEnabled`). */
+	/** False for the live keys, true to address a profile's own slot. */
 	namespaced: boolean;
+}
+
+/**
+ * The prefix a profile's storage keys carry: `''` for profile #1 — the key
+ * layout every single-account install has — and `<id>:` for the others.
+ */
+export function profileStoragePrefix(profileId: string): string {
+	return profileId === LEGACY_PROFILE_ID ? '' : `${profileId}:`;
 }
 
 /** The namespaced prefix for a profile: `''` for the live keys. */
 export function namespacePrefix(keying: CredentialKey): string {
-	return keying.namespaced && keying.profileId !== LEGACY_PROFILE_ID ? `${keying.profileId}:` : '';
+	return keying.namespaced ? profileStoragePrefix(keying.profileId) : '';
 }
 
 /** The storage keys holding a profile's credentials, in `liveCredentialKeys` order. */

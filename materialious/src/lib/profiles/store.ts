@@ -1,5 +1,5 @@
 import { writable, get, type Writable } from 'svelte/store';
-import { createStorage } from '../stores/storage';
+import { createGlobalStorage, eraseProfileStorage } from '../stores/storage';
 import { LEGACY_PROFILE_ID, credentialKeys, liveCredentialKeys } from './credentialKeys.js';
 import {
 	defaultProfileLabel,
@@ -17,9 +17,9 @@ import {
 // The profile registry lives on the device, not in an account: it must be
 // readable before anyone is signed in, so it never goes through a profile
 // namespace.
-const profilesStorage = createStorage();
-const activeProfileStorage = createStorage();
-const credentialStorage = createStorage();
+const profilesStorage = createGlobalStorage();
+const activeProfileStorage = createGlobalStorage();
+const credentialStorage = createGlobalStorage();
 
 const PROFILES_KEY = 'profiles';
 const ACTIVE_PROFILE_KEY = 'activeProfile';
@@ -66,11 +66,19 @@ export function addProfile(
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;
 }
 
+/**
+ * Drops a saved profile and everything on the device that belongs to it: its
+ * saved credentials, its copy of the settings and its local database. The
+ * account itself is untouched, and so is any other profile.
+ */
 export function removeProfile(id: string): void {
+	const wasActive = get(activeProfileIdStore) === id;
+
 	profilesStore.set(removeProfileById(get(profilesStore), id));
 	eraseProfileCredentials(id);
+	eraseProfileStorage(id);
 
-	if (get(activeProfileIdStore) === id) {
+	if (wasActive) {
 		activeProfileIdStore.set(resolveActiveProfileId(get(profilesStore), null));
 	}
 }
@@ -92,13 +100,6 @@ export function setActiveProfile(id: string): void {
 }
 
 /**
- * True once profiles keep separate credentials. Off in this release: the
- * switcher that makes more than one profile usable is not here yet, and until
- * it is, opening a second slot would only duplicate the same session.
- */
-export const namespacingEnabled = false;
-
-/**
  * The active profile's credentials always live in the live keys
  * (`rawMasterKey`, `materialiousAuthToken`, `authToken`), which is where
  * every install has them and where the credential stores read them. Only the
@@ -113,8 +114,6 @@ export function profileCredentialSlots(profileId: string): string[] {
 
 /** Saves the active profile's credentials in its own slot, before another takes over. */
 export function persistActiveCredentials(): void {
-	if (!namespacingEnabled) return;
-
 	const saved = credentialKeys({ profileId: getActiveProfileId(), namespaced: true });
 	liveCredentialKeys.forEach((liveKey, index) => {
 		const value = credentialStorage.getValue(liveKey);
@@ -126,22 +125,43 @@ export function persistActiveCredentials(): void {
 	});
 }
 
-/** Loads a profile's saved credentials into the live keys, clearing the ones it lacks. */
+/**
+ * Loads a profile's saved credentials into the live keys, clearing the ones it
+ * lacks, and makes it the active profile. Profile #1's slot may be empty (an
+ * install that never switched): the live keys are then already its own and are
+ * left alone.
+ */
 export function loadProfileCredentials(profileId: string): void {
-	if (!namespacingEnabled) return;
+	if (profileId === getActiveProfileId()) return;
 
-	const source = profileCredentialSlots(profileId);
-	liveCredentialKeys.forEach((liveKey, index) => {
-		const value = credentialStorage.getValue(source[index]);
-		if (value === undefined || value === null) {
-			credentialStorage.deleteValue(liveKey);
-			return;
-		}
-		credentialStorage.setValue(liveKey, value);
+	if (profileId !== LEGACY_PROFILE_ID || hasSavedCredentials(profileId)) {
+		const source = credentialKeys({ profileId, namespaced: true });
+		liveCredentialKeys.forEach((liveKey, index) => {
+			const value = credentialStorage.getValue(source[index]);
+			if (value === undefined || value === null) {
+				credentialStorage.deleteValue(liveKey);
+				return;
+			}
+			credentialStorage.setValue(liveKey, value);
+		});
+	}
+
+	setActiveProfile(profileId);
+}
+
+export function hasSavedCredentials(profileId: string): boolean {
+	const keys = profileCredentialSlots(profileId);
+	return liveCredentialKeys.some((_, index) => {
+		const value = credentialStorage.getValue(keys[index]);
+		return value !== undefined && value !== null;
 	});
 }
 
-/** Erases the credentials saved for a profile that is being removed. */
+/**
+ * Erases the credentials saved for a profile that is being removed. Removing
+ * the active profile also signs the device out of it: the live keys are its
+ * own, so they go with it.
+ */
 export function eraseProfileCredentials(profileId: string): void {
 	if (profileId === getActiveProfileId()) {
 		liveCredentialKeys.forEach((key) => credentialStorage.deleteValue(key));

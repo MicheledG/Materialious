@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import LogoutButton from './LogoutButton.svelte';
+	import Profiles from './Profiles.svelte';
 	import { _ } from '#lib/i18n/index';
 	import { materialiousBackendStore, rawMasterKeyStore } from '#lib/store';
 	import { isMobile, keyCodeMap } from '#lib/utils';
@@ -144,6 +145,8 @@
 							<div class="space"></div>
 						{/each}
 					</div>
+					<Profiles />
+					<div class="space"></div>
 					{#if !isMobile()}
 						<LogoutButton fullWidth closeSettings />
 					{/if}

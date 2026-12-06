@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { secureStorageReady } from '../secureStorage';
+import { LEGACY_PROFILE_ID, profileStoragePrefix } from '../profiles/credentialKeys';
 import {
 	createLocalStorage,
 	type StorageInterface,
@@ -115,7 +116,7 @@ function createAndroidStorage(): HydratableStorage {
 			while (inFlight.size > 0) {
 				const remaining = deadline - Date.now();
 				if (remaining <= 0) {
-				console.warn('Timed out waiting for native settings to load');
+					console.warn('Timed out waiting for native settings to load');
 					break;
 				}
 
@@ -138,7 +139,7 @@ function createAndroidStorage(): HydratableStorage {
 
 let androidStorage: HydratableStorage | undefined;
 
-export function createStorage(): StorageInterface<any> | SelfUpdateStorageInterface<any> {
+function baseStorage(): StorageInterface<any> | SelfUpdateStorageInterface<any> {
 	if (usesNativeSecureStorage()) {
 		androidStorage ??= createAndroidStorage();
 		return androidStorage;
@@ -146,6 +147,154 @@ export function createStorage(): StorageInterface<any> | SelfUpdateStorageInterf
 
 	return createLocalStorage(true);
 }
+
+// Everything persisted through `createStorage()` belongs to the account signed
+// in at the time: theme, player defaults, caches of preferences, and the
+// credentials of non-legacy profiles. Switching profile changes `profilePrefix`
+// in place, before the app reloads, so every store created from now on reads
+// the incoming profile's keys. Profile #1 has the empty prefix, which is the
+// key layout every single-account install already has.
+let profilePrefix = '';
+
+/** Points every store created from now on at `profileId`'s keys. Lasts until the page reloads. */
+export function setStorageNamespace(profileId: string): void {
+	profilePrefix = profileStoragePrefix(profileId);
+}
+
+function prefixed(key: string): string {
+	return `${profilePrefix}${key}`;
+}
+
+function createNamespacedStorage(
+	backing: StorageInterface<any> | SelfUpdateStorageInterface<any>
+): SelfUpdateStorageInterface<any> {
+	const listenerKey = (key: string) => prefixed(key);
+
+	return {
+		getValue(key: string) {
+			return backing.getValue(prefixed(key));
+		},
+		setValue(key: string, value: any) {
+			backing.setValue(prefixed(key), value);
+		},
+		deleteValue(key: string) {
+			backing.deleteValue(prefixed(key));
+		},
+		addListener(key: string, listener: StorageListener) {
+			if ('addListener' in backing) backing.addListener(listenerKey(key), listener);
+		},
+		removeListener(key: string, listener: StorageListener) {
+			if ('removeListener' in backing) backing.removeListener(listenerKey(key), listener);
+		}
+	};
+}
+
+let activeStorage: SelfUpdateStorageInterface<any> | undefined;
+
+export function createStorage(): StorageInterface<any> | SelfUpdateStorageInterface<any> {
+	activeStorage ??= createNamespacedStorage(baseStorage());
+	return activeStorage;
+}
+
+/**
+ * Storage for what belongs to the device rather than to an account — which
+ * server to talk to, which profile is active, language of the interface — so
+ * it is readable before anyone is signed in and shared by every profile.
+ */
+export function createGlobalStorage(): SelfUpdateStorageInterface<any> {
+	return baseStorage() as SelfUpdateStorageInterface<any>;
+}
+
+/** Removes every key a deleted profile wrote through `createStorage()`. */
+export function eraseProfileStorage(profileId: string): void {
+	if (profileId === LEGACY_PROFILE_ID) return;
+
+	const backing = baseStorage();
+	for (const key of profilesNamespaceKeys) {
+		backing.deleteValue(`${profileStoragePrefix(profileId)}${key}`);
+	}
+}
+
+/**
+ * Every key the namespace applies to. Kept next to the stores so deleting a
+ * profile leaves nothing of it behind; the profiles tests check that it covers
+ * everything `src/lib/stores` persists.
+ */
+export const profilesNamespaceKeys: readonly string[] = [
+	'materialiousAuthToken',
+	'rawMasterKey',
+	'authToken',
+	'invidiousInstance',
+	'backendInUse',
+	'notificationsClearedAt',
+	'interfaceRegion',
+	'amoledTheme',
+	'showWarning',
+	'searchSuggestions',
+	'forceCase',
+	'autoExpandComments',
+	'autoExpandDesc',
+	'hideShorts',
+	'autoExpandChapters',
+	'watchOnYouTubeButton',
+	'disableThumbnailAvatars',
+	'defaultPage',
+	'searchHistoryEnabled',
+	'searchHistory',
+	'advancedTheming',
+	'borderRadius',
+	'customThemes',
+	'preserveTranslation',
+	'showMobileBackButton',
+	'themeColor',
+	'darkMode',
+	'autoPlay',
+	'audioOnlyByDefault',
+	'alwaysLoop',
+	'proxyVideos',
+	'savePlaybackPosition',
+	'fitScreenByDefault',
+	'theatreModeByDefault',
+	'defaultQuality',
+	'autoplayNextByDefault',
+	'youTubeJsFallback',
+	'youTubeEmbedFallback',
+	'youTubeJsAlways',
+	'androidAutoFullscreen',
+	'androidRotateOnTilt',
+	'androidLockOrientation',
+	'defaultLanguage',
+	'CCByDefault',
+	'defaultSubtitleLanguage',
+	'defaultPlaybackSpeed',
+	'miniplayerEnabled',
+	'pauseOnNetworkChange',
+	'androidAutoPip',
+	'preferredVolume',
+	'sleepTimerShakeToReset',
+	'sleepTimerVibrateBeforeEnd',
+	'subtitleSettings',
+	'watchHistoryEnabled',
+	'engineCullYT',
+	'engineCooldownYT',
+	'engineMaxConcurrentChannels',
+	'engineFallbacks',
+	'keybinds',
+	'returnYtDislikes',
+	'returnYTDislikesInstance',
+	'sponsorBlock',
+	'sponsorBlockUrl',
+	'sponsorBlockCategoriesv2',
+	'sponsorBlockDisplayToast',
+	'sponsorBlockTimeline',
+	'deArrowInstance',
+	'deArrowEnabled',
+	'deArrowTitlesOnly',
+	'deArrowThumbnailInstance',
+	'filterContentList',
+	'filterContentUrl',
+	'filterContentUrlAutoUpdate'
+];
 
 /**
  * Wait for every persisted store's initial read to finish.

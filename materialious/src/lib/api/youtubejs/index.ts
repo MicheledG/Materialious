@@ -20,3 +20,11 @@ export async function getInnertube(): Promise<Innertube> {
 
 	return innertube;
 }
+
+/**
+ * Drops the cached YouTube.js session, so the next call creates one for the
+ * account that is signed in now. Used when switching profile.
+ */
+export function resetInnertube(): void {
+	innertube = undefined;
+}

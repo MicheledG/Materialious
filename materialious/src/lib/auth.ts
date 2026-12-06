@@ -11,7 +11,9 @@ import {
 	playlistCacheStore,
 	personalPlaylistsCacheStore,
 	rawMasterKeyStore,
-	searchCacheStore
+	searchCacheStore,
+	playerState,
+	videoQueueStore
 } from './store';
 import { Capacitor } from '@capacitor/core';
 import { isOwnBackend } from './shared';
@@ -24,7 +26,18 @@ import semver from 'semver';
 import { configBackend } from './api/backend';
 import { backendFetch } from './api/backend/request';
 import { configBackendCache } from './stores/backend';
-import { addProfile, forgetActiveProfile } from './profiles/store';
+import {
+	addProfile,
+	forgetActiveProfile,
+	getActiveProfileId,
+	hasSavedCredentials,
+	loadProfileCredentials,
+	persistActiveCredentials,
+	setActiveProfile
+} from './profiles/store';
+import { LEGACY_PROFILE_ID } from './profiles/credentialKeys';
+import { setStorageNamespace } from './stores/storage';
+import { resetInnertube } from './api/youtubejs';
 
 export function clearCaches() {
 	feedCacheStore.set({});
@@ -42,47 +55,74 @@ const pendingUsernameLookups = new Map<string, Promise<void>>();
  * account is profiled by its server and username; an Invidious account by its
  * instance and username. The username is only read once per server and
  * session, and `addProfile` folds a repeat save into the existing entry, so
- * calling this on every load is harmless.
+ * calling this on every load is harmless — except for making the account the
+ * active profile, which `makeActive` reserves for a fresh sign-in.
  */
-export function rememberActiveProfile(): void {
+export function rememberActiveProfile(makeActive = false): void {
 	const materialiousBackend = get(materialiousBackendStore);
 	const token = get(authTokenStore);
 
 	if (isMaterialiousAccountActive() && materialiousBackend) {
-		const key = `${materialiousBackend}|${token ?? ''}`;
+		const key = knownAccountKey(materialiousBackend, token);
 		const username = rememberedMaterialiousUsername.get(key);
 		if (username) {
-			saveMaterialiousProfile(materialiousBackend, username);
+			saveMaterialiousProfile(materialiousBackend, username, makeActive);
 			return;
 		}
 
 		// Not saved yet: the account is named once the server answers.
 		if (token && !pendingUsernameLookups.has(key)) {
-			void startUsernameLookup(key, materialiousBackend, token);
+			void startUsernameLookup(key, materialiousBackend, token, makeActive);
 		}
 		return;
 	}
 
 	const invidious = get(invidiousAuthStore);
 	if (invidious) {
-		addProfile('invidious', {
+		const profile = addProfile('invidious', {
 			username: invidious.username,
 			instance: invidious.instance ?? get(invidiousInstanceStore) ?? undefined,
 			label: invidious.username
 		});
+		if (makeActive) setActiveProfile(profile.id);
 	}
 }
 
-function saveMaterialiousProfile(backendUrl: string, username: string): void {
-	addProfile('materialious', { username, backendUrl, label: username });
+/**
+ * Records the account just signed in as the active profile. Called from the
+ * sign-in paths, where the live credentials are the ones that were just
+ * entered, so the account is the one the app is really using — even when it
+ * was already saved, in which case `addProfile` folds it back into its entry.
+ */
+export function registerSignedInProfile(): void {
+	rememberActiveProfile(true);
 }
 
-function startUsernameLookup(key: string, backendUrl: string, token: string): Promise<void> {
+/**
+ * Materialious accounts are compared by server and username, so a session
+ * token is never used as an identity: a new sign-in mints a new token, and the
+ * account it belongs to must be found by what the server says.
+ */
+function knownAccountKey(backendUrl: string, token: string | undefined): string {
+	return `${backendUrl}|${token ?? ''}`;
+}
+
+function saveMaterialiousProfile(backendUrl: string, username: string, makeActive: boolean): void {
+	const profile = addProfile('materialious', { username, backendUrl, label: username });
+	if (makeActive) setActiveProfile(profile.id);
+}
+
+function startUsernameLookup(
+	key: string,
+	backendUrl: string,
+	token: string,
+	makeActive: boolean
+): Promise<void> {
 	const lookup = fetchMaterialiousUsername(backendUrl, token)
 		.then((username) => {
 			if (!username) return;
 			rememberedMaterialiousUsername.set(key, username);
-			saveMaterialiousProfile(backendUrl, username);
+			saveMaterialiousProfile(backendUrl, username, makeActive);
 		})
 		.finally(() => pendingUsernameLookups.delete(key));
 
@@ -226,6 +266,62 @@ export async function goToInvidiousLogin() {
 
 export async function logout() {
 	await (isMaterialiousAccountActive() ? materialiousLogout : invidiousLogout)();
+}
+
+/**
+ * Signs the device in as another saved profile without a fresh login.
+ *
+ * Everything an account holds in memory is torn down first — caches, the
+ * YouTube.js session, the player, the queued videos — while the outgoing
+ * account is still the one signed in, then its credentials are saved in its
+ * own slot and the incoming profile's are loaded into the live keys. The
+ * stores themselves were created at import time and cannot be re-pointed, so
+ * the page reloads: the app comes back reading the incoming profile's keys.
+ */
+export async function switchProfile(id: string): Promise<void> {
+	if (id === getActiveProfileId()) {
+		goto(resolve('/(app)'));
+		return;
+	}
+
+	if (id === LEGACY_PROFILE_ID && !hasSavedCredentials(id)) {
+		goto(resolve('/(app)/login/internal'));
+		return;
+	}
+
+	tearDownActiveAccount();
+	persistActiveCredentials();
+	loadProfileCredentials(id);
+	setStorageNamespace(id);
+
+	await goto(resolve('/(app)')).catch(() => {
+		// The reload below finishes the switch either way.
+	});
+	reloadNow();
+}
+
+/**
+ * Leaves the page right away: every component in it still reads the stores of
+ * the account that was just left, so none of it can be shown. The app comes
+ * back on the incoming profile's keys.
+ */
+function reloadNow() {
+	location.reload();
+	// Some WebViews ignore `reload()`; assigning the current address restarts
+	// the page all the same.
+	setTimeout(() => location.assign(location.href), 100);
+}
+
+/** Releases what the signed-in account keeps in memory, before another takes over. */
+function tearDownActiveAccount() {
+	playerState.set(undefined);
+	videoQueueStore.set([]);
+	clearCaches();
+
+	// The YouTube.js session holds YouTube cookies and visitor data of the
+	// account that is being left.
+	resetInnertube();
+	void clearFeedYTjs();
 }
 
 export async function invidiousLogout() {

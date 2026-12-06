@@ -4,7 +4,7 @@
 	import { _ } from '#lib/i18n/index';
 	import { isAndroidTv } from '#lib/utils';
 	import PageLoading from '#lib/components/PageLoading.svelte';
-	import { goToInvidiousLogin, clearCaches } from '#lib/auth';
+	import { goToInvidiousLogin, clearCaches, registerSignedInProfile } from '#lib/auth';
 	import { invidiousAuthStore, invidiousInstanceStore } from '#lib/store';
 	import {
 		loginInvidiousWithPassword,
@@ -59,6 +59,7 @@
 			}
 			if ($invidiousInstanceStore !== instance) return;
 			invidiousAuthStore.set(result.session);
+			registerSignedInProfile();
 			clearCaches();
 			await goto(resolve('/(app)'), { replace: true });
 		} catch {
