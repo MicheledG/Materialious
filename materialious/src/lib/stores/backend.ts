@@ -1,12 +1,13 @@
 import { writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
 import { createStorage } from './storage';
+import { masterKeyKey, tokenKey } from '../profiles/credentialKeys';
 import type { IsOwnBackend } from '#lib/shared/index';
 
 export const rawMasterKeyStore: Writable<string | undefined> = persist(
 	writable(),
 	createStorage(),
-	'rawMasterKey'
+	masterKeyKey
 );
 
 export const materialiousBackendStore: Writable<string | undefined> = persist(
@@ -18,7 +19,7 @@ export const materialiousBackendStore: Writable<string | undefined> = persist(
 export const authTokenStore: Writable<string | undefined> = persist(
 	writable(),
 	createStorage(),
-	'materialiousAuthToken'
+	tokenKey
 );
 
 export const disableSettingsSyncStore: Writable<boolean> = persist(

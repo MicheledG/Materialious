@@ -20,6 +20,7 @@ import {
 } from '#lib/store';
 import { get } from 'svelte/store';
 import { isYTBackend } from '#lib/backend';
+import { rememberActiveProfile } from '#lib/auth';
 import { isOwnBackend } from '#lib/shared/index';
 import '#lib/fetchProxy.js';
 import { loadContentFilterFromURL } from '#lib/filtering/index';
@@ -39,6 +40,10 @@ export async function load({ url }) {
 	await hydrateSettings();
 
 	await resolvePlatform();
+
+	// Record the account this device is signed in to, so the profile list is
+	// ready before any switcher exists to fill it.
+	rememberActiveProfile();
 
 	if (get(materialiousBackendStore)) {
 		const config = await configBackend();

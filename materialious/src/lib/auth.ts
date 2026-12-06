@@ -24,6 +24,7 @@ import semver from 'semver';
 import { configBackend } from './api/backend';
 import { backendFetch } from './api/backend/request';
 import { configBackendCache } from './stores/backend';
+import { addProfile, forgetActiveProfile } from './profiles/store';
 
 export function clearCaches() {
 	feedCacheStore.set({});
@@ -31,6 +32,80 @@ export function clearCaches() {
 	playlistCacheStore.set({});
 	personalPlaylistsCacheStore.set(null);
 	channelCacheStore.set({});
+}
+
+const rememberedMaterialiousUsername = new Map<string, string>();
+const pendingUsernameLookups = new Map<string, Promise<void>>();
+
+/**
+ * Saves what the app is signed in to as a device profile. A Materialious
+ * account is profiled by its server and username; an Invidious account by its
+ * instance and username. The username is only read once per server and
+ * session, and `addProfile` folds a repeat save into the existing entry, so
+ * calling this on every load is harmless.
+ */
+export function rememberActiveProfile(): void {
+	const materialiousBackend = get(materialiousBackendStore);
+	const token = get(authTokenStore);
+
+	if (isMaterialiousAccountActive() && materialiousBackend) {
+		const key = `${materialiousBackend}|${token ?? ''}`;
+		const username = rememberedMaterialiousUsername.get(key);
+		if (username) {
+			saveMaterialiousProfile(materialiousBackend, username);
+			return;
+		}
+
+		// Not saved yet: the account is named once the server answers.
+		if (token && !pendingUsernameLookups.has(key)) {
+			void startUsernameLookup(key, materialiousBackend, token);
+		}
+		return;
+	}
+
+	const invidious = get(invidiousAuthStore);
+	if (invidious) {
+		addProfile('invidious', {
+			username: invidious.username,
+			instance: invidious.instance ?? get(invidiousInstanceStore) ?? undefined,
+			label: invidious.username
+		});
+	}
+}
+
+function saveMaterialiousProfile(backendUrl: string, username: string): void {
+	addProfile('materialious', { username, backendUrl, label: username });
+}
+
+function startUsernameLookup(key: string, backendUrl: string, token: string): Promise<void> {
+	const lookup = fetchMaterialiousUsername(backendUrl, token)
+		.then((username) => {
+			if (!username) return;
+			rememberedMaterialiousUsername.set(key, username);
+			saveMaterialiousProfile(backendUrl, username);
+		})
+		.finally(() => pendingUsernameLookups.delete(key));
+
+	pendingUsernameLookups.set(key, lookup);
+	return lookup;
+}
+
+async function fetchMaterialiousUsername(
+	backendUrl: string,
+	token: string
+): Promise<string | undefined> {
+	try {
+		const resp = await fetch(`${backendUrl}/api/user/me`, {
+			headers: { Authorization: `Bearer ${token}` }
+		});
+		if (!resp.ok) return undefined;
+
+		const me = await resp.json();
+		return typeof me?.username === 'string' && me.username ? me.username : undefined;
+	} catch {
+		// The username is optional metadata.
+		return undefined;
+	}
 }
 
 export function authProtected() {
@@ -157,6 +232,7 @@ export async function invidiousLogout() {
 	invidiousAuthStore.set(null);
 	clearCaches();
 	await removeAuthFromBackend();
+	forgetActiveProfile();
 
 	goto(resolve('/(app)'));
 }
@@ -176,6 +252,7 @@ export async function materialiousLogout() {
 		// would otherwise hand the linked Invidious session to the next user.
 		invidiousAuthStore.set(null);
 		clearCaches();
+		forgetActiveProfile();
 	}
 
 	goto(resolve('/(app)'));
@@ -229,6 +306,8 @@ export async function setMaterialiousBackend(
 	await removeAuthFromBackend();
 	authTokenStore.set(undefined);
 	rawMasterKeyStore.set(undefined);
+	// The previous server's account is not reachable from this one.
+	forgetActiveProfile();
 
 	return true;
 }
