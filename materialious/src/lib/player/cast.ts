@@ -93,7 +93,8 @@ export function supportsRemotePlayback(mediaElement: { remote?: unknown } | null
 /**
  * Points a detached media element at `source` so Remote Playback has
  * something to send: the protocol plays the element's `src`, not the
- * MediaSource Shaka fed to it.
+ * MediaSource Shaka fed to it. A ticketed manifest redirects to a file the
+ * local element can play, its <source> too.
  */
 export function prepareRemotePlayback(
 	mediaElement: { src: string } | null | undefined,
@@ -102,4 +103,25 @@ export function prepareRemotePlayback(
 	if (!mediaElement || !source) return false;
 	mediaElement.src = source.url;
 	return true;
+}
+
+/**
+ * The manifest URL for a cast receiver: this server's ticketed route in place
+ * of the manifest URL the app plays. The route answers with the manifest, its
+ * segment URLs rewritten to ticketed ones, so the receiver asks this server for
+ * every byte of the video and nothing else. `ticket` is a bearer credential
+ * until it expires; never log it.
+ */
+export function ticketedManifestUrl(
+	origin: string,
+	videoId: string,
+	manifest: string | URL,
+	ticket: string
+): string {
+	const url = new URL(
+		`/api/castMedia/manifest/${encodeURIComponent(videoId)}/${encodeURIComponent(ticket)}`,
+		origin
+	);
+	url.searchParams.set('u', manifest.toString());
+	return url.href;
 }

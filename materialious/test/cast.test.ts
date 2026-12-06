@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
 	getCastableSource,
 	isReceiverFetchableUrl,
+	ticketedManifestUrl,
 	prepareRemotePlayback,
 	supportsRemotePlayback
 } from '../src/lib/player/cast.ts';
@@ -97,6 +98,37 @@ test('supportsRemotePlayback follows the element remote property', () => {
 	assert.equal(supportsRemotePlayback({}), false);
 	assert.equal(supportsRemotePlayback(null), false);
 	assert.equal(supportsRemotePlayback(undefined), false);
+});
+
+test('prepareRemotePlayback sets src only with a castable source', () => {
+	const element = { src: '' };
+	assert.equal(prepareRemotePlayback(element, { url: COMPANION_MANIFEST, mimeType: 'x' }), true);
+	assert.equal(element.src, COMPANION_MANIFEST);
+
+	const untouched = { src: 'kept' };
+	assert.equal(prepareRemotePlayback(untouched, null), false);
+	assert.equal(untouched.src, 'kept');
+	assert.equal(prepareRemotePlayback(null, { url: COMPANION_MANIFEST, mimeType: 'x' }), false);
+});
+
+test('ticketedManifestUrl names the video and keeps the manifest in u', () => {
+	const url = new URL(
+		ticketedManifestUrl(
+			'https://materialious.example.org',
+			'dQw4w9WgXcQ',
+			'https://invidious.example.org/api/manifest/dash/id/dQw4w9WgXcQ',
+			'payload.signature'
+		)
+	);
+	assert.equal(url.origin, 'https://materialious.example.org');
+	assert.equal(
+		url.pathname,
+		`/api/castMedia/manifest/dQw4w9WgXcQ/${encodeURIComponent('payload.signature')}`
+	);
+	assert.equal(
+		url.searchParams.get('u'),
+		'https://invidious.example.org/api/manifest/dash/id/dQw4w9WgXcQ'
+	);
 });
 
 test('prepareRemotePlayback sets src only with a castable source', () => {

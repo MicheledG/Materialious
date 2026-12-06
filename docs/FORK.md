@@ -58,7 +58,7 @@ What is left, in the order the design report recommends:
 
 ### Tests
 
-`npm test` runs the `shared` package's tests and then `node --test test/`. The plain Node runner cannot read TypeScript, so `test/typescript-source.mjs` is loaded with `--import` and resolves `.js`-style relative imports to their `.ts` sources. Modules that are tested must not import `svelte/store`, SvelteKit or the browser: the pure logic lives in `src/lib/profiles/registry.ts` and `src/lib/profiles/credentialKeys.ts`, and `src/lib/profiles/store.ts` is the thin layer that talks to storage. `test/profiles-storage-keys.test.ts` reads `src/lib/stores/*.ts` as text to check that the profile namespace lists every key they persist.
+`npm test` runs the `shared` package's tests and then `node --test test/`. The plain Node runner cannot read TypeScript, so `test/typescript-source.mjs` is loaded with `--import` and resolves `.js`-style relative imports to their `.ts` sources. Modules that are tested must not import `svelte/store`, SvelteKit or the browser: the pure logic lives in `src/lib/profiles/registry.ts` and `src/lib/profiles/credentialKeys.ts`, and `src/lib/profiles/store.ts` is the thin layer that talks to storage. The same holds for `src/lib/server/mediaTicket.ts` (the tickets' format) and `src/lib/server/castMediaRules.ts` (what a ticket may reach; tested in `test/cast-media-rules.test.ts`, including the SSRF cases). The key and the configured instances live in `castTicketKey.ts`, which reads SvelteKit env; `test/proxy-refactor.test.ts` pins the general proxy's forwarded and response headers, since its helpers now live in `proxyTarget.ts` and are shared.
 
 ## Make the package public once
 
@@ -76,8 +76,24 @@ The player shows a Cast button, next to AirPlay, only where the engine exposes R
 A cast receiver fetches the stream itself, without this device's session, so most videos cannot be cast:
 
 - **Castable:** a plain DASH or HLS manifest another device can fetch — the companion manifest (`<companion>/api/manifest/dash/id/<id>`) and Invidious manifests without `?local=true`.
-- **Not castable:** YouTube.js/SABR playback (`sabr://`, `googlevideo` media URLs), the Android app's local proxy, and `?local=true` on an instance whose proxy requires auth. Tapping Cast then shows "Cast is unavailable for this video".
+- **Not castable:** YouTube.js/SABR playback (`sabr://`, `googlevideo` media URLs), the Android app's local proxy, and `?local=true` on an instance whose proxy requires auth. Tapping Cast then shows "Cast is unavailable for this video", or, with signed media URLs below, casts it through this server when it is configured.
 
 What the protocol sends is the media element's `src`, not the MediaSource Shaka feeds it: the button points the element at the castable manifest, asks the browser to pick a target, and Shaka takes the element back on the next load. Whether a given target plays DASH is the target's own capability.
 
 The detection rule lives in [`materialious/src/lib/player/cast.ts`](../materialious/src/lib/player/cast.ts) and is unit-tested with the rest of the suite (`node --test test/`).
+
+### Signed media URLs for casting
+
+On an instance with `PUBLIC_REQUIRE_AUTH=true` (the published image), playback goes through `?local=true` and the proxy answers only a session cookie or a bearer token. A cast receiver sends neither, so the server hands out a **signed media URL** instead: a short-lived ticket, minted for a logged-in user, that a device without a session can fetch for a few minutes.
+
+- **Configuration.** Casting needs `PUBLIC_DEFAULT_INVIDIOUS_INSTANCE` and/or `PUBLIC_DEFAULT_COMPANION_INSTANCE`: those origins are the only ones a ticketed fetch may reach. Without one, `POST /api/castTicket` answers 404 and the Cast button reports the video as not castable.
+- **Mint.** `POST /api/castTicket` with `{ videoId, instance? }` (logged in, `no-store`) answers `{ ticket, instance }`: a **manifest** ticket naming that video. `instance`, when sent, must equal one of the configured origins word for word. The manifest route mints the media tickets for that video's files itself, so a media ticket never exists outside a manifest this server served.
+- **Serve.** `GET /api/castMedia/manifest/<videoId>/<ticket>?u=<manifest>` returns the manifest with its segment `<BaseURL>` elements rewritten to `GET /api/castMedia/media/<videoId>/<ticket>?u=<segment>&o=<instance>`; that route serves one media file. The ticket is in the path, which keeps it out of query strings a receiver may log; `u` is the upstream URL and `o` the instance.
+- **A ticket grants one video and one scope**, for **10 minutes**. It is `base64url(json).base64url(HMAC-SHA256)` over the video id, the scope, the minting user and the expiry, signed with a key derived by HKDF from **`COOKIE_SECRET`**; rotating that secret invalidates outstanding tickets along with sessions. A manifest ticket is answered only for that video's manifest endpoint (`/api/manifest/dash/id/<id>`, `/api/manifest/hls_*/id/<id>`); a media ticket only for a file of that video on the named instance.
+- **The upstream is never chosen by the client.** `o` must be a configured origin and the target must be on it. Loopback, link-local, private and unique-local addresses are refused even if an operator configures one; redirects are followed (a manifest, or a media request that turns into one) but never off the instance, and headers that identify the caller are not forwarded.
+- The route checks the ticket before fetching, passes `Range`, `If-Range`, the ETag and the upstream's size and cache headers back, and serves media with `Cache-Control: private, max-age=60` so a shared cache keeps nothing. Unlike the proxy it has no 10-second timer: the body is bounded by the ticket's expiry.
+- Tickets are bearer credentials: no log line contains one, nor a full URL query. Failures log the configured instance host only.
+
+In the player, a video that the directly-fetchable rule rejects on an auth-requiring instance gets a ticketed manifest source: for the current video as it loads, and again when Cast is tapped if a ticket was already held. The receiver fetches the manifest and every segment it names from this server.
+
+Limits: a receiver that asks for a manifest after the ten minutes are gone gets `403`, and nothing renews a ticket mid-cast. A `<BaseURL>` on another host (a CDN) is left as is and fetched by the receiver without a ticket. The Android app's local proxy and the YouTube.js/SABR path are still not castable.
