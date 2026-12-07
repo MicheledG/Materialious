@@ -33,32 +33,40 @@ It runs like the image described in [DOCKER-FULL](./DOCKER-FULL.md): SQLite by d
 
 ## Multi-user
 
-Several accounts on one device, each keeping its own session, master key and settings. Built upstream in small steps; this fork currently carries the first one.
+Several accounts on one device, each keeping its own session, master key and settings. Built upstream in small steps; this fork carries the registry, the per-profile storage, the switcher, and the "Add account" and "Sign out" flows.
 
 **Done — profile registry.** `materialious/src/lib/profiles/` keeps the list of accounts this device has been signed in to (`id`, label, kind, username, server or Invidious instance, when it was added), and which one is active. A profile is a client-side bundle only: the server knows nothing about profiles and needs no schema change.
 
 - The account already signed in stays **profile #1**. Its credentials remain in the storage keys a single-account install has always used (`rawMasterKey`, `materialiousAuthToken`, `authToken`), so upgrading changes nothing on disk and a single user sees no difference.
-- Signing in registers the account, once per server, with the username read from `/api/user/me`, and makes it the active profile. Signing out, or pointing the app at another server, removes it from the list.
+- Signing in registers the account, once per server, with the username read from `/api/user/me`, and makes it the active profile. Signing out removes only the account that signed out (profile #1 keeps its row, which is how its sign-in page is reached again); pointing the app at another server does the same and leaves every other profile alone.
 - A profile that is not active writes its three credential keys under `<id>`; the active profile's live in the keys above.
 - Profiles are deduplicated by server (or Invidious instance) and username, case-insensitively.
 
-**Done — per-profile storage and the switcher.** Settings → Account lists the saved profiles (an avatar, the label, the server); tapping one switches to it, and each row has a delete button with an inline confirmation. It is the same panel on phone and tablet, because the settings sidebar becomes a horizontal strip there. There is no PIN yet.
+**Done — per-profile storage and the switcher.** Settings → Account lists the saved profiles (an avatar, the account's name, the server); tapping one switches to it, and each row has a delete button with an inline confirmation. The account in use is always listed, even before the server has named it. It is the same panel on phone and tablet, because the settings sidebar becomes a horizontal strip there. There is no PIN yet.
 
 - **Namespacing.** `createStorage()` now prefixes every key with `<profileId>:` and profile #1's prefix is empty, so a single-account install keeps the keys it always had. The registry, the active profile and the device settings that must survive a switch (which server, insecure requests, updates, native share, title bar) go through `createGlobalStorage()` instead. `profilesNamespaceKeys` in `stores/storage.ts` lists every namespaced key, and `test/profiles-storage-keys.test.ts` fails when a store is added without it.
 - **Switch.** `switchProfile()` in `auth.ts` clears caches, the player, the queued videos and the YouTube.js session, saves the outgoing credentials in its slot, loads the incoming ones into the live keys, sets the namespace, and reloads. The stores are created at import time and cannot be re-pointed, so the reload is what makes the switch atomic. The server session is untouched: no logout, no re-login, no server change.
 - **Local database.** `localDb` stays the single instance of the page. `profileDbName()` reserves the name `materialious` for profile #1 and `materialious-<id>` for the others, but the open instance is not yet created per profile, so local subscriptions and favourites are still shared by the profiles on a device.
 - **Removal.** Deleting a profile erases its credentials, its namespaced settings and its local database, then reloads. Deleting the profile in use hands the device to the next saved profile that still has credentials, or signs it out.
 
+**Done — adding an account.** "Add account", under the list, signs in to another account without signing out of the one in use; "Sign out" leaves every other profile saved.
+
+- **Add.** `addAccount()` in `auth.ts` reserves a free profile id (never profile #1's), records it as pending in `localStorage`, points the storage namespace at it with `setStorageNamespace()` — as a switch does — and reloads onto the sign-in page. Nothing in the registry changes yet, and the account in use keeps the live keys, so it is never signed out. `allocateProfileId()` in `profiles/pending.ts` is the pure part.
+- **Sign-in.** While a sign-in is pending, the login page (password, Invidious password, Invidious token callback) saves the new credentials in the reserved id's slot through `placeSignedInCredential()`, never in the live keys, and then runs `finishAddingAccount()`: the outgoing profile is persisted to its own slot, the new credentials are loaded into the live keys, the namespace is set, and `registerSignedInProfile()` lists the account under the reserved id. `persistActiveCredentials()` therefore still runs in the page reloaded onto the reserved id, which is what keeps the account in use intact when the sign-in is abandoned.
+- **Cancel.** The login page shows Cancel while a sign-in is pending, and leaving the page counts as one: `cancelAddingAccount()` deletes the reserved id's credentials and namespaced settings and returns to the settings page the sign-in started from. The previous profile remains active, with its live credentials untouched, and no empty row is left behind.
+- **Sign out.** "Sign out" (the same `logout` as the button under the list) ends the active account's session only — profile #1 keeps its row, other profiles keep their credentials and their rows. When another saved profile exists the device switches to it (`loadProfileCredentials()`, then a reload); otherwise it goes to the sign-in page. The server-side `DELETE /api/user/logout` still applies to the account signing out.
+- **Switching.** `switchProfile()` saves the outgoing credentials to its own slot and loads the incoming ones into the live keys before reloading, so going back and forth between two accounts never asks for a password twice.
+
 What is left, in the order the design report recommends:
 
 1. a per-profile Dexie instance (legacy name for profile #1) instead of the single shared one;
 2. per-profile secure-storage prefixes on Android (`SecureStorage.setKeyPrefix`) — the namespace above already separates the keys the app writes, so this is about the keystore layout;
-3. Quick Connect into a new profile instead of overwriting the current account;
-4. the optional PIN (option B of the report), and logout split into "switch profile" and "sign out this profile".
+3. Quick Connect into a new profile instead of overwriting the current account (`addAccount()` already reserves the profile; the receiver would have to save into it);
+4. the optional PIN (option B of the report).
 
 ### Tests
 
-`npm test` runs the `shared` package's tests and then `node --test test/`. The plain Node runner cannot read TypeScript, so `test/typescript-source.mjs` is loaded with `--import` and resolves `.js`-style relative imports to their `.ts` sources. Modules that are tested must not import `svelte/store`, SvelteKit or the browser: the pure logic lives in `src/lib/profiles/registry.ts` and `src/lib/profiles/credentialKeys.ts`, and `src/lib/profiles/store.ts` is the thin layer that talks to storage. The same holds for `src/lib/server/mediaTicket.ts` (the tickets' format) and `src/lib/server/castMediaRules.ts` (what a ticket may reach; tested in `test/cast-media-rules.test.ts`, including the SSRF cases). The key and the configured instances live in `castTicketKey.ts`, which reads SvelteKit env; `test/proxy-refactor.test.ts` pins the general proxy's forwarded and response headers, since its helpers now live in `proxyTarget.ts` and are shared.
+`npm test` runs the `shared` package's tests and then `node --test test/`. The plain Node runner cannot read TypeScript, so `test/typescript-source.mjs` is loaded with `--import` and resolves `.js`-style relative imports to their `.ts` sources. Modules that are tested must not import `svelte/store`, SvelteKit or the browser: the pure logic lives in `src/lib/profiles/registry.ts`, `src/lib/profiles/credentialKeys.ts` and `src/lib/profiles/pending.ts`, and `src/lib/profiles/store.ts` is the thin layer that talks to storage. `test/profiles-add-account.test.ts` covers the add/sign-out flows as the registry writes they are: id allocation, the list after a successful sign-in, after a cancel, and after a sign-out with another profile left. The same holds for `src/lib/server/mediaTicket.ts` (the tickets' format) and `src/lib/server/castMediaRules.ts` (what a ticket may reach; tested in `test/cast-media-rules.test.ts`, including the SSRF cases). The key and the configured instances live in `castTicketKey.ts`, which reads SvelteKit env; `test/proxy-refactor.test.ts` pins the general proxy's forwarded and response headers, since its helpers now live in `proxyTarget.ts` and are shared.
 
 ## Make the package public once
 
