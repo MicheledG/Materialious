@@ -19,22 +19,21 @@ const PROXY_TOKEN = 'x'.repeat(43);
  * @typedef {{ requests: ProxiedRequest[], proxyOutput: string }} ChildResult
  */
 
-/** The script the child runs: it loads the proxy and drives it. @returns {string} */
-function driverSource() {
-	return `
-const [entry, port, proxyToken] = process.argv.slice(1);
+/** Everything a scenario's child needs: a fake bridge, the proxy, and helpers. */
+const PRELUDE = `
+const [entry, port, scenario, scenarioToken] = process.argv.slice(1);
+const proxyToken = 'x'.repeat(43);
 const http = require('http');
 const { EventEmitter } = require('events');
 
 // A minimal Capacitor bridge: what index.js expects from the native side.
 const channel = new EventEmitter();
 channel.post = () => {};
+const proxyBridge = { app: { datadir: () => require('os').tmpdir() }, channel };
 const Module = require('module');
 const load = Module._load;
 Module._load = function (request, ...rest) {
-	if (request === 'bridge') {
-		return { app: { datadir: () => require('os').tmpdir() }, channel };
-	}
+	if (request === 'bridge') return proxyBridge;
 	return load.call(this, request, ...rest);
 };
 require(entry);
@@ -78,7 +77,10 @@ function upstream(onRequest) {
 		server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
 	);
 }
+`;
 
+/** A session the runtime has: the page's handshake landed, and so did the sign-in. */
+const BEARER_SCENARIO = `
 (async () => {
 	let lastHeaders;
 	const backend = await upstream((headers) => (lastHeaders = headers));
@@ -123,11 +125,48 @@ function upstream(onRequest) {
 	process.exit(1);
 });
 `;
-}
 
-/** @returns {Promise<ChildResult>} */
-function runChild(entry) {
-	const args = ['-e', driverSource(), '--', entry, String(PROXY_PORT), PROXY_TOKEN];
+/**
+ * A runtime that lost its session: the Node process was started again under a
+ * live page, which sent its handshake long ago. The page answers
+ * proxy-session-required with that same handshake, its token persisted.
+ */
+const RESTORE_SCENARIO = `
+(async () => {
+	const backend = await upstream(() => {});
+	const backendOrigin = 'http://127.0.0.1:' + backend.port;
+	const proxyHeaders = { 'x-materialious-session': proxyToken };
+
+	await waitForProxy();
+	// A second load of the runtime the page is still showing: a new process.
+	const posts = [];
+	const originalPost = channel.post;
+	channel.post = (eventName, data) => {
+		posts.push({ eventName, data });
+		if (eventName === 'proxy-session-required') {
+			// The page answers with the token it already holds.
+			setTimeout(() => channel.emit('refresh-proxy-session', proxyToken), 100);
+		}
+	};
+	channel.emit('set-materialious-session', backendOrigin, 'secret-token');
+
+	const early = await proxyGet(backendOrigin + '/api/v1/videos/early', proxyHeaders);
+
+	console.log('RESULT ' + JSON.stringify({ early, posts: posts.map((post) => post.eventName) }));
+	backend.server.close();
+	process.exit(0);
+})().catch((error) => {
+	console.error(error);
+	process.exit(1);
+});
+`;
+
+function driverSource(scenario) {
+	return PRELUDE + scenario;
+}
+/** @returns {Promise<Record<string, unknown> & { proxyOutput: string }>} */
+function runChild(entry, scenario) {
+	const args = ['-e', driverSource(scenario), '--', entry, String(PROXY_PORT), PROXY_TOKEN];
 	return new Promise((resolve, reject) => {
 		const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
 		let out = '';
@@ -147,14 +186,15 @@ function runChild(entry) {
 				.split('\n')
 				.filter((value) => !value.startsWith('RESULT '))
 				.join('\n');
-			resolve({ requests: result.requests, proxyOutput: proxyOutput + err });
+			resolve({ ...result, proxyOutput: proxyOutput + err });
 		});
 	});
 }
 
+const entry = fileURLToPath(new URL('../static/nodejsAndroid/index.js', import.meta.url));
+
 test('the Android proxy sends the session bearer to the backend origin only', async () => {
-	const entry = fileURLToPath(new URL('../static/nodejsAndroid/index.js', import.meta.url));
-	const { requests, proxyOutput } = await runChild(entry);
+	const { requests, proxyOutput } = await runChild(entry, BEARER_SCENARIO);
 
 	const [first, second, otherOrigin, lookalike] = requests;
 	assert.equal(first.status, 200);
@@ -171,4 +211,12 @@ test('the Android proxy sends the session bearer to the backend origin only', as
 
 	// The token is never logged.
 	assert.equal(proxyOutput.includes('secret-token'), false);
+});
+
+test('a runtime that lost its session asks the page, and serves what it restores', async () => {
+	const { early, posts } = await runChild(entry, RESTORE_SCENARIO);
+
+	// Held for the page's answer, not refused for the rest of the page's life.
+	assert.equal(early, 200);
+	assert.ok(posts.includes('proxy-session-required'));
 });

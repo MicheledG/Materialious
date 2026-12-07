@@ -3,13 +3,13 @@ package us.materialio.app;
 import android.os.Bundle;
 import android.app.PictureInPictureParams;
 import android.content.res.Configuration;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebSettings;
-import android.util.Rational;
 
 
 import com.getcapacitor.BridgeActivity;
@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
 
     private volatile boolean pictureInPicturePlaybackActive = false;
     private volatile boolean automaticPictureInPictureEnabled = true;
+    private final PictureInPictureSource pictureInPictureSource = new PictureInPictureSource();
 
     public void setAutomaticPictureInPictureEnabled(boolean enabled) {
         automaticPictureInPictureEnabled = enabled;
@@ -34,10 +35,37 @@ public class MainActivity extends BridgeActivity {
         updatePictureInPictureParams();
     }
 
+    /** The video's place in the WebView, in CSS pixels, as the page measured it. */
+    public void setPictureInPictureSourceRect(float left, float top, float width, float height) {
+        pictureInPictureSource.set(left, top, width, height);
+        updatePictureInPictureParams();
+    }
+
+    public void clearPictureInPictureSourceRect() {
+        pictureInPictureSource.clear();
+        updatePictureInPictureParams();
+    }
+
+    public void setPictureInPictureAspectRatio(float aspectRatio) {
+        pictureInPictureSource.setAspectRatio(aspectRatio);
+        updatePictureInPictureParams();
+    }
+
+    /** The window shows the video and nothing else, at the video's own ratio. */
+    private PictureInPictureParams.Builder pictureInPictureParams() {
+        PictureInPictureParams.Builder params = new PictureInPictureParams.Builder()
+                .setAspectRatio(pictureInPictureSource.aspectRatio());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            Rect sourceRect = webView != null ? pictureInPictureSource.sourceRect(webView) : null;
+            if (sourceRect != null) params.setSourceRectHint(sourceRect);
+        }
+        return params;
+    }
+
     private void updatePictureInPictureParams() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            PictureInPictureParams.Builder params = new PictureInPictureParams.Builder()
-                    .setAspectRatio(new Rational(16, 9));
+            PictureInPictureParams.Builder params = pictureInPictureParams();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 params.setAutoEnterEnabled(pictureInPicturePlaybackActive && automaticPictureInPictureEnabled);
             }
@@ -84,9 +112,7 @@ public class MainActivity extends BridgeActivity {
     public void onUserLeaveHint() {
         super.onUserLeaveHint();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && pictureInPicturePlaybackActive && automaticPictureInPictureEnabled) {
-            enterPictureInPictureMode(new PictureInPictureParams.Builder()
-                    .setAspectRatio(new Rational(16, 9))
-                    .build());
+            enterPictureInPictureMode(pictureInPictureParams().build());
         }
     }
 

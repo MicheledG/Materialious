@@ -60,6 +60,11 @@
 	import { registerHlsTransmuxer } from '#lib/player/hls';
 	import { registerSessionBearerFilter } from '#lib/player/sessionBearer';
 	import { buildSessionBearer } from '#lib/api/invidious/request';
+	import { getNativeProxyToken } from '#lib/nativeProxyAuth';
+	import { proxiedMediaUrl } from '#lib/nativeProxyAuth.pure';
+	import { pipLayout, type VideoRect } from '#lib/android/pictureInPicture';
+	import { hasMissedStall, remainingStallMs, stallElapsedMs } from '#lib/player/stallWatchdog';
+	import { corsProxyUrl } from '#lib/fetchProxy';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
@@ -92,6 +97,8 @@
 		// Android TV: keeps the control bar on screen while the page has focus inside it.
 		holdControls?: boolean;
 		playerIsPip?: boolean;
+		// The Android picture-in-picture window is showing this player.
+		isAndroidPictureInPicture?: boolean;
 		// Lets the TV page reach the Shaka instance for its settings panel.
 		onShakaPlayer?: (player: shaka.Player | undefined) => void;
 		onYouTubeEmbedChange?: (active: boolean) => void;
@@ -104,6 +111,7 @@
 		data,
 		isEmbed = false,
 		playerIsPip = false,
+		isAndroidPictureInPicture = false,
 		playerElement = $bindable(undefined),
 		currentTime = $bindable(0),
 		userManualSeeking = $bindable(false),
@@ -139,7 +147,7 @@
 	let keepAwakeSupported = $state(false);
 
 	async function requestKeepAwake() {
-		if (!keepAwakeSupported) return;
+		if (!keepAwakeSupported || isAndroidPictureInPicture) return;
 		try {
 			await KeepAwake.keepAwake();
 		} catch {
@@ -154,6 +162,22 @@
 		} catch {
 			// Continue regardless
 		}
+	}
+
+	/**
+	 * A page left in the background is frozen, and with it every timer and
+	 * follow-up request: what comes back is a player that was playing when it
+	 * stopped. The watchdog reads nothing while the page is hidden, so a
+	 * playback that was running is watched from now on — not dated from before
+	 * the freeze — and recovers only if it stays still (see checkForStall).
+	 */
+	function resumeAfterSuspend() {
+		if (isDestroyed || embed || !playerElement || !player || document.hidden) return;
+		if (pictureInPictureNeedsResync) {
+			pictureInPictureNeedsResync = false;
+			updateAndroidPictureInPicture();
+		}
+		showPlayerUI();
 	}
 
 	type PlaybackErrorSource = 'sabr' | 'invidious' | 'youtubejs' | 'youtubeEmbed' | 'unknown';
@@ -241,7 +265,23 @@
 
 		// This page only plays a media file through a manifest; without one
 		// the element sits on Shaka's now departed MediaSource.
-		if (!source.mimeType.startsWith('application/dash')) playerElement.src = source.url;
+		if (source.mimeType.startsWith('application/dash')) return;
+		void elementSource(source.url).then((src) => {
+			// A source without the proxy session would be refused, not played.
+			if (!src || !playerElement || isDestroyed) return;
+			playerElement.src = src;
+		});
+	}
+
+	/**
+	 * A URL for the media element to fetch itself, carrying the Android proxy
+	 * session in its path: that request is made outside the page, so it never
+	 * passes through Shaka's filter to get the header.
+	 */
+	async function elementSource(url: string): Promise<string | undefined> {
+		if (Capacitor.getPlatform() !== 'android') return url;
+		const token = await getNativeProxyToken();
+		return proxiedMediaUrl(url, corsProxyUrl, true, token);
 	}
 
 	// A receiver cannot be given the MediaSource Shaka owns. Once it is
@@ -251,10 +291,14 @@
 		const remote = (event.target as HTMLMediaElement & { remote?: { state?: string } }).remote;
 		if (remote?.state !== 'connected' || !ticketedSource || !playerElement) return;
 		if (playerElement.src.startsWith(ticketedSource.url)) return;
+		const url = ticketedSource.url;
 		stopStallWatchdog();
 		loadController?.abort();
-		playerElement.src = ticketedSource.url;
-		void playerElement.play().catch(() => undefined);
+		void elementSource(url).then((src) => {
+			if (!src || !playerElement || isDestroyed) return;
+			playerElement.src = src;
+			void playerElement.play().catch(() => undefined);
+		});
 	}
 	let sabrSegmentActive = false;
 	let sabrSegmentActivityAt = 0;
@@ -269,7 +313,10 @@
 
 	let stallWatchdogInterval: ReturnType<typeof setInterval> | undefined;
 	let stallWatchdogLastTime = 0;
-	let stallWatchdogLastProgress = Date.now();
+	// When playback last moved, on the wall clock and on the timer clock; the
+	// two only part while the page is frozen.
+	let stallWatchdogWallStart = Date.now();
+	let lastTimerProgress = performance.now();
 	let stallRecoveryAttempts = 0;
 	let stallRecoveryInProgress = false;
 	let lastStallRecoveryAt = 0;
@@ -296,8 +343,78 @@
 	let playerVideoEndTimePretty: string = $state('');
 	let playerIsFullscreen = $state(false);
 	let playerInitalInteract = $state(true);
-	let isAndroidPictureInPicture = $state(false);
 	let pictureInPictureListener: { remove: () => Promise<void> } | undefined;
+	let pictureInPictureRatio = $state(16 / 9);
+	let pictureInPictureConsumeSaved = false;
+	// The page was suspended before it could say where its video is, and the
+	// window fell back to the whole WebView: measure it once it is visible.
+	let pictureInPictureNeedsResync = false;
+
+	function updateAndroidPictureInPicture() {
+		if (Capacitor.getPlatform() !== 'android' || isEmbed) return;
+		// The page is entered frozen: what it measured while visible is what
+		// the window opens onto.
+		if (pictureInPictureConsumeSaved) {
+			pictureInPictureConsumeSaved = false;
+			return;
+		}
+		void syncAndroidPictureInPicture(playerIsPip);
+	}
+
+	async function syncAndroidPictureInPicture(inPipWindow: boolean) {
+		const layout = pipLayout(videoRectInWebView(), window.innerWidth, window.innerHeight);
+		// Outside the window the ratio is the video's own, its place wherever
+		// the page puts it; inside, it is precisely what the window shows.
+		const video = playerElement as HTMLVideoElement | undefined;
+		const sourceRect = inPipWindow && video?.videoWidth ? layout.sourceRect : null;
+		pictureInPictureRatio = video?.videoWidth
+			? video.videoWidth / video.videoHeight
+			: layout.aspectRatio;
+		try {
+			await AndroidPictureInPicture.setSourceRect({
+				rect: sourceRect,
+				aspectRatio: pictureInPictureRatio
+			});
+		} catch {
+			// The window keeps the bounds it had; the next change re-sends them.
+		}
+	}
+
+	/**
+	 * The playing video's place in the WebView, in CSS pixels from its
+	 * top-left; the geometry the window is sized and clipped by is `pipLayout`.
+	 */
+	function videoRectInWebView(): VideoRect | null {
+		const rect = playerElement?.getBoundingClientRect();
+		if (!rect) return null;
+		return {
+			left: rect.left + window.scrollX,
+			top: rect.top + window.scrollY,
+			width: rect.width,
+			height: rect.height
+		};
+	}
+
+	// While the app is in the window the page shows the video alone, whole and
+	// unscrolled, so the rectangle the window shows is the video and nothing else.
+	$effect(() => {
+		const page = document.documentElement;
+		const body = document.body;
+		page.classList.toggle('android-pip-page', isAndroidPictureInPicture);
+		body.classList.toggle('android-pip-page', isAndroidPictureInPicture);
+		// The page's own scroller, the one the window reads its sliding from.
+		const pageScroller = document.getElementById('main-content');
+		pageScroller?.classList.toggle('android-pip-main', isAndroidPictureInPicture);
+		if (isAndroidPictureInPicture) {
+			pageScroller?.scrollTo(0, 0);
+			requestAnimationFrame(() => updateAndroidPictureInPicture());
+		}
+		return () => {
+			page.classList.remove('android-pip-page');
+			body.classList.remove('android-pip-page');
+			pageScroller?.classList.remove('android-pip-main');
+		};
+	});
 
 	const playerVolumeSlider = new Slider({
 		onValueChange: (volumeToSet) => {
@@ -694,12 +811,18 @@
 		reportPlaybackError(currentPlaybackErrorSource(), error);
 	}
 
+	/** Forgets the current progress: the next check starts its stall clock afresh. */
+	function markStallWatchdogProgress() {
+		stallWatchdogWallStart = Date.now();
+		lastTimerProgress = performance.now();
+	}
+
 	function startStallWatchdog() {
 		if (isDestroyed) return;
 		if (stallWatchdogInterval) clearInterval(stallWatchdogInterval);
 
 		stallWatchdogLastTime = playerElement?.currentTime ?? 0;
-		stallWatchdogLastProgress = Date.now();
+		markStallWatchdogProgress();
 		stallWatchdogInterval = setInterval(checkForStall, STALL_CHECK_INTERVAL_MS);
 	}
 
@@ -720,30 +843,32 @@
 			return;
 
 		if (playerElement.paused || playerElement.seeking || playerElement.ended) {
-			stallWatchdogLastProgress = Date.now();
+			markStallWatchdogProgress();
 			return;
 		}
 
 		if (document.visibilityState !== 'visible' || navigator.onLine === false) {
-			stallWatchdogLastProgress = Date.now();
+			markStallWatchdogProgress();
 			return;
 		}
 
 		if (sabrAdapter?.isBackingOff()) {
-			stallWatchdogLastProgress = Date.now();
+			markStallWatchdogProgress();
 			return;
 		}
 
 		const now = Date.now();
+		const timerNow = performance.now();
 		const currentTime = playerElement.currentTime;
 
-		if (Math.abs(currentTime - stallWatchdogLastTime) > 0.05) {
-			stallWatchdogLastTime = currentTime;
-			stallWatchdogLastProgress = now;
-
-			if (now - lastStallRecoveryAt > 10_000) {
-				stallRecoveryAttempts = 0;
-			}
+		// A page that was frozen has stopped this timer but not the wall clock:
+		// a stall it recorded before the freeze was never watched, and its age
+		// must not end it the moment the page returns.
+		if (hasMissedStall(now - stallWatchdogWallStart, timerNow - lastTimerProgress)) {
+			stallWatchdogWallStart = now;
+			lastTimerProgress = timerNow;
+			sabrSegmentActive = false;
+			sabrSegmentActivityAt = 0;
 			return;
 		}
 
@@ -753,11 +878,29 @@
 				playerIsBuffering ||
 				playerElement.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) &&
 			!sabrSegmentActive;
-		const lastProgress = idleSabr
-			? Math.max(stallWatchdogLastProgress, sabrSegmentActivityAt)
-			: stallWatchdogLastProgress;
-		if (now - lastProgress < (idleSabr ? IDLE_SABR_STALL_TIMEOUT_MS : STALL_TIMEOUT_MS)) return;
 
+		if (Math.abs(currentTime - stallWatchdogLastTime) > 0.05) {
+			stallWatchdogLastTime = currentTime;
+			stallWatchdogWallStart = now;
+			lastTimerProgress = timerNow;
+
+			if (now - lastStallRecoveryAt > 10_000) {
+				stallRecoveryAttempts = 0;
+			}
+			return;
+		}
+
+		// A session still delivering segments has not stalled: only playback
+		// stands still, and rebuilding the session for that loses the buffer.
+		const fromTimer = stallElapsedMs(lastTimerProgress, timerNow);
+		const elapsed =
+			sabrAdapter && !idleSabr && sabrSegmentActivityAt
+				? Math.min(fromTimer, stallElapsedMs(sabrSegmentActivityAt, timerNow))
+				: fromTimer;
+		const timeout = idleSabr ? IDLE_SABR_STALL_TIMEOUT_MS : STALL_TIMEOUT_MS;
+		if (remainingStallMs(timeout, elapsed) > 0) return;
+
+		markStallWatchdogProgress();
 		void recoverFromStall(idleSabr);
 	}
 
@@ -768,7 +911,7 @@
 		stallRecoveryInProgress = true;
 		stallRecoveryAttempts++;
 		lastStallRecoveryAt = Date.now();
-		stallWatchdogLastProgress = Date.now();
+		markStallWatchdogProgress();
 
 		console.warn(`[Player] Playback stalled, recovery attempt ${stallRecoveryAttempts}`);
 
@@ -794,7 +937,7 @@
 			}
 		} finally {
 			stallRecoveryInProgress = false;
-			stallWatchdogLastProgress = Date.now();
+			markStallWatchdogProgress();
 			stallWatchdogLastTime = playerElement?.currentTime ?? 0;
 		}
 	}
@@ -953,8 +1096,11 @@
 						);
 						return;
 					}
-					await player.load(data.video.hlsUrl + '?local=true');
-					loadedSource = data.video.hlsUrl + '?local=true';
+					// No Shaka filter guards this one: the Android proxy session
+					// goes in the path.
+					const hlsUrl = data.video.hlsUrl + '?local=true';
+					await player.load((await elementSource(hlsUrl)) ?? hlsUrl);
+					loadedSource = hlsUrl;
 				}
 			}
 		} catch (error) {
@@ -1363,16 +1509,30 @@
 		keepAwakeSupported = isSupported;
 
 		document.addEventListener('visibilitychange', async () => {
-			if (document.visibilityState === 'visible' && !playerElement?.paused) {
-				await requestKeepAwake();
-			}
+			if (document.visibilityState !== 'visible') return;
+			if (!playerElement?.paused) await requestKeepAwake();
+			resumeAfterSuspend();
 		});
 
 		if (Capacitor.getPlatform() === 'android' && !isAndroidTv()) {
+			// The window is a window onto the page: entering and leaving it
+			// means the page is about to be frozen or just came back.
+			document.addEventListener('freeze', () => updateAndroidPictureInPicture());
+			window.addEventListener('resize', () => updateAndroidPictureInPicture());
+			if (window.visualViewport) {
+				window.visualViewport.addEventListener('resize', () => updateAndroidPictureInPicture());
+			}
 			pictureInPictureListener = await AndroidPictureInPicture.addListener(
 				'pictureInPictureModeChanged',
 				({ isInPictureInPictureMode }) => {
 					isAndroidPictureInPicture = isInPictureInPictureMode;
+					// Leaving the window, the page is visible and measures
+					// itself. Entering it comes with the layout changes the
+					// effect below acts on, and those send the video's place
+					// before the page freezes.
+					pictureInPictureConsumeSaved = isInPictureInPictureMode;
+					if (isInPictureInPictureMode && document.hidden) pictureInPictureNeedsResync = true;
+					updateAndroidPictureInPicture();
 					if (!page.url.pathname.includes('/watch'))
 						goto(resolve('/(app)/watch/[slug]', { slug: data.video.videoId }));
 				}
@@ -1738,6 +1898,7 @@
 	id="player-container"
 	class:contain-video={!isAndroidTv()}
 	class:full-window={$playerIsInWindowFullscreen || isAndroidPictureInPicture}
+	class:android-pip={isAndroidPictureInPicture}
 	class:tv-contain-video={isAndroidTv()}
 	class:audio-only={audioOnly}
 	class:hide-cursor={!showControls && !audioOnly}
@@ -2009,6 +2170,48 @@
 		max-height: none !important;
 		max-width: none !important;
 		height: 100dvh;
+	}
+
+	/*
+	 * The picture-in-picture window is a window onto the page, painted edge to
+	 * edge: anything else painting in the video's rectangle — the page's
+	 * background, a control, the site's own rounding — shows as a band or a
+	 * corner beside the video. The window shows the video alone, the page
+	 * becomes exactly the video, and the player is its whole width.
+	 */
+	:global(html.android-pip-page),
+	:global(body.android-pip-page) {
+		background-color: black !important;
+	}
+
+	.full-window.android-pip {
+		/* The page's own scroller is what the window reads its sliding from. */
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 2147483647;
+		width: 100vw;
+		height: 100vh;
+		overflow: hidden;
+		background-color: black;
+		border-radius: 0;
+	}
+
+	.android-pip video,
+	.android-pip video[poster] {
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		object-fit: contain;
+		background-color: black;
+	}
+
+	/* The page is scrolled to its top and its chrome is gone: it is the video. */
+	:global(#main-content.android-pip-main) {
+		padding-left: 0 !important;
+		padding-right: 0 !important;
+		background-color: black !important;
 	}
 
 	#player-controls {

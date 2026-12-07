@@ -10,9 +10,17 @@ import {
 	authTokenStore,
 	materialiousBackendStore
 } from '#lib/stores';
+import { proxiedMediaUrl } from './nativeProxyAuth.pure';
+
+export { proxiedMediaUrl };
 
 const TOKEN_KEY = 'androidProxySessionToken';
 const TOKEN_HEADER = 'X-Materialious-Session';
+
+// The native side's ask, mirrored from static/nodejsAndroid/sessionHandshake.js.
+// The page answers it with `refresh-proxy-session` and the persisted token.
+const SESSION_REQUIRED_EVENT = 'proxy-session-required';
+const SESSION_REFRESH_EVENT = 'refresh-proxy-session';
 
 let provisionedToken: Promise<string> | undefined;
 
@@ -24,7 +32,8 @@ async function waitForNode(): Promise<void> {
 	}
 }
 
-async function provisionToken(): Promise<string> {
+/** The persisted proxy token, generated on first use and kept across launches. */
+async function persistedToken(): Promise<string> {
 	await sodium.ready;
 	await secureStorageReady;
 	let token = await SecureStorage.getItem(TOKEN_KEY);
@@ -33,6 +42,37 @@ async function provisionToken(): Promise<string> {
 		token = sodium.to_base64(sodium.randombytes_buf(32), sodium.base64_variants.URLSAFE_NO_PADDING);
 		await SecureStorage.setItem(TOKEN_KEY, token);
 	}
+
+	return token;
+}
+
+/**
+ * The token belongs to the page, not to a runtime process: the native side can
+ * start again under a live page (the process trimmed in the background) and
+ * comes back without it. The runtime asks with `proxy-session-required`, and
+ * the page answers with the token it already holds.
+ */
+async function answerSessionRequired(message: unknown): Promise<void> {
+	const event = message as { eventName?: string };
+	if (event?.eventName !== SESSION_REQUIRED_EVENT) return;
+	const token = await persistedToken();
+	await waitForNode();
+	await Nodejs.send({ eventName: SESSION_REFRESH_EVENT, args: [token] });
+}
+
+let sessionAsksListener: Promise<{ remove: () => Promise<void> }> | undefined;
+
+function listenForSessionAsks(): Promise<{ remove: () => Promise<void> }> {
+	sessionAsksListener ??= Nodejs.addListener('message', (event) => {
+		void answerSessionRequired(event).catch(() => {
+			// The runtime asks again, at its own pace, on the next request.
+		});
+	});
+	return sessionAsksListener;
+}
+
+async function provisionToken(): Promise<string> {
+	const token = await persistedToken();
 
 	await waitForNode();
 
@@ -52,6 +92,7 @@ async function provisionToken(): Promise<string> {
 		args: [token, requestId, get(interfaceAllowInsecureRequests)]
 	});
 	await acknowledged;
+	await listenForSessionAsks();
 	return token;
 }
 

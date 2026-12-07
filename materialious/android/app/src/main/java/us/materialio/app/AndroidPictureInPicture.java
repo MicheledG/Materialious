@@ -31,4 +31,32 @@ public class AndroidPictureInPicture extends Plugin {
         }
         call.resolve(new JSObject());
     }
+
+    /**
+     * The video's place in the WebView (CSS pixels, as the page measures it) and
+     * the window's aspect ratio. The page re-sends it as its layout changes.
+     */
+    @PluginMethod
+    public void setSourceRect(PluginCall call) {
+        if (!(getActivity() instanceof MainActivity)) {
+            call.resolve(new JSObject());
+            return;
+        }
+        MainActivity activity = (MainActivity) getActivity();
+        JSObject rect = call.getObject("rect");
+        if (rect == null) {
+            activity.clearPictureInPictureSourceRect();
+        } else {
+            activity.setPictureInPictureSourceRect(
+                    rect.optDouble("left", 0),
+                    rect.optDouble("top", 0),
+                    rect.optDouble("width", 0),
+                    rect.optDouble("height", 0));
+        }
+        Double aspectRatio = call.getDouble("aspectRatio");
+        if (aspectRatio != null && aspectRatio.doubleValue() > 0) {
+            activity.setPictureInPictureAspectRatio((float) aspectRatio.doubleValue());
+        }
+        call.resolve(new JSObject());
+    }
 }

@@ -164,7 +164,8 @@
 		if (playerIsPip) {
 			playerIsInWindowFullscreen.set(false);
 		}
-		requestAnimationFrame(() => resetScroll());
+		// The window shows the playing video whole; the page keeps its place.
+		if (!isAndroidPictureInPicture) requestAnimationFrame(() => resetScroll());
 	});
 
 	$effect(() => {
@@ -715,6 +716,7 @@
 		onfocusin={(event) => (lastMainFocus = event.target as HTMLElement)}
 		class="responsive max root"
 		class:full-window-main={$playerIsInWindowFullscreen}
+		class:android-pip-main={isAndroidPictureInPicture}
 	>
 		{#if $playerLoadingStore && !$playerState}
 			<div class="grid">
@@ -748,7 +750,7 @@
 					<div class="pip-info">
 						<div class="player" bind:this={playerActiveArea}>
 							{#key activePlayer.data.video.videoId}
-								<Player data={activePlayer.data} {playerIsPip} />
+								<Player data={activePlayer.data} {playerIsPip} {isAndroidPictureInPicture} />
 							{/key}
 							{#if playerIsPip}
 								<a
@@ -771,14 +773,17 @@
 			</div>
 		{/if}
 
-		{#await navigating.complete}
-			<PageLoading />
-			<!-- eslint-disable-next-line  @typescript-eslint/no-unused-vars -->
-		{:then _}
-			{@render children?.()}
-		{/await}
+		<!-- The picture-in-picture window shows the player and nothing else. -->
+		{#if !isAndroidPictureInPicture}
+			{#await navigating.complete}
+				<PageLoading />
+				<!-- eslint-disable-next-line  @typescript-eslint/no-unused-vars -->
+			{:then _}
+				{@render children?.()}
+			{/await}
 
-		<Toast />
+			<Toast />
+		{/if}
 	</main>
 
 	{#if showWatchParty && watchPartySupported}
@@ -793,6 +798,22 @@
 <style>
 	.hide-element {
 		display: none !important;
+	}
+
+	/*
+	 * The picture-in-picture window shows the playing video alone, painted edge
+	 * to edge: the page around it would show as a band beside the window's
+	 * rounded video surface. The player page only, as the normal layout goes.
+	 */
+	main.android-pip-main {
+		max-width: none;
+		padding: 0;
+		background-color: black;
+	}
+
+	main.android-pip-main > .grid > * {
+		width: 100%;
+		max-width: none;
 	}
 
 	.electron-drag {

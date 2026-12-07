@@ -6,6 +6,11 @@ const { pipeline } = require('stream/promises');
 const { Agent, request } = require('undici');
 const { createUndiciFetch, createPoTokenHandler } = require('./poTokenServer');
 const { createDownloadHandler } = require('./downloadServer');
+const {
+	SESSION_REFRESH_EVENT,
+	SESSION_REQUIRED_EVENT,
+	ProxySession
+} = require('./sessionHandshake');
 
 const PORT = 3000;
 const MAX_REDIRECTS = 10;
@@ -16,13 +21,16 @@ const MAX_RESPONSE_HEADER_BYTES = 128 * 1024;
 // Native launch configuration may opt in for development; never changed by HTTP requests.
 const envAllowsInsecureTls = process.env.MATERIALIOUS_ALLOW_INSECURE_TLS === 'true';
 let rejectUnauthorized = !envAllowsInsecureTls;
-let proxySessionToken = null;
+// The page's proxy session (see sessionHandshake.js). Asking the page for it
+// again is repeated here so a request handler can post over the bridge.
+let askForSession = () => {};
+const proxySession = new ProxySession({
+	now: () => Date.now(),
+	askIntervalMs: 3_000
+});
 // Writable app storage for downloads; the temp fallback is only used outside the app.
 let dataDir = path.join(os.tmpdir(), 'materialious-android');
-// The Materialious backend this device is signed in to, and its session token.
-// Held in memory only from the secure bridge, never persisted or logged here.
-let sessionBackendOrigin = null;
-let sessionToken = null;
+const PROXY_TOKEN_HEADER = 'x-materialious-session';
 
 const createAgent = (verifyTls) =>
 	new Agent({
@@ -39,6 +47,10 @@ function getDispatcher() {
 	return insecureAgent;
 }
 
+// How long a request that arrived without a session waits for the page to
+// restore it before it is answered without one.
+const SESSION_HANDSHAKE_WAIT_MS = 3_000;
+
 // TLS exceptions arrive through the Capacitor native bridge, never over HTTP.
 try {
 	const { app, channel } = require('bridge');
@@ -46,9 +58,13 @@ try {
 	channel.on('set-insecure-tls', (isAllowed) => {
 		rejectUnauthorized = !(isAllowed === true || envAllowsInsecureTls);
 	});
+	// The page answers an ask at any time, so accepting one is the same as
+	// accepting the launch handshake.
+	channel.on(SESSION_REFRESH_EVENT, (token) => {
+		proxySession.accept(token);
+	});
 	channel.on('set-proxy-session', (token, requestId, allowInsecureTls) => {
-		if (typeof token !== 'string' || token.length < 40) return;
-		proxySessionToken = token;
+		if (!proxySession.accept(token)) return;
 		// Applied before acknowledging so no proxied request can race the persisted TLS setting.
 		if (typeof allowInsecureTls === 'boolean') {
 			rejectUnauthorized = !(allowInsecureTls || envAllowsInsecureTls);
@@ -56,11 +72,40 @@ try {
 		channel.post('proxy-session-ready', requestId);
 	});
 	channel.on('set-materialious-session', (backend, token) => {
-		sessionBackendOrigin = originOf(backend);
-		sessionToken = typeof token === 'string' && token.length > 0 ? token : null;
+		proxySession.setMaterialiousSession(backend, token);
 	});
+	// The page persists the proxy token and sends it at startup. A runtime
+	// started after that startup handshake (the process trimmed in the
+	// background, the runtime restarted under a live page) has no token, and
+	// every proxied media request would be refused for the rest of the page's
+	// life: ask the page to send it again.
+	askForSession = () => {
+		if (!proxySession.canAskForSession()) return;
+		try {
+			channel.post(SESSION_REQUIRED_EVENT, null);
+		} catch {
+			// The bridge is gone; the next request asks again.
+		}
+	};
 } catch (err) {
 	console.warn('Capacitor bridge unavailable; TLS verification remains enabled.');
+}
+
+function sleep(ms) {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Waits, bounded, for the page to restore a session the runtime has lost. */
+async function waitForSession() {
+	const until = Date.now() + SESSION_HANDSHAKE_WAIT_MS;
+	while (!proxySession.hasToken() && Date.now() < until) await sleep(50);
+	return proxySession.hasToken();
+}
+
+/** Answers a request the page did not restore a session for. */
+function refuseWithoutSession(res) {
+	res.writeHead(401, { 'Content-Type': 'text/plain' });
+	return res.end('Unauthorized Materialious session');
 }
 
 const CORS_HEADERS = [
@@ -128,24 +173,6 @@ const STRIPPED_REQUEST_HEADERS = [
 ];
 const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
 
-function originOf(url) {
-	try {
-		return new URL(url).origin;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * The session bearer a request for `url` must carry, or null: only when the
- * URL is on the signed-in backend's own origin. It is never sent anywhere else.
- */
-function sessionAuthorizationFor(url) {
-	if (!sessionToken || !sessionBackendOrigin) return null;
-	if (originOf(url) !== sessionBackendOrigin) return null;
-	return `Bearer ${sessionToken}`;
-}
-
 function buildUpstreamHeaders(clientHeaders, returnResponseAsJson) {
 	const headers = { ...clientHeaders };
 	if (clientHeaders.__sid_auth) {
@@ -204,6 +231,9 @@ async function proxyRequest(clientReq, clientRes, targetUrl) {
 	let method = clientReq.method;
 	// The client body is streamed through once and can never be replayed.
 	let body = method === 'GET' || method === 'HEAD' ? null : clientReq;
+	// Whether the upstream refuses reads the page's session was not sent for.
+	const isRead = method === 'GET' || method === 'HEAD';
+	let signedByProxy = false;
 	let url = targetUrl;
 
 	try {
@@ -213,8 +243,11 @@ async function proxyRequest(clientReq, clientRes, targetUrl) {
 			// native element's own fetch) get the session here, for the
 			// backend's origin only.
 			if (!headers.authorization && !headers.cookie) {
-				const authorization = sessionAuthorizationFor(url);
-				if (authorization) headers.authorization = authorization;
+				const authorization = proxySession.authorizationFor(url);
+				if (authorization) {
+					headers.authorization = authorization;
+					signedByProxy = true;
+				}
 			}
 			const upstream = await request(url, {
 				method,
@@ -236,7 +269,7 @@ async function proxyRequest(clientReq, clientRes, targetUrl) {
 				}
 				const rewriteToGet =
 					(status === 303 && method !== 'HEAD') ||
-					((status === 301 || status === 302) && method === 'POST');
+					((status === 301 || status === 302) && method !== 'HEAD' && method !== 'GET');
 				if (body !== null && !rewriteToGet) {
 					clientRes.writeHead(502, { 'Content-Type': 'text/plain' });
 					return clientRes.end('Cannot replay streamed request body across redirect');
@@ -244,6 +277,7 @@ async function proxyRequest(clientReq, clientRes, targetUrl) {
 				const nextUrl = new URL(location, url);
 				if (nextUrl.origin !== url.origin) {
 					for (const key of CREDENTIAL_HEADERS) delete headers[key];
+					signedByProxy = false;
 				}
 				if (rewriteToGet) {
 					method = 'GET';
@@ -253,6 +287,15 @@ async function proxyRequest(clientReq, clientRes, targetUrl) {
 				}
 				url = nextUrl;
 				continue;
+			}
+
+			// The reverse proxy cannot show a player where its own session went:
+			// a refusal here (an expired backend sign-in, a rotated proxy
+			// session) would stall playback silently, so say which it was.
+			if ((status === 401 || status === 403) && isRead) {
+				console.warn(
+					`Proxy session refused (${status})${signedByProxy ? ' by the Materialious session' : ''}: ${url.origin}${url.pathname}`
+				);
 			}
 
 			if (returnResponseAsJson) {
@@ -301,7 +344,7 @@ const handlePoTokenRequest = createPoTokenHandler({
 // Videos are downloaded and merged here, never through a Materialious backend.
 const handleDownloadRequest = createDownloadHandler({ dataDir });
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
 	setCorsHeaders(res);
 
 	if (req.method === 'OPTIONS') {
@@ -313,17 +356,15 @@ const server = http.createServer((req, res) => {
 		return res.end();
 	}
 
-	const suppliedToken = req.headers['x-materialious-session'];
-	const suppliedTokenBuffer =
-		typeof suppliedToken === 'string' ? Buffer.from(suppliedToken) : Buffer.alloc(0);
-	const expectedTokenBuffer = proxySessionToken ? Buffer.from(proxySessionToken) : Buffer.alloc(0);
-	if (
-		!proxySessionToken ||
-		suppliedTokenBuffer.length !== expectedTokenBuffer.length ||
-		!crypto.timingSafeEqual(suppliedTokenBuffer, expectedTokenBuffer)
-	) {
-		res.writeHead(401, { 'Content-Type': 'text/plain' });
-		return res.end('Unauthorized Materialious session');
+	if (!proxySession.matches(req.headers[PROXY_TOKEN_HEADER])) {
+		// The handshake the page answers with is asynchronous, and the page it
+		// goes through may itself be reloading: ask it for the session and give
+		// the answer a moment, whatever the request carried.
+		askForSession();
+		await waitForSession();
+		if (!proxySession.matches(req.headers[PROXY_TOKEN_HEADER])) {
+			return refuseWithoutSession(res);
+		}
 	}
 
 	if (req.method === 'POST' && req.url === '/po-token') {

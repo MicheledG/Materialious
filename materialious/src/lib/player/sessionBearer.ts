@@ -23,4 +23,18 @@ export function registerSessionBearerFilter(
 		}
 		request.headers.Authorization = authorization;
 	});
+
+	// A manifest or segment the backend refuses while the player is mid-video
+	// shows as a stall, not an error: which address was refused, and where the
+	// request had got to, is what tells it apart from a dead SABR session.
+	networkingEngine.registerResponseFilter((_type, response) => {
+		if (response.status !== 401 && response.status !== 403) return;
+		const requested = response.originalRequest?.uris[0] ?? response.uri;
+		if (!sessionFor(requested)) return;
+		console.warn('[SessionBearer] Backend refused the session', {
+			status: response.status,
+			requested,
+			redirectedTo: response.uri !== requested ? response.uri : undefined
+		});
+	});
 }
