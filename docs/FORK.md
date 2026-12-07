@@ -13,7 +13,7 @@ The `sync` job is skipped on a push. When it runs and the merge conflicts, it ab
 
 `build-test` builds `materialious/FullDockerfile` for `linux/amd64` and runs `ci/smoke.sh` on it:
 
-- `/api/config` answers 200 and carries a version;
+- `/api/config` answers 200 and carries a version, and the `forkBuild` identity the workflow baked in;
 - without a session every `/api/user/*` route answers 401 and none answers 5xx (the regression that once broke a deployment);
 - the front end answers 200;
 - a user can register, log in, and read its own settings;
@@ -22,6 +22,23 @@ The `sync` job is skipped on a push. When it runs and the merge conflicts, it ab
 `publish` pushes the same image the smoke test ran, tagged `latest`, the `version` from `materialious/package.json`, and `sha-<short sha>`.
 
 If `build-test` or `publish` fails on a scheduled run, an issue labelled `ci-failure` is opened or commented on. Nothing is published in that case, so the deployment keeps running the previous image.
+
+## Which build is running
+
+Every build of this fork says so. The identity is `FORK_BUILD`, in the form `<upstream version>-fork.<short sha> (<UTC build day>)`, for example:
+
+```
+1.19.9-fork.ab12cd3 (2026-12-07)
+```
+
+Where to read it:
+
+- **Settings → About**, under the upstream version line: a "Fork build: 1.19.9-fork.ab12cd3 (2026-12-07)" entry, on the web, the PWA and the Android app alike. An upstream build shows no such entry.
+- **The server**, with `curl`: `curl -s https://<host>/api/config` carries a `"forkBuild"` field next to `"version"`, with the same value. The upstream image answers without it.
+
+The upstream version comes from `materialious/package.json`, so the fork half of the value changes with every build even when upstream has not moved: the short sha is the commit the image or the APK was built from.
+
+How it is set: `vite.config.ts` defines `import.meta.env.FORK_BUILD` (with `FORK_NAME`, "MicheledG fork") at build time. The value is the `FORK_BUILD` environment variable when one is set — the two fork workflows compute it and pass it in, `fork-image.yml` as a Docker build argument for `materialious/FullDockerfile` and `fork-android.yml` through `$GITHUB_ENV` — and otherwise it is computed from `git rev-parse --short=7 HEAD`, the package version and the build day when git is available. With neither, the constant is `undefined` and a build (an upstream checkout, a tarball without `.git`) shows nothing special. The formatting is unit-tested in `materialious/test/fork-build.test.ts`; the value itself is a plain string, so pasting it in a bug report is all a reader needs to find the commit.
 
 ## The published image
 
@@ -35,7 +52,7 @@ It runs like the image described in [DOCKER-FULL](./DOCKER-FULL.md): SQLite by d
 
 `.github/workflows/fork-android.yml` builds a signed APK of the standard edition — no Android TV build, no bundle for Play.
 
-- **Run it.** Push a tag such as `android-v1`, from the Actions tab on the workflow, or with `gh workflow run fork-android.yml`. A tag push publishes a GitHub release named after the tag and attaches the APKs to it; a manual run leaves them as the `android-standard-signed` workflow artifact of that run. The version inside the app comes from `versionName` in `materialious/android/app/build.gradle` (`versionCode` must grow with it for an update to install over the previous build), not from the tag.
+- **Run it.** Push a tag such as `android-v1`, from the Actions tab on the workflow, or with `gh workflow run fork-android.yml`. A tag push publishes a GitHub release named after the tag and attaches the APKs to it; a manual run leaves them as the `android-standard-signed` workflow artifact of that run. The version inside the app comes from `versionName` in `materialious/android/app/build.gradle` (`versionCode` must grow with it for an update to install over the previous build), not from the tag. The build identity, `FORK_BUILD` (see "Which build is running"), comes from `materialious/package.json` and the commit the APK was built from, and appears in Settings → About.
 - **Where the APKs land.** `materialious-universal-signed.apk` runs on any phone or tablet; `materialious-arm64-v8a-signed.apk` is the smaller build for 64-bit ARM devices. Both are zipaligned, signed with the repository's Android signing key, and printed with their signing certificate by the run's sanity check.
 - **Package id.** The app keeps the upstream id `us.materialio.app`. It replaces an earlier build of this fork only: a build installed from the official release or from F-Droid carries the same id and a different signature, so Android refuses to install over it. Uninstall that build first; data in the app is lost with it.
 - **First run.** The app asks for the address of the server on first run: an Invidious instance, and optionally the Materialious backend this fork publishes. There is nothing configured before that. An instance that answers `401` or `403` is accepted: it exists and wants a sign-in, which is what a gate in front of `/api/v1/*` replies to a bare probe.

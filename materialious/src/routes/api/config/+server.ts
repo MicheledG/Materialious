@@ -8,6 +8,8 @@ export async function GET() {
 	return Response.json({
 		...backend,
 		version: import.meta.env.APP_VERSION,
+		// Present only on a fork build; an upstream image answers without it.
+		...(import.meta.env.FORK_BUILD ? { forkBuild: import.meta.env.FORK_BUILD } : {}),
 		backend: 'materialious'
 	});
 }

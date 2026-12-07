@@ -51,7 +51,17 @@ jobs:
         run: cd ../static/nodejsAndroid && npm ci
 
       - name: Build package
-        run: cd ../ && npm run build
+        # FORK_BUILD is the identity the app shows in Settings → About, e.g.
+        # 1.19.9-fork.ab12cd3 (2026-12-07). See docs/FORK.md.
+        run: |
+          set -euo pipefail
+          version="$(cd .. && node -p "require('./package.json').version")"
+          {
+            echo "FORK_BUILD<<FORK_BUILD_EOF"
+            echo "${version}-fork.$(git rev-parse --short=7 HEAD) ($(date -u +%F))"
+            echo "FORK_BUILD_EOF"
+          } >> "$GITHUB_ENV"
+          cd ../ && npm run build
 
       - name: Sync package
         run: cd ../ && npx cap sync

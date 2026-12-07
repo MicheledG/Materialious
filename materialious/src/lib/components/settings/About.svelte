@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
+	import { forkBuildLine } from '#lib/forkBuild';
 	import { onMount } from 'svelte';
+
+	const forkBuildLineValue = forkBuildLine(import.meta.env.FORK_BUILD);
 
 	let ghContributors: { login: string; avatar_url: string; type: 'Bot' | 'User' }[] = $state([]);
 	onMount(() => {
@@ -43,6 +46,14 @@
 			<span>{import.meta.env.APP_VERSION}</span>
 		</article>
 	</div>
+	{#if forkBuildLineValue}
+		<div class="s12 m4 l4">
+			<article>
+				<span></span>
+				<span>{forkBuildLineValue}</span>
+			</article>
+		</div>
+	{/if}
 </div>
 
 <h4>{$_('contributors')}</h4>

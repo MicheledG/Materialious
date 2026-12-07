@@ -103,6 +103,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       short-sha: ${{ steps.version.outputs.short-sha }}
+      fork-build: ${{ steps.version.outputs.fork-build }}
     steps:
       - name: Check out the updated main
         uses: actions/checkout@v5
@@ -114,8 +115,17 @@ jobs:
         run: |
           set -euo pipefail
           version="$(jq -r .version materialious/package.json)"
+          short_sha="$(git rev-parse --short=7 HEAD)"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "short-sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "short-sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          # The identity baked into the image and read back by /api/config,
+          # e.g. 1.19.9-fork.ab12cd3 (2026-12-07), so a curl shows which commit
+          # runs. See docs/FORK.md.
+          {
+            echo "fork-build<<FORK_BUILD_EOF"
+            echo "${version}-fork.${short_sha} ($(date -u +%F))"
+            echo "FORK_BUILD_EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -128,6 +138,8 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: materialious:candidate
+          build-args: |
+            FORK_BUILD=${{ steps.version.outputs.fork-build }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -137,6 +149,8 @@ jobs:
         run: docker save materialious:candidate | zstd -T0 -3 -o candidate-image.tar.zst
 
       - name: Smoke test
+        env:
+          FORK_BUILD: ${{ steps.version.outputs.fork-build }}
         run: ci/smoke.sh materialious:candidate
 
       - name: Upload the tested image
