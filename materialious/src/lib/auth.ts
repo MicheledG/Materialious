@@ -28,14 +28,19 @@ import { backendFetch } from './api/backend/request';
 import { configBackendCache } from './stores/backend';
 import {
 	addProfile,
-	forgetActiveProfile,
+	discardPendingProfile,
 	getActiveProfileId,
 	hasSavedCredentials,
+	listProfiles,
 	loadProfileCredentials,
+	otherSavedProfile,
 	persistActiveCredentials,
-	setActiveProfile
+	setActiveProfile,
+	signOutActiveProfile,
+	writeProfileCredential
 } from './profiles/store';
 import { LEGACY_PROFILE_ID } from './profiles/credentialKeys';
+import { allocateProfileId, makeProfileId, type PendingProfile } from './profiles/pending';
 import { setStorageNamespace } from './stores/storage';
 import { resetInnertube } from './api/youtubejs';
 
@@ -50,6 +55,53 @@ export function clearCaches() {
 const rememberedMaterialiousUsername = new Map<string, string>();
 const pendingUsernameLookups = new Map<string, Promise<void>>();
 
+// An "Add account" sign-in in progress: the profile id reserved for the
+// account about to sign in, and the profile that stays in use until it does.
+// Both survive a reload, because the sign-in page may be reached that way.
+const PENDING_PROFILE_KEY = 'pendingProfile';
+
+function readPendingProfile(): PendingProfile | null {
+	try {
+		const raw = localStorage.getItem(PENDING_PROFILE_KEY);
+		if (!raw) return null;
+
+		const parsed = JSON.parse(raw) as Partial<PendingProfile>;
+		if (typeof parsed?.id !== 'string' || !parsed.id || parsed.id === LEGACY_PROFILE_ID) {
+			return null;
+		}
+
+		return {
+			id: parsed.id,
+			previousId: `${parsed.previousId ?? ''}`,
+			returnTo: typeof parsed.returnTo === 'string' ? parsed.returnTo : undefined
+		};
+	} catch {
+		return null;
+	}
+}
+
+function setPendingProfile(pending: PendingProfile | null): void {
+	try {
+		if (pending) localStorage.setItem(PENDING_PROFILE_KEY, JSON.stringify(pending));
+		else localStorage.removeItem(PENDING_PROFILE_KEY);
+	} catch {
+		// Storage is unavailable: the sign-in then simply cannot outlive a reload.
+	}
+}
+
+/** True while an "Add account" sign-in is in progress: the device is still the previous profile's. */
+export function isAddingAccount(): boolean {
+	return readPendingProfile() !== null;
+}
+
+/**
+ * Where "Add account" was started from, so cancelling the sign-in returns the
+ * user there; `null` when no sign-in is in progress.
+ */
+export function readAddingAccountOrigin(): string | null {
+	return readPendingProfile()?.returnTo || null;
+}
+
 /**
  * Saves what the app is signed in to as a device profile. A Materialious
  * account is profiled by its server and username; an Invidious account by its
@@ -59,6 +111,11 @@ const pendingUsernameLookups = new Map<string, Promise<void>>();
  * active profile, which `makeActive` reserves for a fresh sign-in.
  */
 export function rememberActiveProfile(makeActive = false): void {
+	// The live credentials still belong to the profile the device is signed in
+	// to: the account being added is only listed under its reserved id, and
+	// takes over once `finishAddingAccount()` loads its own slot.
+	if (!makeActive && readPendingProfile()) return;
+
 	const materialiousBackend = get(materialiousBackendStore);
 	const token = get(authTokenStore);
 
@@ -264,9 +321,38 @@ export async function goToInvidiousLogin() {
 	}
 }
 
-export async function logout() {
+/**
+ * Signs out of the account in use. Every other saved profile keeps its
+ * credentials and stays in the list: when one is left the device switches to
+ * it instead of asking for a password again.
+ */
+export async function signOut() {
+	tearDownActiveAccount();
+
 	await (isMaterialiousAccountActive() ? materialiousLogout : invidiousLogout)();
+
+	// Another account still saved on this device takes over, with its own
+	// credentials: signing out of one is never signing out of all.
+	const next = otherSavedProfile();
+	if (!next || !hasSavedCredentials(next.id)) {
+		await goto(resolve('/(app)/login/internal')).catch(() => {
+			// The reload below shows the sign-in page.
+		});
+		reloadNow();
+		return;
+	}
+
+	loadProfileCredentials(next.id);
+	setStorageNamespace(next.id);
+
+	await goto(resolve('/(app)')).catch(() => {
+		// The reload below finishes the switch either way.
+	});
+	reloadNow();
 }
+
+/** The logout button's name for signing out of the account in use. */
+export const logout = signOut;
 
 /**
  * Signs the device in as another saved profile without a fresh login.
@@ -279,6 +365,8 @@ export async function logout() {
  * the page reloads: the app comes back reading the incoming profile's keys.
  */
 export async function switchProfile(id: string): Promise<void> {
+	if (readPendingProfile()) cancelAddingAccount();
+
 	if (id === getActiveProfileId()) {
 		goto(resolve('/(app)'));
 		return;
@@ -298,6 +386,95 @@ export async function switchProfile(id: string): Promise<void> {
 		// The reload below finishes the switch either way.
 	});
 	reloadNow();
+}
+
+/**
+ * Starts signing in to a new account without signing out of the one in use.
+ *
+ * A profile id is reserved and the storage namespace points at it, exactly as
+ * a switch would, so the sign-in writes its settings under the new id. The
+ * account in use is not touched: its credentials stay in the live keys and
+ * nothing in the registry changes until the sign-in succeeds. The page
+ * reloads onto the sign-in page, which needs the namespace in place before
+ * its import-time stores are created — hence the reload rather than a route
+ * change.
+ */
+export function addAccount(): void {
+	const existing = readPendingProfile();
+	if (existing) discardPendingProfile(existing.id);
+
+	const previousId = getActiveProfileId();
+	const id = allocateProfileId(listProfiles(), makeProfileId);
+	// A single-page path: the sign-in page cannot send anyone back to an
+	// address it did not leave.
+	const current = `${location.pathname}${location.search}${location.hash}`;
+	const returnTo = current.includes('/login/') ? undefined : current;
+
+	// Nothing below creates a store, so moving the namespace now takes nothing
+	// from the signed-in profile; the page reloads before any store of the new
+	// profile is created, the same way a switch does it.
+	setPendingProfile({ id, previousId, returnTo });
+	setStorageNamespace(id);
+
+	goto(resolve('/(app)/login/internal'), { replace: true }).catch(() => {
+		// The reload below shows the sign-in page.
+	});
+	reloadNow();
+}
+
+/**
+ * Abandons an "Add account" sign-in: the reserved profile and anything a
+ * half-finished page wrote under its id go, and the profile in use stays the
+ * one it was — its credentials were never moved.
+ */
+export function cancelAddingAccount(): void {
+	const pending = readPendingProfile();
+	if (!pending) return;
+
+	setPendingProfile(null);
+	discardPendingProfile(pending.id);
+}
+
+/**
+ * A credential entered by an account being added, put where it belongs.
+ *
+ * While an "Add account" sign-in is in progress the profile in use is still
+ * signed in, so the live keys must keep its credentials: the incoming ones go
+ * to the reserved id's slot and are loaded when the sign-in completes. Called
+ * after the credential stores have been set, so that every reader of those
+ * stores has already saved its own copy.
+ */
+export function placeSignedInCredential(key: string, value: unknown): void {
+	const pending = readPendingProfile();
+	if (!pending) return;
+
+	writeProfileCredential(pending.id, key, value);
+}
+
+/**
+ * Goes on with the sign-in an "Add account" started, once the server has
+ * accepted the credentials the caller has already put in the stores of the
+ * profile being added (see `placeSignedInCredential`).
+ *
+ * Returns `false`, changing nothing but the namespace, when no add-account
+ * sign-in is in progress: the caller then registers as it always did.
+ */
+export function finishAddingAccount(): boolean {
+	const pending = readPendingProfile();
+	if (!pending) return false;
+
+	setPendingProfile(null);
+
+	// A page reloaded onto the reserved id wrote the profile in use's settings
+	// under it; that profile never switched away, so its live credentials are
+	// still its own and are saved to its own slot now. The reserved id's small
+	// leftovers go with the entry, which the sign-in recreates correctly named.
+	discardPendingProfile(pending.id);
+	persistActiveCredentials();
+	loadProfileCredentials(pending.id);
+	setStorageNamespace(pending.id);
+
+	return true;
 }
 
 /**
@@ -328,9 +505,7 @@ export async function invidiousLogout() {
 	invidiousAuthStore.set(null);
 	clearCaches();
 	await removeAuthFromBackend();
-	forgetActiveProfile();
-
-	goto(resolve('/(app)'));
+	signOutActiveProfile();
 }
 
 export async function materialiousLogout() {
@@ -348,10 +523,8 @@ export async function materialiousLogout() {
 		// would otherwise hand the linked Invidious session to the next user.
 		invidiousAuthStore.set(null);
 		clearCaches();
-		forgetActiveProfile();
+		signOutActiveProfile();
 	}
-
-	goto(resolve('/(app)'));
 }
 
 export async function setMaterialiousBackend(
@@ -402,8 +575,9 @@ export async function setMaterialiousBackend(
 	await removeAuthFromBackend();
 	authTokenStore.set(undefined);
 	rawMasterKeyStore.set(undefined);
-	// The previous server's account is not reachable from this one.
-	forgetActiveProfile();
+	// The previous server's account is not reachable from this one; the other
+	// saved profiles are other servers' accounts and are left alone.
+	signOutActiveProfile();
 
 	return true;
 }

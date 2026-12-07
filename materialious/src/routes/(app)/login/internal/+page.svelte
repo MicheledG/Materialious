@@ -3,7 +3,17 @@
 	import { resolve } from '$app/paths';
 	import { createUserBackend, loginUserBackend, type DerivePassword } from '#lib/api/backend/index';
 	import { backendFetch } from '#lib/api/backend/request';
-	import { registerSignedInProfile, syncAuthTokenFromCloud } from '#lib/auth';
+	import {
+		cancelAddingAccount,
+		finishAddingAccount,
+		isAddingAccount,
+		placeSignedInCredential,
+		readAddingAccountOrigin,
+		syncAuthTokenFromCloud
+	} from '#lib/auth';
+	import { authTokenStore, invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
+	import { invidiousKey, masterKeyKey, tokenKey } from '#lib/profiles/credentialKeys';
+	import { get } from 'svelte/store';
 	import { materialiousBackendStore } from '#lib/store';
 	import PageLoading from '#lib/components/PageLoading.svelte';
 	import { _ } from '#lib/i18n/index';
@@ -45,6 +55,26 @@
 	let derivePassword: DerivePassword;
 
 	let isLoading = $state(false);
+
+	// Set when Settings started this sign-in with "Add account": the account in
+	// use stays signed in until this one succeeds, so the way back must not
+	// leave a profile behind.
+	const addingAccount = isAddingAccount();
+
+	async function cancel() {
+		if (isLoading) return;
+		cancelAddingAccount();
+
+		const returning = readAddingAccountOrigin();
+		if (!returning) {
+			await goto(resolve('/(app)'), { replace: true });
+			return;
+		}
+
+		// The way back is the app itself: no page reload, the account in use
+		// never left it.
+		await goto(returning, { replace: true });
+	}
 
 	onMount(() => {
 		worker = new Worker(new URL('../../../../lib/workers/derivePassword.ts', import.meta.url), {
@@ -144,7 +174,7 @@
 				cancelTwoFactor();
 				// The Invidious link lives in the account profile, not in this
 				// browser, so a fresh device has to read it back after signing in.
-				registerSignedInProfile();
+				registerAccount();
 				await syncAuthTokenFromCloud();
 				await goto(resolve('/(app)'), { replace: true });
 				return;
@@ -162,6 +192,19 @@
 			twoFactorToken = '';
 		}
 		void solveCaptchaChallenge();
+	}
+
+	/**
+	 * Books the account that has just signed in. When another one is in use, its
+	 * live credentials are still its own: the new ones are saved under the
+	 * reserved profile and only then loaded in their place.
+	 */
+	function registerAccount() {
+		placeSignedInCredential(masterKeyKey, get(rawMasterKeyStore));
+		placeSignedInCredential(tokenKey, get(authTokenStore));
+		placeSignedInCredential(invidiousKey, get(invidiousAuthStore));
+
+		finishAddingAccount();
 	}
 
 	function onQuickConnected() {
@@ -229,7 +272,11 @@
 							/>
 							<label for="username">{$_('username')}</label>
 							{#if failed && needToRegister}
-								<output class="invalid">{$_(registrationError === USERNAME_TAKEN ? 'usernameTaken' : 'registrationFailed')}</output>
+								<output class="invalid"
+									>{$_(
+										registrationError === USERNAME_TAKEN ? 'usernameTaken' : 'registrationFailed'
+									)}</output
+								>
 							{/if}
 						</div>
 						<div
@@ -310,6 +357,11 @@
 						<PasswordStrength password={rawPassword} show={needToRegister} />
 
 						<nav class="right-align">
+							{#if addingAccount}
+								<button type="button" class="secondary" onclick={cancel}>
+									<span>{$_('cancel')}</span>
+								</button>
+							{/if}
 							<span class="registration-toggle">
 								<button
 									type="button"

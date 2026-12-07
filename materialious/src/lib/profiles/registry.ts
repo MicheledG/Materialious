@@ -163,6 +163,23 @@ export function sameAccount(a: Profile, b: Profile): boolean {
 	return usernameMatches && !!origin && !!otherOrigin && origin === otherOrigin;
 }
 
+/**
+ * Saves a fresh sign-in to a profile already declared through `declareProfile`:
+ * same id, because its credentials and namespaced settings are keyed on it,
+ * but the facts the server has just given (the username, the account's origin).
+ */
+export function refreshProfileById(
+	profiles: readonly Profile[],
+	id: string,
+	details: ProfileDetails,
+	now: number
+): Profile[] {
+	const existing = profiles.find((profile) => profile.id === id);
+	if (!existing) return [...profiles];
+
+	return upsertProfile(profiles, id, existing.kind, details, now).profiles;
+}
+
 export function removeProfileById(profiles: readonly Profile[], id: string): Profile[] {
 	return profiles.filter((profile) => profile.id !== id);
 }
