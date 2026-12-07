@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
-	import { switchProfile } from '#lib/auth';
+	import { addAccount, signOut, switchProfile } from '#lib/auth';
 	import { removeSavedProfile } from '#lib/profiles/remove';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
 	import { LEGACY_PROFILE_ID } from '#lib/profiles/credentialKeys';
@@ -13,11 +13,13 @@
 	const activeId = $derived($activeProfileIdStore ?? LEGACY_PROFILE_ID);
 
 	// A profile added on this device is listed once the server has said which
-	// account it is; that entry is the one in use.
+	// account it is; that entry is the one in use. The account in use is always
+	// listed, even before the server has named it.
 	const rows = $derived(
-		$profilesStore.length
+		$profilesStore.some((profile) => profile.id === activeId)
 			? $profilesStore
 			: [
+					...$profilesStore,
 					{
 						id: activeId,
 						label: $_('layout.profiles.title'),
@@ -26,8 +28,18 @@
 				]
 	);
 
-	function initial(profile: Profile | undefined): string {
-		return profile?.label.trim().charAt(0).toUpperCase() || '?';
+	// The label is the account's name; the row it stands for may be the
+	// placeholder above, which has none of its own.
+	function rowName(profile: Profile): string {
+		return profile.label.trim() || profile.username?.trim() || $_('layout.profiles.title');
+	}
+
+	function initial(profile: Profile): string {
+		return rowName(profile).charAt(0).toUpperCase() || '?';
+	}
+
+	function rowServer(profile: Profile): string {
+		return (profile.kind === 'materialious' ? profile.backendUrl : profile.instance) ?? '';
 	}
 
 	let error = $state('');
@@ -52,6 +64,14 @@
 		await removeSavedProfile(profile.id);
 		busy = false;
 	}
+
+	async function add() {
+		if (busy) return;
+		busy = true;
+		error = '';
+		// Reloads onto the sign-in page, leaving the account in use as it is.
+		addAccount();
+	}
 </script>
 
 <h5 class="no-margin">{$_('layout.profiles.title')}</h5>
@@ -62,15 +82,13 @@
 			<button
 				class="identity"
 				disabled={busy || profile.id === activeId}
-				aria-label={$_('layout.profiles.switchTo', { label: profile.label })}
+				aria-label={$_('layout.profiles.switchTo', { label: rowName(profile) })}
 				onclick={() => switchTo(profile)}
 			>
 				<span class="avatar" aria-hidden="true">{initial(profile)}</span>
 				<span class="label">
-					<strong>{profile.label}</strong>
-					<small>
-						{profile.kind === 'materialious' ? profile.backendUrl : profile.instance}
-					</small>
+					<strong>{rowName(profile)}</strong>
+					<small>{rowServer(profile)}</small>
 				</span>
 				{#if profile.id === activeId}
 					<i class="primary-text" aria-hidden="true">check_circle</i>
@@ -79,19 +97,21 @@
 
 			{#if confirmingRemoval === profile.id}
 				<nav class="confirm">
-					<span>{$_('layout.profiles.removeConfirm', { label: profile.label })}</span>
-					<button class="tertiary" disabled={busy} onclick={() => remove(profile)}>
-						<span>{$_('layout.profiles.remove', { label: profile.label })}</span>
-					</button>
-					<button class="secondary" disabled={busy} onclick={() => (confirmingRemoval = null)}>
-						<span>{$_('cancel')}</span>
-					</button>
+					<span>{$_('layout.profiles.removeConfirm', { label: rowName(profile) })}</span>
+					<span class="confirm-actions">
+						<button class="tertiary" disabled={busy} onclick={() => remove(profile)}>
+							<span>{$_('layout.profiles.remove', { label: rowName(profile) })}</span>
+						</button>
+						<button class="secondary" disabled={busy} onclick={() => (confirmingRemoval = null)}>
+							<span>{$_('cancel')}</span>
+						</button>
+					</span>
 				</nav>
 			{:else}
 				<button
 					class="circle transparent"
 					disabled={busy}
-					aria-label={$_('layout.profiles.remove', { label: profile.label })}
+					aria-label={$_('layout.profiles.remove', { label: rowName(profile) })}
 					onclick={() => (confirmingRemoval = profile.id)}
 				>
 					<i>delete</i>
@@ -99,6 +119,18 @@
 			{/if}
 		</div>
 	{/each}
+
+	<button class="surface-container-highest add-account" disabled={busy} onclick={add}>
+		<i>person_add</i>
+		<span>{$_('layout.profiles.add')}</span>
+	</button>
+
+	{#if rows.length > 1}
+		<button class="surface-container-highest add-account" disabled={busy} onclick={signOut}>
+			<i>logout</i>
+			<span>{$_('layout.profiles.signOut')}</span>
+		</button>
+	{/if}
 </nav>
 
 {#if error}
@@ -168,7 +200,22 @@
 		padding: 0.5rem;
 	}
 
-	.confirm span {
+	.confirm > span {
 		flex: 1 1 100%;
+	}
+
+	.confirm-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.add-account {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.75rem;
+		border-radius: var(--border-radius);
+		text-align: left;
 	}
 </style>

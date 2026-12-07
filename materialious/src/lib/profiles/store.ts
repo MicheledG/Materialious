@@ -1,9 +1,11 @@
 import { writable, get, type Writable } from 'svelte/store';
 import { createGlobalStorage, eraseProfileStorage } from '../stores/storage';
 import { LEGACY_PROFILE_ID, credentialKeys, liveCredentialKeys } from './credentialKeys.js';
+import { allocateProfileId, makeProfileId } from './pending.js';
 import {
 	defaultProfileLabel,
 	parseProfiles,
+	refreshProfileById,
 	removeProfileById,
 	renameProfileById,
 	resolveActiveProfileId,
@@ -37,16 +39,35 @@ function readActiveProfileId(): string | null {
 export const activeProfileIdStore: Writable<string | null> = writable(readActiveProfileId());
 activeProfileIdStore.subscribe((id) => activeProfileStorage.setValue(ACTIVE_PROFILE_KEY, id));
 
-function newProfileId(): string {
-	if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-		return crypto.randomUUID();
-	}
-
-	return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
 export function listProfiles(): Profile[] {
 	return get(profilesStore);
+}
+
+/** Reads a profile's credential from its slot: the live keys for the active profile. */
+export function credentialValue(profileId: string, key: string): unknown {
+	const index = liveCredentialKeys.indexOf(key);
+	if (index < 0) return undefined;
+
+	return credentialStorage.getValue(profileCredentialSlots(profileId)[index]);
+}
+
+/**
+ * Saves a credential in a profile's own slot, whether or not that profile is
+ * the active one. The live keys belong to whatever account is signed in now,
+ * so a profile being added — whose slot is the only place its credentials may
+ * go until it takes over — needs this instead of the stores.
+ */
+export function writeProfileCredential(profileId: string, key: string, value: unknown): void {
+	const index = liveCredentialKeys.indexOf(key);
+	if (index < 0) return;
+
+	const slot = profileCredentialSlots(profileId)[index];
+	if (value === undefined || value === null) {
+		credentialStorage.deleteValue(slot);
+		return;
+	}
+
+	credentialStorage.setValue(slot, value);
 }
 
 export function addProfile(
@@ -60,10 +81,24 @@ export function addProfile(
 		details.label?.trim() || details.username?.trim() || defaultProfileLabel
 	);
 
-	const result = upsertProfile(profiles, newProfileId(), kind, { ...details, label }, now);
+	const id = allocateProfileId(profiles, makeProfileId);
+	const result = upsertProfile(profiles, id, kind, { ...details, label }, now);
 	profilesStore.set(result.profiles);
 
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;
+}
+
+/**
+ * Saves the details of a profile already listed before its account signed in
+ * — an "Add account" that was carried out in a reloaded page — keeping its id
+ * and the place it already holds in the list.
+ */
+export function saveProfileDetails(
+	profileId: string,
+	details: ProfileDetails,
+	now = Date.now()
+): void {
+	profilesStore.set(refreshProfileById(get(profilesStore), profileId, details, now));
 }
 
 /**
@@ -174,17 +209,71 @@ export function eraseProfileCredentials(profileId: string): void {
 }
 
 /**
- * Removes the account that was just signed out of from the saved profiles, so
- * the registry never keeps an entry without credentials. The live keys are
- * already cleared by then, so their saved copy is cleared too.
+ * Signs the active profile out on this device: only its own credentials go,
+ * and only while it can still be signed in again — profile #1 keeps them
+ * under the live keys and is not reachable by password on every server, so
+ * its row stays for the add-account flow to sign back in to, and a profile
+ * that already lost its credentials has nothing left to clear. Every other
+ * profile keeps its row, its credentials and its settings: signing out of one
+ * account never forgets the others.
  */
-export function forgetActiveProfile(): void {
+export function signOutActiveProfile(): void {
 	const profileId = getActiveProfileId();
 
 	if (profileId !== LEGACY_PROFILE_ID) {
 		eraseProfileCredentials(profileId);
+		profilesStore.set(removeProfileById(get(profilesStore), profileId));
 	}
 
-	profilesStore.set(removeProfileById(get(profilesStore), profileId));
 	activeProfileIdStore.set(null);
+}
+
+/**
+ * The saved profile to sign the device in to after the active one, preferring
+ * the most recently added, or `null` when this device knows no other account.
+ */
+export function otherSavedProfile(): Profile | null {
+	const activeId = getActiveProfileId();
+	const others = listProfiles().filter((profile) => profile.id !== activeId);
+	const id = resolveActiveProfileId(others, null);
+
+	return others.find((profile) => profile.id === id) ?? null;
+}
+
+/**
+ * Lists a profile before its account is signed in, so an "Add account" sign-in
+ * that is carried out in a page reloaded onto the reserved id has a row to
+ * come back to. It joins the list once and is never left as a second copy.
+ */
+export function declareProfile(
+	kind: ProfileKind,
+	details: Omit<ProfileDetails, 'label'> & { label?: string },
+	profileId: string,
+	now = Date.now()
+): Profile {
+	const profiles = get(profilesStore);
+	const existing = profiles.find((profile) => profile.id === profileId);
+	if (existing) return existing;
+
+	const label = uniqueProfileLabel(
+		profiles,
+		details.label?.trim() || details.username?.trim() || defaultProfileLabel
+	);
+
+	const result = upsertProfile(profiles, profileId, kind, { ...details, label }, now);
+	profilesStore.set(result.profiles);
+
+	return result.profiles.find((profile) => profile.id === result.id) as Profile;
+}
+
+/**
+ * Drops the reserved profile of an "Add account" sign-in nobody finished,
+ * with whatever a half-finished page may have written under its id. The
+ * profile that was in use before is not touched: it was never switched away
+ * from, so its live credentials are still its own.
+ */
+export function discardPendingProfile(profileId: string): void {
+	eraseProfileCredentials(profileId);
+	eraseProfileStorage(profileId);
+	profilesStore.set(removeProfileById(get(profilesStore), profileId));
 }

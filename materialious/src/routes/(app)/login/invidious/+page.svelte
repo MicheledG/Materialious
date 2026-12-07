@@ -4,7 +4,18 @@
 	import { _ } from '#lib/i18n/index';
 	import { isAndroidTv } from '#lib/utils';
 	import PageLoading from '#lib/components/PageLoading.svelte';
-	import { goToInvidiousLogin, clearCaches, registerSignedInProfile } from '#lib/auth';
+	import {
+		cancelAddingAccount,
+		clearCaches,
+		finishAddingAccount,
+		goToInvidiousLogin,
+		isAddingAccount,
+		placeSignedInCredential,
+		readAddingAccountOrigin,
+		registerSignedInProfile
+	} from '#lib/auth';
+	import { invidiousKey } from '#lib/profiles/credentialKeys';
+	import { get } from 'svelte/store';
 	import { invidiousAuthStore, invidiousInstanceStore } from '#lib/store';
 	import {
 		loginInvidiousWithPassword,
@@ -21,6 +32,20 @@
 	const passwordSupported = supportsInvidiousPasswordLogin();
 	const tokenSupported = !isAndroidTv();
 	let method = $state<'token' | 'password'>(tokenSupported ? 'token' : 'password');
+
+	// Set when Settings started this sign-in with "Add account": the account in
+	// use stays signed in until this one succeeds.
+	const addingAccount = isAddingAccount();
+
+	async function cancel() {
+		if (!addingAccount) {
+			await goto(resolve('/(app)'));
+			return;
+		}
+
+		cancelAddingAccount();
+		await goto(readAddingAccountOrigin() ?? resolve('/(app)'), { replace: true });
+	}
 
 	function selectMethod(selected: 'token' | 'password') {
 		if (pending || (selected === 'token' && !tokenSupported)) return;
@@ -59,6 +84,11 @@
 			}
 			if ($invidiousInstanceStore !== instance) return;
 			invidiousAuthStore.set(result.session);
+			// The account in use keeps its live keys: the new session goes to
+			// the reserved profile's slot, which then takes over.
+			placeSignedInCredential(invidiousKey, get(invidiousAuthStore));
+			finishAddingAccount();
+			// A plain sign-in, or a pending one that left nothing to take over.
 			registerSignedInProfile();
 			clearCaches();
 			await goto(resolve('/(app)'), { replace: true });
@@ -130,7 +160,7 @@
 					<p class="instance">{$invidiousInstanceStore}</p>
 					<p>{$_('invidiousAuth.tokenDescription')}</p>
 					<nav class="right-align">
-						<a class="button transparent link" href={resolve('/(app)')}>{$_('cancel')}</a>
+						<button type="button" class="transparent link" onclick={cancel}>{$_('cancel')}</button>
 						<button type="button" disabled={!$invidiousInstanceStore} onclick={tokenLogin}>
 							<i>key</i>
 							<span>{$_('login')}</span>
@@ -182,7 +212,9 @@
 								<label for="invidious-password">{$_('password')}</label>
 							</div>
 							<nav class="right-align">
-								<a class="button transparent link" href={resolve('/(app)')}>{$_('cancel')}</a>
+								<button type="button" class="transparent link" onclick={cancel}
+									>{$_('cancel')}</button
+								>
 								<button type="submit" disabled={!$invidiousInstanceStore}>
 									<i>done</i>
 									<span>{$_('login')}</span>
@@ -192,7 +224,8 @@
 					{:else}
 						<p>{$_('invidiousAuth.passwordUnavailable')}</p>
 						<nav class="right-align">
-							<a class="button transparent link" href={resolve('/(app)')}>{$_('cancel')}</a>
+							<button type="button" class="transparent link" onclick={cancel}>{$_('cancel')}</button
+							>
 						</nav>
 					{/if}
 				</div>

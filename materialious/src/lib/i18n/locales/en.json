@@ -345,7 +345,9 @@
 			"removeConfirm": "Remove {{label}} from this device?",
 			"removed": "Removed {{label}}",
 			"needsSignIn": "Sign in again",
-			"upToDate": "Up to date"
+			"upToDate": "Up to date",
+			"add": "Add account",
+			"signOut": "Sign out"
 		},
 		"customize": "Customize",
 		"lowBandwidthMode": "Low bandwidth mode",
