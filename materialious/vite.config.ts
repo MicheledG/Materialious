@@ -5,8 +5,14 @@ import { withPwa } from '@vite-pwa/sveltekit';
 import { defineConfig } from 'vite';
 import pkg from './package.json';
 import path from 'path';
+import { resolveForkBuild } from './scripts/forkBuild.mjs';
+import { FORK_NAME } from './src/lib/forkBuild';
 
 const useSsr = process.env.PUBLIC_BUILD_WITH_BACKEND === 'true';
+
+// The fork's identity: the FORK_BUILD env var, else computed from git, else
+// undefined — an upstream build then shows nothing special. See docs/FORK.md.
+const forkBuild = resolveForkBuild(pkg.version as string, __dirname);
 
 const adapter = useSsr
 	? adapterNode({ out: 'build', precompress: true })
@@ -73,6 +79,9 @@ export default defineConfig({
 	},
 	define: {
 		'import.meta.env.APP_VERSION': JSON.stringify(pkg.version),
+		// Undefined for an upstream build: the About page and /api/config then say nothing.
+		'import.meta.env.FORK_BUILD': JSON.stringify(forkBuild),
+		'import.meta.env.FORK_NAME': JSON.stringify(FORK_NAME),
 		'import.meta.env.ANDROID_TV_BUILD': JSON.stringify(process.env.ANDROID_TV_BUILD === 'true'),
 		'import.meta.env.ELECTRON_BUILD': JSON.stringify(process.env.ELECTRON_BUILD === 'true')
 	},
