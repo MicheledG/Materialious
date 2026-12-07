@@ -1,13 +1,13 @@
 import { associateAvatar } from '#lib/thumbnail';
 import type { ChannelContent, ChannelOptions, ChannelPage, Video } from '../model';
-import { buildPath, fetchErrorHandle } from './request';
+import { buildPath, fetchErrorHandle, fetchInvidious } from './request';
 
 export async function getChannelInvidious(
 	channelId: string,
 	fetchOptions?: RequestInit
 ): Promise<ChannelPage> {
 	const resp = await fetchErrorHandle(
-		await fetch(buildPath(`channels/${channelId}`), fetchOptions)
+		await fetchInvidious(buildPath(`channels/${channelId}`), fetchOptions)
 	);
 	const respJson = await resp.json();
 
@@ -30,7 +30,7 @@ export async function getChannelContentInvidious(
 
 	if (typeof options.sortBy !== 'undefined') url.searchParams.set('sort_by', options.sortBy);
 
-	const resp = await fetchErrorHandle(await fetch(url.toString(), fetchOptions));
+	const resp = await fetchErrorHandle(await fetchInvidious(url.toString(), fetchOptions));
 	const json = await resp.json();
 
 	if (json.videos && Array.isArray(json.videos)) {
@@ -48,6 +48,6 @@ export async function searchChannelContentInvidious(
 	const path = buildPath(`channels/${channelId}/search`);
 	path.searchParams.set('q', search);
 
-	const resp = await fetchErrorHandle(await fetch(path, fetchOptions));
+	const resp = await fetchErrorHandle(await fetchInvidious(path, fetchOptions));
 	return await resp.json();
 }

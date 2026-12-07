@@ -1,5 +1,5 @@
 import type { SearchOptions, SearchResults } from '../model';
-import { buildPath, fetchErrorHandle } from './request';
+import { buildPath, fetchErrorHandle, fetchInvidious } from './request';
 
 export async function getSearchInvidious(
 	search: string,
@@ -16,6 +16,6 @@ export async function getSearchInvidious(
 	if (options.sort_by) path.searchParams.set('sort_by', options.sort_by);
 	if (options.type) path.searchParams.set('type', options.type);
 
-	const resp = await fetchErrorHandle(await fetch(path, fetchOptions));
+	const resp = await fetchErrorHandle(await fetchInvidious(path, fetchOptions));
 	return await resp.json();
 }

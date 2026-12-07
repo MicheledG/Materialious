@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import type { PlaylistPage } from '../model';
-import { buildAuthHeaders, buildPath, fetchErrorHandle } from './request';
+import { buildAuthHeaders, buildPath, fetchErrorHandle, fetchInvidious } from './request';
 import { invidiousAuthStore } from '#lib/store';
 
 export async function getPlaylistInvidious(
@@ -14,12 +14,12 @@ export async function getPlaylistInvidious(
 	path.searchParams.set('page', page.toString());
 
 	if (get(invidiousAuthStore)) {
-		resp = await fetch(path, {
+		resp = await fetchInvidious(path, {
 			...buildAuthHeaders(),
 			...fetchOptions
 		});
 	} else {
-		resp = await fetch(path, fetchOptions);
+		resp = await fetchInvidious(path, fetchOptions);
 	}
 	await fetchErrorHandle(resp);
 	return await resp.json();
@@ -29,14 +29,14 @@ export async function getPersonalPlaylistsInvidious(
 	fetchOptions: RequestInit = {}
 ): Promise<PlaylistPage[]> {
 	const resp = await fetchErrorHandle(
-		await fetch(buildPath('auth/playlists'), { ...buildAuthHeaders(), ...fetchOptions })
+		await fetchInvidious(buildPath('auth/playlists'), { ...buildAuthHeaders(), ...fetchOptions })
 	);
 	return await resp.json();
 }
 
 export async function deletePersonalPlaylistInvidious(playlistId: string) {
 	await fetchErrorHandle(
-		await fetch(buildPath(`auth/playlists/${playlistId}`), {
+		await fetchInvidious(buildPath(`auth/playlists/${playlistId}`), {
 			method: 'DELETE',
 			...buildAuthHeaders()
 		})
@@ -52,7 +52,7 @@ export async function postPersonalPlaylistInvidious(
 	headers['headers']['Content-type'] = 'application/json';
 
 	const response = await fetchErrorHandle(
-		await fetch(buildPath('auth/playlists'), {
+		await fetchInvidious(buildPath('auth/playlists'), {
 			method: 'POST',
 			body: JSON.stringify({
 				title: title,
@@ -77,7 +77,7 @@ export async function addPlaylistVideoInvidious(
 	headers['headers']['Content-type'] = 'application/json';
 
 	await fetchErrorHandle(
-		await fetch(buildPath(`auth/playlists/${playlistId}/videos`), {
+		await fetchInvidious(buildPath(`auth/playlists/${playlistId}/videos`), {
 			method: 'POST',
 			body: JSON.stringify({
 				videoId: videoId
@@ -94,7 +94,7 @@ export async function removePlaylistVideoInvidious(
 	fetchOptions: RequestInit = {}
 ) {
 	await fetchErrorHandle(
-		await fetch(buildPath(`auth/playlists/${playlistId}/videos/${indexId}`), {
+		await fetchInvidious(buildPath(`auth/playlists/${playlistId}/videos/${indexId}`), {
 			method: 'DELETE',
 			...buildAuthHeaders(),
 			...fetchOptions

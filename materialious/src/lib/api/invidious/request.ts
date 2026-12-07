@@ -1,13 +1,16 @@
 import { Capacitor } from '@capacitor/core';
 import { getUserLocale } from '#lib/i18n/index';
+import { getMaterialiousBackendUrl } from '#lib/backend';
 import { normalizeContentRegion } from '#lib/regions';
 import {
+	authTokenStore,
 	interfacePreserveTranslation,
 	interfaceRegionStore,
 	invidiousAuthStore,
 	invidiousInstanceStore
 } from '#lib/store';
 import { get } from 'svelte/store';
+import { sessionBearerForUrl, withSessionBearer, type SessionBearerInput } from '../sessionBearer';
 
 export function buildPath(path: string): URL {
 	return setLocale(new URL(`${get(invidiousInstanceStore)}/api/v1/${path}`));
@@ -80,4 +83,35 @@ export function buildAuthHeaders(): { headers: Record<string, string> } {
 	} else {
 		return { headers: { Authorization: `Bearer ${authToken}` } };
 	}
+}
+
+/** The session's bearer header when `url` is on the backend's own origin, or `undefined`. */
+export function buildSessionBearer(url: string | URL): string | undefined {
+	return sessionBearerForUrl(url, sessionInput());
+}
+
+/**
+ * Only the Android app needs the bearer token: its WebView keeps no session
+ * cookie for the instance. The web app sends the cookie, and the token never
+ * leaves the backend's origin in either case.
+ */
+function sessionInput(): SessionBearerInput {
+	return {
+		backend: getMaterialiousBackendUrl(),
+		token: get(authTokenStore),
+		allowBearer: Capacitor.getPlatform() === 'android'
+	};
+}
+
+/**
+ * The Invidious fetch: the caller's request, with the session's bearer token
+ * added when the URL is on the backend's own origin.
+ */
+export function fetchInvidious(
+	url: string | URL,
+	fetchOptions: RequestInit = {}
+): Promise<Response> {
+	const headers = withSessionBearer(fetchOptions.headers, url, sessionInput());
+	if (headers === fetchOptions.headers) return fetch(url, fetchOptions);
+	return fetch(url, { ...fetchOptions, headers });
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ParsedDescription } from '#lib/description';
+	import { fetchInvidious } from '#lib/api/invidious/request';
 	import type { Segment } from 'sponsorblock-api';
 	import type { VideoPlay } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
@@ -143,7 +144,9 @@
 					video.lengthSeconds
 				);
 			} else if (!video.fallbackPatch) {
-				const thumbnailVTTResp = await fetch(`${$invidiousInstanceStore}${selectedStoryboard.url}`);
+				const thumbnailVTTResp = await fetchInvidious(
+					`${$invidiousInstanceStore}${selectedStoryboard.url}`
+				);
 				if (thumbnailVTTResp.ok) thumbnailVTT = await thumbnailVTTResp.text();
 			}
 

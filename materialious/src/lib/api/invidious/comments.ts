@@ -1,5 +1,5 @@
 import type { Comments, CommentsOptions } from '../model';
-import { buildPath, fetchErrorHandle } from './request';
+import { buildPath, fetchErrorHandle, fetchInvidious } from './request';
 
 export async function getCommentsInvidious(
 	videoId: string,
@@ -10,6 +10,6 @@ export async function getCommentsInvidious(
 	if (options.continuation) path.searchParams.set('continuation', options.continuation);
 	if (options.sort_by) path.searchParams.set('sort_by', options.sort_by);
 
-	const resp = await fetchErrorHandle(await fetch(path, fetchOptions));
+	const resp = await fetchErrorHandle(await fetchInvidious(path, fetchOptions));
 	return await resp.json();
 }

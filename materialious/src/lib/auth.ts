@@ -38,6 +38,7 @@ import {
 import { LEGACY_PROFILE_ID } from './profiles/credentialKeys';
 import { setStorageNamespace } from './stores/storage';
 import { resetInnertube } from './api/youtubejs';
+import { isReachableUnauthorized } from './api/sessionBearer';
 
 export function clearCaches() {
 	feedCacheStore.set({});
@@ -232,7 +233,9 @@ export async function setInvidiousInstance(
 
 	if (invalidInstance) return false;
 
-	if (resp && !resp.ok) {
+	// An instance that answers 401 or 403 exists and merely wants a sign-in:
+	// a gate in front of it refuses probes that carry no session.
+	if (resp && !resp.ok && !isReachableUnauthorized(resp.status)) {
 		return false;
 	}
 

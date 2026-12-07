@@ -1,8 +1,8 @@
 import type { Feed, Subscription, Video } from '../model';
-import { buildAuthHeaders, buildPath, fetchErrorHandle } from './request';
+import { buildAuthHeaders, buildPath, fetchErrorHandle, fetchInvidious } from './request';
 
 export async function getPopularInvidious(fetchOptions?: RequestInit): Promise<Video[]> {
-	const resp = await fetchErrorHandle(await fetch(buildPath('popular'), fetchOptions));
+	const resp = await fetchErrorHandle(await fetchInvidious(buildPath('popular'), fetchOptions));
 	return await resp.json();
 }
 
@@ -15,7 +15,7 @@ export async function getFeedInvidious(
 	path.searchParams.set('max_results', maxResults.toString());
 	path.searchParams.set('page', page.toString());
 	const resp = await fetchErrorHandle(
-		await fetch(path, { ...buildAuthHeaders(), ...fetchOptions })
+		await fetchInvidious(path, { ...buildAuthHeaders(), ...fetchOptions })
 	);
 	return await resp.json();
 }
@@ -24,7 +24,10 @@ export async function getSubscriptionsInvidious(
 	fetchOptions: RequestInit = {}
 ): Promise<Subscription[]> {
 	const resp = await fetchErrorHandle(
-		await fetch(buildPath('auth/subscriptions'), { ...buildAuthHeaders(), ...fetchOptions })
+		await fetchInvidious(buildPath('auth/subscriptions'), {
+			...buildAuthHeaders(),
+			...fetchOptions
+		})
 	);
 	return await resp.json();
 }

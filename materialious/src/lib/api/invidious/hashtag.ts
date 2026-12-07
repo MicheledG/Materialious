@@ -1,5 +1,5 @@
 import type { Video } from '../model';
-import { buildPath, fetchErrorHandle } from './request';
+import { buildPath, fetchErrorHandle, fetchInvidious } from './request';
 
 export async function getHashtagInvidious(
 	tag: string,
@@ -8,6 +8,6 @@ export async function getHashtagInvidious(
 	const path = buildPath(`hashtag/${tag}`);
 	path.searchParams.set('page', page.toString());
 
-	const resp = await fetchErrorHandle(await fetch(path));
+	const resp = await fetchErrorHandle(await fetchInvidious(path));
 	return await resp.json();
 }

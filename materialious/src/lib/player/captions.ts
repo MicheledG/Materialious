@@ -1,7 +1,10 @@
 import type { Captions, FallbackPatches } from '#lib/api/model';
 import { getPublicEnv } from '#lib/env';
-import { invidiousInstanceStore } from '#lib/store';
+import { authTokenStore, invidiousInstanceStore } from '#lib/store';
 import { get } from 'svelte/store';
+import { Capacitor } from '@capacitor/core';
+import { sessionBearerForUrl } from '#lib/api/sessionBearer';
+import { getMaterialiousBackendUrl } from '#lib/backend';
 
 /**
  * Candidate URLs for a caption track, best first.
@@ -46,7 +49,15 @@ export function getCaptionUrls(
 export async function fetchCaption(urls: string[]): Promise<Response | undefined> {
 	for (const [index, url] of urls.entries()) {
 		try {
-			const resp = await fetch(url, { method: 'GET' });
+			const session = sessionBearerForUrl(url, {
+				backend: getMaterialiousBackendUrl(),
+				token: get(authTokenStore),
+				allowBearer: Capacitor.getPlatform() === 'android'
+			});
+			const resp = await fetch(
+				url,
+				session ? { method: 'GET', headers: { Authorization: session } } : { method: 'GET' }
+			);
 			if (!resp.ok) continue;
 
 			const isLast = index === urls.length - 1;

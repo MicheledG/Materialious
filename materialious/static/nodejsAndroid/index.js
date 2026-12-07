@@ -19,6 +19,10 @@ let rejectUnauthorized = !envAllowsInsecureTls;
 let proxySessionToken = null;
 // Writable app storage for downloads; the temp fallback is only used outside the app.
 let dataDir = path.join(os.tmpdir(), 'materialious-android');
+// The Materialious backend this device is signed in to, and its session token.
+// Held in memory only from the secure bridge, never persisted or logged here.
+let sessionBackendOrigin = null;
+let sessionToken = null;
 
 const createAgent = (verifyTls) =>
 	new Agent({
@@ -50,6 +54,10 @@ try {
 			rejectUnauthorized = !(allowInsecureTls || envAllowsInsecureTls);
 		}
 		channel.post('proxy-session-ready', requestId);
+	});
+	channel.on('set-materialious-session', (backend, token) => {
+		sessionBackendOrigin = originOf(backend);
+		sessionToken = typeof token === 'string' && token.length > 0 ? token : null;
 	});
 } catch (err) {
 	console.warn('Capacitor bridge unavailable; TLS verification remains enabled.');
@@ -120,6 +128,24 @@ const STRIPPED_REQUEST_HEADERS = [
 ];
 const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
 
+function originOf(url) {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The session bearer a request for `url` must carry, or null: only when the
+ * URL is on the signed-in backend's own origin. It is never sent anywhere else.
+ */
+function sessionAuthorizationFor(url) {
+	if (!sessionToken || !sessionBackendOrigin) return null;
+	if (originOf(url) !== sessionBackendOrigin) return null;
+	return `Bearer ${sessionToken}`;
+}
+
 function buildUpstreamHeaders(clientHeaders, returnResponseAsJson) {
 	const headers = { ...clientHeaders };
 	if (clientHeaders.__sid_auth) {
@@ -183,6 +209,13 @@ async function proxyRequest(clientReq, clientRes, targetUrl) {
 	try {
 		for (let redirectCount = 0; ; redirectCount++) {
 			headers.origin = url.origin;
+			// Requests the page cannot sign on its own (the HTTP-only filter, a
+			// native element's own fetch) get the session here, for the
+			// backend's origin only.
+			if (!headers.authorization && !headers.cookie) {
+				const authorization = sessionAuthorizationFor(url);
+				if (authorization) headers.authorization = authorization;
+			}
 			const upstream = await request(url, {
 				method,
 				headers,

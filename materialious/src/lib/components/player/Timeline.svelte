@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ParsedDescription, Timestamp } from '#lib/description';
+	import { fetchInvidious } from '#lib/api/invidious/request';
 	import { invidiousInstanceStore, sponsorBlockTimelineStore, keybindStore } from '#lib/store';
 	import type { Segment } from 'sponsorblock-api';
 	import { Slider } from 'melt/builders';
@@ -155,7 +156,9 @@
 					playerMaxKnownTime
 				);
 			} else if (!video.fallbackPatch) {
-				const thumbnailVTTResp = await fetch(`${$invidiousInstanceStore}${selectedStoryboard.url}`);
+				const thumbnailVTTResp = await fetchInvidious(
+					`${$invidiousInstanceStore}${selectedStoryboard.url}`
+				);
 				if (thumbnailVTTResp.ok) thumbnailVTT = await thumbnailVTTResp.text();
 			}
 

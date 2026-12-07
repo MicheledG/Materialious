@@ -1,7 +1,7 @@
 import { invidiousAuthStore } from '#lib/store';
 import { get } from 'svelte/store';
 import { getSubscriptionsInvidious } from './feed';
-import { buildAuthHeaders, buildPath, fetchErrorHandle } from './request';
+import { buildAuthHeaders, buildPath, fetchErrorHandle, fetchInvidious } from './request';
 
 export async function amSubscribedInvidious(
 	authorId: string,
@@ -21,7 +21,7 @@ export async function amSubscribedInvidious(
 
 export async function postSubscribeInvidious(authorId: string, fetchOptions: RequestInit = {}) {
 	await fetchErrorHandle(
-		await fetch(buildPath(`auth/subscriptions/${authorId}`), {
+		await fetchInvidious(buildPath(`auth/subscriptions/${authorId}`), {
 			method: 'POST',
 			...buildAuthHeaders(),
 			...fetchOptions
@@ -31,7 +31,7 @@ export async function postSubscribeInvidious(authorId: string, fetchOptions: Req
 
 export async function deleteUnsubscribeInvidious(authorId: string, fetchOptions: RequestInit = {}) {
 	await fetchErrorHandle(
-		await fetch(buildPath(`auth/subscriptions/${authorId}`), {
+		await fetchInvidious(buildPath(`auth/subscriptions/${authorId}`), {
 			method: 'DELETE',
 			...buildAuthHeaders(),
 			...fetchOptions

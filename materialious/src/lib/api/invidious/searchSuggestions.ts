@@ -1,5 +1,5 @@
 import type { SearchSuggestion } from '../model';
-import { buildPath, fetchErrorHandle } from './request';
+import { buildPath, fetchErrorHandle, fetchInvidious } from './request';
 
 export async function getSearchSuggestionsInvidious(
 	search: string,
@@ -8,6 +8,6 @@ export async function getSearchSuggestionsInvidious(
 	const path = buildPath('search/suggestions');
 	path.searchParams.set('q', search);
 
-	const resp = await fetchErrorHandle(await fetch(path, fetchOptions));
+	const resp = await fetchErrorHandle(await fetchInvidious(path, fetchOptions));
 	return await resp.json();
 }

@@ -5,7 +5,11 @@ import { secureStorageReady } from './secureStorage';
 import sodium from 'libsodium-wrappers-sumo';
 import { timeout } from '#lib/utils';
 import { get } from 'svelte/store';
-import { interfaceAllowInsecureRequests } from '#lib/stores';
+import {
+	interfaceAllowInsecureRequests,
+	authTokenStore,
+	materialiousBackendStore
+} from '#lib/stores';
 
 const TOKEN_KEY = 'androidProxySessionToken';
 const TOKEN_HEADER = 'X-Materialious-Session';
@@ -85,5 +89,36 @@ function syncInsecureTlsSetting() {
 }
 
 syncInsecureTlsSetting();
+
+// The Materialious backend and session the native transport may attach to
+// requests on the backend's own origin: the page cannot set a header on a
+// request the player's filter does not see, nor on a native element's own
+// fetch. Only the pair is sent, and the transport holds it in memory.
+function syncMaterialiousSession() {
+	if (Capacitor.getPlatform() !== 'android') return;
+
+	let sentBackend: string | undefined;
+	let sentToken: string | undefined;
+
+	const send = () => {
+		const backend = get(materialiousBackendStore) ?? '';
+		const token = get(authTokenStore) ?? '';
+		if (backend === sentBackend && token === sentToken) return;
+		sentBackend = backend;
+		sentToken = token;
+		void waitForNode()
+			.then(() => Nodejs.send({ eventName: 'set-materialious-session', args: [backend, token] }))
+			.catch(() => {
+				// Retried on the next change; the transport then has no session.
+				sentBackend = undefined;
+				sentToken = undefined;
+			});
+	};
+
+	materialiousBackendStore.subscribe(send);
+	authTokenStore.subscribe(send);
+}
+
+syncMaterialiousSession();
 
 export { TOKEN_HEADER };

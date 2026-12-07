@@ -1,10 +1,19 @@
-import { invidiousInstanceStore } from '#lib/store';
+import { Capacitor } from '@capacitor/core';
+import { authTokenStore, invidiousInstanceStore } from '#lib/store';
 import { get } from 'svelte/store';
+import { getMaterialiousBackendUrl } from '#lib/backend';
+import { sessionBearerForUrl } from '#lib/api/sessionBearer';
 
 export async function manifestDomainInclusion(manifestUrl: string): Promise<string> {
-	const respCompanion = await fetch(manifestUrl, {
-		method: 'GET'
+	const session = sessionBearerForUrl(manifestUrl, {
+		backend: getMaterialiousBackendUrl(),
+		token: get(authTokenStore),
+		allowBearer: Capacitor.getPlatform() === 'android'
 	});
+	const respCompanion = await fetch(
+		manifestUrl,
+		session ? { headers: { Authorization: session } } : {}
+	);
 
 	if (!respCompanion.ok) {
 		throw Error('Unable to make request to Companion');

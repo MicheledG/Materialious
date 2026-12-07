@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import type { VideoPlay } from '../model';
-import { buildPath, fetchErrorHandle } from './request';
+import { buildPath, fetchErrorHandle, fetchInvidious } from './request';
 import { getVideoYTjs } from '../youtubejs/video';
 import { playerYouTubeJsFallback } from '#lib/store';
 import { isUnrestrictedPlatform } from '#lib/backend';
@@ -17,7 +17,7 @@ export async function getVideoInvidious(
 
 	let resp: Response;
 	try {
-		resp = await fetch(path, fetchOptions);
+		resp = await fetchInvidious(path, fetchOptions);
 	} catch (error) {
 		if (tryLocalPlayback && isUnrestrictedPlatform()) return getVideoYTjs(videoId);
 		throw error;

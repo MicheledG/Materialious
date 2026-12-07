@@ -58,6 +58,8 @@
 		invalidateCastTickets
 	} from '#lib/player/castTickets';
 	import { registerHlsTransmuxer } from '#lib/player/hls';
+	import { registerSessionBearerFilter } from '#lib/player/sessionBearer';
+	import { buildSessionBearer } from '#lib/api/invidious/request';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
@@ -1289,6 +1291,9 @@
 
 		player = new shaka.Player();
 		onShakaPlayer?.(player);
+		// Manifests and segments of an instance behind the backend's gate carry
+		// the session where the WebView has no cookie for it.
+		registerSessionBearerFilter(player, buildSessionBearer);
 
 		player.configure({
 			abr: {

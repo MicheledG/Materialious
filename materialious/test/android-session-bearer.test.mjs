@@ -1,0 +1,174 @@
+// Tests which headers the Android proxy (static/nodejsAndroid/index.js) hands
+// to the upstream, and in particular the session's Authorization: forwarded
+// when the page sets one, added for the backend's own origin only, and never
+// logged.
+//
+// The proxy listens on a fixed port at import time, so it runs in a child
+// process: the child loads it, drives it through the Capacitor bridge and
+// reports the headers the upstream received, plus the child's own output.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const PROXY_PORT = 3000;
+const PROXY_TOKEN = 'x'.repeat(43);
+
+/**
+ * @typedef {{ status: number | undefined, headers: Record<string, string | string[] | undefined> }} ProxiedRequest
+ * @typedef {{ requests: ProxiedRequest[], proxyOutput: string }} ChildResult
+ */
+
+/** The script the child runs: it loads the proxy and drives it. @returns {string} */
+function driverSource() {
+	return `
+const [entry, port, proxyToken] = process.argv.slice(1);
+const http = require('http');
+const { EventEmitter } = require('events');
+
+// A minimal Capacitor bridge: what index.js expects from the native side.
+const channel = new EventEmitter();
+channel.post = () => {};
+const Module = require('module');
+const load = Module._load;
+Module._load = function (request, ...rest) {
+	if (request === 'bridge') {
+		return { app: { datadir: () => require('os').tmpdir() }, channel };
+	}
+	return load.call(this, request, ...rest);
+};
+require(entry);
+
+function waitForProxy() {
+	return new Promise((resolve) => {
+		const attempt = () => {
+			http
+				.get({ host: '127.0.0.1', port, path: '/check-nodejs' }, (res) => {
+					res.resume();
+					res.on('end', resolve);
+				})
+				.on('error', () => setTimeout(attempt, 50));
+		};
+		attempt();
+	});
+}
+
+function proxyGet(target, headers = {}) {
+	return new Promise((resolve, reject) => {
+		http
+			.request(
+				{ host: '127.0.0.1', port, path: '/' + target, method: 'GET', headers },
+				(res) => {
+					res.resume();
+					res.on('end', () => resolve(res.statusCode));
+				}
+			)
+			.on('error', reject)
+			.end();
+	});
+}
+
+function upstream(onRequest) {
+	const server = http.createServer((req, res) => {
+		onRequest(req.headers);
+		res.writeHead(200, { 'Content-Type': 'text/plain' });
+		res.end('ok');
+	});
+	return new Promise((resolve) =>
+		server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
+	);
+}
+
+(async () => {
+	let lastHeaders;
+	const backend = await upstream((headers) => (lastHeaders = headers));
+	const backendOrigin = 'http://127.0.0.1:' + backend.port;
+	const other = await upstream((headers) => (lastHeaders = headers));
+
+	const requests = [];
+	const record = async (status) => requests.push({ status, headers: lastHeaders });
+	const proxyHeaders = { 'x-materialious-session': proxyToken };
+
+	await waitForProxy();
+	channel.emit('set-proxy-session', proxyToken, 'req-1', false);
+	channel.emit('set-materialious-session', backendOrigin, 'secret-token');
+
+	// 1. A page request with no credentials gets the session's bearer.
+	lastHeaders = undefined;
+	await record(await proxyGet(backendOrigin + '/api/v1/videos/abc?local=true', proxyHeaders));
+
+	// 2. An Authorization the page set itself is forwarded, not replaced.
+	lastHeaders = undefined;
+	await record(
+		await proxyGet(backendOrigin + '/api/user/me', {
+			...proxyHeaders,
+			authorization: 'Bearer page-token'
+		})
+	);
+
+	// 3. Another origin never sees the session.
+	lastHeaders = undefined;
+	await record(await proxyGet('http://127.0.0.1:' + other.port + '/api/v1/popular', proxyHeaders));
+
+	// 4. A lookalike address never sees the session.
+	lastHeaders = undefined;
+	await record(await proxyGet(backendOrigin + '.evil.test/api/v1/popular', proxyHeaders));
+
+	console.log('RESULT ' + JSON.stringify({ requests }));
+	backend.server.close();
+	other.server.close();
+	process.exit(0);
+})().catch((error) => {
+	console.error(error);
+	process.exit(1);
+});
+`;
+}
+
+/** @returns {Promise<ChildResult>} */
+function runChild(entry) {
+	const args = ['-e', driverSource(), '--', entry, String(PROXY_PORT), PROXY_TOKEN];
+	return new Promise((resolve, reject) => {
+		const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+		let out = '';
+		let err = '';
+		child.stdout.on('data', (chunk) => (out += chunk));
+		child.stderr.on('data', (chunk) => (err += chunk));
+		child.on('error', reject);
+		child.on('exit', () => {
+			const line = out.split('\n').find((value) => value.startsWith('RESULT '));
+			if (!line) {
+				reject(new Error(`child produced no result:\n${out}\n${err}`));
+				return;
+			}
+			const result = JSON.parse(line.slice('RESULT '.length));
+			// Everything the proxy itself wrote, minus the driver's own line.
+			const proxyOutput = out
+				.split('\n')
+				.filter((value) => !value.startsWith('RESULT '))
+				.join('\n');
+			resolve({ requests: result.requests, proxyOutput: proxyOutput + err });
+		});
+	});
+}
+
+test('the Android proxy sends the session bearer to the backend origin only', async () => {
+	const entry = fileURLToPath(new URL('../static/nodejsAndroid/index.js', import.meta.url));
+	const { requests, proxyOutput } = await runChild(entry);
+
+	const [first, second, otherOrigin, lookalike] = requests;
+	assert.equal(first.status, 200);
+	assert.equal(first.headers?.authorization, 'Bearer secret-token');
+	// The proxy's own session header never reaches the upstream.
+	assert.equal(first.headers?.['x-materialious-session'], undefined);
+
+	// A caller's own Authorization wins over the session's.
+	assert.equal(second.headers?.authorization, 'Bearer page-token');
+
+	// Nothing leaves the backend's origin.
+	assert.notEqual(otherOrigin.headers?.authorization, 'Bearer secret-token');
+	assert.notEqual(lookalike.headers?.authorization, 'Bearer secret-token');
+
+	// The token is never logged.
+	assert.equal(proxyOutput.includes('secret-token'), false);
+});
