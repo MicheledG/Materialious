@@ -31,6 +31,15 @@ ghcr.io/micheledg/materialious:latest
 
 It runs like the image described in [DOCKER-FULL](./DOCKER-FULL.md): SQLite by default on `/materialious-data`, `COOKIE_SECRET` of at least 16 characters, `PUBLIC_INTERNAL_AUTH=true`.
 
+## Android app
+
+`.github/workflows/fork-android.yml` builds a signed APK of the standard edition — no Android TV build, no bundle for Play.
+
+- **Run it.** Push a tag such as `android-v1`, from the Actions tab on the workflow, or with `gh workflow run fork-android.yml`. A tag push publishes a GitHub release named after the tag and attaches the APKs to it; a manual run leaves them as the `android-standard-signed` workflow artifact of that run. The version inside the app comes from `versionName` in `materialious/android/app/build.gradle` (`versionCode` must grow with it for an update to install over the previous build), not from the tag.
+- **Where the APKs land.** `materialious-universal-signed.apk` runs on any phone or tablet; `materialious-arm64-v8a-signed.apk` is the smaller build for 64-bit ARM devices. Both are zipaligned, signed with the repository's Android signing key, and printed with their signing certificate by the run's sanity check.
+- **Package id.** The app keeps the upstream id `us.materialio.app`. It replaces an earlier build of this fork only: a build installed from the official release or from F-Droid carries the same id and a different signature, so Android refuses to install over it. Uninstall that build first; data in the app is lost with it.
+- **First run.** The app asks for the address of the server on first run: an Invidious instance, and optionally the Materialious backend this fork publishes. There is nothing configured before that.
+
 ## Multi-user
 
 Several accounts on one device, each keeping its own session, master key and settings. Built upstream in small steps; this fork currently carries the first one.

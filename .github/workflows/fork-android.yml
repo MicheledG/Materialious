@@ -1,0 +1,189 @@
+name: Fork Android APK
+
+# Builds a signed STANDARD-edition APK of this fork. See docs/FORK.md.
+#
+# - push of a tag android-v*: publish the APKs as assets of a GitHub release
+#   named after the tag.
+# - workflow_dispatch: build, and keep the APKs as a workflow artifact.
+#
+# Only the universal and the arm64-v8a APK are kept: no TV edition, no AAB,
+# no Play bundle. The steps mirror .github/workflows/prod-android.yml.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "android-v*"
+
+permissions:
+  contents: write
+
+# One build per ref: a tag re-pushed from scratch replaces the previous run,
+# a manual run never cancels a release build.
+concurrency:
+  group: fork-android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+env:
+  ANDROID_TV_BUILD: "false"
+  BUILD_TOOLS: "36.0.0"
+
+defaults:
+  run:
+    working-directory: ./materialious/android
+
+jobs:
+  android-build:
+    name: Build and sign the standard APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+
+      - name: Install modules
+        run: cd ../ && npm ci
+
+      - name: Build android nodejs packages
+        run: cd ../static/nodejsAndroid && npm ci
+
+      - name: Build package
+        run: cd ../ && npm run build
+
+      - name: Sync package
+        run: cd ../ && npx cap sync
+
+      - name: Prune dev modules
+        run: cd ../ && npm prune --omit=dev
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "build-tools;36.0.0 platforms;android-36"
+
+      - name: Setup JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: "zulu"
+          java-version: "21"
+          cache: "gradle"
+
+      - name: Build App
+        # assembleRelease only: a split APK per ABI plus the universal one.
+        run: bash gradlew assembleRelease
+
+      - name: Sign App
+        env:
+          ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          apks=(app/build/outputs/apk/release/*-unsigned.apk)
+          (( ${#apks[@]} > 0 )) || { echo "no unsigned APK was produced" >&2; exit 1; }
+
+          signing_dir=$(mktemp -d)
+          trap 'rm -rf "$signing_dir"' EXIT
+          # The key is a base64 blob in a secret; it never reaches the log.
+          printf '%s' "$ANDROID_SIGNING_KEY" | base64 --decode > "$signing_dir/release.jks"
+          chmod 600 "$signing_dir/release.jks"
+          export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+
+          build_tools="$ANDROID_HOME/build-tools/${BUILD_TOOLS}"
+          if [ ! -x "$build_tools/apksigner" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;${BUILD_TOOLS}" > /dev/null
+          fi
+
+          # Keep only the universal APK and the arm64-v8a one.
+          rm -rf app/release
+          mkdir -p app/release
+          universal=""
+          arm64=""
+          for apk in "${apks[@]}"; do
+            case "$apk" in
+              *-universal-release-unsigned.apk) universal="$apk" ;;
+              *-arm64-v8a-release-unsigned.apk) arm64="$apk" ;;
+            esac
+          done
+          [ -n "$universal" ] || { echo "the universal APK was not built" >&2; exit 1; }
+          [ -n "$arm64" ] || { echo "the arm64-v8a APK was not built" >&2; exit 1; }
+
+          for apk in "$universal" "$arm64"; do
+            if [ "$apk" = "$arm64" ]; then
+              out="materialious-arm64-v8a-signed.apk"
+            else
+              out="materialious-universal-signed.apk"
+            fi
+            "$build_tools/zipalign" -f -P 16 4 "$apk" "$signing_dir/aligned.apk"
+            "$build_tools/apksigner" sign \
+              --ks "$signing_dir/release.jks" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --v4-signing-enabled false \
+              --out "app/release/$out" \
+              "$signing_dir/aligned.apk"
+          done
+
+          ls -l app/release
+
+      - name: Sanity check the signed APKs
+        # Re-runs zipalign and shows the signing certificate; never the key.
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          build_tools="$ANDROID_HOME/build-tools/${BUILD_TOOLS}"
+          signed=(app/release/*-signed.apk)
+          (( ${#signed[@]} > 0 )) || { echo "no signed APK was produced" >&2; exit 1; }
+          [ "${#signed[@]}" -eq 2 ] || { echo "expected 2 signed APKs, found ${#signed[@]}" >&2; exit 1; }
+
+          for apk in "${signed[@]}"; do
+            "$build_tools/apksigner" verify --print-certs "$apk"
+            "$build_tools/zipalign" -c -P 16 4 "$apk"
+            echo "verified $apk"
+          done
+
+      - name: Upload the APKs as a workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-standard-signed
+          path: materialious/android/app/release/*-signed.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          assets=(app/release/*-signed.apk)
+          shopt -u nullglob
+          (( ${#assets[@]} > 0 )) || { echo "nothing to publish: no signed APK" >&2; exit 1; }
+
+          # An existing tag without a release is created; an existing release
+          # keeps its body and gets its assets replaced.
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "$TAG" \
+              --notes "Signed Android APK of the fork, built from ${GITHUB_SHA}."
+          fi
+          gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Remove the decoded keystore
+        # The signing step's trap removes it on success and on failure too;
+        # this sweeps whatever a killed step may have left behind.
+        if: always()
+        run: |
+          find "${RUNNER_TEMP}" -maxdepth 2 -name 'release.jks' -delete 2>/dev/null || true
