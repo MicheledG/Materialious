@@ -18,7 +18,7 @@
 	<!-- The app talks to whichever instance the household set up, far from this file. -->
 	<access origin="*" subdomains="true"/>
 	<tizen:profile name="tv"/>
-	<privilege name="http://tizen.org/privilege/internet"/>
-	<privilege name="http://tizen.org/privilege/network.get"/>
+	<tizen:privilege name="http://tizen.org/privilege/internet"/>
+	<tizen:privilege name="http://tizen.org/privilege/network.get"/>
 	<tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
 </widget>
