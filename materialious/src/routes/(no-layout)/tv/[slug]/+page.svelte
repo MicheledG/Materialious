@@ -21,6 +21,7 @@
 	import { goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
 	import { isItemFiltered } from '#lib/filtering/index';
+	import { registerTizenKeys } from '#lib/tizen/keys';
 
 	let { data } = $props();
 
@@ -403,6 +404,9 @@
 	});
 
 	onMount(() => {
+		// A packaged Tizen app only gets the remote's media keys once it asks.
+		registerTizenKeys();
+
 		window.addEventListener('materialious:back', handleBack);
 
 		if (playerElement) {

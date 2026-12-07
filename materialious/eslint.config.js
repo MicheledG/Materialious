@@ -74,6 +74,8 @@ export default ts.config(
 			'**/electron/*',
 			// Ignore build files
 			'**/build/*',
+			'**/build-tizen/*',
+			'tizen/package/*',
 			'**/android/app/src/main/assets/*'
 		]
 	}

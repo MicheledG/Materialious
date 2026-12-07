@@ -7,6 +7,7 @@ import pkg from './package.json';
 import path from 'path';
 import { resolveForkBuild } from './scripts/forkBuild.mjs';
 import { FORK_NAME } from './src/lib/forkBuild';
+import tizenPolyfills from './scripts/tizenPolyfills.mjs';
 
 const useSsr = process.env.PUBLIC_BUILD_WITH_BACKEND === 'true';
 
@@ -14,9 +15,15 @@ const useSsr = process.env.PUBLIC_BUILD_WITH_BACKEND === 'true';
 // undefined — an upstream build then shows nothing special. See docs/FORK.md.
 const forkBuild = resolveForkBuild(pkg.version as string, __dirname);
 
+// `npm run build:tizen` sets this: the static site is written to build-tizen/ and
+// lowered for the Chromium 69 of a Samsung Tizen 5.5 TV (scripts/tizenPolyfills.mjs,
+// scripts/tizenBundle.mjs). The default build does not set it and is unchanged.
+// See docs/FORK.md, "Tizen TV".
+const tizen = process.env.MATERIALIOUS_TIZEN_BUILD === 'true';
+
 const adapter = useSsr
 	? adapterNode({ out: 'build', precompress: true })
-	: adapterStatic({ fallback: 'index.html' });
+	: adapterStatic({ fallback: 'index.html', pages: tizen ? 'build-tizen' : 'build' });
 
 export default defineConfig({
 	resolve: {
@@ -72,7 +79,12 @@ export default defineConfig({
 					short_name: 'Materialious'
 				}
 			}
-		)
+		),
+		// The TV runs Chromium 69: tizenPolyfills() defines the APIs it lacks, and
+		// scripts/tizenPostBuild.mjs lowers the syntax and the stylesheets once the
+		// site is written. Not @vitejs/plugin-legacy: SvelteKit writes its pages
+		// without Vite's HTML hooks, so it would have nowhere to put the copy it prints.
+		...(tizen ? [tizenPolyfills()] : [])
 	],
 	ssr: {
 		noExternal: ['beercss']

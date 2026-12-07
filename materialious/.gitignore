@@ -19,3 +19,7 @@ android/release.jks*
 /shared/dist
 .playwright-cli/
 static/nodejsAndroid/shared/
+
+# Tizen build and package output
+/build-tizen
+/tizen/package

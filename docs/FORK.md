@@ -95,6 +95,61 @@ What is left, in the order the design report recommends:
 
 `npm test` runs the `shared` package's tests and then `node --test test/`. The plain Node runner cannot read TypeScript, so `test/typescript-source.mjs` is loaded with `--import` and resolves `.js`-style relative imports to their `.ts` sources. Modules that are tested must not import `svelte/store`, SvelteKit or the browser: the pure logic lives in `src/lib/profiles/registry.ts`, `src/lib/profiles/credentialKeys.ts` and `src/lib/profiles/pending.ts`, and `src/lib/profiles/store.ts` is the thin layer that talks to storage. `test/profiles-add-account.test.ts` covers the add/sign-out flows as the registry writes they are: id allocation, the list after a successful sign-in, after a cancel, and after a sign-out with another profile left. The same holds for `src/lib/server/mediaTicket.ts` (the tickets' format) and `src/lib/server/castMediaRules.ts` (what a ticket may reach; tested in `test/cast-media-rules.test.ts`, including the SSRF cases). The key and the configured instances live in `castTicketKey.ts`, which reads SvelteKit env; `test/proxy-refactor.test.ts` pins the general proxy's forwarded and response headers, since its helpers now live in `proxyTarget.ts` and are shared. The Android session bearer's origin rule is `src/lib/api/sessionBearer.ts` (store reads stay in `api/invidious/request.ts` and `player/sessionBearer.ts`), and `test/android-session-bearer.test.mjs` runs the real `static/nodejsAndroid/index.js` in a child process to pin which headers reach the upstream.
 
+## Tizen TV
+
+The 2019–2021 Samsung QLED range (this one is a QE50Q60T) runs Tizen 5.5 on Chromium 69: no optional chaining, no object spread, no `Array.prototype.flat`, no `Object.fromEntries`, no flex `gap`, no `:is()`. The default build targets current browsers. `npm run build:tizen` produces the same app lowered for that TV, and `materialious/tizen/` packs it as a Samsung web app (`.wgt`).
+
+### Building and packing
+
+```sh
+cd materialious
+npm install --legacy-peer-deps
+npm run build:tizen   # writes build-tizen/ and prints what it lowered
+TIZEN_PROFILE=<signing profile> npm run package:tizen
+```
+
+`build:tizen` leaves the default build alone: `npm run build` still targets modern browsers and writes `build/`. `PUBLIC_BUILD_WITH_BACKEND=true` keeps its meaning for both, and switches both to the node adapter; a Tizen package needs the static build.
+
+`package:tizen` copies `build-tizen/` into `materialious/tizen/package/` beside `config.xml` and the icon, then calls `tizen package -t wgt --sign "$TIZEN_PROFILE"`. It does not install to a TV (`tizen install` over `sdb`), and it has never run here: there is no signing certificate on this machine.
+
+### What the Tizen build does
+
+- **Scripts.** Every script in `build-tizen/` is printed again at the ES2017 grammar Chromium 69 parses (`scripts/tizenBundle.mjs`, through the OXC transformer Vite 8 ships). Vite's own output target stays modern: SvelteKit writes its pages without running Vite's HTML hooks, so plugin-legacy cannot put a second, non-module copy of the app in them — the TV loads the ES module chunks, which is why they have to be lowered.
+- **APIs.** `scripts/tizenPolyfills.mjs` defines the methods the bundle calls that Chromium 69 lacks: `Object.fromEntries`, `Object.hasOwn`, `Promise.allSettled` / `Promise.any`, `queueMicrotask`, `structuredClone` (JSON values, which is what the app clones) and `String.prototype.replaceAll`. Each definition is skipped where the browser has it.
+- **Stylesheets.** `scripts/tizenBundle.mjs` rewrites what has an equivalent in 69 — `inset` to `top`/`right`/`bottom`/`left`, `clamp()` to `calc(min(max(…)))`, `color-mix()` of plain colours to that colour, `:is()` / `:where()` to one of their items, `:not(:is(a, b))` to `:not(a):not(b)`, `:focus-visible` to `:focus`.
+- **Remote keys.** A packaged app receives the remote's media keys only once the page asks for them: `src/lib/tizen/keys.ts` calls `tizen.tvinputdevice.registerKey()` for `MediaPlayPause`, `MediaPlay`, `MediaPause`, `MediaStop`, `MediaFastForward` and `MediaRewind` when the TV player opens. Arrows, Enter and Back work regardless.
+
+`node scripts/tizenCompatibility.mjs build-tizen` lists what is left, in files and counts.
+
+### What the build still cannot do
+
+- **Flex `gap`.** Chromium 69 ignores it and there is no equivalent: children of a flex row are packed together. beercss and the TV control bar both use it.
+- **`:has()`.** 33 selectors in beercss and the app's title bar are dropped whole on the TV.
+- **Logical properties** (`inline-size`, `padding-inline`, …): 363 declarations are dropped and the element keeps the value of the rule before.
+- **`aspect-ratio`** (10 declarations), individual `transform` properties (5), `backdrop-filter`, `text-wrap: balance`: dropped; layout falls back to what each element has.
+- **`Array.prototype.at`** (29 in the build), `crypto.randomUUID` (12), `AbortSignal.timeout` (9) and some `navigator` device APIs are not defined. `crypto.randomUUID` is called unguarded in `src/lib/components/settings/Theme.svelte` (custom theme colours), so that screen would fail on the TV.
+- **Service worker.** The static build registers one; a package starts from `file://`, where it cannot register. It still ships in `build-tizen/` and fails silently.
+- **PWA manifest.** Also shipped, though a Tizen app is installed from its `config.xml`.
+
+### What was verified, and what was not
+
+Verified on this machine, without a TV:
+
+- `npm run build` is unchanged and green; `npm run build:tizen` produces a site whose every script parses as ES2017 and whose stylesheets carry none of the rewritten syntax.
+- `npm run check`, `npm run eslint`, `npx prettier --check` and `npm test` pass with these files.
+- The package layout (`materialious/tizen/`, `scripts/package-tizen.sh`) and the 512×423 icon; `tizen package` itself was never run.
+
+Not verified, because it needs the TV:
+
+- That the app starts at all from `build-tizen/index.html` over `file://` in a Tizen 5.5 web runtime: module scripts, `import.meta.url`, and fetching the app's own files.
+- That Shaka Player 5.3.6 plays through the TV's media stack (DASH over MSE; its compiled build is ES2015, so parsing is not the risk).
+- That `tizen.tvinputdevice.registerKey()` exists on the app page and that the media keys arrive as the player expects.
+- The layout with flex `gap`, `:has()` and logical properties missing.
+
+### Setting the instance on first run
+
+The app asks for its server on first run, as the Android app does: with nothing saved it opens `/setup`, where the household picks the fork's backend (with its address) or an Invidious instance. A Tizen package starts on its own `index.html`, so the address is typed once with the remote and kept in the app's storage on the TV. `build-tizen` is static: one package serves any household that runs this fork's image (`docs/DOCKER-FULL.md`) or an Invidious instance.
+
 ## Make the package public once
 
 Packages are private by default. After the first successful publish:
