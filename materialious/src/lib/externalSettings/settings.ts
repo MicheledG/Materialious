@@ -56,6 +56,7 @@ import {
 	playerYouTubeJsFallback,
 	playerYouTubeEmbedFallback,
 	playerYouTubeJsAlways,
+	playerPreferMuxedStore,
 	interfaceSearchHistoryEnabled,
 	playerPreferredVolumeStore,
 	watchHistoryEnabledStore,
@@ -446,6 +447,11 @@ function registerBackendStores() {
 	persistedStores.push({
 		name: 'youTubeJsAlways',
 		store: playerYouTubeJsAlways,
+		schema: zBoolean
+	});
+	persistedStores.push({
+		name: 'preferMuxed',
+		store: playerPreferMuxedStore,
 		schema: zBoolean
 	});
 	persistedStores.push({

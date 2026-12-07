@@ -21,6 +21,7 @@
 		playerDefaultPlaybackSpeed,
 		playerDefaultQualityStore,
 		playerMiniplayerEnabled,
+		playerPreferMuxedStore,
 		playerProxyVideosStore,
 		playerSavePlaybackPositionStore,
 		playerTheatreModeByDefaultStore,
@@ -331,6 +332,23 @@
 		</nav>
 	</div>
 {/if}
+
+<div class="field no-margin">
+	<nav class="no-padding">
+		<div class="max">
+			<div>{$_('layout.player.preferMuxed')}</div>
+		</div>
+		<label class="switch" tabindex="0">
+			<input
+				type="checkbox"
+				bind:checked={$playerPreferMuxedStore}
+				onclick={() => playerPreferMuxedStore.set(!$playerPreferMuxedStore)}
+				role="switch"
+			/>
+			<span></span>
+		</label>
+	</nav>
+</div>
 
 <div class="field no-margin">
 	<nav class="no-padding">

@@ -48,6 +48,9 @@ export const playerYouTubeEmbedFallback = persist(
 	'youTubeEmbedFallback'
 );
 export const playerYouTubeJsAlways = persist(writable(false), createStorage(), 'youTubeJsAlways');
+// The fork plays the muxed progressive stream when DASH is refused (one file,
+// no limited adaptive segments): see player/muxedFallback.ts. On by default.
+export const playerPreferMuxedStore = persist(writable(true), createStorage(), 'preferMuxed');
 export const playerAndroidAutoFullscreen = persist(
 	writable(false),
 	createStorage(),

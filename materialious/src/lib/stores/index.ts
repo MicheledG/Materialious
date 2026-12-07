@@ -17,6 +17,7 @@ export {
 	playerYouTubeJsFallback,
 	playerYouTubeEmbedFallback,
 	playerYouTubeJsAlways,
+	playerPreferMuxedStore,
 	playerAndroidAutoFullscreen,
 	playerAndroidRotateOnTilt,
 	playerAndroidLockOrientation,

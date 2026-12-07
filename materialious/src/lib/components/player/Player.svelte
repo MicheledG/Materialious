@@ -32,6 +32,7 @@
 		playerState,
 		playerIsInWindowFullscreen,
 		playerYouTubeJsFallback,
+		playerPreferMuxedStore,
 		playerYouTubeEmbedFallback,
 		sponsorBlockCategoriesStore,
 		sponsorBlockDisplayToastStore,
@@ -51,6 +52,12 @@
 	} from '#lib/player/index';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
+	import {
+		isRefusedStream,
+		muxedFallbackApplies,
+		muxedResumeTime,
+		pickMuxedStream
+	} from '#lib/player/muxedFallback';
 	import { getCastableSource, type CastableSource } from '#lib/player/cast';
 	import {
 		configureCastTickets,
@@ -336,6 +343,9 @@
 	let expiredStreamRefusals = 0;
 	let reloadAttemptedForStream = false;
 	let reloadExpiredStreamUrls = false;
+	// The muxed progressive stream playing in place of a refused DASH one.
+	let muxedFallbackActive = false;
+	let muxedSwitchInProgress = false;
 	let stallRecoveryExhausted = false;
 
 	let androidInitialNetworkStatus: ConnectionStatus | undefined;
@@ -785,6 +795,13 @@
 		if (sabrAdapter) console.warn('[Player] SABR streaming request failed', { code: error.code });
 		else console.error('Streaming failure:', error);
 
+		// A refused DASH stream is not a transient failure: play the muxed
+		// stream instead of retrying URLs that answer 403 for ever.
+		if ($playerPreferMuxedStore && !sabrAdapter && isRefusedStream(error)) {
+			void switchToMuxed(playbackPosition());
+			return;
+		}
+
 		// Once we have handed control back to the user, do not stack up more
 		// retries/toasts until the stream is reloaded.
 		if (streamingFailureExhausted) return;
@@ -859,6 +876,12 @@
 		if (sabrAdapter) console.warn('[Player] SABR error', { code: error.code });
 		else console.error('Player error:', error);
 
+		if ($playerPreferMuxedStore && !sabrAdapter && isRefusedStream(error)) {
+			void switchToMuxed(playbackPosition());
+			event.preventDefault();
+			return;
+		}
+
 		if (error?.severity !== shaka.util.Error.Severity.CRITICAL) return;
 		if (isRetryableStreamingError(error)) {
 			// Shaka emits this event before failureCallback. In particular, token
@@ -874,6 +897,65 @@
 	function markStallWatchdogProgress() {
 		stallWatchdogWallStart = Date.now();
 		lastTimerProgress = performance.now();
+	}
+
+	/**
+	 * Plays the muxed progressive stream (itag 18) in place of the refused
+	 * DASH one, resuming where the video was. Used when YouTube limits the
+	 * adaptive streams the instance serves (a 403 past about a minute).
+	 */
+	async function switchToMuxed(resumeAt: number): Promise<boolean> {
+		if (muxedSwitchInProgress || muxedFallbackActive) return false;
+		const stream = pickMuxedStream(data.video.formatStreams, loadedSource);
+		if (
+			!player ||
+			!playerElement ||
+			!muxedFallbackApplies({
+				stream,
+				currentUrl: loadedSource,
+				liveNow: data.video.liveNow,
+				audioOnly,
+				alreadyFellBack: muxedFallbackActive
+			})
+		)
+			return false;
+
+		muxedSwitchInProgress = true;
+		const videoId = data.video.videoId;
+		const wasPlaying = !playerElement.paused;
+		console.warn('[Player] DASH stream refused; playing the muxed stream instead', {
+			itag: stream!.itag,
+			at: resumeAt
+		});
+		try {
+			stopStallWatchdog();
+			loadController?.abort();
+			sabrAdapter?.dispose();
+			sabrAdapter = null;
+			playerIsSABR = false;
+			if (streamingFailureRetryTimer) {
+				clearTimeout(streamingFailureRetryTimer);
+				streamingFailureRetryTimer = undefined;
+			}
+			// A media file the player loads as a plain stream: no DASH segments,
+			// no SABR session, and it resumes where the video was.
+			streamingFailureExhausted = false;
+			muxedFallbackActive = true;
+			playbackError = null;
+			const start = muxedResumeTime(resumeAt);
+			await player.load(stream!.url, start);
+			if (isDestroyed || data.video.videoId !== videoId) return false;
+			playerIsSABR = false;
+			if (wasPlaying || $playerAutoPlayStore) playerElement?.play().catch(() => undefined);
+			startStallWatchdog();
+			return true;
+		} catch (error) {
+			console.warn('[Player] Unable to play the muxed stream', error);
+			muxedFallbackActive = false;
+			return false;
+		} finally {
+			muxedSwitchInProgress = false;
+		}
 	}
 
 	function startStallWatchdog() {
@@ -1037,6 +1119,7 @@
 			sabrAdapter.dispose();
 			sabrAdapter = null;
 		}
+		muxedFallbackActive = false;
 
 		try {
 			const adapter = await injectSabr(data.video, player, controller.signal, (active) => {

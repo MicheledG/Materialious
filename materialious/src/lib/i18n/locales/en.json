@@ -440,6 +440,7 @@
 			"silenceSkipper": "Silence skipper (Experimental)",
 			"localVideoFallback": "Local video fallback",
 			"playbackFallback": "Playback fallback",
+			"preferMuxed": "Play the 360p stream when DASH is refused",
 			"localPlayback": "Local playback",
 			"localPlaybackThenEmbed": "Local playback, then YouTube embed",
 			"alwaysUseLocalPlayback": "Always use local playback",

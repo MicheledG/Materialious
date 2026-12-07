@@ -260,6 +260,7 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'youTubeJsFallback',
 	'youTubeEmbedFallback',
 	'youTubeJsAlways',
+	'preferMuxed',
 	'androidAutoFullscreen',
 	'androidRotateOnTilt',
 	'androidLockOrientation',
