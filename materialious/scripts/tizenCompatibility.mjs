@@ -25,7 +25,9 @@ const MODERN_APIS = [
 	[/\.flatMap\(/g, 'Array.prototype.flatMap (Chrome 69 — present)'],
 	[/\.flat\(/g, 'Array.prototype.flat (Chrome 69 — present)'],
 	[/\.at\(-?\d/g, 'Array.prototype.at (Chrome 92)'],
-	[/\bcrypto\.randomUUID\b/g, 'crypto.randomUUID (Chrome 92)'],
+	// `crypto.randomUUID` (Chrome 92) is not listed: the app reaches it through
+	// `randomUuid()` (src/lib/uuid.ts), which never names it literally, and the
+	// Tizen build would rewrite it away if it did.
 	[/\bAbortSignal\.timeout\b/g, 'AbortSignal.timeout (Chrome 103)'],
 	[/\bResizeObserver\b/g, 'ResizeObserver (Chrome 64 — present)'],
 	[
@@ -148,12 +150,26 @@ if (unparsed.length === 0) {
 }
 
 console.log('\nScripts — APIs Chromium 69 does not have:');
+// The ones `scripts/tizenPolyfills.mjs` defines are marked: the TV has them too.
+const POLYFILLED = [
+	'Object.fromEntries',
+	'Object.hasOwn',
+	'Promise.allSettled',
+	'queueMicrotask',
+	'structuredClone',
+	'String.prototype.replaceAll',
+	'Array.prototype.at',
+	'AbortSignal.timeout'
+];
 const missing = [...apis].filter(([label]) => !label.includes('— present'));
 if (missing.length === 0) {
 	console.log('  none');
 } else {
 	for (const [label, count] of missing.sort((a, b) => b[1] - a[1])) {
-		console.log(`  ${String(count).padStart(5)}  ${label}`);
+		const polyfilled = POLYFILLED.some((name) => label.startsWith(name));
+		console.log(
+			`  ${String(count).padStart(5)}  ${label}${polyfilled ? ' — defined by the polyfills' : ''}`
+		);
 	}
 }
 

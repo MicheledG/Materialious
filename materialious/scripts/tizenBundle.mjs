@@ -16,7 +16,9 @@
 //     focus there is a keyboard focus.
 //
 // Then it lowers every script to the ES2017 grammar (object spread, optional catch,
-// async helpers) and every stylesheet again for what the rewrites left.
+// async helpers) and every stylesheet again for what the rewrites left. The
+// lowering replaces that syntax with calls to helpers; they are written once into
+// `helpersScript`, which the build's index.html loads before the app.
 //
 // `:has()` (Chrome 105), flex `gap` (Chrome 84), logical properties (Chrome 87) and
 // `aspect-ratio` (Chrome 88) have no equivalent in 69 and are left as they are; the
@@ -25,10 +27,167 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { transform as transformCss } from 'lightningcss';
 
+// The runtime helpers lowered scripts call, e.g. `['objectSpread2','defineProperty']`.
+// The ES2017 lowering replaces syntax Chromium 69 has no grammar for — object
+// spread, class fields, async generators — with calls to them. In its default mode
+// those are imports from `@oxc-project/runtime`, which this package does not
+// have; in its `External` mode they are `babelHelpers.<name>`, which the helpers
+// script defines once.
+function usedHelpers(sources) {
+	const used = new Set();
+	for (const source of sources) {
+		for (const match of source.matchAll(/\bbabelHelpers\.(\w+)/g)) used.add(match[1]);
+	}
+	return [...used].sort();
+}
+
 function walk(dir) {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]
 	);
+}
+
+// The helpers the lowering calls. Each is the Babel runtime's own version
+// (`@babel/runtime`), which is what `@oxc-project/runtime` — the package OXC's
+// default mode imports, absent here — ships.
+const HELPERS = {
+	awaitAsyncGenerator: `function _awaitAsyncGenerator(value) {
+	return new Promise((resolve) => { resolve(value); });
+}`,
+	asyncGeneratorDelegate: `function _asyncGeneratorDelegate(inner) {
+	function pump(key, value) {
+		return new Promise(((resolve) => { resolve(inner[key](value)); }));
+	}
+	return {
+		next: (value) => pump('next', value),
+		throw: (value) => pump('throw', value),
+		return: (value) => pump('return', value),
+		[typeof Symbol === 'function' ? Symbol.iterator : '@@iterator']() { return this; }
+	};
+}`,
+	asyncIterator: `function _asyncIterator(iterable) {
+	var method, async, sync, retry = 2;
+	while (retry--) {
+		if (method = iterable[typeof Symbol === 'function' ? Symbol.asyncIterator : '@@asyncIterator']) {
+			async = method.call(iterable);
+			if ((sync = async.next).return === undefined) async.return = function () { return this; };
+		} else if (method = iterable[typeof Symbol === 'function' ? Symbol.iterator : '@@iterator']) {
+			async = method.call(iterable);
+			if (!sync) sync = async.next;
+		}
+		if (sync) {
+			return {
+				next: function (value) { return sync.call(async, value); },
+				throw: function (value) { return async.throw(value); },
+				return: function (value) { return async.return(value); }
+			};
+		}
+	}
+	return { next: function () { return { done: true, value: undefined }; }, throw: noop, return: noop };
+}`,
+	assertClassBrand: `function _assertClassBrand(brand, receiver, method) {
+	if (method === undefined) {
+		if (brand === receiver) return;
+		throw new TypeError('Private element is not present on this object');
+	}
+	if (!brand.has(receiver)) throw new TypeError('Private method is not present on this object');
+	return method;
+}`,
+	classPrivateFieldGet2: `function _classPrivateFieldGet(privateMap, receiver) {
+	if (!privateMap.has(receiver)) throw new TypeError('attempted to get private field on non-instance');
+	return privateMap.get(receiver);
+}`,
+	classPrivateFieldInitSpec: `function _classPrivateFieldInit(receiver, privateMap, value) {
+	privateMap.set(receiver, value);
+}`,
+	classPrivateFieldSet2: `function _classPrivateFieldSet(privateMap, receiver, value) {
+	if (!privateMap.has(receiver)) throw new TypeError('attempted to set private field on non-instance');
+	privateMap.set(receiver, value);
+	return value;
+}`,
+	classPrivateMethodInitSpec: `function _classPrivateMethodInit(receiver, privateSet) {
+	privateSet.add(receiver);
+}`,
+	defineProperty: `function _defineProperty(object, key, value) {
+	if (key in object) {
+		Object.defineProperty(object, key, { value: value, enumerable: true, configurable: true, writable: true });
+	} else {
+		object[key] = value;
+	}
+	return object;
+}`,
+	objectSpread2: `function _objectSpread() {
+	// Spreading is a copy of own enumerable properties: the same as Object.assign.
+	return Object.assign.apply(Object, arguments);
+}`,
+	objectWithoutProperties: `function _objectWithoutProperties(object, excluded) {
+	if (object == null) return {};
+	var target = {};
+	for (var key in object) {
+		if (excluded.indexOf(key) >= 0) continue;
+		if (!Object.prototype.hasOwnProperty.call(object, key)) continue;
+		target[key] = object[key];
+	}
+	return target;
+}`,
+	wrapAsyncGenerator: `function _wrapAsyncGenerator(fn) {
+	return function () {
+		return new AsyncGenerator(fn.apply(this, arguments));
+	};
+}`,
+	superPropGet: `function _superPropGet(object, property, receiver) {
+	// The property is looked up from the object upwards, and read off the receiver.
+	var target = receiver;
+	if (object) {
+		for (var lookup = object; lookup; lookup = Object.getPrototypeOf(lookup)) {
+			var descriptor = Object.getOwnPropertyDescriptor(lookup, property);
+			if (!descriptor || descriptor.get) {
+				target = lookup;
+				break;
+			}
+		}
+	}
+	var getter = Object.getOwnPropertyDescriptor(target, property);
+	return getter && getter.get ? getter.get.call(receiver) : undefined;
+}`
+};
+
+/** The site's helpers module, defining only the helpers `names` asks for. */
+export function helpersScript(names) {
+	const unknown = names.filter((name) => !HELPERS[name]);
+	if (unknown.length > 0) throw new Error(`No helper is written for: ${unknown.join(', ')}`);
+
+	return `// Written by scripts/tizenBundle.mjs: the helpers the lowered scripts call.
+var babelHelpers = globalThis.babelHelpers = globalThis.babelHelpers || {};
+function noop() {}
+if (typeof AsyncGenerator === 'undefined') {
+	// The lowering wraps an async generator function in it; nothing the app runs
+	// through one needs more than yielding and returning.
+	function AsyncGenerator(inner) { this.inner = inner; }
+	AsyncGenerator.prototype.next = function (value) { return this.inner.next(value); };
+	AsyncGenerator.prototype.throw = function (error) { return this.inner.throw(error); };
+	AsyncGenerator.prototype.return = function (value) {
+		return this.inner.return ? this.inner.return(value) : { done: true, value: value };
+	};
+}
+${names.map((name) => `babelHelpers.${name} = ${HELPERS[name]};`).join('\n')}
+`;
+}
+
+/**
+ * A document of the Tizen build as it is kept: the same page with its asset
+ * references relative.
+ *
+ * SvelteKit writes a prerendered page with absolute asset paths whatever
+ * `paths.relative` says. From file:// there is no site root, so every
+ * `/_app/...` and `/logo.svg` in the page is rewritten relative to it. The page
+ * has no `<base>` and resolves its own base against the document
+ * (`new URL('.', location)`), so nothing else depends on the pathname.
+ */
+export function relativeDocument(html) {
+	return html
+		.replace(/(\s(?:href|src)=")\/(?=[^\s])/g, '$1./')
+		.replace(/(\bimport\(")\/(?=[^\s"])/g, '$1./');
 }
 
 // The index of the `)` that closes the `(` at `open` (or -1).
@@ -198,9 +357,17 @@ export async function lowerSite(site) {
 
 	const scripts = files.filter((file) => file.endsWith('.js'));
 	for (const file of scripts) {
-		const { code } = transformSync(file, readFileSync(file, 'utf8'), { target: 'es2017' });
+		// `External`: the helpers are read from the global `helpersScript` defines,
+		// rather than imported from a package the site would need.
+		const { code } = transformSync(file, readFileSync(file, 'utf8'), {
+			target: 'es2017',
+			helpers: { mode: 'External' }
+		});
 		writeFileSync(file, code);
 	}
+
+	const helpers = usedHelpers(scripts.map((file) => readFileSync(file, 'utf8')));
+	writeFileSync(join(site, 'babel-helpers.js'), helpersScript(helpers));
 
 	const stylesheets = files.filter((file) => file.endsWith('.css'));
 	for (const file of stylesheets) {

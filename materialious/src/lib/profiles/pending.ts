@@ -8,6 +8,7 @@
 // This module is the pure part of that flow, free of app, browser and
 // SvelteKit imports, so it can be unit tested with `node --test`.
 
+import { randomUuid } from '../uuid';
 import { LEGACY_PROFILE_ID } from './credentialKeys';
 import type { Profile } from './registry';
 
@@ -25,11 +26,7 @@ export type NewProfileId = () => string;
 
 /** A random trailing part, for ids made without `crypto.randomUUID()`. */
 function randomSuffix(): string {
-	if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-		return crypto.randomUUID();
-	}
-
-	return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+	return randomUuid();
 }
 
 /**

@@ -26,6 +26,7 @@
 	import { parseThemeFile, serializeThemeFile } from '#lib/theme/themeFile';
 	import { downloadStringAsFile } from '#lib/download';
 	import { addToast } from '../Toast.svelte';
+	import { randomUuid } from '#lib/uuid';
 
 	let colorPickerOpen = $state(false);
 	let colorPickerDebounce: ReturnType<typeof setTimeout>;
@@ -126,7 +127,7 @@
 
 	async function saveCustomPreset(name: string) {
 		const preset: CustomPreset = {
-			id: crypto.randomUUID(),
+			id: randomUuid(),
 			family: 'Custom',
 			label: name,
 			dark: get(darkModeStore) ?? false,
@@ -198,7 +199,7 @@
 		}
 
 		const preset: CustomPreset = {
-			id: crypto.randomUUID(),
+			id: randomUuid(),
 			family: 'Custom',
 			...parsed
 		};

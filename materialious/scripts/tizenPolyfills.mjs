@@ -46,6 +46,14 @@ if (typeof Promise !== 'undefined') {
 		})
 	);
 }
+// A fetch's own abort signal: a timer aborts it, so a request that hangs is
+// dropped rather than left to the TV.
+define(AbortSignal, 'timeout', (milliseconds) => {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), milliseconds);
+	controller.signal.addEventListener('abort', () => clearTimeout(timer));
+	return controller.signal;
+});
 if (typeof queueMicrotask === 'undefined') define(globalThis, 'queueMicrotask', (callback) => Promise.resolve().then(callback));
 if (typeof structuredClone === 'undefined') {
 	// What the app clones (a settings object from the server) is JSON; a value this
@@ -60,6 +68,14 @@ if (typeof String.prototype.replaceAll === 'undefined') {
 		return this.split(search).join(replacement);
 	});
 }
+// The settings screen walks the side nav with it to find its last link.
+const at = function at(index) {
+	const length = this.length;
+	const from = index < 0 ? length + index : index;
+	return from < 0 || from >= length ? undefined : this[from];
+};
+define(Array.prototype, 'at', at);
+if (typeof String.prototype.at === 'undefined') define(String.prototype, 'at', at);
 `;
 
 export default function tizenPolyfills() {

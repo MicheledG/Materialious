@@ -1,6 +1,7 @@
 import { browser } from '$app/env';
 import { resolve } from '$app/paths';
 import { resolvePath } from '#lib/paths';
+import { routePathname } from '#lib/route';
 import { redirect } from '@sveltejs/kit';
 import { getResolveUrl } from '#lib/api/index';
 import { resolvePlatform } from '#lib/platform';
@@ -27,8 +28,10 @@ import { loadContentFilterFromURL } from '#lib/filtering/index';
 import { configBackend } from '#lib/api/backend/index';
 import { configBackendCache } from '#lib/stores/backend';
 
-export const ssr = false;
-export const prerender = false;
+// The app renders in the browser only, and no page is prerendered: the
+// `+layout.server.ts` beside this file says so. Without it SvelteKit loads this
+// layout on the server during the build, where the browser code it imports
+// cannot run.
 
 export async function load({ url }) {
 	if (browser) {
@@ -65,10 +68,13 @@ export async function load({ url }) {
 		}
 	}
 
+	// The route's pathname, which the hash router of the Tizen build keeps in the
+	// hash rather than in the location (src/lib/route.ts).
+	const pathname = routePathname(url);
 	const resolvedRoot = resolve('/(app)');
 
-	if (url.pathname.startsWith(resolvedRoot + '@')) {
-		const username = url.pathname.substring(resolvedRoot.length).split('/')[0];
+	if (pathname.startsWith(resolvedRoot + '@')) {
+		const username = pathname.substring(resolvedRoot.length).split('/')[0];
 
 		try {
 			const resolvedUrl = await getResolveUrl(`www.youtube.com/${username}`);
@@ -91,7 +97,7 @@ export async function load({ url }) {
 		defaultPage &&
 		defaultPage !== '/' &&
 		defaultPage.startsWith('/') &&
-		url.pathname === resolvedRoot &&
+		pathname === resolvedRoot &&
 		window.history.length < 3
 	) {
 		for (const page of getPages()) {
@@ -102,10 +108,10 @@ export async function load({ url }) {
 	}
 
 	const isLoginPage =
-		url.pathname.endsWith('/login/internal') ||
-		url.pathname.endsWith('/login/invidious') ||
-		url.pathname.endsWith('/login/invidious/callback');
-	const isSetupPage = url.pathname.endsWith('/setup');
+		pathname.endsWith('/login/internal') ||
+		pathname.endsWith('/login/invidious') ||
+		pathname.endsWith('/login/invidious/callback');
+	const isSetupPage = pathname.endsWith('/setup');
 
 	if (!isLoginPage) {
 		if (isOwnBackend()?.requireAuth && !get(rawMasterKeyStore)) {
