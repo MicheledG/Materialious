@@ -9,7 +9,8 @@
 # and a readable message.
 #
 # Checks:
-#   a) /api/config answers 200 and carries a version
+#   a) /api/config answers 200 and carries a version, and the fork build when
+#      FORK_BUILD names the identity the image was built with
 #   b) without a session every /api/user/* route answers 401, never 5xx
 #   c) / answers 200
 #   d) register, log in, and with the session isLoggedIn is 200 and
@@ -277,6 +278,18 @@ code="$(code_of "$res")"
 body_of "$res" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("version") else 1)' \
 	|| die "(a) /api/config has no version: $(body_of "$res")"
 pass "(a) /api/config 200 with version $(body_of "$res" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
+
+# A fork image carries its build identity; the upstream image does not.
+if [ -n "${FORK_BUILD:-}" ]; then
+	reported="$(body_of "$res" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("forkBuild",""))')"
+	[ "$reported" = "$FORK_BUILD" ] \
+		|| die "(a) /api/config answered forkBuild '${reported}', expected '${FORK_BUILD}'"
+	pass "(a) /api/config carries the fork build ${FORK_BUILD}"
+else
+	body_of "$res" | python3 -c 'import json,sys; sys.exit(0 if "forkBuild" not in json.load(sys.stdin) else 1)' \
+		|| die "(a) /api/config carries a forkBuild although FORK_BUILD is unset"
+	pass "(a) /api/config carries no forkBuild, as for an upstream build"
+fi
 
 # (b) every /api/user/* route without a session must answer 401, never 5xx.
 # DELETE /api/user/history predates its own auth guard and is reported, not
