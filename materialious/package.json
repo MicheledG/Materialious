@@ -5,6 +5,8 @@
 	"scripts": {
 		"dev": "npm run build:shared && vite dev",
 		"build": "npm run build:shared && vite build",
+		"build:tizen": "npm run build:shared && MATERIALIOUS_TIZEN_BUILD=true vite build && node scripts/tizenPostBuild.mjs",
+		"package:tizen": "bash scripts/package-tizen.sh",
 		"build:shared": "npm run --prefix shared build && node scripts/syncAndroidShared.mjs",
 		"preview": "vite preview",
 		"check": "npm run build:shared && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
