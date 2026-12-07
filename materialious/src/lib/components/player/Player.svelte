@@ -64,6 +64,11 @@
 	import { proxiedMediaUrl } from '#lib/nativeProxyAuth.pure';
 	import { pipLayout, type VideoRect } from '#lib/android/pictureInPicture';
 	import { hasMissedStall, remainingStallMs, stallElapsedMs } from '#lib/player/stallWatchdog';
+	import {
+		isExpiredStreamRefusal,
+		streamFailureAction,
+		type StreamFailure
+	} from '#lib/player/streamRecovery';
 	import { corsProxyUrl } from '#lib/fetchProxy';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { getPublicEnv } from '#lib/env';
@@ -326,6 +331,11 @@
 	let lastStreamingFailureAt = 0;
 	let streamingFailureExhausted = false;
 	let sabrSessionRecoveryAttempted = false;
+	// The stream's signed URLs were refused as expired: how many refusals came
+	// in a row, and whether fresh player data was already fetched for them.
+	let expiredStreamRefusals = 0;
+	let reloadAttemptedForStream = false;
+	let reloadExpiredStreamUrls = false;
 	let stallRecoveryExhausted = false;
 
 	let androidInitialNetworkStatus: ConnectionStatus | undefined;
@@ -575,6 +585,10 @@
 		// trigger recovery.
 		if (error.code === shaka.util.Error.Code.OPERATION_ABORTED) return false;
 
+		// Refused signed URLs are decided together, not one by one (see
+		// streamFailureAction): one retry, then fresh player data, then a message.
+		if (isExpiredStreamRefusal(error)) return false;
+
 		if (error.severity === shaka.util.Error.Severity.RECOVERABLE) return true;
 
 		return (
@@ -740,20 +754,65 @@
 		return true;
 	}
 
+	/**
+	 * The server refuses the stream's signed URLs as expired (a video paused
+	 * across its URLs' `expire`, which no retry of the same address fixes).
+	 * Fetches the video's player data again for fresh URLs, once per stream,
+	 * and resumes where the video was; the next refusal is reported instead.
+	 */
+	function recoverExpiredStreamUrls(failure: StreamFailure): boolean {
+		if (reloadAttemptedForStream) return false;
+		reloadAttemptedForStream = true;
+		reloadExpiredStreamUrls = true;
+		streamingFailureRetries = 0;
+		// The URLs, not the session, are dead: a pending retry of them is moot.
+		if (streamingFailureRetryTimer) {
+			clearTimeout(streamingFailureRetryTimer);
+			streamingFailureRetryTimer = undefined;
+		}
+		console.warn('[Player] The stream URLs were refused as expired; fetching fresh player data', {
+			status: failure.status,
+			reason: failure.reason
+		});
+		void reloadVideo(playbackPosition()).catch((error) =>
+			reportPlaybackError(currentPlaybackErrorSource(), error)
+		);
+		return true;
+	}
+
 	function scheduleStreamingRetry(error: shaka.util.Error) {
 		if (isDestroyed || embed || error?.code === shaka.util.Error.Code.OPERATION_ABORTED) return;
 		if (sabrAdapter) console.warn('[Player] SABR streaming request failed', { code: error.code });
 		else console.error('Streaming failure:', error);
+
+		// Once we have handed control back to the user, do not stack up more
+		// retries/toasts until the stream is reloaded.
+		if (streamingFailureExhausted) return;
+
+		if (isExpiredStreamRefusal(error)) {
+			expiredStreamRefusals++;
+			const action = streamFailureAction(error, {
+				expiredRefusals: expiredStreamRefusals - 1,
+				reloadAttempted: reloadAttemptedForStream
+			});
+			if (action === 'refresh' && recoverExpiredStreamUrls(error)) return;
+			if (action === 'give-up') {
+				// Fresh URLs were refused as well: say so instead of loading forever.
+				const failure = error as StreamFailure;
+				console.error('[Player] Fresh stream URLs were refused too', {
+					status: failure.status,
+					reason: failure.reason
+				});
+				reportPlaybackError(currentPlaybackErrorSource(), error);
+				return;
+			}
+		}
 
 		if (!isRetryableStreamingError(error)) {
 			if (recoverSabrSession(error)) return;
 			reportPlaybackError(currentPlaybackErrorSource(), error);
 			return;
 		}
-
-		// Once we have handed control back to the user, do not stack up more
-		// retries/toasts until the stream is reloaded.
-		if (streamingFailureExhausted) return;
 
 		const now = Date.now();
 		if (streamingFailureRetries > 0 && now - lastStreamingFailureAt > 30_000) {
@@ -970,6 +1029,9 @@
 		streamingFailureRetries = 0;
 		lastStreamingFailureAt = 0;
 		streamingFailureExhausted = false;
+		expiredStreamRefusals = 0;
+		reloadAttemptedForStream = reloadExpiredStreamUrls;
+		reloadExpiredStreamUrls = false;
 
 		if (sabrAdapter) {
 			sabrAdapter.dispose();
