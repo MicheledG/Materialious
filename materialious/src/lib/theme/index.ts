@@ -3,6 +3,7 @@ import ui from 'beercss';
 import { get } from 'svelte/store';
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { darkModeStore, interfaceAmoledTheme } from '../store';
+import { isFileOrigin } from '../backend';
 
 export type ThemeKey =
 	| '--primary'
@@ -100,7 +101,12 @@ export function setTheme() {
 	const isDark = get(darkModeStore);
 
 	if (isDark === null) {
-		if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+		// The TV app is a screen in a dark room, and its Chromium 69 does not know
+		// `prefers-color-scheme`, so no preference ever reads as dark there.
+		if (
+			isFileOrigin() ||
+			(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+		) {
 			darkModeStore.set(true);
 			ui('mode', 'dark');
 		} else {

@@ -2,13 +2,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-import { GLOBAL_THIS_SHIM, helpersScript } from '../scripts/tizenBundle.mjs';
+import {
+	GLOBAL_THIS_SHIM,
+	helpersScript,
+	lowerLogicalProperties,
+	lowerSelectorLists,
+	lowerStyles
+} from '../scripts/tizenBundle.mjs';
+import { classicDocument, lowerWasm } from '../scripts/tizenClassic.mjs';
 
 test('the helpers script defines globalThis where the engine has none (Chromium 69)', () => {
 	// A Chromium 69 page: `globalThis` is not defined, `window` is the global object.
 	const context = vm.createContext({});
-	vm.runInContext('var window = this; delete this.AggregateError; delete this.globalThis;', context);
-	assert.equal(vm.runInContext("typeof globalThis", context), 'undefined');
+	vm.runInContext(
+		'var window = this; delete this.AggregateError; delete this.globalThis;',
+		context
+	);
+	assert.equal(vm.runInContext('typeof globalThis', context), 'undefined');
 
 	vm.runInContext(helpersScript([]), context);
 
@@ -23,4 +33,73 @@ test('the shim leaves an existing globalThis alone', () => {
 	vm.runInContext(GLOBAL_THIS_SHIM, context);
 
 	assert.equal(vm.runInContext('globalThis', context), vm.runInContext('this', context));
+});
+
+test('logical properties become the physical ones of a left-to-right page', () => {
+	assert.equal(
+		lowerLogicalProperties('.a{margin-inline-start:4px;inline-size:10px;inset-block-end:0}'),
+		'.a{margin-left:4px;width:10px;bottom:0}'
+	);
+	assert.equal(
+		lowerLogicalProperties('.a{padding-inline:1rem 2rem;margin-block:3px !important}'),
+		'.a{padding-left:1rem;padding-right:2rem;margin-top:3px !important;margin-bottom:3px !important}'
+	);
+	assert.equal(
+		lowerLogicalProperties('.a{border-inline-start-width:2px}'),
+		'.a{border-left-width:2px}'
+	);
+	assert.equal(lowerLogicalProperties('.a{color:red}'), '.a{color:red}');
+});
+
+test('inset keeps the values of every side', () => {
+	assert.equal(lowerStyles('.a{inset:0 auto}'), '.a{top:0;right:auto;bottom:0;left:auto}');
+});
+
+test('the page starts the app from a classic script with its environment', () => {
+	const html = `<head><link href="./a.js" rel="modulepreload"></head><body><div style="display: contents">
+			<script>
+				{
+					__sveltekit_x = {
+						base: new URL('.', location).pathname.slice(0, -1),
+						version: "1",
+						env: null
+					};
+
+					const element = document.currentScript.parentElement;
+
+					import("./_app/env.js").then(({ env }) => {
+						__sveltekit_x.env = env;
+					});
+				}
+			</script>
+		</div></body>`;
+	const page = classicDocument(html, './_app/app.js', { PUBLIC_A: 'b' });
+
+	assert.doesNotMatch(page, /import\(|modulepreload|type="module"/);
+	assert.match(page, /__sveltekit_x = \{[^}]*env: \{"PUBLIC_A":"b"\}/);
+	assert.ok(page.indexOf('src="./_app/app.js"') > page.indexOf('__sveltekit_x ='));
+});
+
+test('a WebAssembly module with bulk memory instructions is lowered to 1.0', () => {
+	// (module (memory 1) (func (export "f") (memory.fill (i32.const 0) (i32.const 1) (i32.const 2))))
+	const bulk = Uint8Array.from([
+		0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 5, 3, 1, 0, 1, 7, 5, 1, 1, 102, 0,
+		0, 10, 13, 1, 11, 0, 65, 0, 65, 1, 65, 2, 252, 11, 0, 11
+	]);
+	assert.equal(WebAssembly.validate(bulk), true);
+	const lowered = lowerWasm(bulk);
+	assert.equal(WebAssembly.validate(lowered), true);
+	assert.equal(lowered.includes(Buffer.from([252, 11])), false);
+});
+
+test('selector lists keep what Chromium 69 reads and drop what it cannot', () => {
+	assert.equal(
+		lowerSelectorLists(
+			'nav.left div:has(>menu)>a:not(.button,.chip),nav.left a:not(.button,.chip){gap:1px}'
+		),
+		'nav.left a:not(.button):not(.chip){gap:1px}'
+	);
+	assert.equal(lowerSelectorLists(':has(>main){display:grid}'), '.tz-has-main{display:grid}');
+	assert.equal(lowerSelectorLists('a:has(b){x:y}'), '.tz-unsupported{x:y}');
+	assert.equal(lowerSelectorLists('@media (a){.b{c:d}}'), '@media (a){.b{c:d}}');
 });

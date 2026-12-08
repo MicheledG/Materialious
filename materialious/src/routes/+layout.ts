@@ -20,10 +20,11 @@ import {
 	hydrateSettings
 } from '#lib/store';
 import { get } from 'svelte/store';
-import { isYTBackend } from '#lib/backend';
+import { isFileOrigin, isYTBackend } from '#lib/backend';
 import { rememberActiveProfile } from '#lib/auth';
 import { isOwnBackend } from '#lib/shared/index';
 import '#lib/fetchProxy.js';
+import { installHasMain } from '#lib/tizen/hasMain';
 import { loadContentFilterFromURL } from '#lib/filtering/index';
 import { configBackend } from '#lib/api/backend/index';
 import { configBackendCache } from '#lib/stores/backend';
@@ -35,6 +36,7 @@ import { configBackendCache } from '#lib/stores/backend';
 
 export async function load({ url }) {
 	if (browser) {
+		installHasMain();
 		await initI18n();
 	}
 
@@ -115,6 +117,13 @@ export async function load({ url }) {
 
 	if (!isLoginPage) {
 		if (isOwnBackend()?.requireAuth && !get(rawMasterKeyStore)) {
+			throw redirect(302, resolve('/(app)/login/internal'));
+		}
+
+		// A remote backend never asks for a sign-in on its own (`requireAuth` is
+		// not read from it), but the TV app has no way to play without one: its
+		// every request goes through that backend's proxy.
+		if (isFileOrigin() && get(materialiousBackendStore) && !get(rawMasterKeyStore)) {
 			throw redirect(302, resolve('/(app)/login/internal'));
 		}
 

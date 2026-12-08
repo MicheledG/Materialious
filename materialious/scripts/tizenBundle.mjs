@@ -178,13 +178,13 @@ export const GLOBAL_THIS_SHIM = [
 	"var __g = typeof self !== 'undefined' ? self : window;",
 	"if (typeof globalThis === 'undefined') __g.globalThis = __g;",
 	"if (typeof AggregateError === 'undefined') {",
-	"\t__g.AggregateError = function AggregateError(errors, message) {",
-	"\t\tvar error = new Error(message);",
+	'\t__g.AggregateError = function AggregateError(errors, message) {',
+	'\t\tvar error = new Error(message);',
 	"\t\terror.name = 'AggregateError';",
-	"\t\terror.errors = Array.from(errors);",
-	"\t\treturn error;",
-	"\t};",
-	"}",
+	'\t\terror.errors = Array.from(errors);',
+	'\t\treturn error;',
+	'\t};',
+	'}',
 	''
 ].join('\n');
 
@@ -257,6 +257,25 @@ function items(list) {
 	return parts;
 }
 
+// The space-separated values of a shorthand, not splitting inside parentheses.
+function values(value) {
+	const parts = [];
+	let depth = 0;
+	let current = '';
+	for (const char of value.trim()) {
+		if (char === '(') depth += 1;
+		else if (char === ')') depth -= 1;
+		if (/\s/.test(char) && depth === 0) {
+			if (current) parts.push(current);
+			current = '';
+		} else {
+			current += char;
+		}
+	}
+	if (current) parts.push(current);
+	return parts;
+}
+
 // How many ids, classes (with attributes and pseudo-classes) and type selectors.
 function specificity(selector) {
 	const ids = (selector.match(/#[\w-]+/g) ?? []).length;
@@ -319,10 +338,72 @@ function replaceClamp(value) {
 	return result;
 }
 
+// Logical properties (Chrome 87 for most) as the physical ones of a left-to-right
+// page, which the TV app is: its interface language is English. A one-value
+// property keeps its value; a two-value shorthand (`margin-inline: a b`) is split.
+const LOGICAL_LONGHANDS = {
+	'inline-size': 'width',
+	'block-size': 'height',
+	'min-inline-size': 'min-width',
+	'max-inline-size': 'max-width',
+	'min-block-size': 'min-height',
+	'max-block-size': 'max-height',
+	'inset-inline-start': 'left',
+	'inset-inline-end': 'right',
+	'inset-block-start': 'top',
+	'inset-block-end': 'bottom',
+	'border-start-start-radius': 'border-top-left-radius',
+	'border-start-end-radius': 'border-top-right-radius',
+	'border-end-start-radius': 'border-bottom-left-radius',
+	'border-end-end-radius': 'border-bottom-right-radius'
+};
+for (const box of ['margin', 'padding']) {
+	LOGICAL_LONGHANDS[`${box}-inline-start`] = `${box}-left`;
+	LOGICAL_LONGHANDS[`${box}-inline-end`] = `${box}-right`;
+	LOGICAL_LONGHANDS[`${box}-block-start`] = `${box}-top`;
+	LOGICAL_LONGHANDS[`${box}-block-end`] = `${box}-bottom`;
+}
+for (const [logical, physical] of [
+	['inline-start', 'left'],
+	['inline-end', 'right'],
+	['block-start', 'top'],
+	['block-end', 'bottom']
+]) {
+	for (const suffix of ['', '-width', '-style', '-color']) {
+		LOGICAL_LONGHANDS[`border-${logical}${suffix}`] = `border-${physical}${suffix}`;
+	}
+}
+
+// Shorthands over two sides: the property each side is, first then second.
+const LOGICAL_PAIRS = {
+	'margin-inline': ['margin-left', 'margin-right'],
+	'margin-block': ['margin-top', 'margin-bottom'],
+	'padding-inline': ['padding-left', 'padding-right'],
+	'padding-block': ['padding-top', 'padding-bottom'],
+	'inset-inline': ['left', 'right'],
+	'inset-block': ['top', 'bottom']
+};
+
+export function lowerLogicalProperties(stylesheet) {
+	const names = [...Object.keys(LOGICAL_LONGHANDS), ...Object.keys(LOGICAL_PAIRS)]
+		.sort((a, b) => b.length - a.length)
+		.join('|');
+	const declaration = new RegExp(`(^|[{;])(\\s*)(${names})(\\s*:\\s*)([^;{}]*)`, 'g');
+
+	return stylesheet.replace(declaration, (_match, start, space, name, colon, value) => {
+		const pair = LOGICAL_PAIRS[name];
+		if (!pair) return `${start}${space}${LOGICAL_LONGHANDS[name]}${colon}${value}`;
+
+		const important = /\s*!important\s*$/.test(value) ? ' !important' : '';
+		const [first, second = first] = values(value.replace(/\s*!important\s*$/, ''));
+		return `${start}${space}${pair[0]}:${first}${important};${pair[1]}:${second}${important}`;
+	});
+}
+
 function lowerDeclarations(stylesheet) {
 	const edges = stylesheet.replace(/(\{|;)\s*inset\s*:\s*([^;{}]*)/g, (_match, start, value) => {
 		// As in CSS: top, right, bottom and left repeat from the first and second.
-		const [top, right = top, bottom = top, left = right] = items(value);
+		const [top, right = top, bottom = top, left = right] = values(value);
 		return `${start}top:${top};right:${right};bottom:${bottom};left:${left}`;
 	});
 
@@ -379,12 +460,54 @@ function lowerSelectors(stylesheet) {
 	});
 }
 
+// The class the Tizen build's runtime puts on every parent of a `<main>`
+// (src/lib/tizen/hasMain.ts): beer.css lays the page out on `:has(>main)`.
+const HAS_MAIN_CLASS = 'tz-has-main';
+
+// `:not(a, b)` (Chrome 88) as `:not(a):not(b)`, `:has(>main)` as the class a script
+// sets, and a selector holding any other `:has()` left out of its list. A selector
+// list with one selector Chromium 69 cannot read is dropped whole, so what it reads
+// must be kept apart from what it cannot.
+export function lowerSelectorLists(stylesheet) {
+	return stylesheet.replace(/([^{}]+)(\{)/g, (_match, prelude, brace) => {
+		const trimmed = prelude.trimStart();
+		if (trimmed.startsWith('@') || !/:(has|not)\(/.test(prelude)) return `${prelude}${brace}`;
+
+		const kept = [];
+		for (const selector of items(prelude)) {
+			let lowered = selector.replace(/:has\(\s*>\s*main\s*\)/g, `.${HAS_MAIN_CLASS}`);
+			lowered = lowerNotLists(lowered);
+			if (!lowered.includes(':has(')) kept.push(lowered);
+		}
+		return `${kept.length ? kept.join(',') : '.tz-unsupported'}${brace}`;
+	});
+}
+
+function lowerNotLists(selector) {
+	let result = selector;
+	for (let from = 0; from < result.length;) {
+		const at = result.indexOf(':not(', from);
+		if (at === -1) break;
+		const open = at + ':not('.length - 1;
+		const close = closeOf(result, open);
+		if (close === -1) break;
+
+		const inner = items(lowerNotLists(result.slice(open + 1, close)));
+		const negated = inner.map((item) => `:not(${item})`).join('');
+		result = `${result.slice(0, at)}${negated}${result.slice(close + 1)}`;
+		from = at + negated.length;
+	}
+	return result;
+}
+
 export function lowerStyles(stylesheet) {
-	const simple = lowerSelectors(stylesheet).replace(/:focus-visible/g, ':focus');
+	const simple = lowerSelectorLists(lowerSelectors(stylesheet))
+		.replace(/:focus-visible/g, ':focus')
+		.replace(/(\d)dvh\b/g, '$1vh');
 
 	// No Lightning CSS target here: it would answer `:not(:is(…))` with
 	// `:not(:-webkit-any(…))`, an alias Chromium 69 never had.
-	return lowerColorMix(lowerDeclarations(simple));
+	return lowerColorMix(lowerDeclarations(lowerLogicalProperties(simple)));
 }
 
 export async function lowerSite(site) {
