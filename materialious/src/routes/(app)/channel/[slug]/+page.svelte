@@ -134,7 +134,7 @@
 						subCountText: cleanNumber($channelCacheStore[slug].channel.subCount)
 					}}
 				/>
-				<p style="width: 60vw;max-height: 150px;overflow: scroll;">
+				<p class="channel-about">
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					{@html $channelCacheStore[slug].channel.description}
 				</p>
@@ -299,7 +299,14 @@
 	.description {
 		display: flex;
 		padding: 1em 0;
-		justify-content: center;
+		gap: 1rem;
+		justify-content: space-between;
+	}
+
+	.channel-about {
+		max-width: min(70ch, 100%);
+		max-height: 150px;
+		overflow: auto;
 	}
 
 	@media screen and (max-width: 1350px) {
