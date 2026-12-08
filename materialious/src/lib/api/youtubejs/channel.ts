@@ -1,4 +1,4 @@
-import { ReloadContinuationItemsCommand, YT, YTNodes } from 'youtubei.js';
+import { Helpers, ReloadContinuationItemsCommand, YT, YTNodes } from 'youtubei.js';
 import { getInnertube } from '.';
 import type {
 	ChannelContent,
@@ -163,7 +163,9 @@ function fetchChannelContentVideosWithContinuation(
 	};
 }
 
-function playlistsOf(innerResults: YT.Channel | YT.ChannelListContinuation | YT.FilteredChannelList) {
+function playlistsOf(
+	innerResults: YT.Channel | YT.ChannelListContinuation | YT.FilteredChannelList
+) {
 	const root =
 		innerResults instanceof YT.Channel ? innerResults.current_tab?.content : innerResults.contents;
 	return collectItems(root as { contents?: unknown } | undefined, (node) => {
