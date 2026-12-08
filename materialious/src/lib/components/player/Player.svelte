@@ -2510,6 +2510,15 @@
 		aspect-ratio: 16 / 9;
 	}
 
+	/* A phone on its side is shorter than 80vh plus the top bar, which pushed the
+	   control bar off the bottom of the screen. */
+	@media (orientation: landscape) and (max-height: 500px) {
+		.contain-video {
+			max-height: calc(100dvh - 7.5rem);
+			max-width: calc((100dvh - 7.5rem) * 16 / 9);
+		}
+	}
+
 	.tv-contain-video {
 		height: 100vh;
 		width: calc(100vh * 16 / 9);
