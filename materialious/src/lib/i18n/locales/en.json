@@ -257,7 +257,9 @@
 			"subtitleOffset": "Subtitle timing",
 			"textShadow": "Text shadow",
 			"reset": "Reset defaults",
-			"cast": "Cast"
+			"cast": "Cast",
+			"pip": "Picture in picture",
+			"fitScreen": "Fit to window"
 		}
 	},
 	"quickConnect": {

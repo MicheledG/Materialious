@@ -2244,8 +2244,14 @@
 				<nav>
 					{#if !isAndroidTv()}
 						<nav class="no-wrap">
-							<button class="surface-container-highest" onclick={toggleVideoPlaybackStatus}>
-								<i>
+							<button
+								class="surface-container-highest"
+								aria-label={playerCurrentPlaybackState
+									? $_('player.controls.pause')
+									: $_('player.controls.play')}
+								onclick={toggleVideoPlaybackStatus}
+							>
+								<i aria-hidden="true">
 									{#if playerCurrentPlaybackState}
 										pause
 									{:else}
@@ -2302,6 +2308,8 @@
 								<button
 									class="surface-container-highest"
 									class:primary={$playerIsInWindowFullscreen}
+									aria-label={$_('player.controls.fitScreen')}
+									title={$_('player.controls.fitScreen')}
 									onclick={toggleInWindowFullscreen}
 								>
 									<i>fit_screen</i>
