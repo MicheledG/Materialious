@@ -170,13 +170,19 @@ const HELPERS = {
 }`
 };
 
+// Chromium 69 has no `globalThis` (Chrome 71), and the app, its polyfills and its
+// libraries read it while their modules evaluate: without it the first of them
+// throws and the page stays black. A classic script defines it first.
+export const GLOBAL_THIS_SHIM =
+	"if (typeof globalThis === 'undefined') { (typeof self !== 'undefined' ? self : window).globalThis = typeof self !== 'undefined' ? self : window; }\n";
+
 /** The site's helpers module, defining only the helpers `names` asks for. */
 export function helpersScript(names) {
 	const unknown = names.filter((name) => !HELPERS[name]);
 	if (unknown.length > 0) throw new Error(`No helper is written for: ${unknown.join(', ')}`);
 
 	return `// Written by scripts/tizenBundle.mjs: the helpers the lowered scripts call.
-var babelHelpers = globalThis.babelHelpers = globalThis.babelHelpers || {};
+${GLOBAL_THIS_SHIM}var babelHelpers = globalThis.babelHelpers = globalThis.babelHelpers || {};
 function noop() {}
 if (typeof AsyncGenerator === 'undefined') {
 	// The lowering wraps an async generator function in it; nothing the app runs
@@ -384,7 +390,8 @@ export async function lowerSite(site) {
 			target: 'es2017',
 			helpers: { mode: 'External' }
 		});
-		writeFileSync(file, code);
+		// A worker does not load the page's helpers script, so it carries the shim.
+		writeFileSync(file, /[\\/]workers[\\/]/.test(file) ? GLOBAL_THIS_SHIM + code : code);
 	}
 
 	const helpers = usedHelpers(scripts.map((file) => readFileSync(file, 'utf8')));
