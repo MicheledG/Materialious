@@ -1,23 +1,19 @@
 import { Capacitor } from '@capacitor/core';
 import { getMaterialiousAuthHeaders, isFileOrigin } from '#lib/backend';
+import { PO_TOKEN_ROUTE } from './poTokenRoute';
 
 /**
- * The backend's PoToken route: the one that mints tokens in a clean
- * server-side environment. A backend-served page reaches it on this origin
- * with its session cookie; the TV app's `file://` page reaches it
- * cross-origin with the session's bearer token (the backend answers that
- * origin for this route only, src/lib/server/corsPolicy.ts).
- *
- * The address is relative on a page with an origin, so it is always the
- * backend that served the page; a `file://` page's relative address is the
- * widget's own, so there it is the configured backend's.
+ * The backend's PoToken route (`poTokenRoute.ts`). The address is relative on
+ * a page with an origin, so it is always the backend that served the page; a
+ * `file://` page's relative address is the widget's own, so there it is the
+ * configured backend's.
  */
 export async function webPoTokenMinter(
 	requestKey: string,
 	contentBinding: string,
 	forceRefresh = false
 ): Promise<string> {
-	const resp = await fetch('/api/poToken/', {
+	const resp = await fetch(PO_TOKEN_ROUTE, {
 		signal: AbortSignal.timeout(60_000),
 		// A `file://` page has no cookie for the backend to read, and no origin
 		// of its own to send one from.
