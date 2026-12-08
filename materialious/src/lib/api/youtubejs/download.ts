@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import type { DownloadFormatSelection, SabrFormat } from '@materialious/shared/download';
 import { backendFetch } from '../backend/request';
+import { randomUuid } from '#lib/uuid';
 
 export type DownloadSelection = DownloadFormatSelection;
 
@@ -107,7 +108,7 @@ export async function startWebDownload(
 	selection: DownloadSelection,
 	onProgress?: (progress: number) => void
 ): Promise<DownloadResult> {
-	const downloadId = crypto.randomUUID();
+	const downloadId = randomUuid();
 	const url = `${buildDownloadURL(videoId, selection)}&downloadId=${downloadId}`;
 
 	const stopProgress = onProgress ? await pollDownloadProgress(downloadId, onProgress) : undefined;

@@ -8,6 +8,7 @@ import path from 'path';
 import { resolveForkBuild } from './scripts/forkBuild.mjs';
 import { FORK_NAME } from './src/lib/forkBuild';
 import tizenPolyfills from './scripts/tizenPolyfills.mjs';
+import { tizenPaths, tizenRouter } from './scripts/tizenSite.mjs';
 
 const useSsr = process.env.PUBLIC_BUILD_WITH_BACKEND === 'true';
 
@@ -17,13 +18,23 @@ const forkBuild = resolveForkBuild(pkg.version as string, __dirname);
 
 // `npm run build:tizen` sets this: the static site is written to build-tizen/ and
 // lowered for the Chromium 69 of a Samsung Tizen 5.5 TV (scripts/tizenPolyfills.mjs,
-// scripts/tizenBundle.mjs). The default build does not set it and is unchanged.
-// See docs/FORK.md, "Tizen TV".
+// scripts/tizenBundle.mjs). Its pages run from file://, so their assets are
+// relative and their routes are the hash (scripts/tizenSite.mjs). The default
+// build does not set it and is unchanged. See docs/FORK.md, "Tizen TV".
 const tizen = process.env.MATERIALIOUS_TIZEN_BUILD === 'true';
 
+// The Tizen build's pages are prerendered (its server layout, scripts/tizenRoutes.mjs)
+// and its site is otherwise the assets: no fallback, which SvelteKit writes with
+// absolute paths whatever `paths.relative` says.
 const adapter = useSsr
 	? adapterNode({ out: 'build', precompress: true })
-	: adapterStatic({ fallback: 'index.html', pages: tizen ? 'build-tizen' : 'build' });
+	: tizen
+		? adapterStatic({ pages: 'build-tizen', assets: 'build-tizen' })
+		: adapterStatic({ fallback: 'index.html', pages: 'build' });
+
+// Undefined outside the Tizen build, where both keep SvelteKit's defaults.
+const paths = tizenPaths(process.env);
+const router = tizenRouter(process.env);
 
 export default defineConfig({
 	resolve: {
@@ -47,7 +58,9 @@ export default defineConfig({
 			{
 				preprocess: vitePreprocess(),
 				adapter,
-				version: { name: pkg.version }
+				version: { name: pkg.version },
+				...(paths ? { paths } : {}),
+				...(router ? { router } : {})
 			},
 			{
 				injectRegister: 'inline',

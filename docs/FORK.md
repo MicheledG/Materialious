@@ -108,14 +108,18 @@ npm run build:tizen   # writes build-tizen/ and prints what it lowered
 TIZEN_PROFILE=<signing profile> npm run package:tizen
 ```
 
-`build:tizen` leaves the default build alone: `npm run build` still targets modern browsers and writes `build/`. `PUBLIC_BUILD_WITH_BACKEND=true` keeps its meaning for both, and switches both to the node adapter; a Tizen package needs the static build.
+`build:tizen` leaves the default build alone: `npm run build` still targets modern browsers and writes `build/`. The two sit side by side, and each restores what the other set aside (`scripts/prepareRoutes.mjs`), so running one after the other needs no cleaning. `PUBLIC_BUILD_WITH_BACKEND=true` keeps its meaning for both, and switches both to the node adapter; a Tizen package needs the static build.
 
 `package:tizen` copies `build-tizen/` into `materialious/tizen/package/` beside `config.xml` and the icon, then calls `tizen package -t wgt --sign "$TIZEN_PROFILE"`. It does not install to a TV (`tizen install` over `sdb`), and it has never run here: there is no signing certificate on this machine.
 
 ### What the Tizen build does
 
+- **Runs from `file://`.** A package starts on its own `res/www/index.html`, where there is no site root and `/_app/...` would be the filesystem's. So the Tizen build sits beside the default one (`build-tizen/` next to `build/`), references its assets relative to the page (`paths.relative`), and routes on the hash, `index.html#/watch/…` (`router: { type: 'hash' }`; `scripts/tizenSite.mjs` decides both). `src/lib/route.ts` reads the route from the hash where the app's layout decides what to show from `url.pathname`.
+- **Its route files.** SvelteKit 3's hash router refuses server-only files in the route tree, and the app's API tree (`src/routes/api/`) is full of them. `scripts/prepareRoutes.mjs --tizen` sets the API tree and `src/routes/+layout.server.ts` aside in `node_modules/.materialious-tizen-routes/` while the build runs; `npm run build` puts them back before it reads the tree, so the two builds alternate freely.
+- **Its page.** The Tizen build renders the app's `index.html` with every asset reference relative to it (`scripts/tizenBundle.mjs`). The app then lands on `#/` or, with nothing configured, redirects to `#/setup` as on the web.
 - **Scripts.** Every script in `build-tizen/` is printed again at the ES2017 grammar Chromium 69 parses (`scripts/tizenBundle.mjs`, through the OXC transformer Vite 8 ships). Vite's own output target stays modern: SvelteKit writes its pages without running Vite's HTML hooks, so plugin-legacy cannot put a second, non-module copy of the app in them — the TV loads the ES module chunks, which is why they have to be lowered.
-- **APIs.** `scripts/tizenPolyfills.mjs` defines the methods the bundle calls that Chromium 69 lacks: `Object.fromEntries`, `Object.hasOwn`, `Promise.allSettled` / `Promise.any`, `queueMicrotask`, `structuredClone` (JSON values, which is what the app clones) and `String.prototype.replaceAll`. Each definition is skipped where the browser has it.
+- **Helpers.** The lowering replaces object spread, class fields and async generators with calls to Babel's runtime helpers; they are written once to `build-tizen/babel-helpers.js`, which the page loads first. OXC's own mode would import `@oxc-project/runtime`, a package this one does not have.
+- **APIs.** `scripts/tizenPolyfills.mjs` defines the methods the bundle calls that Chromium 69 lacks: `Object.fromEntries`, `Object.hasOwn`, `Promise.allSettled` / `Promise.any`, `AbortSignal.timeout`, `queueMicrotask`, `structuredClone` (JSON values, which is what the app clones), `String.prototype.replaceAll` and `Array.prototype.at`. Each definition is skipped where the browser has it. `crypto.randomUUID` (Chrome 92) is reached through `src/lib/uuid.ts`, which falls back to `crypto.getRandomValues`.
 - **Stylesheets.** `scripts/tizenBundle.mjs` rewrites what has an equivalent in 69 — `inset` to `top`/`right`/`bottom`/`left`, `clamp()` to `calc(min(max(…)))`, `color-mix()` of plain colours to that colour, `:is()` / `:where()` to one of their items, `:not(:is(a, b))` to `:not(a):not(b)`, `:focus-visible` to `:focus`.
 - **Remote keys.** A packaged app receives the remote's media keys only once the page asks for them: `src/lib/tizen/keys.ts` calls `tizen.tvinputdevice.registerKey()` for `MediaPlayPause`, `MediaPlay`, `MediaPause`, `MediaStop`, `MediaFastForward` and `MediaRewind` when the TV player opens. Arrows, Enter and Back work regardless.
 
@@ -127,16 +131,20 @@ TIZEN_PROFILE=<signing profile> npm run package:tizen
 - **`:has()`.** 33 selectors in beercss and the app's title bar are dropped whole on the TV.
 - **Logical properties** (`inline-size`, `padding-inline`, …): 363 declarations are dropped and the element keeps the value of the rule before.
 - **`aspect-ratio`** (10 declarations), individual `transform` properties (5), `backdrop-filter`, `text-wrap: balance`: dropped; layout falls back to what each element has.
-- **`Array.prototype.at`** (29 in the build), `crypto.randomUUID` (12), `AbortSignal.timeout` (9) and some `navigator` device APIs are not defined. `crypto.randomUUID` is called unguarded in `src/lib/components/settings/Theme.svelte` (custom theme colours), so that screen would fail on the TV.
+- **`String.prototype.matchAll`** (one use, in marked's sanitizer) and the **`Intl`** constructors after 69 (`RelativeTimeFormat`, `ListFormat`, `Locale`, `DisplayNames`; five uses in all) are not defined either.
+- **`navigator.share` and `navigator.clipboard`** (Capacitor's plugins) throw where they cannot act; nothing the TV path needs calls them.
 - **Service worker.** The static build registers one; a package starts from `file://`, where it cannot register. It still ships in `build-tizen/` and fails silently.
 - **PWA manifest.** Also shipped, though a Tizen app is installed from its `config.xml`.
+- **`/api/config`.** The page's fetch of it cannot answer from `file://`; the app reads that as "no fork backend" and goes on with the instance configured on the TV.
 
 ### What was verified, and what was not
 
 Verified on this machine, without a TV:
 
-- `npm run build` is unchanged and green; `npm run build:tizen` produces a site whose every script parses as ES2017 and whose stylesheets carry none of the rewritten syntax.
-- `npm run check`, `npm run eslint`, `npx prettier --check` and `npm test` pass with these files.
+- `npm run build` still writes a site whose page references `/_app/...` absolutely, with the same set of files as before; `npm run build:tizen` produces a site whose every script parses as ES2017 and whose stylesheets carry none of the rewritten syntax.
+- With `build-tizen/index.html` loaded from `file://` in headless Chromium (with `--allow-file-access-from-files`; a packaged app runs its own files without that restriction), the app renders — the side nav, and the setup page at `#/setup` with nothing configured — and its scripts load from `./_app/`. The console shows only the two `file://`-scheme fetches above.
+- Through a local HTTP server standing in for the TV's origin, the app renders the home page, its links navigate to `#/history` and `#/settings` and back without a reload, and a reload of a hash route lands on that route.
+- `npm run check` finds the same errors as before this change, `npm run eslint` is clean, `npx prettier --check` lists the same files as before, and `npm test` passes.
 - The package layout (`materialious/tizen/`, `scripts/package-tizen.sh`) and the 512×423 icon; `tizen package` itself was never run.
 
 Not verified, because it needs the TV:

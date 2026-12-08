@@ -9,13 +9,16 @@
 	onMount(() => {
 		fetch('/localApi/ghContributors.json', {
 			priority: 'low'
-		}).then(async (resp) => {
-			if (!resp.ok) {
-				return;
-			}
+		})
+			.then(async (resp) => {
+				if (!resp.ok) {
+					return;
+				}
 
-			ghContributors = await resp.json();
-		});
+				ghContributors = await resp.json();
+			})
+			// The Tizen build runs from file://, where this file cannot be read.
+			.catch(() => {});
 	});
 </script>
 
