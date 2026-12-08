@@ -12,6 +12,7 @@ export const variables = defineEnvVars({
 	HISTORY_CULLING: { schema: (input) => input ?? '' },
 	PUBLIC_DEFAULT_DEARROW_THUMBNAIL_INSTANCE: { public: true, schema: (input) => input ?? '' },
 	PUBLIC_DEFAULT_DEARROW_INSTANCE: { public: true, schema: (input) => input ?? '' },
+	PUBLIC_DEFAULT_MATERIALIOUS_BACKEND: { public: true, schema: (input) => input ?? '' },
 	PUBLIC_DEFAULT_INVIDIOUS_INSTANCE: { public: true, schema: (input) => input ?? '' },
 	PUBLIC_DEFAULT_RETURNYTDISLIKES_INSTANCE: { public: true, schema: (input) => input ?? '' },
 	PUBLIC_DEFAULT_API_EXTENDED_INSTANCE: { public: true, schema: (input) => input ?? '' },
