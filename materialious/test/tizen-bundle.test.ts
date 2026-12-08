@@ -80,6 +80,15 @@ test('media query ranges become min and max features', () => {
 	);
 });
 
+test('an :is() list keeps every item it names', () => {
+	assert.equal(
+		lowerStyles('@media (max-width:600px){:is(.m, .l):not(.s){display:none}}'),
+		'@media (max-width:600px){.m:not(.s),.l:not(.s){display:none}}'
+	);
+	assert.equal(lowerStyles('a:not(:is(.x, .y)){c:d}'), 'a:not(.x):not(.y){c:d}');
+	assert.equal(lowerStyles(':where(.a, .b) > i{c:d}'), '.a > i,.b > i{c:d}');
+});
+
 test('the variable Inter becomes static instances', () => {
 	assert.equal(
 		lowerFonts('@font-face{font-family:Inter;src:url(../../../inter.ttf)}.a{x:y}'),

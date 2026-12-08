@@ -453,6 +453,38 @@ function lowerColorMix(stylesheet) {
 	);
 }
 
+// A selector with `:is()`/`:where()` as the list of selectors it stands for
+// (`:is(.m, .l):not(.s)` is `.m:not(.s), .l:not(.s)`), so no item of the list is lost.
+// `:not(:is(a, b))` becomes `:not(a):not(b)`. A selector that would expand into a
+// very long list is left to simplifySelectors, which keeps one item.
+const EXPANSION_LIMIT = 32;
+
+function expandSelector(item) {
+	const match = /:(is|where)\(/.exec(item);
+	if (!match) return [item];
+
+	const open = match.index + match[0].length - 1;
+	const close = closeOf(item, open);
+	if (close === -1) return [item];
+
+	const before = item.slice(0, match.index);
+	const after = item.slice(close + 1);
+	const candidates = items(item.slice(open + 1, close));
+
+	if (/:not\($/.test(before) && candidates.length > 1) {
+		const negated = candidates.map((candidate) => `:not(${candidate})`).join('');
+		return expandSelector(
+			`${before.slice(0, 0 - ':not('.length)}${negated}${after.startsWith(')') ? after.slice(1) : after}`
+		);
+	}
+	return candidates.flatMap((candidate) => expandSelector(`${before}${candidate}${after}`));
+}
+
+function expandSelectors(selector) {
+	const expanded = items(selector).flatMap(expandSelector);
+	return expanded.length > EXPANSION_LIMIT ? undefined : expanded;
+}
+
 function lowerSelectors(stylesheet) {
 	return stylesheet.replace(/([^{}]+)(\{)/g, (_match, prelude, brace) => {
 		// Only the selector part of the prelude: a rule that follows a closing brace
@@ -463,7 +495,8 @@ function lowerSelectors(stylesheet) {
 		}
 
 		const head = prelude.slice(0, prelude.length - selector.length);
-		return `${head}${simplifySelectors(selector)}${brace}`;
+		const expanded = expandSelectors(selector);
+		return `${head}${expanded ? expanded.join(',') : simplifySelectors(selector)}${brace}`;
 	});
 }
 
