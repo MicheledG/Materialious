@@ -240,6 +240,7 @@
 <style>
 	.quick-connect-tv {
 		flex-wrap: nowrap;
+		padding: 0;
 	}
 
 	.quick-connect-tv .field {
