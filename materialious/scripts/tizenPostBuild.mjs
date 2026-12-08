@@ -3,11 +3,11 @@
 // file:// — its assets relative to it, loading its helpers first — and the
 // route files the Tizen build set aside put back, so the checkout is left as it
 // was found whether this step succeeds or not.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { beaconEnabled, beaconScript, beaconUrl } from './tizenBeacon.mjs';
 
-import { bundleClassic, classicDocument } from './tizenClassic.mjs';
+import { bundleClassic, classicDocument, lowerEmbeddedWasm } from './tizenClassic.mjs';
 import { lowerSite, relativeDocument } from './tizenBundle.mjs';
 import { restoreRouteFiles } from './tizenRoutes.mjs';
 
@@ -22,6 +22,15 @@ try {
 	const classic = await bundleClassic(site);
 
 	const { scripts, stylesheets } = await lowerSite(site);
+
+	// A worker carries its own copy of libsodium, which the page's bundle step did not see.
+	const workers = `${site}_app/immutable/workers/`;
+	for (const name of existsSync(workers) ? readdirSync(workers) : []) {
+		if (!name.endsWith('.js')) continue;
+		const lowered = lowerEmbeddedWasm(readFileSync(workers + name, 'utf8'));
+		writeFileSync(workers + name, lowered.script);
+		console.log(`Tizen build: ${lowered.count} WebAssembly module(s) in ${name} lowered to 1.0`);
+	}
 
 	const index = `${site}index.html`;
 	const page = classicDocument(

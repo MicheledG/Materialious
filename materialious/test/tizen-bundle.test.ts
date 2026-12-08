@@ -6,6 +6,7 @@ import {
 	GLOBAL_THIS_SHIM,
 	helpersScript,
 	lowerLogicalProperties,
+	lowerMediaRanges,
 	lowerSelectorLists,
 	lowerStyles
 } from '../scripts/tizenBundle.mjs';
@@ -53,6 +54,29 @@ test('logical properties become the physical ones of a left-to-right page', () =
 
 test('inset keeps the values of every side', () => {
 	assert.equal(lowerStyles('.a{inset:0 auto}'), '.a{top:0;right:auto;bottom:0;left:auto}');
+});
+
+test('media query ranges become min and max features', () => {
+	assert.equal(
+		lowerMediaRanges('@media only screen and (width<=993px){.a{color:red}}'),
+		'@media only screen and (max-width:993px){.a{color:red}}'
+	);
+	assert.equal(
+		lowerMediaRanges('@media screen and (width>=1001px){.a{x:y}}'),
+		'@media screen and (min-width:1001px){.a{x:y}}'
+	);
+	assert.equal(
+		lowerMediaRanges('@media only screen and (601px<=width<=992px){.a{x:y}}'),
+		'@media only screen and (min-width:601px) and (max-width:992px){.a{x:y}}'
+	);
+	assert.equal(
+		lowerMediaRanges('@media (width<640px){.a{x:y}}'),
+		'@media (max-width:639.98px){.a{x:y}}'
+	);
+	assert.equal(
+		lowerMediaRanges('@media (pointer:coarse){.a{x:y}}'),
+		'@media (pointer:coarse){.a{x:y}}'
+	);
 });
 
 test('the page starts the app from a classic script with its environment', () => {

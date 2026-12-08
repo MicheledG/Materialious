@@ -500,6 +500,47 @@ function lowerNotLists(selector) {
 	return result;
 }
 
+// Media queries written as ranges (`(width<=600px)`, `(600px<=width<=900px)`, Chrome
+// 104) as the `min-`/`max-` features Chromium 69 reads. Unrewritten, every one is a
+// query that never matches, so the phone layout and the desktop layout both go
+// missing. A strict bound steps 0.02px, as the specification's own fallback does.
+function mediaBound(op, feature, value) {
+	const number = /^(-?[\d.]+)(px|em|rem)?$/.exec(value);
+	if (!number) return undefined;
+	const step = number[2] === 'px' || !number[2] ? 0.02 : 0.001;
+	const exact = Number(number[1]);
+	const bound = (limit, delta) =>
+		`(${limit}-${feature}:${Number((exact + delta).toFixed(4))}${number[2] ?? ''})`;
+	if (op === '<=') return bound('max', 0);
+	if (op === '>=') return bound('min', 0);
+	if (op === '<') return bound('max', -step);
+	if (op === '>') return bound('min', step);
+	return `(${feature}:${value})`;
+}
+
+export function lowerMediaRanges(stylesheet) {
+	const flip = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', '=': '=' };
+	return stylesheet.replace(/@media([^{]*)\{/g, (_whole, query) => {
+		const lowered = query.replace(/\(([^()]*[<>=][^()]*)\)/g, (whole, inner) => {
+			const parts = inner.split(/\s*(<=|>=|<|>|=)\s*/);
+			const isFeature = (text) => /^(width|height)$/.test(text.trim());
+			if (parts.length === 3) {
+				const [left, op, right] = parts;
+				if (isFeature(left)) return mediaBound(op, left.trim(), right.trim()) ?? whole;
+				if (isFeature(right)) return mediaBound(flip[op], right.trim(), left.trim()) ?? whole;
+				return whole;
+			}
+			if (parts.length === 5 && isFeature(parts[2])) {
+				const low = mediaBound(flip[parts[1]], parts[2].trim(), parts[0].trim());
+				const high = mediaBound(parts[3], parts[2].trim(), parts[4].trim());
+				return low && high ? `${low} and ${high}` : whole;
+			}
+			return whole;
+		});
+		return `@media${lowered}{`;
+	});
+}
+
 export function lowerStyles(stylesheet) {
 	const simple = lowerSelectorLists(lowerSelectors(stylesheet))
 		.replace(/:focus-visible/g, ':focus')
@@ -507,7 +548,7 @@ export function lowerStyles(stylesheet) {
 
 	// No Lightning CSS target here: it would answer `:not(:is(…))` with
 	// `:not(:-webkit-any(…))`, an alias Chromium 69 never had.
-	return lowerColorMix(lowerDeclarations(lowerLogicalProperties(simple)));
+	return lowerMediaRanges(lowerColorMix(lowerDeclarations(lowerLogicalProperties(simple))));
 }
 
 export async function lowerSite(site) {
