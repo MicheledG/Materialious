@@ -479,7 +479,8 @@ export async function ensurePersonalPlaylists(): Promise<void> {
 }
 
 export async function getPersonalPlaylists(
-	fetchOptions: RequestInit = {}
+	fetchOptions: RequestInit = {},
+	retries = 2
 ): Promise<PlaylistPage[]> {
 	const cached = get(personalPlaylistsCacheStore);
 	if (cached) return cached;
@@ -491,7 +492,13 @@ export async function getPersonalPlaylists(
 		requests.push(getPersonalPlaylistsInvidious(fetchOptions));
 	}
 	const results = await Promise.allSettled(requests);
-	if (version !== personalPlaylistVersion) throw new Error('Playlist account changed');
+	if (version !== personalPlaylistVersion) {
+		// The account changed while the request was out, so its answer belongs to
+		// the previous one: ask again for the current account instead of failing
+		// every caller that was waiting.
+		if (retries > 0) return getPersonalPlaylists(fetchOptions, retries - 1);
+		throw new Error('Playlist account changed');
+	}
 	const successful = results.filter((result) => result.status === 'fulfilled');
 	if (requests.length && !successful.length) {
 		const failure = results.find((result) => result.status === 'rejected');

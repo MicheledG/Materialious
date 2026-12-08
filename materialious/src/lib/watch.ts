@@ -137,6 +137,8 @@ export async function getWatchPlayer(
 	let personalPlaylists;
 	if (get(invidiousAuthStore)) {
 		personalPlaylists = getPersonalPlaylists({ priority: 'low' });
+		// Consumers handle the failure; unread, it must not surface as an uncaught error.
+		personalPlaylists.catch(() => {});
 	} else {
 		personalPlaylists = null;
 	}
