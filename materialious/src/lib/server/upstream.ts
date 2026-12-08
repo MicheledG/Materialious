@@ -143,6 +143,72 @@ const trustedAgent = new Agent({
 	connect: trustedCa ? { ca: trustedCa } : {}
 });
 
+/**
+ * Whether the proxy writes what it sends and receives (`MATERIALIOUS_DEBUG_UPSTREAM=1`).
+ *
+ * Read from the environment on every call, not at build time: the operator
+ * switches it on in the deployed container to read a request from the server
+ * log. The request's headers are written except the ones that carry a
+ * credential (cookie, authorization, the query's signature stays in the
+ * address, which is written in full and is what a refusal is about).
+ */
+export function upstreamDebugEnabled(): boolean {
+	return process.env.MATERIALIOUS_DEBUG_UPSTREAM === '1';
+}
+
+const CREDENTIAL_HEADERS = new Set([
+	'cookie',
+	'authorization',
+	'proxy-authorization',
+	'x-invidious-sid'
+]);
+
+/** The request log line: method, host, path, and every header but the credentials. */
+export function describeUpstreamRequest(
+	method: string,
+	target: URL,
+	headers: Headers
+): Record<string, unknown> {
+	const shown: Record<string, string> = {};
+	headers.forEach((value, name) => {
+		shown[name.toLowerCase()] = CREDENTIAL_HEADERS.has(name.toLowerCase()) ? '[redacted]' : value;
+	});
+	return {
+		method,
+		host: target.host,
+		path: `${target.pathname}${target.search}`,
+		headers: shown
+	};
+}
+
+/** What a response said: its status, headers, and the start of its body. */
+export async function describeUpstreamResponse(
+	response: Pick<Response, 'status' | 'headers'> & { clone?: () => Response }
+): Promise<Record<string, unknown>> {
+	const shown: Record<string, string> = {};
+	response.headers.forEach((value, name) => {
+		const key = name.toLowerCase();
+		shown[key] = CREDENTIAL_HEADERS.has(key) || key === 'set-cookie' ? '[redacted]' : value;
+	});
+	let preview: string | undefined;
+	try {
+		// A copy, so the body the route streams on is read by the client alone.
+		const bytes = new Uint8Array(await (await response.clone!()).arrayBuffer());
+		preview = Buffer.from(bytes.slice(0, 200)).toString('latin1');
+	} catch {
+		// A body that cannot be read twice still leaves the status and headers.
+	}
+	return { status: response.status, headers: shown, bodyStart: preview };
+}
+
+/** One line in the server log: the request the server made, and what came back. */
+function writeUpstreamDebug(
+	request: Record<string, unknown>,
+	response: Record<string, unknown>
+): void {
+	console.info(`[proxy] ${JSON.stringify({ request, response })}`);
+}
+
 export type UpstreamResponse = Pick<Response, 'status' | 'headers' | 'body' | 'ok' | 'json'> & {
 	headers: Headers & { getSetCookie(): string[] };
 };
@@ -158,8 +224,26 @@ export async function upstreamFetch(url: URL, init: RequestInit = {}): Promise<U
 		throw new PrivateAddressError(`${url.host} is a private address`);
 	}
 
-	return (await undiciFetch(url.toString(), {
+	const request = {
 		...(init as Parameters<typeof undiciFetch>[1]),
 		dispatcher: allowPrivate ? trustedAgent : guardedAgent
-	})) as unknown as UpstreamResponse;
+	};
+	const debug = upstreamDebugEnabled();
+	const sent = debug
+		? describeUpstreamRequest(
+				request.method ?? 'GET',
+				url,
+				new Headers(request.headers as Record<string, string>)
+			)
+		: undefined;
+	try {
+		const response = await undiciFetch(url.toString(), request);
+		if (sent) {
+			writeUpstreamDebug(sent, await describeUpstreamResponse(response as unknown as Response));
+		}
+		return response as unknown as UpstreamResponse;
+	} catch (err) {
+		if (sent) writeUpstreamDebug(sent, { error: (err as Error)?.message });
+		throw err;
+	}
 }

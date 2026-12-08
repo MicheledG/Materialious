@@ -22,3 +22,9 @@ export class HttpError extends Error {
 }
 export const error = (status, body) => new HttpError(status, body);
 export const USER_AGENT = 'materialious-test';
+
+// The upstream debug log (`MATERIALIOUS_DEBUG_UPSTREAM`) reads its flag from the
+// environment; the proxy under test never writes it.
+export const upstreamDebugEnabled = () => false;
+export const describeUpstreamRequest = () => ({});
+export const describeUpstreamResponse = async () => ({});
