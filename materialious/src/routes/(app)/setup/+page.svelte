@@ -115,6 +115,20 @@
 		goto(resolve('/(app)'), { replace: true });
 	}
 
+	/**
+	 * The instance that served this page: its backend answers every request,
+	 * playback included, so there is no Invidious to configure.
+	 */
+	async function useOwnBackend() {
+		usingInvidious = false;
+		backendInUseStore.set('yt');
+		if (remoteMaterialiousSupported()) {
+			step = 2;
+			return;
+		}
+		await setupCompleted();
+	}
+
 	async function chooseBackend(invidious: boolean) {
 		usingInvidious = invidious;
 		if (invidious) {
@@ -218,8 +232,8 @@
 						<button class="choice surface-container-highest" onclick={() => chooseBackend(true)}>
 							<strong>{$_('initalSetup.yes')}</strong><span>Use an Invidious instance</span>
 						</button>
-						<button class="choice surface-container-highest" onclick={() => chooseBackend(false)}>
-							<strong>{$_('initalSetup.no')}</strong><span>Use YouTube directly</span>
+						<button class="choice surface-container-highest" onclick={() => useOwnBackend()}>
+							<strong>{$_('initalSetup.no')}</strong><span>Use this instance</span>
 						</button>
 						<button class="choice surface-container-highest" onclick={() => chooseBackend(false)}>
 							<strong>{$_('initalSetup.unsure')}</strong><span>You can change this later</span>

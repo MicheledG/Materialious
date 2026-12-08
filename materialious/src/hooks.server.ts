@@ -7,10 +7,17 @@ import {
 	DATABASE_CONNECTION_URI,
 	COOKIE_SECRET,
 	RATE_LIMIT_DISABLED,
-	PUBLIC_RATE_LIMIT_DISABLED
+	PUBLIC_RATE_LIMIT_DISABLED,
+	PUBLIC_TIZEN_ORIGIN
 } from '$app/env/private';
 
 import { RateLimiter } from 'sveltekit-rate-limiter/server';
+import {
+	CORS_ALLOWED_HEADERS,
+	corsAllowOrigin,
+	isCorsRoute,
+	type CorsOriginInput
+} from '#lib/server/corsPolicy';
 import sodium from 'libsodium-wrappers-sumo';
 
 let captchaKey = '';
@@ -90,6 +97,52 @@ export async function handle({ event, resolve }) {
 	const limitedResponse = await rateLimited(event);
 	if (limitedResponse) return limitedResponse;
 
+	// The Samsung TV app runs from `file://` and reaches these two routes
+	// cross-origin: answer it, and its preflight, before anything else so a
+	// refusal (401 on a locked instance) carries the headers too.
+	const cors = corsAllowOrigin({
+		pathname: event.url.pathname,
+		origin: event.request.headers.get('origin'),
+		servedOrigins: (PUBLIC_TIZEN_ORIGIN ?? '').split(',').filter(Boolean)
+	} satisfies CorsOriginInput);
+
+	if (cors && event.request.method === 'OPTIONS' && isCorsRoute(event.url.pathname)) {
+		return new Response(null, { status: 204, headers: corsHeaders(cors) });
+	}
+
+	const authenticated = await authenticate(event, resolve);
+	return cors ? withCors(authenticated, cors) : authenticated;
+}
+
+function corsHeaders(cors: { origin: string; vary: boolean }): Headers {
+	const headers = new Headers({
+		'Access-Control-Allow-Origin': cors.origin,
+		'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
+		'Access-Control-Allow-Headers': CORS_ALLOWED_HEADERS.join(', '),
+		'Access-Control-Max-Age': '86400'
+	});
+	if (cors.vary) headers.set('Vary', 'Origin');
+	return headers;
+}
+
+/** `response` with the cross-origin headers a TV app needs to read it. */
+function withCors(response: Response, cors: { origin: string; vary: boolean }): Response {
+	const headers = new Headers(response.headers);
+	headers.set('Access-Control-Allow-Origin', cors.origin);
+	if (cors.vary) headers.set('Vary', 'Origin');
+	// A proxied media response is read a chunk at a time.
+	headers.set('Access-Control-Expose-Headers', 'Content-Type, Content-Length, Content-Range');
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers
+	});
+}
+
+type HandleEvent = Parameters<typeof handle>[0]['event'];
+type Resolve = (event: HandleEvent) => Promise<Response>;
+
+async function authenticate(event: HandleEvent, resolve: Resolve): Promise<Response> {
 	if (!isOwnBackend()?.internalAuth) {
 		return await resolve(event);
 	}

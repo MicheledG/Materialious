@@ -1,14 +1,13 @@
-import { Capacitor } from '@capacitor/core';
 import { authTokenStore, invidiousInstanceStore } from '#lib/store';
 import { get } from 'svelte/store';
-import { getMaterialiousBackendUrl } from '#lib/backend';
+import { getMaterialiousBackendUrl, sessionIsBearer } from '#lib/backend';
 import { sessionBearerForUrl } from '#lib/api/sessionBearer';
 
 export async function manifestDomainInclusion(manifestUrl: string): Promise<string> {
 	const session = sessionBearerForUrl(manifestUrl, {
 		backend: getMaterialiousBackendUrl(),
 		token: get(authTokenStore),
-		allowBearer: Capacitor.getPlatform() === 'android'
+		allowBearer: sessionIsBearer()
 	});
 	const respCompanion = await fetch(
 		manifestUrl,

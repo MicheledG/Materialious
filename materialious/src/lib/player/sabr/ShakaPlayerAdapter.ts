@@ -24,6 +24,14 @@ import {
 	headersToGenericObject,
 	makeResponse
 } from '#lib/player/sabr/helpers';
+import { isProxiedBody, proxiedBody } from '#lib/player/proxiedFetch';
+
+/** What a SABR request carries beyond its URL (`sabr/request.ts`). */
+export interface SabrRequestHeaders {
+	clientVersion: string;
+	clientNameId?: string;
+	visitorData?: string;
+}
 
 interface ShakaResponseArgs {
 	uri: string;
@@ -34,6 +42,38 @@ interface ShakaResponseArgs {
 }
 
 const MAX_SABR_FOLLOWUPS = 3;
+
+/**
+ * The reader of a response's stream: for a response the player's own fetch
+ * made through the proxy, the chunks the proxy delivered (the SABR adapter
+ * needs each of them, and a stream's creator may write them into one buffer
+ * it reuses); for any other, the stream itself.
+ */
+function chunkReader(response: Response): ReadableStreamDefaultReader<Uint8Array> {
+	if (!response.body || !isProxiedBody(response)) return response.body!.getReader();
+
+	const chunks = proxiedBody(response);
+	let read: Promise<IteratorResult<Uint8Array>> | undefined;
+	return {
+		read(): Promise<ReadableStreamReadResult<Uint8Array>> {
+			read ??= chunks.next();
+			return read.then((result) => {
+				read = undefined;
+				return result.done
+					? { done: true, value: undefined }
+					: { done: false, value: result.value };
+			});
+		},
+		return() {
+			void chunks.return(undefined);
+			return Promise.resolve({ done: true, value: undefined });
+		},
+		cancel() {
+			void chunks.return(undefined);
+			return Promise.resolve();
+		}
+	} as unknown as ReadableStreamDefaultReader<Uint8Array>;
+}
 
 function isGoogleVideoURL(url: string): boolean {
 	if (url.startsWith('sabr://')) {
@@ -59,7 +99,11 @@ function isGoogleVideoURL(url: string): boolean {
 }
 
 export class ShakaPlayerAdapter implements SabrPlayerAdapter {
-	constructor(private readonly onSegmentActivity?: (active: boolean) => void) {}
+	constructor(
+		private readonly onSegmentActivity?: (active: boolean) => void,
+		private readonly requestProxy?: (uri: string, init: RequestInit) => Promise<Response>,
+		private readonly sabrHeaders?: SabrRequestHeaders
+	) {}
 
 	private activeSegments = 0;
 	protected player: shaka.Player | null = null;
@@ -208,6 +252,34 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 		}
 
 		return operation;
+	}
+
+	/**
+	 * `fetch`, or the request rewritten to the instance's proxy when this page
+	 * cannot make it itself (src/lib/fetchProxy.ts `fetchViaProxy`): YouTube
+	 * refuses a browser's cross-origin requests, and never answers a `file://`
+	 * page's.
+	 */
+	private fetchPlayerResponse(uri: string, init: RequestInit): Promise<Response> {
+		const headers = init.headers;
+		let request: RequestInit = init;
+		// The UMP requests that answer with media either go to a
+		// `/videoplayback` address (Android) or carry the server's UMP headers.
+		const isSabrRequest =
+			uri.includes('/videoplayback') ||
+			new Headers(headers).get('content-type') === 'application/x-protobuf';
+		if (this.sabrHeaders && isSabrRequest) {
+			// A SABR request is identified by its headers as much as its URL:
+			// the client it is made for, and the visitor of the playback.
+			const withClient = new Headers(headers);
+			withClient.set('X-Youtube-Client-Version', this.sabrHeaders.clientVersion);
+			if (this.sabrHeaders.clientNameId)
+				withClient.set('X-Youtube-Client-Name', this.sabrHeaders.clientNameId);
+			if (this.sabrHeaders.visitorData)
+				withClient.set('X-Goog-Visitor-Id', this.sabrHeaders.visitorData);
+			request = { ...init, headers: withClient };
+		}
+		return this.requestProxy ? this.requestProxy(uri, request) : fetch(uri, request);
 	}
 
 	private async handleCachedRequest(
@@ -366,7 +438,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 					requestMetadata
 				);
 			} else {
-				const reader = response.body.getReader();
+				// A proxied stream is read from the copy the player's fetch kept
+				// of every chunk, as the proxy delivered it; any other stream
+				// is read as it is.
+				const reader = chunkReader(response);
 
 				let loaded = 0;
 				let lastLoaded = 0;
@@ -498,7 +573,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 				}
 			}
 
-			const response = await fetch(uri, init);
+			const response = await this.fetchPlayerResponse(uri, init);
 			headersReceived(headersToGenericObject(response.headers));
 
 			if (

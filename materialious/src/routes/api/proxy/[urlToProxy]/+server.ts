@@ -10,28 +10,6 @@ import { error } from '@sveltejs/kit';
 import { PUBLIC_PROXY_DISABLED, PUBLIC_REQUIRE_BROWSER_COMPANION } from '$app/env/public';
 import sodium from 'libsodium-wrappers-sumo';
 
-const ALLOWED_HEADERS = [
-	'Origin',
-	'X-Requested-With',
-	'Content-Type',
-	'Accept',
-	'Authorization',
-	'X-Invidious-SID',
-	'x-goog-visitor-id',
-	'x-goog-api-key',
-	'x-origin',
-	'x-youtube-client-version',
-	'x-youtube-client-name',
-	'x-goog-api-format-version',
-	'x-goog-authuser',
-	'x-user-agent',
-	'Accept-Language',
-	'X-Goog-FieldMask',
-	'Range',
-	'Referer',
-	'Cookie'
-].join(', ');
-
 async function proxyRequest(
 	request: Request,
 	urlToProxy: string,
@@ -72,14 +50,21 @@ async function proxyRequest(
 		requestHeaders.delete('authorization');
 	}
 
-	let body: any = request.body;
-	if (body) {
-		if (request.headers.has('__is_base64_encoded')) {
-			await sodium.ready;
-			body = Uint8Array.from(sodium.from_base64(await request.text()));
-		} else if (request.method !== 'GET' && request.method !== 'HEAD') {
-			body = await request.blob();
-		}
+	// A SABR POST's body is a small protobuf, read whole; the response is the
+	// part that streams (UMP media chunks), and it is passed on as a stream.
+	let body: Uint8Array | Blob | undefined;
+	if (request.headers.has('__is_base64_encoded')) {
+		// The marker is this route's own: the client sent its bytes as base64,
+		// because a browser cannot hand a route bytes any other way. The body
+		// is sent upstream as those bytes, not as a blob: a blob's type has to
+		// cover the content-type it is sent with.
+		await sodium.ready;
+		// The standard alphabet a browser's `btoa` writes, not the URL-safe one.
+		body = Uint8Array.from(
+			sodium.from_base64(await request.text(), sodium.base64_variants.ORIGINAL)
+		);
+	} else if (request.method !== 'GET' && request.method !== 'HEAD' && request.body) {
+		body = await request.blob();
 	}
 
 	const { response } = await proxyFetchFollowingRedirects(
@@ -119,15 +104,14 @@ export async function POST({ request, params, locals }) {
 	return await proxyRequest(request, params.urlToProxy, locals.userId);
 }
 
-export async function OPTIONS({ request }) {
-	return new Response('', {
-		status: 200,
-		headers: new Headers({
-			'Access-Control-Allow-Origin': request.headers.get('origin') || '',
-			'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, OPTIONS',
-			'Access-Control-Allow-Headers': ALLOWED_HEADERS,
-			'Access-Control-Max-Age': '86400',
-			'Access-Control-Allow-Credentials': 'true'
-		})
-	});
+export async function HEAD({ request, params, locals }) {
+	return await proxyRequest(request, params.urlToProxy, locals.userId);
+}
+
+// Every answered preflight is answered before this route (hooks.server.ts,
+// src/lib/server/corsPolicy.ts): only an origin it admits reaches here, and
+// it has already set the headers. A caller that is not admitted gets no
+// allowance, which its browser reads as a refusal.
+export async function OPTIONS() {
+	return new Response(null, { status: 204 });
 }

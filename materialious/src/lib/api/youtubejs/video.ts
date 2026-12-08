@@ -17,6 +17,7 @@ import { isUnrestrictedPlatform } from '#lib/backend';
 import { webPoTokenMinter } from '#lib/web/youtube/minter';
 import { associateAvatar } from '#lib/thumbnail';
 import { removeUnsupportedSabrFormats } from '#lib/player/sabr/formats';
+import { pageObjectUrl } from '#lib/player/proxiedFetch';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => new Function(data.output)();
 
@@ -333,6 +334,9 @@ export async function continueVideoPlayerYTjs(
 
 	const adaptiveFormats: AdaptiveFormats[] = [];
 	video.streaming_data?.adaptive_formats.forEach((format) => {
+		// A SABR manifest names no stream URL: the SABR adapter fetches the
+		// media itself, through the instance's proxy, from the stream address
+		// the player response gave.
 		adaptiveFormats.push({
 			index: format.index_range?.start?.toString() || '',
 			bitrate: format.bitrate?.toString() || '',
@@ -364,12 +368,17 @@ export async function continueVideoPlayerYTjs(
 				: `${video.streaming_data.dash_manifest_url}/mpd_version/7`;
 		} else {
 			const manifest = await video.toDash({
+				// A SABR manifest names no stream URL: googlevideo fetches the
+				// media itself, from the streaming URL the SABR adapter sets.
+				url_transformer: (url: URL) => url,
 				manifest_options: {
 					is_sabr: true,
 					include_thumbnails: false
 				}
 			});
-			dashUri = `data:application/dash+xml;base64,${btoa(manifest)}`;
+			// An object URL, not `data:`: a page with no origin of its own (the
+			// TV app's `file://`) refuses a `data:` manifest.
+			dashUri = pageObjectUrl(new Blob([manifest], { type: 'application/dash+xml' }));
 		}
 	}
 
@@ -408,8 +417,27 @@ export async function continueVideoPlayerYTjs(
 }
 
 export async function getVideoYTjs(videoId: string, refreshPoToken = false): Promise<VideoPlay> {
-	const pageVideo = await getVideoPageYTjs(videoId);
-	const playerData = await continueVideoPlayerYTjs(videoId, refreshPoToken);
+	// Reported explicitly: a failed request here has no message of its own to
+	// the caller (a browser's fetch throws a bare `e`), so the stage it failed
+	// in is what the log can say.
+	const pageVideo = await getVideoPageYTjs(videoId).catch((error: unknown) => {
+		console.error('[YouTube.js] Page request failed', {
+			videoId,
+			error: error instanceof Error ? error.message : String(error),
+			stack: error instanceof Error ? error.stack?.split('\n').slice(0, 4).join(' | ') : undefined
+		});
+		throw error;
+	});
+	const playerData = await continueVideoPlayerYTjs(videoId, refreshPoToken).catch(
+		(error: unknown) => {
+			console.error('[YouTube.js] Playback request failed', {
+				videoId,
+				error: error instanceof Error ? error.message : String(error),
+				stack: error instanceof Error ? error.stack?.split('\n').slice(0, 4).join(' | ') : undefined
+			});
+			throw error;
+		}
+	);
 
 	return {
 		...pageVideo,

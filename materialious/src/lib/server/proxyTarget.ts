@@ -22,7 +22,11 @@ const builtInHosts: string[] = [
 	'consent.youtube.com',
 	'suggestqueries-clients6.youtube.com',
 	'youtubei.googleapis.com',
-	'jnn-pa.googleapis.com'
+	'jnn-pa.googleapis.com',
+	// The BotGuard challenge and its integrity-token exchange (bgutils-js,
+	// shared/src/poToken.ts): a page that mints its own token fetches these
+	// through the proxy, since the browser cannot reach Google cross-origin.
+	'www.google.com'
 ];
 
 // Base domains whose every subdomain is allowed. Video and image CDN hosts
@@ -143,6 +147,10 @@ export async function proxyFetchFollowingRedirects(
 		hopMethod: string,
 		requestBody: any
 	): Promise<UpstreamResponse> => {
+		// The bytes the client sent are sent as they are: handed on as a body
+		// of another kind (a route's blob), undici would send them with that
+		// kind's own type, which does not cover a JSON or protobuf body.
+		if (requestBody instanceof Uint8Array) requestBody = new Uint8Array(requestBody);
 		try {
 			return await upstreamFetch(target, {
 				redirect: 'manual',
@@ -240,5 +248,19 @@ export function upstreamRequestHeaders(request: Request, target: URL): Headers {
 	const requestHeaders = forwardedHeaders(request.headers);
 	requestHeaders.set('origin', target.origin);
 	requestHeaders.set('user-agent', USER_AGENT);
+	// A page cannot answer YouTube's consent interstitial (it is cross-origin
+	// from the page). The instance's own requests carry the answer instead, so
+	// the player response comes back as a player response.
+	if (target.hostname.endsWith('youtube.com')) {
+		requestHeaders.set(
+			'cookie',
+			[youtubeConsentCookies(), requestHeaders.get('cookie')].filter(Boolean).join('; ')
+		);
+	}
 	return requestHeaders;
+}
+
+/** YouTube's consent answer: the visitor has accepted all. */
+export function youtubeConsentCookies(): string {
+	return 'SOCS=CAI; CONSENT=YES+cb';
 }
