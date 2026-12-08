@@ -13,11 +13,14 @@ export async function loadEntirePlaylist(
 
 	const playlistVideos: PlaylistPageVideo[] = [];
 	const ignoreVideos = new Set<string>();
+	// Every id a page returned, including the ones filtered out of the list.
+	const seenIds = new Set<string>();
 
 	let newPlaylist = await getPlaylist(playlistId, 1);
 	if (newPlaylist.getContinuation) {
 		const firstPage = newPlaylist;
 
+		newPlaylist.videos.forEach((video) => seenIds.add(video.videoId));
 		processVideos(newPlaylist.videos, ignoreVideos, playlistVideos);
 
 		// Each page offers the next only while there is one; follow the chain
@@ -25,11 +28,12 @@ export async function loadEntirePlaylist(
 		let current = newPlaylist;
 		while (current.getContinuation) {
 			const continuationResult = await current.getContinuation();
-			const before = ignoreVideos.size;
-			processVideos(continuationResult.videos, ignoreVideos, playlistVideos);
-
 			// A page that adds nothing new would repeat forever.
-			if (ignoreVideos.size === before) break;
+			const fresh = continuationResult.videos.filter((video) => !seenIds.has(video.videoId));
+			if (fresh.length === 0) break;
+			fresh.forEach((video) => seenIds.add(video.videoId));
+
+			processVideos(continuationResult.videos, ignoreVideos, playlistVideos);
 
 			current = continuationResult;
 		}
@@ -43,12 +47,13 @@ export async function loadEntirePlaylist(
 				break;
 			}
 
-			const before = ignoreVideos.size;
-			processVideos(newPlaylist.videos, ignoreVideos, playlistVideos);
-
 			// A source that ignores the page number (YouTube.js) answers every page
 			// with the same videos: stop at the first page that adds none.
-			if (ignoreVideos.size === before) break;
+			const fresh = newPlaylist.videos.filter((video) => !seenIds.has(video.videoId));
+			if (fresh.length === 0) break;
+			fresh.forEach((video) => seenIds.add(video.videoId));
+
+			processVideos(newPlaylist.videos, ignoreVideos, playlistVideos);
 
 			page++;
 		}
