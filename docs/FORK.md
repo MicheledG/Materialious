@@ -139,18 +139,21 @@ TIZEN_PROFILE=<signing profile> npm run package:tizen
 
 ### What was verified, and what was not
 
-This is work in progress, and it does not yet play on a live instance.
+The browser and TV SABR path does not yet play on the live instance, and the reason is now known and located in this code.
 
-What is proven, on this machine:
+**Why it failed on the live instance.** The page sent a SABR request's protobuf as base64 **text**, marked `__is_base64_encoded`, and the proxy route decoded it with the standard alphabet only. The live page writes the URL-safe one (`_` and `-` stand for `+` and `/`): captured from `yt.miro.micheledg.it`, the text is 3 464 characters with 50 `_` and 18 `-`. libsodium refuses that text (`invalid input`), so the route threw before it fetched anything, and googlevideo's answer — a 31-byte UMP part, `sabr.malformed_config` — was all the page ever saw. Decoded with the URL-safe alphabet, that same body is a valid `VideoPlaybackAbrRequest` (2 598 bytes, `WEB 2.20261206.00.00`, a 93-byte poToken, formats 140 and 299). The UI's own `sodium.to_base64` in a page hands back a wrapper object rather than a string for a body of this size, which is the most likely origin of the URL-safe text; the client no longer uses it either way.
 
-- The transport works. In headless Chromium against the node build of this branch (`PUBLIC_BUILD_WITH_BACKEND=true`), the YouTube.js session's requests are built as YouTube.js builds them — endpoint, headers, cookies and the body with its client context — and sent through `/api/proxy/`; the `player`, `next` and `browse` responses come back 200 through the proxy. Several faults found on the way are fixed in this branch: a request body of a library's own type losing its getters to a spread; YouTube's "Precondition check failed" for a `player` request whose client context the transport had dropped; base64 bodies decoded with the URL-safe alphabet while a browser writes the standard one; YouTube's consent interstitial, answered now by the instance's own consent cookie.
-- The SABR adapter now sends the media requests the web player sends: the signed server-ABR URL carries the playback nonce and the UMP flags, and the request carries its client's version and name and the session's visitor.
-- `npm run check` 0 errors, `npm run eslint` clean, `npm test` passes (including `materialious/test/proxy-rules.test.ts`: the proxy address rules, the TV app's cross-origin allowance, the request-body record and the page's own blob URLs).
+**What this branch changes.**
 
-What is not proven, and was found broken:
+- The page sends a protocol body as bytes: a `Blob` the route reads with `arrayBuffer()`, never text. A browser drops the type of a Blob whose part comes from another realm, so the body's media type travels in the proxy's own address (`__bodyType`); the route restores it and removes the parameter before the upstream is asked anything.
+- The route reads a body as bytes with a BYOB reader, and decodes base64 text only when the body really arrived as text, choosing the alphabet from the text itself. A body that arrives as bytes is never decoded.
+- Autoplay starts after every load, not once per player, and a refused `play()` (`NotAllowedError`) is logged rather than failing silently and never muted.
 
-- On the live instance (image 1.19.10-fork, this branch not deployed) every SABR POST answers `sabr.malformed_config` (a 31-byte UMP error part), so playback never starts: the signed server-ABR URL is sent without the playback nonce and the client headers googlevideo wants. This branch sends both (the local build's SABR POST is no longer refused for being malformed), but a local `player` response for a video played outside the app came back 403 from googlevideo, and three minutes of browser playback are still unproven.
-- Not verified at all: the TV (Chromium 69 is checked only by `npm run build:tizen` and `scripts/tizenCompatibility.mjs`), the phone, the NAS backend's egress, and the real nginx gate.
+**Proven, on this machine:** the live instance's own captured body, decoded by the new route, is a valid request (above), and the fixed route accepts that text and forwards the bytes; `test/proxy-rules.test.ts` pins the alphabet rule, the body-type parameter and the body record; the transport still carries the YouTube.js session and its `player`/`next`/`browse` calls through `/api/proxy/`; `npm run check` 0 errors, `npm run eslint` clean, `npm test` 206 passing, `npm run build` and `npm run build:tizen` green.
+
+**Not proven, and why:** three minutes of browser playback. The instance serving the page is the published image, which does not contain these fixes, so the live failure measured here is the old code's. Against this branch's own node build, a SABR POST now reaches googlevideo with the true bytes, and googlevideo answers `403` with an empty body on this workstation's egress, including for requests replayed straight from a browser session and from `curl` — a refusal of this network's own, not of the proxy; the same bodies answer `403` or `sabr.malformed_config` on the live URL once its session has moved on. The proof has to be taken on a deployment of this branch.
+
+**Not verified at all:** the TV (Chromium 69 is checked only by `npm run build:tizen` and `scripts/tizenCompatibility.mjs`), the phone, the NAS backend's egress, and the real nginx gate.
 
 ## Make the package public once
 
