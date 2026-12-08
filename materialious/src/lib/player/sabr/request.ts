@@ -3,10 +3,17 @@
 // proxy").
 //
 // The server ABR URL YouTube.js hands on is signed but bare: which client is
-// playing, which playback it belongs to, which token attests it. googlevideo
-// answers a request without them with `sabr.malformed_config` (a 31-byte UMP
-// error part) and never sends media, so the SABR adapter is given the URL the
-// web player itself would send.
+// playing, which playback it belongs to. googlevideo answers a request without
+// them with `sabr.malformed_config` (a 31-byte UMP error part) and never sends
+// media, so the SABR adapter is given the URL the web player itself would send.
+//
+// What it must not carry is a rewrite of what YouTube signed. `sparams` names
+// the parameters the signature covers, and every one of them is there already:
+// adding a name to that list (or reordering it) changes the string the server
+// checks, and googlevideo answers the request with a bare `403` and an empty
+// body — the refusal the live instance saw from the first SABR request on.
+// `cpn` is not one of them: it travels as a parameter the signature does not
+// cover, exactly as it did when it arrived.
 //
 // Pure, so it is unit tested with `node --test` (test/sabr-request.test.ts).
 
@@ -34,8 +41,12 @@ const CLIENT_NAME_IDS: Record<string, string> = {
 
 /**
  * The server ABR URL as a player sends it: the signed query it came with, plus
- * the playback's nonce and the UMP flags (`ump`, `sip`, `sparams`) a media
- * request needs to be answered as one.
+ * the playback's nonce and the UMP flags (`ump`, `sip`) a media request needs
+ * to be answered as one.
+ *
+ * Setting a value replaces any the URL already had, so the result is the same
+ * however often the URL is built again, and `sparams` is left exactly as
+ * YouTube signed it.
  */
 export function sabrStreamingUrl(serverAbrUrl: string, cpn: string): string {
 	const url = new URL(serverAbrUrl);
@@ -43,12 +54,6 @@ export function sabrStreamingUrl(serverAbrUrl: string, cpn: string): string {
 	url.searchParams.set('cpn', cpn);
 	url.searchParams.set('ump', '1');
 	url.searchParams.set('sip', '1');
-
-	// Which parameters the signature covers; the ones added here are not
-	// signed, and the server expects to read them anyway.
-	const sparams = new Set((url.searchParams.get('sparams') ?? '').split(',').filter(Boolean));
-	for (const name of ['cpn']) sparams.add(name);
-	url.searchParams.set('sparams', [...sparams].join(','));
 
 	return url.toString();
 }

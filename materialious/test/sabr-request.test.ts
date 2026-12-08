@@ -19,7 +19,28 @@ test('a SABR address carries the playback nonce and the UMP flags', () => {
 	// The signed parameters it came with are untouched.
 	assert.equal(url.searchParams.get('sig'), 'abc');
 	assert.equal(url.searchParams.get('expire'), '1796747081');
-	assert.ok(url.searchParams.get('sparams').split(',').includes('cpn'));
+});
+
+test('the signed sparams list is left exactly as it came', () => {
+	// googlevideo checks `sparams` against the signature: a name added to it
+	// (a `cpn` that was never signed) is answered with `403` and an empty body,
+	// not with media. Measured on a live server ABR URL.
+	const sparams = 'expire,ei,sabr';
+	const url = new URL(sabrStreamingUrl(signed, 'abcdefghijklmnop'));
+	assert.equal(url.searchParams.get('sparams'), sparams);
+	assert.equal(url.toString().includes(',cpn'), false);
+});
+
+test('the nonce is added to the URL, never to the signed list', () => {
+	const withoutSparms = 'https://rr2---sn-abc.googlevideo.com/videoplayback?sabr=1&sig=abc';
+	const url = new URL(sabrStreamingUrl(withoutSparms, 'abcdefghijklmnop'));
+	assert.equal(url.searchParams.get('cpn'), 'abcdefghijklmnop');
+	assert.equal(url.searchParams.get('sparams'), null);
+});
+
+test('building the address twice gives the same address', () => {
+	const once = sabrStreamingUrl(signed, 'abcdefghijklmnop');
+	assert.equal(sabrStreamingUrl(once, 'abcdefghijklmnop'), once);
 });
 
 test('the client headers a media request needs', () => {
