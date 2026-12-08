@@ -82,6 +82,26 @@ test('the request headers keep the YouTube API set and nothing that identifies t
 	assert.equal(headers.get('x-forwarded-for'), null);
 });
 
+test("the instance's session token is never sent to Google", () => {
+	const request = new Request('https://x.example.org/', {
+		headers: { authorization: 'Bearer session-token', range: 'bytes=0-9' }
+	});
+
+	for (const target of [
+		'https://www.youtube.com/youtubei/v1/browse',
+		'https://rr1---sn-x.googlevideo.com/videoplayback'
+	]) {
+		assert.equal(upstreamRequestHeaders(request, new URL(target)).get('authorization'), null);
+	}
+	// An Invidious instance still receives the token its own API asked for.
+	assert.equal(
+		upstreamRequestHeaders(request, new URL('https://inv.example.org/api/v1/auth')).get(
+			'authorization'
+		),
+		'Bearer session-token'
+	);
+});
+
 test('the response loses cookies, encoding and the upstream length, and gains the sandbox', () => {
 	const headers = proxiedResponseHeaders({
 		status: 200,

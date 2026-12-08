@@ -271,6 +271,10 @@ export function upstreamRequestHeaders(request: Request, target: URL): Headers {
 		}
 	}
 
+	// The `Authorization` of a TV or phone page is this instance's session token:
+	// Google is never given it (it answers `401`, and would hold a live session).
+	if (YOUTUBE_ORIGIN.test(target.origin)) requestHeaders.delete('authorization');
+
 	// A page cannot answer YouTube's consent interstitial (it is cross-origin
 	// from the page). The instance's own requests carry the answer instead, so
 	// the player response comes back as a player response. It is added only
