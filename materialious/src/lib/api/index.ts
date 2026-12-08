@@ -597,7 +597,9 @@ export function isDownloadSupported(): boolean {
 	return (
 		isAndroid() ||
 		isElectron() ||
-		(isOwnBackend() !== null && !isYTBackend()) ||
+		// The backend's downloader fetches YouTube itself, through the same
+		// proxy as playback: there is no Invidious in a fork build's path.
+		isOwnBackend() !== null ||
 		isCompanionAvailable()
 	);
 }

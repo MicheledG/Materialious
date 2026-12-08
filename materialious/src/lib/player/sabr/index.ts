@@ -10,6 +10,8 @@ import { buildSabrFormat } from 'googlevideo/utils';
 import { isUnrestrictedPlatform } from '#lib/backend';
 import { mintPoTokenForVideo } from '#lib/api/youtubejs/video';
 import { PlaybackPoTokenSession } from './poTokenSession';
+import { fetchViaProxy } from '#lib/fetchProxy';
+import { sabrStreamingUrl } from './request';
 
 const PLAYER_RELOAD_RETRIES = 3;
 const PO_TOKEN_REFRESH_COOLDOWN_MS = 15_000;
@@ -46,7 +48,13 @@ export async function injectSabr(
 	if (signal.aborted || !video.ytjs || !isUnrestrictedPlatform() || usesManifestPlayback(video))
 		return null;
 
-	const { innertube, playbackPoToken, playbackPoTokenMintedAt, video: videoInfo } = video.ytjs;
+	const {
+		innertube,
+		playbackPoToken,
+		playbackPoTokenMintedAt,
+		video: videoInfo,
+		clientPlaybackNonce
+	} = video.ytjs;
 	let disposed = false;
 
 	function checkActive() {
@@ -78,7 +86,21 @@ export async function injectSabr(
 		}
 	}
 
-	const shakaPlayerAdapter = new ShakaPlayerAdapter(onSegmentActivity);
+	const client = video.ytjs.innertube.session.context.client;
+	// Every segment request this page makes goes through the instance's proxy,
+	// which keeps its method, headers and UMP body, and streams the answer.
+	const shakaPlayerAdapter = new ShakaPlayerAdapter(
+		onSegmentActivity,
+		// The same options, passed as they are: the proxy keeps the body and
+		// streams the answer.
+		(uri, init) => fetchViaProxy(uri, init),
+		{
+			clientVersion: client.clientVersion,
+			clientNameId:
+				Constants.CLIENT_NAME_IDS[client.clientName as keyof typeof Constants.CLIENT_NAME_IDS],
+			visitorData: client.visitorData
+		}
+	);
 
 	const sabrAdapter = new SabrStreamingAdapter({
 		playerAdapter: shakaPlayerAdapter,
@@ -138,7 +160,7 @@ export async function injectSabr(
 		}
 
 		checkActive();
-		sabrAdapter.setStreamingURL(decipheredUrl);
+		sabrAdapter.setStreamingURL(sabrStreamingUrl(decipheredUrl, clientPlaybackNonce));
 
 		const ustreamerConfig =
 			parsedInfo.player_config?.media_common_config.media_ustreamer_request_config
@@ -173,10 +195,11 @@ export async function injectSabr(
 	});
 
 	if (videoInfo.streaming_data) {
+		const streamingUrl = await video.ytjs.innertube.session.player!.decipher(
+			videoInfo.streaming_data?.server_abr_streaming_url
+		);
 		sabrAdapter.setStreamingURL(
-			await video.ytjs.innertube.session.player!.decipher(
-				videoInfo.streaming_data?.server_abr_streaming_url
-			)
+			streamingUrl ? sabrStreamingUrl(streamingUrl, clientPlaybackNonce) : streamingUrl
 		);
 		sabrAdapter.setUstreamerConfig(
 			videoInfo.player_config?.media_common_config.media_ustreamer_request_config

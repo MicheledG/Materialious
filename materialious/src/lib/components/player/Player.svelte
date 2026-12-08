@@ -900,6 +900,32 @@
 	}
 
 	/**
+	 * Plays once the video is loaded, if it is set to autoplay.
+	 *
+	 * Called after every successful load — the first one, a resume, the muxed
+	 * fallback — not once per player: a listener registered once played the
+	 * first load only, and a video that had to be reloaded (a refused stream
+	 * resumed on another one) stayed paused until Play was pressed.
+	 */
+	function startOnLoad(): void {
+		if (!$playerAutoPlayStore) return;
+		const element = playerElement;
+		if (!element) return;
+		void element.play().catch((error: unknown) => {
+			// A browser may refuse to start sound without a gesture: the video
+			// stays paused, with its own Play button, and the reason is logged.
+			// It is never muted to work around that.
+			const name = error instanceof Error ? error.name : '';
+			console.warn(
+				name === 'NotAllowedError'
+					? '[Player] Autoplay was blocked until a click on the page'
+					: '[Player] Play after load failed',
+				name === 'NotAllowedError' ? undefined : error
+			);
+		});
+	}
+
+	/**
 	 * Plays the muxed progressive stream (itag 18) in place of the refused
 	 * DASH one, resuming where the video was. Used when YouTube limits the
 	 * adaptive streams the instance serves (a 403 past about a minute).
@@ -1150,8 +1176,7 @@
 
 				setActiveAudioTrack(player);
 				setActiveVideoTrack(player);
-
-				if ($playerAutoPlayStore) playerElement?.play();
+				startOnLoad();
 			});
 		}
 

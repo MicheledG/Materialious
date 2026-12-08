@@ -31,5 +31,6 @@ export const variables = defineEnvVars({
 	PUBLIC_DANGEROUS_ALLOW_ANY_PROXY: { public: true, schema: (input) => input ?? '' },
 	PUBLIC_CAPTCHA_DISABLED: { public: true, schema: (input) => input ?? '' },
 	PUBLIC_QUICK_CONNECT: { public: true, schema: (input) => input ?? '' },
-	PUBLIC_ADMIN_USERNAMES: { public: true, schema: (input) => input ?? '' }
+	PUBLIC_ADMIN_USERNAMES: { public: true, schema: (input) => input ?? '' },
+	PUBLIC_TIZEN_ORIGIN: { schema: (input) => input ?? '' }
 });

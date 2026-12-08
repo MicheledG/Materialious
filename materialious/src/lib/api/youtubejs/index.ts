@@ -1,20 +1,30 @@
 import { getPublicEnv } from '#lib/env';
 import { normalizeContentRegion } from '#lib/regions';
 import { interfaceRegionStore } from '#lib/store';
-import { USER_AGENT } from 'bgutils-js/utils';
 import { get } from 'svelte/store';
 import Innertube, { UniversalCache } from 'youtubei.js';
+import { youTubeJsProxyFetch } from '#lib/player/backendRouteFetch';
 
 let innertube: Innertube | undefined;
+
+const WEB_USER_AGENT =
+	'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 export async function getInnertube(): Promise<Innertube> {
 	if (innertube) return innertube;
 
 	innertube = await Innertube.create({
-		fetch: fetch,
+		// The session never reaches YouTube itself, which answers a browser
+		// page's cross-origin requests with a refusal: every request it makes
+		// is built as YouTube.js builds it and sent through this backend's
+		// proxy (src/lib/player/backendRouteFetch.ts).
+		fetch: youTubeJsProxyFetch,
 		cache: new UniversalCache(true),
 		location: normalizeContentRegion(get(interfaceRegionStore)) ?? 'US',
-		user_agent: USER_AGENT,
+		// The context says WEB, so the user agent is one YouTube's web
+		// player sends: it is part of every request's context, and cancels out
+		// the browser's own (the session's default is randomised per session).
+		user_agent: WEB_USER_AGENT,
 		player_id: getPublicEnv('PLAYER_ID')
 	});
 

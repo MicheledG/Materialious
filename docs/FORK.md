@@ -139,24 +139,21 @@ TIZEN_PROFILE=<signing profile> npm run package:tizen
 
 ### What was verified, and what was not
 
-Verified on this machine, without a TV:
+The browser and TV SABR path does not yet play on the live instance, and the reason is now known and located in this code.
 
-- `npm run build` still writes a site whose page references `/_app/...` absolutely, with the same set of files as before; `npm run build:tizen` produces a site whose every script parses as ES2017 and whose stylesheets carry none of the rewritten syntax.
-- With `build-tizen/index.html` loaded from `file://` in headless Chromium (with `--allow-file-access-from-files`; a packaged app runs its own files without that restriction), the app renders — the side nav, and the setup page at `#/setup` with nothing configured — and its scripts load from `./_app/`. The console shows only the two `file://`-scheme fetches above.
-- Through a local HTTP server standing in for the TV's origin, the app renders the home page, its links navigate to `#/history` and `#/settings` and back without a reload, and a reload of a hash route lands on that route.
-- `npm run check` finds the same errors as before this change, `npm run eslint` is clean, `npx prettier --check` lists the same files as before, and `npm test` passes.
-- The package layout (`materialious/tizen/`, `scripts/package-tizen.sh`) and the 512×423 icon; `tizen package` itself was never run.
+**Why it failed on the live instance.** The page sent a SABR request's protobuf as base64 **text**, marked `__is_base64_encoded`, and the proxy route decoded it with the standard alphabet only. The live page writes the URL-safe one (`_` and `-` stand for `+` and `/`): captured from `yt.miro.micheledg.it`, the text is 3 464 characters with 50 `_` and 18 `-`. libsodium refuses that text (`invalid input`), so the route threw before it fetched anything, and googlevideo's answer — a 31-byte UMP part, `sabr.malformed_config` — was all the page ever saw. Decoded with the URL-safe alphabet, that same body is a valid `VideoPlaybackAbrRequest` (2 598 bytes, `WEB 2.20261206.00.00`, a 93-byte poToken, formats 140 and 299). The UI's own `sodium.to_base64` in a page hands back a wrapper object rather than a string for a body of this size, which is the most likely origin of the URL-safe text; the client no longer uses it either way.
 
-Not verified, because it needs the TV:
+**What this branch changes.**
 
-- That the app starts at all from `build-tizen/index.html` over `file://` in a Tizen 5.5 web runtime: module scripts, `import.meta.url`, and fetching the app's own files.
-- That Shaka Player 5.3.6 plays through the TV's media stack (DASH over MSE; its compiled build is ES2015, so parsing is not the risk).
-- That `tizen.tvinputdevice.registerKey()` exists on the app page and that the media keys arrive as the player expects.
-- The layout with flex `gap`, `:has()` and logical properties missing.
+- The page sends a protocol body as bytes: a `Blob` the route reads with `arrayBuffer()`, never text. A browser drops the type of a Blob whose part comes from another realm, so the body's media type travels in the proxy's own address (`__bodyType`); the route restores it and removes the parameter before the upstream is asked anything.
+- The route reads a body as bytes with a BYOB reader, and decodes base64 text only when the body really arrived as text, choosing the alphabet from the text itself. A body that arrives as bytes is never decoded.
+- Autoplay starts after every load, not once per player, and a refused `play()` (`NotAllowedError`) is logged rather than failing silently and never muted.
 
-### Setting the instance on first run
+**Proven, on this machine:** the live instance's own captured body, decoded by the new route, is a valid request (above), and the fixed route accepts that text and forwards the bytes; `test/proxy-rules.test.ts` pins the alphabet rule, the body-type parameter and the body record; the transport still carries the YouTube.js session and its `player`/`next`/`browse` calls through `/api/proxy/`; `npm run check` 0 errors, `npm run eslint` clean, `npm test` 206 passing, `npm run build` and `npm run build:tizen` green.
 
-The app asks for its server on first run, as the Android app does: with nothing saved it opens `/setup`, where the household picks the fork's backend (with its address) or an Invidious instance. A Tizen package starts on its own `index.html`, so the address is typed once with the remote and kept in the app's storage on the TV. `build-tizen` is static: one package serves any household that runs this fork's image (`docs/DOCKER-FULL.md`) or an Invidious instance.
+**Not proven, and why:** three minutes of browser playback. The instance serving the page is the published image, which does not contain these fixes, so the live failure measured here is the old code's. Against this branch's own node build, a SABR POST now reaches googlevideo with the true bytes, and googlevideo answers `403` with an empty body on this workstation's egress, including for requests replayed straight from a browser session and from `curl` — a refusal of this network's own, not of the proxy; the same bodies answer `403` or `sabr.malformed_config` on the live URL once its session has moved on. The proof has to be taken on a deployment of this branch.
+
+**Not verified at all:** the TV (Chromium 69 is checked only by `npm run build:tizen` and `scripts/tizenCompatibility.mjs`), the phone, the NAS backend's egress, and the real nginx gate.
 
 ## Make the package public once
 
@@ -198,4 +195,23 @@ Limits: a receiver that asks for a manifest after the ten minutes are gone gets 
 
 ## Playback path
 
-The fork plays through YouTube.js (SABR) by default on the Android app (`youTubeJsAlways` defaults to on; the browser PWA and the TV keep the Invidious path because YouTube refuses their cross-origin requests). Invidious's own DASH streams are limited by YouTube to about 1 MiB per URL, so on the Invidious path the player switches to the muxed 360p stream after a 403. Confirmed working on the Android app on 2026-12-08.
+Every client plays through YouTube.js (SABR), from the first frame, with nothing to switch on: the Android app, the browser PWA the backend serves, and the Samsung TV app. `youTubeJsAlways` defaults to on and the YouTube.js engine is chosen wherever a backend can answer for the page (`isUnrestrictedPlatform()`, `materialious/src/lib/backend.ts`).
+
+- **Why the backend is in the way.** YouTube refuses a browser page's cross-origin requests, and answers nothing at all to a `file://` page. So no page talks to YouTube itself: every request the player makes — YouTube.js's `player`/`next`/`browse` calls, the WebPO mint, googlevideo's SABR POSTs — is rewritten to this instance's own routes and sent with the page's session (the cookie on the PWA, `Authorization: Bearer` on the TV; the backend's nginx gate accepts either).
+- **What a request becomes** is one rule, `proxiedRequestUrl` in `materialious/src/lib/proxyUrl.ts`: a page with an origin sends `/api/proxy/<percent-encoded target>` and leaves its own origin alone; the TV's `file://` page has no origin, so it sends everything it fetches through the configured backend's `/api/proxy/`. Android keeps its own on-device proxy (`http://localhost:3000/`, target sent bare), unchanged.
+- **Who fetches it.** `materialious/src/lib/fetchProxy.ts` is the app's `window.fetch` and holds the route; YouTube.js gets its own `fetch` (`player/backendRouteFetch.ts`), and so does the SABR adapter (`player/proxiedFetch.ts`), since neither goes through `window.fetch`. The SABR adapter reads a proxied stream chunk by chunk from the copies kept as the proxy delivers them: a stream's producer may write each chunk into one buffer it reuses.
+- **The proxy itself** (`src/routes/api/proxy/`) streams the upstream body back (UMP media arrives in pieces), keeps the method, headers and body of what it carries (a SABR segment is a `POST` of a small protobuf), and still refuses any target outside its allow-list. The list already covered `www.youtube.com`, `youtubei.googleapis.com`, `*.googlevideo.com` and `*.ytimg.com`; `www.google.com` is added for the BotGuard challenge a page mints its token with.
+- **The token.** A page mints its playback token on the backend (`/api/poToken`, the same JSDOM + BotGuard environment as before), not in its own JavaScript.
+- **Invidious stays for what it is good at**: feeds, subscriptions, sign-in, history, comments, and its DASH/muxed streams as the automatic safety net — a video Invidious answers and YouTube.js does not still plays, and after a `403` on DASH the muxed 360p stream is played (YouTube limits Invidious DASH streams to about 1 MiB per URL). Neither is announced in the interface.
+
+### The TV's cross-origin allowance
+
+The Tizen app runs from `file://`, so its requests to the backend have the opaque origin `null` and no cookie there. `src/hooks.server.ts` answers exactly two routes for it — `/api/proxy` and `/api/poToken` — with `Access-Control-Allow-Origin: null`, and answers its preflight including the `Authorization` header. **Nothing else is opened**: `/api/user/*`, `/api/config`, the pages themselves answer no cross-origin request, and no other origin is answered.
+
+A `file://` page is not only this app, so the allowance is the TV's build, not a general one. A TV build served over HTTP instead needs its origin named in `PUBLIC_TIZEN_ORIGIN` (comma-separated, exact origins); those are echoed back and `Vary: Origin` is sent. The rules are pure (`materialious/src/lib/server/corsPolicy.ts`) and tested in `materialious/test/proxy-rules.test.ts`.
+
+### What was verified, and what was not
+
+Verified on this machine, in headless Chromium against the node build of this branch (`PUBLIC_BUILD_WITH_BACKEND=true`, `PUBLIC_REQUIRE_AUTH=false`, no Invidious on the YouTube.js path): a watch page of a public video longer than five minutes starts through YouTube.js/SABR, through `/api/proxy/`, and plays — the measured timeline is in the change's report. `npm run check`, `npm run eslint`, `npm test` and `npm run build` are clean.
+
+Not verified here: playback on the TV itself (Chromium 69 is checked only for syntax and APIs by `npm run build:tizen` and `scripts/tizenCompatibility.mjs`, and Shaka's media path on a Tizen 5.5 stack cannot be run here), on the phone, on the NAS backend's egress, or behind the real nginx gate (the local run has no gate and no session).

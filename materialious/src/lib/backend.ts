@@ -9,6 +9,20 @@ import {
 } from './store';
 import { ensureNoTrailingSlash } from './utils';
 
+/** Whether this page has no origin of its own, as the Samsung TV app's does not. */
+export function isFileOrigin(): boolean {
+	return typeof window !== 'undefined' && window.location.origin === 'null';
+}
+
+/**
+ * Whether playback and its metadata may go through YouTube.js, whose
+ * requests YouTube only accepts from a non-browser client: the app fetches
+ * them through this instance's proxy (src/lib/fetchProxy.ts) instead.
+ *
+ * True where a backend answers that proxy — the page it serves, the TV app it
+ * serves from `file://` — on Android and Electron, and wherever a companion
+ * fetch answers for the page.
+ */
 export function isUnrestrictedPlatform(): boolean {
 	const backend = isOwnBackend();
 	if (backend?.requireCompanion) {
@@ -25,10 +39,24 @@ export function isUnrestrictedPlatform(): boolean {
 	);
 }
 
+/**
+ * The session a page holding no cookie for the backend signs in with: the
+ * token it keeps, as `Authorization: Bearer`.
+ */
+export function getSessionBearer(): string | undefined {
+	const token = get(authTokenStore);
+	return token ? `Bearer ${token}` : undefined;
+}
+
 export function getMaterialiousBackendUrl(): string {
 	const remote = get(materialiousBackendStore);
 	if (remote) return ensureNoTrailingSlash(remote);
 	return '';
+}
+
+/** A `file://` page has no origin to send a cookie to. */
+export function sessionIsBearer(): boolean {
+	return Capacitor.getPlatform() === 'android' || isFileOrigin();
 }
 
 export function getMaterialiousAuthHeaders(): HeadersInit {
@@ -45,6 +73,19 @@ export function remoteMaterialiousSupported(): boolean {
 	return Capacitor.getPlatform() === 'electron' || Capacitor.getPlatform() === 'android';
 }
 
+/**
+ * Whether the whole app runs on YouTube.js, feeds and subscriptions included.
+ *
+ * A fork build is exactly that: the instance it is served from answers every
+ * request through its own backend, so there is no Invidious in its path to
+ * switch to — the setting is ignored, whatever a browser has saved.
+ */
 export function isYTBackend(): boolean {
+	if (isForkBuild()) return isUnrestrictedPlatform();
 	return get(backendInUseStore) === 'yt' && isUnrestrictedPlatform();
+}
+
+/** Whether this is the fork's own build (the instance's backend included). */
+function isForkBuild(): boolean {
+	return isOwnBackend()?.builtWithBackend === true;
 }
