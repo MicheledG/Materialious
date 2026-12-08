@@ -37,6 +37,8 @@ interface BodyRecord {
 	/** Chunks not yet read by the body's own consumer. */
 	ready: number;
 	finished: boolean;
+	/** Why the wire stopped, when it did not end: an abort, a dropped connection. */
+	failure?: unknown;
 	waiters: Array<() => void>;
 	/** Set once `proxiedBody` reads the record: it has no backpressure to keep. */
 	drained: boolean;
@@ -103,29 +105,41 @@ export function recordProxiedBody(response: Response): Response {
 	// that was already waiting, and one started in `pull` would miss it.
 	const next = (): Promise<void> => {
 		if (reading) return reading;
-		reading = reader.read().then(({ value, done }) => {
-			reading = undefined;
-			if (done) {
+		// A read that fails (the request was aborted, the connection dropped) ends
+		// the record with its reason, for whoever reads it to see. Left to reject
+		// here, nobody holds the promise and it surfaced as an uncaught page error
+		// ("signal is aborted without reason") on every aborted segment.
+		reading = reader.read().then(
+			({ value, done }) => {
+				reading = undefined;
+				if (done) {
+					record.finished = true;
+					for (const wake of record.waiters.splice(0)) wake();
+					return;
+				}
+				if (!value) {
+					void next();
+					return;
+				}
+				// A stream's creator may reuse one buffer for every chunk: the copy
+				// is what it sent.
+				record.chunks.push(value.slice());
+				record.chunkEnd += 1;
+				record.ready += 1;
+				record.bytes += value.byteLength;
+				for (const wake of record.waiters.splice(0)) wake();
+				// The stream is kept ahead of its reader. `proxiedBody` takes chunks
+				// from the record and never from the stream, so for it nothing
+				// counts as unread and the wire is read to its end.
+				if (record.drained || record.ready < 4) void next();
+			},
+			(failure: unknown) => {
+				reading = undefined;
+				record.failure = failure;
 				record.finished = true;
 				for (const wake of record.waiters.splice(0)) wake();
-				return;
 			}
-			if (!value) {
-				void next();
-				return;
-			}
-			// A stream's creator may reuse one buffer for every chunk: the copy
-			// is what it sent.
-			record.chunks.push(value.slice());
-			record.chunkEnd += 1;
-			record.ready += 1;
-			record.bytes += value.byteLength;
-			for (const wake of record.waiters.splice(0)) wake();
-			// The stream is kept ahead of its reader. `proxiedBody` takes chunks
-			// from the record and never from the stream, so for it nothing
-			// counts as unread and the wire is read to its end.
-			if (record.drained || record.ready < 4) void next();
-		});
+		);
 		return reading;
 	};
 	record.read = () => void next();
@@ -135,7 +149,8 @@ export function recordProxiedBody(response: Response): Response {
 		async pull(controller) {
 			while (record.ready === 0 && !record.finished) await next();
 			if (record.ready === 0) {
-				controller.close();
+				if (record.failure !== undefined) controller.error(record.failure);
+				else controller.close();
 				return;
 			}
 			record.ready -= 1;
@@ -188,6 +203,9 @@ export async function* proxiedBody(response: Response): AsyncGenerator<Uint8Arra
 	for (;;) {
 		await waitForChunks(record, index);
 		while (index < record.chunkEnd) yield record.chunks[index++];
-		if (record.finished) return;
+		if (record.finished) {
+			if (record.failure !== undefined) throw record.failure;
+			return;
+		}
 	}
 }

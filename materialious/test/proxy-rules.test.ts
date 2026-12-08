@@ -355,3 +355,42 @@ test('a body sent as base64 text is decoded in either alphabet', async () => {
 	assert.equal(isAsciiText(new TextEncoder().encode(standard)), true);
 	assert.equal(isAsciiText(bytes), false);
 });
+
+test('a proxied body whose wire fails reports the failure to its reader and rejects nothing else', async () => {
+	// An aborted request makes the stream's read reject. The record's own read
+	// is held by nobody, so an unhandled rejection there reached the page as an
+	// uncaught "signal is aborted without reason" error.
+	const unhandled: unknown[] = [];
+	const onUnhandled = (reason: unknown) => unhandled.push(reason);
+	process.on('unhandledRejection', onUnhandled);
+	try {
+		let sent = false;
+		const response = new Response(
+			new ReadableStream<Uint8Array>({
+				pull(controller) {
+					if (!sent) {
+						sent = true;
+						controller.enqueue(new Uint8Array([1]));
+						return;
+					}
+					controller.error(new Error('aborted'));
+				}
+			})
+		);
+
+		const read: number[] = [];
+		let failure: unknown;
+		try {
+			for await (const chunk of proxiedBody(recordProxiedBody(response))) read.push(chunk[0]);
+		} catch (error) {
+			failure = error;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		assert.deepEqual(read, [1]);
+		assert.equal((failure as Error).message, 'aborted');
+		assert.deepEqual(unhandled, []);
+	} finally {
+		process.off('unhandledRejection', onUnhandled);
+	}
+});
