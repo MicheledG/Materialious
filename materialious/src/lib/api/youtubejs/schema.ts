@@ -2,6 +2,7 @@ import { cleanNumber, extractNumber } from '#lib/numbers';
 import { convertToSeconds } from '#lib/time';
 import type { Channel, Playlist, Thumbnail, Video } from '../model';
 import { Helpers, YTNodes } from 'youtubei.js';
+import { badgesOf, overlaysOf } from './lockup';
 
 export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Playlist | undefined {
 	if (item.is(YTNodes.Video)) {
@@ -104,9 +105,9 @@ export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Pla
 
 		let lengthSeconds = 0;
 		if (item.content_image?.is(YTNodes.ThumbnailView)) {
-			item.content_image.overlays.forEach((overlay) => {
+			overlaysOf(item.content_image).forEach((overlay) => {
 				if (overlay.is(YTNodes.ThumbnailBottomOverlayView)) {
-					overlay.badges.forEach((badge) => {
+					badgesOf(overlay).forEach((badge) => {
 						if (
 							badge.is(YTNodes.ThumbnailBadgeView) &&
 							badge.badge_style === 'THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT'

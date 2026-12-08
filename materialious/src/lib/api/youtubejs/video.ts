@@ -17,6 +17,7 @@ import { isUnrestrictedPlatform } from '#lib/backend';
 import { webPoTokenMinter } from '#lib/web/youtube/minter';
 import { associateAvatar } from '#lib/thumbnail';
 import { removeUnsupportedSabrFormats } from '#lib/player/sabr/formats';
+import { badgesOf, overlaysOf, recommendationsOf } from './lockup';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => new Function(data.output)();
@@ -78,21 +79,21 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	}
 
 	const recommendedVideos: VideoBase[] = [];
-	video.watch_next_feed?.forEach((recommended) => {
+	recommendationsOf(video.watch_next_feed).forEach((recommended) => {
 		if (
 			!recommended.is(YTNodes.LockupView) ||
 			recommended.content_type !== 'VIDEO' ||
 			!recommended.metadata ||
 			!recommended.content_image?.is(YTNodes.ThumbnailView) ||
-			!recommended.metadata.metadata ||
+			!Array.isArray(recommended.metadata.metadata?.metadata_rows) ||
 			recommended.metadata.metadata.metadata_rows.length < 2
 		)
 			return;
 
 		let lengthSeconds: number = 0;
-		recommended.content_image.overlays.forEach((overlay) => {
+		overlaysOf(recommended.content_image).forEach((overlay) => {
 			if (overlay.is(YTNodes.ThumbnailBottomOverlayView)) {
-				overlay.badges.forEach((badge) => {
+				badgesOf(overlay).forEach((badge) => {
 					if (
 						badge.is(YTNodes.ThumbnailBadgeView) &&
 						badge.badge_style === 'THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT'
@@ -416,28 +417,30 @@ export async function continueVideoPlayerYTjs(
 	};
 }
 
+/** Names the stage a request failed in: a browser's fetch throws a bare `e`. */
+export function reportPlaybackStageError(stage: string, videoId: string, error: unknown): void {
+	console.error(`[YouTube.js] ${stage} request failed`, {
+		videoId,
+		error: error instanceof Error ? error.message : String(error),
+		stack: error instanceof Error ? error.stack?.split('\n').slice(0, 4).join(' | ') : undefined
+	});
+}
+
 export async function getVideoYTjs(videoId: string, refreshPoToken = false): Promise<VideoPlay> {
-	// Reported explicitly: a failed request here has no message of its own to
-	// the caller (a browser's fetch throws a bare `e`), so the stage it failed
-	// in is what the log can say.
 	const pageVideo = await getVideoPageYTjs(videoId).catch((error: unknown) => {
-		console.error('[YouTube.js] Page request failed', {
-			videoId,
-			error: error instanceof Error ? error.message : String(error),
-			stack: error instanceof Error ? error.stack?.split('\n').slice(0, 4).join(' | ') : undefined
-		});
+		reportPlaybackStageError('Page', videoId, error);
 		throw error;
 	});
-	const playerData = await continueVideoPlayerYTjs(videoId, refreshPoToken).catch(
-		(error: unknown) => {
-			console.error('[YouTube.js] Playback request failed', {
-				videoId,
-				error: error instanceof Error ? error.message : String(error),
-				stack: error instanceof Error ? error.stack?.split('\n').slice(0, 4).join(' | ') : undefined
-			});
-			throw error;
-		}
-	);
+
+	// Playback does not depend on the page's recommendations: a video that is
+	// playable must play even if reading its watch page's feed fails.
+	let playerData: Awaited<ReturnType<typeof continueVideoPlayerYTjs>>;
+	try {
+		playerData = await continueVideoPlayerYTjs(videoId, refreshPoToken);
+	} catch (error) {
+		reportPlaybackStageError('Playback', videoId, error);
+		throw error;
+	}
 
 	return {
 		...pageVideo,
