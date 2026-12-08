@@ -86,3 +86,41 @@ export function proxiedRequestUrl(input: ProxyRequestInput): string {
 
 	return `${input.proxyBase}${encodeTargetPath(url.toString(), input.android)}`;
 }
+
+/**
+ * The media type of the body a proxied request carries, recorded in the proxy's
+ * own address.
+ *
+ * A browser labels a request with the type of its body, and drops the type of a
+ * Blob whose part comes from another realm (a library's bundle has its own
+ * `Uint8Array`); a bytes body is sent as a Blob, so the caller's type would be
+ * lost on the way to the proxy and reach the upstream as
+ * `application/octet-stream`. The address carries it instead, where nothing
+ * rewrites it, and the proxy restores it before the upstream is asked anything.
+ * The parameter is the proxy's own: it is removed from the target it stands for.
+ */
+export const BODY_TYPE_PARAM = '__bodyType';
+
+/** What a request's body is sent as when it names no type of its own. */
+const DEFAULT_BODY_TYPE = 'application/octet-stream';
+
+// A media type as a header carries it, with any parameters left out: it is
+// what a body is labelled with, and what the proxy records.
+const MEDIA_TYPE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+/** The media type a request's bytes carry, as the caller set it. */
+export function contentTypeOf(headers: Headers): string {
+	const value = headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+	return MEDIA_TYPE.test(value) ? value : DEFAULT_BODY_TYPE;
+}
+
+/** `url` with the proxied body's own media type, when it has one. */
+export function withBodyType(url: string, contentType: string): string {
+	const separator = url.includes('?') ? '&' : '?';
+	return `${url}${separator}${BODY_TYPE_PARAM}=${encodeURIComponent(contentType)}`;
+}
+
+/** The media type recorded in a proxy address, or `undefined`. */
+export function bodyTypeOf(url: URL): string | undefined {
+	return url.searchParams.get(BODY_TYPE_PARAM) ?? undefined;
+}

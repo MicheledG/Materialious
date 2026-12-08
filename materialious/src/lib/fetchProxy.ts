@@ -10,11 +10,11 @@
 import { getPublicEnv } from '#lib/env';
 import { Capacitor } from '@capacitor/core';
 import { Nodejs } from '@capawesome/capacitor-nodejs';
-import sodium from 'libsodium-wrappers-sumo';
 import { timeout } from '#lib/utils';
 import { getMaterialiousAuthHeaders, getMaterialiousBackendUrl } from '#lib/backend';
 import { getNativeProxyToken, TOKEN_HEADER } from './nativeProxyAuth';
 import { proxiedRequestUrl, type ProxyRequestInput } from './proxyUrl';
+import { contentTypeOf, sameRealmBytes, withBodyType } from './proxyBody';
 import { recordProxiedBody } from './player/proxiedFetch';
 import { readRequestBody } from './player/proxiedBody';
 
@@ -154,23 +154,32 @@ const fetchThrough = async (
 	}
 
 	init.headers = headers;
-	// The same bytes the caller gave, read once: a stream body is read here,
-	// where its failure is an error to report rather than a fetch that never
-	// answers.
+	// The type the caller gave its body, read before anything below rewrites
+	// the headers, then recorded in the proxy's own address: a browser gives a
+	// body sent as a Blob no usable type of its own (see `proxyBody.ts`).
+	const bodyType = contentTypeOf(headers);
 	const body = await readRequestBody(init.body as BodyInit | null | undefined);
+	let address = proxiedUrl;
 	if (body) {
 		if (route.proxyBase === ownProxyUrl) {
-			// The web app sends a bytes body as base64 (the standard alphabet,
-			// which the proxy route decodes): a route has no other way to take
-			// a browser's bytes.
-			await sodium.ready;
-			init.body = sodium.to_base64(body, sodium.base64_variants.ORIGINAL);
-			headers.set('__is_base64_encoded', 'true');
+			// A protocol body (a SABR request is a protobuf) is sent as the
+			// bytes it is, and the route hands them to the upstream unchanged.
+			// Text is not an option: a string body is UTF-8 encoded on the
+			// wire, which rewrites every byte above 0x7f, and the SABR server
+			// answers a rewritten request with `sabr.malformed_config`.
+			init.body = new Blob([sameRealmBytes(body)]) as BodyInit;
 		} else {
+			// A native transport (Android's Node proxy) takes the bytes as they
+			// are, and the caller's type with them.
 			init.body = body as BodyInit;
 		}
+		address = withBodyType(proxiedUrl, bodyType);
 	}
-	return originalFetch(proxiedUrl, init);
+	if (!headers.has('content-type')) {
+		// A body always has a type; one the caller left unnamed is bytes.
+		if (body && !route.android) headers.set('content-type', 'application/octet-stream');
+	}
+	return originalFetch(address, init);
 };
 
 export const fetchProxied = async (

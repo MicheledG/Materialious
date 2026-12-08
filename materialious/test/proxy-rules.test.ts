@@ -11,9 +11,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+	BODY_TYPE_PARAM,
+	bodyTypeOf,
+	contentTypeOf,
 	encodeTargetPath,
 	proxyTargetOfPath,
 	proxiedRequestUrl,
+	withBodyType,
 	type ProxyRequestInput
 } from '../src/lib/proxyUrl.ts';
 import {
@@ -23,6 +27,7 @@ import {
 	isCorsRoute,
 	normalizeOrigin
 } from '../src/lib/server/corsPolicy.ts';
+import { base64VariantsFor, isAsciiText } from '../src/lib/server/proxyBody.ts';
 import {
 	isProxiedBody,
 	playbackFetch,
@@ -252,4 +257,50 @@ test('a proxied body is read as the proxy sent it, even from a reused buffer', a
 
 	// A response the player did not make has no record.
 	assert.equal(isProxiedBody(new Response('x')), false);
+});
+
+test('a proxied body carries its own media type in the address', () => {
+	// A browser drops the type of a Blob whose part comes from another realm,
+	// so the type a caller set travels in the proxy's own address instead, and
+	// the proxy takes it out again before the upstream is asked anything.
+	const headers = new Headers({ 'content-type': 'application/x-protobuf; charset=binary' });
+	assert.equal(contentTypeOf(headers), 'application/x-protobuf');
+
+	const address = new URL(withBodyType('https://talky.lan/api/proxy/x?y=1', contentTypeOf(headers)));
+	assert.equal(address.searchParams.get(BODY_TYPE_PARAM), 'application/x-protobuf');
+	assert.equal(bodyTypeOf(address), 'application/x-protobuf');
+	assert.equal(address.searchParams.get('y'), '1');
+
+	// A body with no type of its own is bytes, and never an echo of a header
+	// that is not a media type.
+	assert.equal(contentTypeOf(new Headers()), 'application/octet-stream');
+	assert.equal(contentTypeOf(new Headers({ 'content-type': 'not a type' })), 'application/octet-stream');
+});
+
+test('a body sent as base64 text is decoded in either alphabet', async () => {
+	// The live failure was the wrong alphabet: libsodium decodes only the one
+	// it is told, and throws on the other, so a URL-safe body reached the SABR
+	// server as nothing at all.
+	const { default: sodium } = await import('libsodium-wrappers-sumo');
+	await sodium.ready;
+	const bytes = Uint8Array.from([0xfb, 0xff, 0xfe, 0x3e, 0x80, 0x01, 0xb8, 0x08]);
+	const standard = sodium.to_base64(bytes, sodium.base64_variants.ORIGINAL);
+	const urlsafe = sodium.to_base64(bytes, sodium.base64_variants.URLSAFE);
+
+	for (const text of [standard, urlsafe]) {
+		const decoded = base64VariantsFor(text, sodium.base64_variants)
+			.map((variant) => {
+				try {
+					return Uint8Array.from(sodium.from_base64(text, variant));
+				} catch {
+					return undefined;
+				}
+			})
+			.find((value) => value);
+		assert.deepEqual([...(decoded ?? [])], [...bytes], text);
+	}
+
+	// Only text is decoded: a body that arrived as bytes never is.
+	assert.equal(isAsciiText(new TextEncoder().encode(standard)), true);
+	assert.equal(isAsciiText(bytes), false);
 });
