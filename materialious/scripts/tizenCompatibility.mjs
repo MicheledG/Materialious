@@ -22,6 +22,13 @@ const MODERN_APIS = [
 	[/\.replaceAll\(/g, 'String.prototype.replaceAll (Chrome 85)'],
 	[/\.matchAll\(/g, 'String.prototype.matchAll (Chrome 73)'],
 	[/\.allSettled\(/g, 'Promise.allSettled (Chrome 76)'],
+	[/\.findLast(?:Index)?\(/g, 'Array.prototype.findLast (Chrome 97) — defined by the polyfills'],
+	[/\bPromise\.withResolvers\b/g, 'Promise.withResolvers (Chrome 119) — defined by the polyfills'],
+	[/\bURL\.canParse\b/g, 'URL.canParse (Chrome 120) — defined by the polyfills'],
+	[
+		/\.(?:toSorted|toReversed|toSpliced)\(/g,
+		'Array copy methods (Chrome 110) — defined by the polyfills'
+	],
 	[/\.flatMap\(/g, 'Array.prototype.flatMap (Chrome 69 — present)'],
 	[/\.flat\(/g, 'Array.prototype.flat (Chrome 69 — present)'],
 	[/\.at\(-?\d/g, 'Array.prototype.at (Chrome 92)'],
