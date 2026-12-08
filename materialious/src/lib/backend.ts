@@ -11,7 +11,9 @@ import { ensureNoTrailingSlash } from './utils';
 
 /** Whether this page has no origin of its own, as the Samsung TV app's does not. */
 export function isFileOrigin(): boolean {
-	return typeof window !== 'undefined' && window.location.origin === 'null';
+	// Chromium reports a file page's `location.origin` as `file://` (the opaque
+	// `null` is the origin its requests carry), so the scheme is what is read.
+	return typeof window !== 'undefined' && window.location.protocol === 'file:';
 }
 
 /**

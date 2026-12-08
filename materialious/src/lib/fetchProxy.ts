@@ -11,7 +11,7 @@ import { getPublicEnv } from '#lib/env';
 import { Capacitor } from '@capacitor/core';
 import { Nodejs } from '@capawesome/capacitor-nodejs';
 import { timeout } from '#lib/utils';
-import { getMaterialiousAuthHeaders, getMaterialiousBackendUrl } from '#lib/backend';
+import { getMaterialiousAuthHeaders, getMaterialiousBackendUrl, isFileOrigin } from '#lib/backend';
 import { getNativeProxyToken, TOKEN_HEADER } from './nativeProxyAuth';
 import { proxiedRequestUrl, type ProxyRequestInput } from './proxyUrl';
 import { contentTypeOf, sameRealmBytes, withBodyType } from './proxyBody';
@@ -44,7 +44,7 @@ export interface ProxyRoute {
  */
 export function proxyRoute(): ProxyRoute {
 	const platform = Capacitor.getPlatform();
-	const pageOrigin = location.origin === 'null' ? null : location.origin;
+	const pageOrigin = isFileOrigin() ? null : location.origin;
 	return {
 		android: platform === 'android',
 		proxyBase: pageOrigin === null ? `${getMaterialiousBackendUrl()}/api/proxy/` : corsProxyUrl,
@@ -96,6 +96,11 @@ const fetchThrough = async (
 	session: boolean
 ): Promise<Response> => {
 	const target = requestInput instanceof Request ? requestInput.url : requestInput.toString();
+	// The backend's own routes are asked directly: they carry their own session
+	// and are not something to be proxied through the backend a second time.
+	if (route.pageOrigin === null && isOwnRequestUrl(target, route)) {
+		return originalFetch(requestInput, requestOptions);
+	}
 	const proxiedUrl = proxiedTargetUrl(target, route);
 
 	// An exact copy: a library's own options object is its own type, not a
@@ -207,7 +212,14 @@ export const fetchProxied = async (
 		mobileNodeLoaded = true;
 	}
 
-	return fetchThrough(requestInput, requestOptions, route, false);
+	// A page with no origin holds no cookie: what it asks the proxy for carries
+	// its session as a bearer token.
+	return fetchThrough(
+		requestInput,
+		requestOptions,
+		route,
+		route.pageOrigin === null && !route.android
+	);
 };
 
 if (proxyEnabledForPage()) {
