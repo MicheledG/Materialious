@@ -37,8 +37,36 @@ export const CORS_ALLOWED_HEADERS = [
 	'Range',
 	'If-Range',
 	'X-Invidious-SID',
-	'X-Requested-With'
+	'X-Requested-With',
+	// What the proxy passes on to YouTube (proxyTarget.ts forwardedHeaders).
+	'X-Origin',
+	'X-User-Agent'
 ];
+
+/** The header families the proxy passes on to YouTube, beside the names above. */
+const CORS_ALLOWED_HEADER_PREFIXES = ['x-goog-', 'x-youtube-'];
+
+/**
+ * The `Access-Control-Allow-Headers` answer to a preflight that asked for
+ * `requested`: the headers it named that a cross-origin caller may send. YouTube.js
+ * and the SABR player add a header or two of their own per call (`X-Goog-Visitor-Id`,
+ * `X-Youtube-Client-Name`, …), so a fixed list refuses a call the proxy would pass.
+ */
+export function corsAllowHeaders(requested: string | null): string {
+	if (!requested) return CORS_ALLOWED_HEADERS.join(', ');
+
+	const allowed = new Set(CORS_ALLOWED_HEADERS.map((header) => header.toLowerCase()));
+	return requested
+		.split(',')
+		.map((header) => header.trim())
+		.filter(
+			(header) =>
+				header.length > 0 &&
+				(allowed.has(header.toLowerCase()) ||
+					CORS_ALLOWED_HEADER_PREFIXES.some((prefix) => header.toLowerCase().startsWith(prefix)))
+		)
+		.join(', ');
+}
 
 export interface CorsOriginInput {
 	/** The request's pathname, e.g. `/api/proxy/https%3A%2F%2F…`. */

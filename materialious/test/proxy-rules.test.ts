@@ -22,6 +22,7 @@ import {
 } from '../src/lib/proxyUrl.ts';
 import {
 	CORS_ALLOWED_HEADERS,
+	corsAllowHeaders,
 	CORS_ROUTE_PREFIXES,
 	corsAllowOrigin,
 	isCorsRoute,
@@ -419,4 +420,13 @@ test("a HEAD of the page's own object is answered from a GET", async () => {
 	assert.deepEqual(methods, ['GET']);
 	assert.equal(response.status, 200);
 	assert.equal(response.headers.get('content-type'), 'application/dash+xml');
+});
+
+test('a preflight is answered with the headers it asked for that the proxy passes on', () => {
+	assert.equal(
+		corsAllowHeaders('authorization, x-origin, x-goog-visitor-id, x-youtube-client-name, cookie'),
+		'authorization, x-origin, x-goog-visitor-id, x-youtube-client-name'
+	);
+	assert.equal(corsAllowHeaders('x-forwarded-for, host'), '');
+	assert.equal(corsAllowHeaders(null), CORS_ALLOWED_HEADERS.join(', '));
 });

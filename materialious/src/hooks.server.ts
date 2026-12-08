@@ -13,7 +13,7 @@ import {
 
 import { RateLimiter } from 'sveltekit-rate-limiter/server';
 import {
-	CORS_ALLOWED_HEADERS,
+	corsAllowHeaders,
 	corsAllowOrigin,
 	isCorsRoute,
 	type CorsOriginInput
@@ -109,18 +109,21 @@ export async function handle({ event, resolve }) {
 	} satisfies CorsOriginInput);
 
 	if (cors && event.request.method === 'OPTIONS' && isCorsRoute(event.url.pathname)) {
-		return new Response(null, { status: 204, headers: corsHeaders(cors) });
+		return new Response(null, {
+			status: 204,
+			headers: corsHeaders(cors, event.request.headers.get('access-control-request-headers'))
+		});
 	}
 
 	const authenticated = await authenticate(event, resolve);
 	return cors ? withCors(authenticated, cors) : authenticated;
 }
 
-function corsHeaders(cors: { origin: string; vary: boolean }): Headers {
+function corsHeaders(cors: { origin: string; vary: boolean }, requested: string | null): Headers {
 	const headers = new Headers({
 		'Access-Control-Allow-Origin': cors.origin,
 		'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
-		'Access-Control-Allow-Headers': CORS_ALLOWED_HEADERS.join(', '),
+		'Access-Control-Allow-Headers': corsAllowHeaders(requested),
 		'Access-Control-Max-Age': '86400'
 	});
 	if (cors.vary) headers.set('Vary', 'Origin');
