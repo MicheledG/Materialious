@@ -59,6 +59,10 @@ const FORWARDED_HEADERS = new Set([
 	'accept',
 	'accept-language',
 	'authorization',
+	// Carried up to `upstreamRequestHeaders`, which keeps only a YouTube
+	// session's own cookies and only towards Google (a SABR request from a
+	// signed-in user is refused without them); no other site ever sees one.
+	'cookie',
 	'content-type',
 	'range',
 	'if-range',
@@ -248,17 +252,50 @@ export function upstreamRequestHeaders(request: Request, target: URL): Headers {
 	const requestHeaders = forwardedHeaders(request.headers);
 	requestHeaders.set('origin', target.origin);
 	requestHeaders.set('user-agent', USER_AGENT);
+
+	// Google is the only upstream ever given a cookie of the page's, and only
+	// the cookies of a YouTube session: the page also holds this instance's
+	// cookie, which is none of YouTube's business (and a player response made
+	// as if another account were playing would not be the one playable here).
+	const held = requestHeaders.get('cookie');
+	if (held) {
+		if (!YOUTUBE_ORIGIN.test(target.origin)) {
+			requestHeaders.delete('cookie');
+		} else {
+			const kept = held
+				.split(';')
+				.map((part) => part.trim())
+				.filter((part) => YOUTUBE_COOKIE.test(part.split('=')[0] ?? ''));
+			if (kept.length) requestHeaders.set('cookie', kept.join('; '));
+			else requestHeaders.delete('cookie');
+		}
+	}
+
 	// A page cannot answer YouTube's consent interstitial (it is cross-origin
 	// from the page). The instance's own requests carry the answer instead, so
-	// the player response comes back as a player response.
-	if (target.hostname.endsWith('youtube.com')) {
-		requestHeaders.set(
-			'cookie',
-			[youtubeConsentCookies(), requestHeaders.get('cookie')].filter(Boolean).join('; ')
-		);
+	// the player response comes back as a player response. It is added only
+	// when the caller sent no session of its own: a signed-in user's cookies
+	// already carry their consent state, and a SOCS in front of them would
+	// override what the user themselves answered.
+	if (target.hostname.endsWith('youtube.com') && !requestHeaders.has('cookie')) {
+		requestHeaders.set('cookie', youtubeConsentCookies());
 	}
 	return requestHeaders;
 }
+
+/** Google's own origins: the ones a cookie of the page's is ever carried to. */
+const YOUTUBE_ORIGIN =
+	/^https:\/\/(?:[\w-]+\.)*(?:youtube\.com|googlevideo\.com|googleapis\.com|google\.com)$/;
+
+/**
+ * The cookies a YouTube session is made of, consent included: the page's GAIA
+ * cookies and consent answer under their `__Secure-` names, and the
+ * `__Host-` ones. Nothing else of the page's cookies is sent (an instance's
+ * session is not YouTube's business), and nothing YouTube sets is ever
+ * written back to the browser (proxiedResponseHeaders drops `set-cookie`).
+ */
+const YOUTUBE_COOKIE =
+	/^(?:(?:__Secure-(?:3P)?|__Host-)?(?:SID|HSID|SSID|APISID|SAPISID|SIDCC|SOCS|CONSENT|YEC|VISITOR_INFO1_LIVE|PREF)|__Secure-(?:1P|3P)(?:SID|APISID|SIDTS))/;
 
 /** YouTube's consent answer: the visitor has accepted all. */
 export function youtubeConsentCookies(): string {

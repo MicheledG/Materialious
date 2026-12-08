@@ -53,6 +53,7 @@ test('only the allow-listed request headers are forwarded', () => {
 	assert.deepEqual([...forwarded.keys()].sort(), [
 		'accept',
 		'authorization',
+		'cookie',
 		'if-none-match',
 		'range',
 		'x-goog-visitor-id',
@@ -102,4 +103,79 @@ test('the response loses cookies, encoding and the upstream length, and gains th
 	assert.equal(headers.get('cache-control'), 'public, max-age=60');
 	assert.equal(headers.get('content-security-policy'), "default-src 'none'; sandbox");
 	assert.equal(headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('a signed-in caller keeps its own consent state on YouTube', () => {
+	// The session's cookie already says how the user answered the consent
+	// interstitial; the instance's answer must not go in front of it.
+	const withSession = new Request('https://www.youtube.com/youtubei/v1/player', {
+		method: 'POST',
+		headers: { 'x-invidious-sid': 'SID=secret' }
+	});
+	const headers = upstreamRequestHeaders(
+		withSession,
+		new URL('https://www.youtube.com/youtubei/v1/player')
+	);
+	headers.set('cookie', 'SID=secret');
+	assert.equal(headers.get('cookie'), 'SID=secret');
+
+	const anonymous = new Request('https://www.youtube.com/youtubei/v1/player', { method: 'POST' });
+	assert.equal(
+		upstreamRequestHeaders(anonymous, new URL('https://www.youtube.com/youtubei/v1/player')).get(
+			'cookie'
+		),
+		'SOCS=CAI; CONSENT=YES+cb'
+	);
+});
+
+test('the page cookie reaches YouTube alone, and no other upstream', () => {
+	const request = new Request('https://rr2---sn-x.googlevideo.com/videoplayback?sabr=1', {
+		method: 'POST',
+		// `Request` refuses a `SID` cookie header (it is a forbidden header
+		// name) and drops it silently, so the session's is spelled as a
+		// console-sealed one, which travels as any other.
+		headers: { cookie: '__Secure-1PSID=secret; SAPISID=secret2' }
+	});
+	const youtube = upstreamRequestHeaders(
+		request,
+		new URL('https://www.youtube.com/youtubei/v1/player')
+	);
+	assert.equal(youtube.get('cookie'), '__Secure-1PSID=secret; SAPISID=secret2');
+
+	const referral = upstreamRequestHeaders(
+		request,
+		new URL('https://youtubei.googleapis.com/youtubei/v1/player')
+	);
+	assert.equal(referral.get('cookie'), '__Secure-1PSID=secret; SAPISID=secret2');
+
+	const foreign = upstreamRequestHeaders(
+		request,
+		new URL('http://invidious.example.org/latest_version')
+	);
+	assert.equal(foreign.get('cookie'), null);
+});
+
+test('the instance cookie the page also holds never reaches YouTube', () => {
+	const request = new Request('https://www.youtube.com/youtubei/v1/player', {
+		method: 'POST',
+		headers: {
+			cookie: '__Secure-1PSID=yt; __Secure-3PSIDTS=ts; __Host-materialious=session; PREF=hl=en'
+		}
+	});
+	const headers = upstreamRequestHeaders(
+		request,
+		new URL('https://www.youtube.com/youtubei/v1/player')
+	);
+	assert.equal(headers.get('cookie'), '__Secure-1PSID=yt; __Secure-3PSIDTS=ts; PREF=hl=en');
+
+	const onlyOurs = new Request('https://www.youtube.com/youtubei/v1/player', {
+		method: 'POST',
+		headers: { cookie: '__Host-materialious=session' }
+	});
+	assert.equal(
+		upstreamRequestHeaders(onlyOurs, new URL('https://www.youtube.com/youtubei/v1/player')).get(
+			'cookie'
+		),
+		'SOCS=CAI; CONSENT=YES+cb'
+	);
 });
