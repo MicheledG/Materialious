@@ -43,6 +43,7 @@
 	} from '#lib/store';
 	import { setStatusBarColor } from '#lib/theme/index';
 	import { getVideoYTjs } from '#lib/api/youtubejs/video';
+	import { resetInnertube } from '#lib/api/youtubejs';
 	import {
 		goToNextVideo,
 		goToPreviousVideo,
@@ -332,7 +333,9 @@
 	const STALL_CHECK_INTERVAL_MS = 1_000;
 	const IDLE_SABR_STALL_TIMEOUT_MS = 2_000;
 	const STALL_TIMEOUT_MS = 12_000;
-	const MAX_STALL_RECOVERY_ATTEMPTS = 4;
+	// One attestation refresh, then up to four rebuilds of the SABR session; the
+	// attempt after those reports the failure.
+	const MAX_STALL_RECOVERY_ATTEMPTS = 5;
 	const MAX_STREAMING_FAILURE_RETRIES = 5;
 
 	let stallWatchdogInterval: ReturnType<typeof setInterval> | undefined;
@@ -1358,6 +1361,11 @@
 			(resumeTime !== undefined && resumeIntent) || (playerElement ? !playerElement.paused : false);
 		const source = currentPlaybackErrorSource();
 		const refreshPoToken = resumeTime !== undefined && source === 'sabr';
+
+		// A rebuild of a SABR session starts a whole new one: a new YouTube
+		// session (so a new visitor), a new player response and a token minted
+		// for that visitor. Nothing of the one that failed is carried over.
+		if (refreshPoToken) resetInnertube();
 
 		try {
 			const video =
