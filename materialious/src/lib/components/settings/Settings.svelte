@@ -66,7 +66,7 @@
 </script>
 
 <dialog id="dialog-settings" class={dialogType + ' surface-container'}>
-	<nav class="s m" style="margin-bottom: 1em;">
+	<nav class="s m dialog-header">
 		<h4 class="max">{$_('layout.settings')}</h4>
 		<button class="circle transparent" data-ui="#dialog-settings"><i>close</i></button>
 	</nav>
@@ -84,6 +84,7 @@
 					>
 						<i>{currentTab.icon}</i>
 						<span>{getTabLabel(currentTab, $_)}</span>
+						<i>arrow_drop_down</i>
 						<menu
 							style="width: 100%;"
 							data-ui="#tab-menu"
@@ -213,6 +214,11 @@
 
 	dialog {
 		padding: 0;
+	}
+
+	.dialog-header {
+		margin-bottom: 1em;
+		padding: 0.5rem 1rem 0;
 	}
 
 	.categories button {

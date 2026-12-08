@@ -166,8 +166,8 @@
 		{/if}
 	</nav>
 	<div class="small-space"></div>
-	<form class="row" onsubmit={connectTv}>
-		<div class="field label border max">
+	<form class="row no-margin quick-connect-tv" onsubmit={connectTv}>
+		<div class="field label border max no-margin">
 			<input
 				id="quick-connect-tv-code"
 				bind:value={tvCode}
@@ -238,6 +238,14 @@
 {/if}
 
 <style>
+	.quick-connect-tv {
+		flex-wrap: nowrap;
+	}
+
+	.quick-connect-tv .field {
+		min-width: 0;
+	}
+
 	.quick-connect {
 		display: flex;
 		flex-direction: column;
