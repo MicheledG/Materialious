@@ -12,9 +12,13 @@ const skip = existsSync(join(androidDir, 'node_modules', 'undici'))
 	: 'run `npm ci` in nodejsAndroid first';
 
 test('a connect failure with no message of its own is described by its codes', { skip }, () => {
-	const { describeError } = createRequire(import.meta.url)(join(androidDir, 'handlers', 'proxy.js'));
+	const { describeError } = createRequire(import.meta.url)(
+		join(androidDir, 'handlers', 'proxy.js')
+	);
 
-	const refused = Object.assign(new Error('connect ETIMEDOUT 142.250.1.1:443'), { code: 'ETIMEDOUT' });
+	const refused = Object.assign(new Error('connect ETIMEDOUT 142.250.1.1:443'), {
+		code: 'ETIMEDOUT'
+	});
 	const unreachable = Object.assign(new Error('connect ENETUNREACH 2a00::1:443'), {
 		code: 'ENETUNREACH'
 	});

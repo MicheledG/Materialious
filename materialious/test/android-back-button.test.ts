@@ -10,7 +10,10 @@ function fakeRoot(dialogs: { id: string; close: () => void }[]) {
 
 test('with no open dialog the back button is left to navigation', () => {
 	const toggled: string[] = [];
-	assert.equal(closeTopmostDialog(fakeRoot([]), (selector) => toggled.push(selector)), false);
+	assert.equal(
+		closeTopmostDialog(fakeRoot([]), (selector) => toggled.push(selector)),
+		false
+	);
 	assert.deepEqual(toggled, []);
 });
 
@@ -29,9 +32,8 @@ test('the most recently opened dialog is closed through the UI library', () => {
 
 test('a dialog without an id is closed natively', () => {
 	let closed = false;
-	const handled = closeTopmostDialog(
-		fakeRoot([{ id: '', close: () => (closed = true) }]),
-		() => assert.fail('toggle used')
+	const handled = closeTopmostDialog(fakeRoot([{ id: '', close: () => (closed = true) }]), () =>
+		assert.fail('toggle used')
 	);
 	assert.equal(handled, true);
 	assert.equal(closed, true);
