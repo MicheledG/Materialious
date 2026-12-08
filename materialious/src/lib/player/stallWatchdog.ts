@@ -37,3 +37,21 @@ export function stallElapsedMs(stallStartMs: number, timerNowMs: number): number
 export function remainingStallMs(timeoutMs: number, elapsedMs: number): number {
 	return Math.max(0, timeoutMs - Math.min(Math.max(0, elapsedMs), timeoutMs));
 }
+
+/**
+ * How long a SABR video has stood still, for the stall timeout.
+ *
+ * Only media the session delivered shows the session is alive. A session the
+ * server answers with errors keeps asking, and every request it makes would
+ * restart the clock if requests counted: the video would stand still for
+ * ever and never be rebuilt. `lastMediaAtMs` is on the timer clock; zero
+ * means no media has arrived since the load.
+ */
+export function sabrStallElapsedMs(
+	fromTimerMs: number,
+	lastMediaAtMs: number,
+	timerNowMs: number
+): number {
+	if (!lastMediaAtMs) return fromTimerMs;
+	return Math.min(fromTimerMs, stallElapsedMs(lastMediaAtMs, timerNowMs));
+}

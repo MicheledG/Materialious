@@ -6,6 +6,7 @@ import {
 	MAX_TIMER_GAP_BEFORE_MISSED_STALL_MS,
 	hasMissedStall,
 	remainingStallMs,
+	sabrStallElapsedMs,
 	stallElapsedMs
 } from '../src/lib/player/stallWatchdog.ts';
 
@@ -49,4 +50,13 @@ test('frozen time is measured even while a stall was already running', () => {
 	// A page frozen mid-stall: eleven seconds of it passed while the timers
 	// stopped, so the stall must be re-timed from the resume.
 	assert.ok(hasMissedStall(20_000, 9_000));
+});
+
+test('a SABR stall is measured from the last media, not from the last request', () => {
+	// Playback stopped 30 s ago; media last arrived 5 s ago: still delivering.
+	assert.equal(sabrStallElapsedMs(30_000, 95_000, 100_000), 5_000);
+	// Media stopped arriving before playback did: the older clock is the stall.
+	assert.equal(sabrStallElapsedMs(8_000, 80_000, 100_000), 8_000);
+	// No media since the load: only playback's own clock counts.
+	assert.equal(sabrStallElapsedMs(30_000, 0, 100_000), 30_000);
 });

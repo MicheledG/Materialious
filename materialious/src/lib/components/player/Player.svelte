@@ -70,7 +70,12 @@
 	import { getNativeProxyToken } from '#lib/nativeProxyAuth';
 	import { proxiedMediaUrl } from '#lib/nativeProxyAuth.pure';
 	import { pipLayout, type VideoRect } from '#lib/android/pictureInPicture';
-	import { hasMissedStall, remainingStallMs, stallElapsedMs } from '#lib/player/stallWatchdog';
+	import {
+		hasMissedStall,
+		remainingStallMs,
+		sabrStallElapsedMs,
+		stallElapsedMs
+	} from '#lib/player/stallWatchdog';
 	import {
 		isExpiredStreamRefusal,
 		streamFailureAction,
@@ -313,14 +318,15 @@
 		});
 	}
 	let sabrSegmentActive = false;
-	let sabrSegmentActivityAt = 0;
+	// Timer-clock moment the session last delivered media; zero before any.
+	let sabrMediaDeliveredAt = 0;
 	let playerLoadedListenerAdded = false;
 	let sponsorSkipListenerAdded = false;
 
 	const STALL_CHECK_INTERVAL_MS = 1_000;
 	const IDLE_SABR_STALL_TIMEOUT_MS = 2_000;
 	const STALL_TIMEOUT_MS = 12_000;
-	const MAX_STALL_RECOVERY_ATTEMPTS = 3;
+	const MAX_STALL_RECOVERY_ATTEMPTS = 4;
 	const MAX_STREAMING_FAILURE_RETRIES = 5;
 
 	let stallWatchdogInterval: ReturnType<typeof setInterval> | undefined;
@@ -1035,7 +1041,7 @@
 			stallWatchdogWallStart = now;
 			lastTimerProgress = timerNow;
 			sabrSegmentActive = false;
-			sabrSegmentActivityAt = 0;
+			sabrMediaDeliveredAt = 0;
 			return;
 		}
 
@@ -1057,14 +1063,16 @@
 			return;
 		}
 
-		// A session still delivering segments has not stalled: only playback
+		// A session still delivering media has not stalled: only playback
 		// stands still, and rebuilding the session for that loses the buffer.
 		const fromTimer = stallElapsedMs(lastTimerProgress, timerNow);
 		const elapsed =
-			sabrAdapter && !idleSabr && sabrSegmentActivityAt
-				? Math.min(fromTimer, stallElapsedMs(sabrSegmentActivityAt, timerNow))
+			sabrAdapter && !idleSabr
+				? sabrStallElapsedMs(fromTimer, sabrMediaDeliveredAt, timerNow)
 				: fromTimer;
 		const timeout = idleSabr ? IDLE_SABR_STALL_TIMEOUT_MS : STALL_TIMEOUT_MS;
+		// Requests are not delivery: a session the server answers with errors
+		// keeps asking, and would never be rebuilt.
 		if (remainingStallMs(timeout, elapsed) > 0) return;
 
 		markStallWatchdogProgress();
@@ -1124,7 +1132,7 @@
 		const controller = new AbortController();
 		loadController = controller;
 		sabrSegmentActive = false;
-		sabrSegmentActivityAt = 0;
+		sabrMediaDeliveredAt = 0;
 		// Keep a known resume position through SABR setup so recovery that
 		// runs before player.load() finishes resumes there, not at 0.
 		pendingStartTime = data.video.liveNow ? undefined : resumeTime;
@@ -1148,11 +1156,18 @@
 		muxedFallbackActive = false;
 
 		try {
-			const adapter = await injectSabr(data.video, player, controller.signal, (active) => {
-				if (controller.signal.aborted) return;
-				sabrSegmentActive = active;
-				sabrSegmentActivityAt = Date.now();
-			});
+			const adapter = await injectSabr(
+				data.video,
+				player,
+				controller.signal,
+				(active) => {
+					if (controller.signal.aborted) return;
+					sabrSegmentActive = active;
+				},
+				() => {
+					if (!controller.signal.aborted) sabrMediaDeliveredAt = performance.now();
+				}
+			);
 			if (controller.signal.aborted) {
 				adapter?.dispose();
 				return;
