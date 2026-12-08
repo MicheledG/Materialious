@@ -90,6 +90,13 @@ test('an :is() list keeps every item it names', () => {
 	assert.equal(lowerStyles(':where(.a, .b) > i{c:d}'), '.a > i,.b > i{c:d}');
 });
 
+test('an element in :is() leads its compound', () => {
+	assert.equal(
+		lowerStyles(':is(.circle, .square):is(button, .chip){padding:0}'),
+		'button.circle,.circle.chip,button.square,.square.chip{padding:0}'
+	);
+});
+
 test('a flex gap becomes margins between the children', () => {
 	assert.equal(
 		lowerFlexGap('.row,nav{display:flex;gap:1rem}'),

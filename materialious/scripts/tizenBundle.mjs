@@ -459,6 +459,18 @@ function lowerColorMix(stylesheet) {
 // very long list is left to simplifySelectors, which keeps one item.
 const EXPANSION_LIMIT = 32;
 
+// `before` + `candidate` + `after` as one selector. A candidate that names an element
+// (`button`) goes at the start of the compound it joins (`.circle:is(button)` is
+// `button.circle`): glued on after `.circle` it would be the class `.circlebutton`.
+function joinCompound(before, candidate, after) {
+	const tag = /^(?:[a-zA-Z][\w-]*|\*)/.exec(candidate)?.[0];
+	const start = before.search(/[^\s>+~,(]*$/);
+	if (!tag || start === before.length || /^(?:[a-zA-Z*])/.test(before.slice(start))) {
+		return `${before}${candidate}${after}`;
+	}
+	return `${before.slice(0, start)}${tag}${before.slice(start)}${candidate.slice(tag.length)}${after}`;
+}
+
 function expandSelector(item) {
 	const match = /:(is|where)\(/.exec(item);
 	if (!match) return [item];
@@ -477,7 +489,7 @@ function expandSelector(item) {
 			`${before.slice(0, 0 - ':not('.length)}${negated}${after.startsWith(')') ? after.slice(1) : after}`
 		);
 	}
-	return candidates.flatMap((candidate) => expandSelector(`${before}${candidate}${after}`));
+	return candidates.flatMap((candidate) => expandSelector(joinCompound(before, candidate, after)));
 }
 
 function expandSelectors(selector) {
