@@ -144,6 +144,15 @@ test('the TV app is answered on the routes it signs in and plays with, and nowhe
 	]) {
 		assert.deepEqual(corsAllowOrigin({ pathname, ...tv }), { origin: 'null', vary: false });
 	}
+	// Chromium 69 on a TV, reading its own files, names the page `file://`.
+	assert.deepEqual(
+		corsAllowOrigin({ pathname: '/api/config', origin: 'file://', servedOrigins: [] }),
+		{ origin: 'file://', vary: true }
+	);
+	assert.equal(
+		corsAllowOrigin({ pathname: '/api/admin/users', origin: 'file://', servedOrigins: [] }),
+		undefined
+	);
 	assert.equal(corsAllowOrigin({ pathname: '/api/admin/users', ...tv }), undefined);
 	assert.equal(corsAllowOrigin({ pathname: '/api/users', ...tv }), undefined);
 	assert.equal(corsAllowOrigin({ pathname: '/api/proxyish', ...tv }), undefined);

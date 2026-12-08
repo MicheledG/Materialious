@@ -13,7 +13,7 @@
 //
 // A `file://` page is not only this application: any local HTML file can call
 // those routes from the same opaque origin, with whatever session it is given.
-// That is why the allowance is an origin of `null` plus an origin the operator
+// That is why the allowance is an origin of `null` or `file://` plus an origin the operator
 // configures for a build served over HTTP (`PUBLIC_TIZEN_ORIGIN`), and not
 // every origin: no other web page can borrow the session's answer.
 //
@@ -67,6 +67,9 @@ export function corsAllowOrigin(
 	if (!isCorsRoute(input.pathname)) return undefined;
 
 	if (input.origin === 'null') return { origin: 'null', vary: false };
+	// A TV web engine that lets a packaged page read its own files (Chromium 69
+	// on Tizen) reports the page's origin as `file://`, not the opaque `null`.
+	if (input.origin === 'file://') return { origin: 'file://', vary: true };
 
 	const served = input.servedOrigins.map(normalizeOrigin).filter((origin) => origin.length > 0);
 	if (served.includes(normalizeOrigin(input.origin))) {
