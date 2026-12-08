@@ -92,7 +92,8 @@ final class PictureInPictureSource {
         int top = location[1];
         int right = left + webView.getWidth();
         int bottom = top + webView.getHeight();
-        Rect visibleFrame = webView.getWindowVisibleDisplayFrame();
+        Rect visibleFrame = new Rect();
+        webView.getWindowVisibleDisplayFrame(visibleFrame);
         if (visibleFrame.width() > 0 && visibleFrame.height() > 0) {
             left = Math.max(left, visibleFrame.left);
             top = Math.max(top, visibleFrame.top);

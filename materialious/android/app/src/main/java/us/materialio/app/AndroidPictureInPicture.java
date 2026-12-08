@@ -48,10 +48,10 @@ public class AndroidPictureInPicture extends Plugin {
             activity.clearPictureInPictureSourceRect();
         } else {
             activity.setPictureInPictureSourceRect(
-                    rect.optDouble("left", 0),
-                    rect.optDouble("top", 0),
-                    rect.optDouble("width", 0),
-                    rect.optDouble("height", 0));
+                    (float) rect.optDouble("left", 0),
+                    (float) rect.optDouble("top", 0),
+                    (float) rect.optDouble("width", 0),
+                    (float) rect.optDouble("height", 0));
         }
         Double aspectRatio = call.getDouble("aspectRatio");
         if (aspectRatio != null && aspectRatio.doubleValue() > 0) {
