@@ -146,7 +146,7 @@ const fetchThrough = async (
 				headers,
 				body: requestInput.body,
 				mode: requestInput.mode,
-				credentials: requestInput.credentials,
+				credentials: session ? 'omit' : requestInput.credentials,
 				cache: requestInput.cache,
 				redirect: requestInput.redirect,
 				referrer: requestInput.referrer,
@@ -159,6 +159,11 @@ const fetchThrough = async (
 	}
 
 	init.headers = headers;
+	// A page with no cookie of the backend's own (the TV app) asks for no
+	// credentials: a library that says `include` would need the backend to
+	// answer with `Access-Control-Allow-Credentials`, which it does not, and the
+	// session is the bearer token above in any case.
+	if (session) init.credentials = 'omit';
 	// The type the caller gave its body, read before anything below rewrites
 	// the headers, then recorded in the proxy's own address: a browser gives a
 	// body sent as a Blob no usable type of its own (see `proxyBody.ts`).
