@@ -199,7 +199,7 @@
 
 		<div class="channel-toolbar">
 			<nav class="group">
-				{#each sortByOptions as sortingOption (sortingOption)}
+				{#each tab === 'playlists' ? [] : sortByOptions as sortingOption (sortingOption)}
 					<button
 						class="no-round"
 						onclick={async () => {

@@ -2,6 +2,7 @@ import { extractNumber } from '#lib/numbers';
 import { YT, YTNodes } from 'youtubei.js';
 import { getInnertube } from '.';
 import type { PlaylistPage, PlaylistPageVideo } from '../model';
+import { hasNextPage } from './continuation';
 
 async function fetchPlaylistWithContinuation(
 	playlist: YT.Playlist,
@@ -44,7 +45,7 @@ async function fetchPlaylistWithContinuation(
 		playlistThumbnail: playlist.info.thumbnails[0].url ?? ''
 	};
 
-	if (playlist) {
+	if (hasNextPage(playlist)) {
 		playlistPage.getContinuation = async () => {
 			const continuation = await playlist.getContinuation();
 			return fetchPlaylistWithContinuation(continuation, playlistId);

@@ -16,18 +16,24 @@ export async function loadEntirePlaylist(
 
 	let newPlaylist = await getPlaylist(playlistId, 1);
 	if (newPlaylist.getContinuation) {
-		let firstVideoId: string = '';
+		const firstPage = newPlaylist;
 
 		processVideos(newPlaylist.videos, ignoreVideos, playlistVideos);
 
-		while (newPlaylist.getContinuation) {
-			const continuationResult = await newPlaylist.getContinuation();
+		// Each page offers the next only while there is one; follow the chain
+		// from the page last fetched, not from the first page again.
+		let current = newPlaylist;
+		while (current.getContinuation) {
+			const continuationResult = await current.getContinuation();
+			const before = ignoreVideos.size;
 			processVideos(continuationResult.videos, ignoreVideos, playlistVideos);
 
-			if (firstVideoId === continuationResult.videos[0].videoId) break;
+			// A page that adds nothing new would repeat forever.
+			if (ignoreVideos.size === before) break;
 
-			firstVideoId = continuationResult.videos[0].videoId;
+			current = continuationResult;
 		}
+		newPlaylist = firstPage;
 	} else {
 		let page = 1;
 		while (true) {

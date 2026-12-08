@@ -2,13 +2,16 @@ import { ReloadContinuationItemsCommand, YT, YTNodes } from 'youtubei.js';
 import { getInnertube } from '.';
 import type {
 	ChannelContent,
+	ChannelContentPlaylists,
 	ChannelContentVideos,
 	ChannelOptions,
 	ChannelPage,
 	Image,
+	PlaylistPage,
 	Video
 } from '../model';
 import { invidiousItemSchema } from './schema';
+import { collectItems, hasNextPage } from './continuation';
 import { associateAvatar } from '#lib/thumbnail';
 
 function getSubscriberCountText(channel: YT.Channel): string | undefined {
@@ -153,9 +156,38 @@ function fetchChannelContentVideosWithContinuation(
 		const continuation = await innerResults.getContinuation();
 		return {
 			videos: invidiousChannelContentSchema(continuation, author, authorId),
-			getContinuation: fetchChannelContentVideosWithContinuation(continuation, author, authorId)
+			getContinuation: hasNextPage(continuation)
+				? fetchChannelContentVideosWithContinuation(continuation, author, authorId)
+				: undefined
 		};
 	};
+}
+
+function playlistsOf(innerResults: YT.Channel | YT.ChannelListContinuation | YT.FilteredChannelList) {
+	const root =
+		innerResults instanceof YT.Channel ? innerResults.current_tab?.content : innerResults.contents;
+	return collectItems(root as { contents?: unknown } | undefined, (node) => {
+		const item = (node as Helpers.YTNode).is?.(YTNodes.LockupView)
+			? invidiousItemSchema(node as Helpers.YTNode)
+			: undefined;
+		return item?.type === 'playlist' ? item : undefined;
+	}) as unknown as PlaylistPage[];
+}
+
+function fetchChannelPlaylistsWithContinuation(
+	innerResults: YT.Channel | YT.ChannelListContinuation | YT.FilteredChannelList
+): ChannelContentPlaylists {
+	const content: ChannelContentPlaylists = {
+		playlists: playlistsOf(innerResults),
+		continuation: hasNextPage(innerResults) ? 'logicalPlaceholder' : undefined
+	};
+
+	if (content.continuation) {
+		content.getContinuation = async () =>
+			fetchChannelPlaylistsWithContinuation(await innerResults.getContinuation());
+	}
+
+	return content;
 }
 
 async function fetchChannelContentWithContinuation(
@@ -200,6 +232,8 @@ export async function getChannelContentYTjs(
 	} else {
 		innerResults = await channel.getLiveStreams();
 	}
+
+	if (options.type === 'playlists') return fetchChannelPlaylistsWithContinuation(innerResults);
 
 	if (options.sortBy && innerResults instanceof YT.Channel) {
 		const sortBy = options.sortBy;
