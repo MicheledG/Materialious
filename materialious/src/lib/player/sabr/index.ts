@@ -12,6 +12,7 @@ import { mintPoTokenForVideo } from '#lib/api/youtubejs/video';
 import { PlaybackPoTokenSession } from './poTokenSession';
 import { fetchViaProxy } from '#lib/fetchProxy';
 import { sabrStreamingUrl } from './request';
+import { singleFlight } from './singleFlight';
 
 const PLAYER_RELOAD_RETRIES = 3;
 const PO_TOKEN_REFRESH_COOLDOWN_MS = 15_000;
@@ -41,7 +42,8 @@ export async function injectSabr(
 	video: VideoPlay,
 	player: shaka.Player,
 	signal: AbortSignal,
-	onSegmentActivity?: (active: boolean) => void
+	onSegmentActivity?: (active: boolean) => void,
+	onMediaDelivered?: () => void
 ): Promise<SabrSession | null> {
 	// Live and post-live DVR manifests go straight through Shaka. Do not
 	// rewrite their media GETs into SABR/UMP POSTs or start SABR recovery.
@@ -123,7 +125,10 @@ export async function injectSabr(
 			throw error;
 		})
 	);
-	shakaPlayerAdapter.setMediaDeliveredHandler((bytes) => tokenSession.onMediaDelivered(bytes));
+	shakaPlayerAdapter.setMediaDeliveredHandler((bytes) => {
+		tokenSession.onMediaDelivered(bytes);
+		onMediaDelivered?.();
+	});
 
 	// Every SABR request carries the session's current token. While a
 	// replacement is being minted, requests wait for it instead of reusing the
@@ -171,28 +176,34 @@ export async function injectSabr(
 		if (ustreamerConfig) sabrAdapter.setUstreamerConfig(ustreamerConfig);
 	};
 
-	sabrAdapter.onReloadPlayerResponse(async (reloadContext) => {
-		let lastError: unknown;
+	// The server asks every request in flight to reload at once. Each reload
+	// answers the same question, and several of them racing would leave the
+	// adapter with the address of one and the config of another.
+	const reloadOnce = singleFlight(
+		async (reloadContext: Parameters<OnReloadPlayerResponseCb>[0]) => {
+			let lastError: unknown;
 
-		for (let attempt = 0; attempt < PLAYER_RELOAD_RETRIES; attempt++) {
-			try {
-				await reloadPlayerResponse(reloadContext);
-				return;
-			} catch (error) {
-				checkActive();
-				lastError = error;
-				console.warn(
-					`[SABR] Failed to reload player response (attempt ${attempt + 1}/${PLAYER_RELOAD_RETRIES})`
-				);
+			for (let attempt = 0; attempt < PLAYER_RELOAD_RETRIES; attempt++) {
+				try {
+					await reloadPlayerResponse(reloadContext);
+					return;
+				} catch (error) {
+					checkActive();
+					lastError = error;
+					console.warn(
+						`[SABR] Failed to reload player response (attempt ${attempt + 1}/${PLAYER_RELOAD_RETRIES})`
+					);
 
-				if (attempt < PLAYER_RELOAD_RETRIES - 1) {
-					await sleep(500 * (attempt + 1));
+					if (attempt < PLAYER_RELOAD_RETRIES - 1) {
+						await sleep(500 * (attempt + 1));
+					}
 				}
 			}
-		}
 
-		throw lastError instanceof Error ? lastError : new Error('Unable to reload player response');
-	});
+			throw lastError instanceof Error ? lastError : new Error('Unable to reload player response');
+		}
+	);
+	sabrAdapter.onReloadPlayerResponse(reloadOnce);
 
 	if (videoInfo.streaming_data) {
 		const streamingUrl = await video.ytjs.innertube.session.player!.decipher(
