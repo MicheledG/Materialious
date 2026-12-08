@@ -123,6 +123,12 @@ TIZEN_PROFILE=<signing profile> npm run package:tizen
 - **Stylesheets.** `scripts/tizenBundle.mjs` rewrites what has an equivalent in 69 — `inset` to `top`/`right`/`bottom`/`left`, `clamp()` to `calc(min(max(…)))`, `color-mix()` of plain colours to that colour, `:is()` / `:where()` to one of their items, `:not(:is(a, b))` to `:not(a):not(b)`, `:focus-visible` to `:focus`.
 - **Remote keys.** A packaged app receives the remote's media keys only once the page asks for them: `src/lib/tizen/keys.ts` calls `tizen.tvinputdevice.registerKey()` for `MediaPlayPause`, `MediaPlay`, `MediaPause`, `MediaStop`, `MediaFastForward` and `MediaRewind` when the TV player opens. Arrows, Enter and Back work regardless.
 
+- **Classic script, not modules.** Chromium 69 loads no ES module from `file://` (`<script type=module>` and `import()` both fail; an XMLHttpRequest of the same file succeeds), so the build is one bundle (`bundleStrategy: 'single'`) that `scripts/tizenClassic.mjs` rebuilds as an IIFE loaded by `<script src>`, with the public environment inlined in the page. Embedded WebAssembly (libsodium) is rewritten to 1.0 with binaryen: no bulk-memory, sign-extension or saturating-conversion instructions.
+- **Baked instance.** `tizen/tizen.env` (public values only) is read by `build:tizen`: `PUBLIC_DEFAULT_INVIDIOUS_INSTANCE` and `PUBLIC_DEFAULT_MATERIALIOUS_BACKEND` make the app open on that instance's sign-in. A variable set in the shell wins.
+- **Sign-in with no typing.** A `file://` page shows its own quick-connect code (`POST /api/user/quickConnect/pair`, no captcha, strictest rate limit); on a signed-in device, Settings, Account, Quick connect, type the code and press Connect. The route and the cross-origin allowance for `/api/config`, `/api/captcha` and `/api/user/*` are server changes: redeploy the image.
+- **Layout.** `:has(>main)` becomes the class `tz-has-main`, set by `src/lib/tizen/hasMain.ts`; selector lists with `:not(a, b)` or another `:has()` are rewritten so Chromium 69 does not drop the rule; logical properties become physical ones.
+- **Diagnostics.** `TIZEN_DEBUG_BEACON=1 npm run build:tizen` adds `beacon.js`, which reports errors, rejections, failed fetches, the screen text and style probes to `node scripts/tizenBeaconListener.mjs` (LAN only, `/tmp/tizen-console.log`). Off by default.
+
 `node scripts/tizenCompatibility.mjs build-tizen` lists what is left, in files and counts.
 
 ### What the build still cannot do
