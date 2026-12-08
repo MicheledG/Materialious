@@ -1139,10 +1139,6 @@
 		}
 		playerIsSABR = sabrAdapter !== null;
 
-		if (data.video.fallbackPatch === 'youtubejs' && !isYTBackend()) {
-			addToast({ data: { text: $_('player.youtubeJsFallBack') } });
-		}
-
 		setupSponsorSkip();
 
 		if (!playerLoadedListenerAdded) {
