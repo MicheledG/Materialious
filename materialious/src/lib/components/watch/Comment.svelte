@@ -116,7 +116,7 @@
 	});
 </script>
 
-	<article class="comment" class:border={!isSubComp} onclick={handleCommentClick}>
+<article class="comment" class:border={!isSubComp} onclick={handleCommentClick}>
 	<div class="comment-header">
 		<img {...avatar.image} class="circle small" alt="comment profile" />
 		<button

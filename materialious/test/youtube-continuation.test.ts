@@ -23,7 +23,16 @@ const accept = (node: unknown) =>
 test('items are found through a section list, an item section and a grid', () => {
 	const tab = {
 		contents: [
-			{ contents: [{ contents: [{ kind: 'playlist', id: 'a' }, { kind: 'playlist', id: 'b' }] }] }
+			{
+				contents: [
+					{
+						contents: [
+							{ kind: 'playlist', id: 'a' },
+							{ kind: 'playlist', id: 'b' }
+						]
+					}
+				]
+			}
 		]
 	};
 	assert.deepEqual(collectItems(tab, accept), ['a', 'b']);
