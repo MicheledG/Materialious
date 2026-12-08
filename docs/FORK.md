@@ -155,6 +155,30 @@ The browser and TV SABR path does not yet play on the live instance, and the rea
 
 **Not verified at all:** the TV (Chromium 69 is checked only by `npm run build:tizen` and `scripts/tizenCompatibility.mjs`), the phone, the NAS backend's egress, and the real nginx gate.
 
+### The 403 googlevideo still answers the live page
+
+With the body fixed, the live page's first SABR POST reaches googlevideo through `/api/proxy/` and is refused: `403`, empty body, `content-type: application/vnd.yt-ump`. What was measured before changing anything, from a capture of that page (2026-12-08):
+
+| | the live page's request (WEB, through the proxy) | a request this workstation makes itself |
+|---|---|---|
+| `c` / `cver` | `WEB` / `2.20260623.01.00` | `WEB` / same |
+| `ip=` in the URL | the NAS's egress | this station's |
+| `ei`, `id`, `mn`, `spc`, `ns` | from the `/player` call that went through the NAS | this station's own `/player` |
+| player context | `Chrome/131` (YouTube.js), headers `X-Youtube-Client-*` and `X-Goog-Visitor-Id` of that session | the same code, no headers of a browser in them |
+| poToken | minted server-side (`/api/poToken`, JSDOM) and put in the UMP body; **no `x-goog-pot`** on either path | same |
+| answer | `403`, 0 bytes | **`200` and media** — with googlevideo's own `SabrStream`, an empty ABS body too, and 1 MB of audio, attestation status `2` |
+
+So nothing the web path sends differs from the working path in a way a refusal explains: the URL and its signature come from the same server (/player goes through the proxy too, the `ip=` is the NAS's for both), the headers are the same session's, the client and the version are the same, and the token is bound to the video id the same way. The same URL replayed from the page, from `curl`, and with either side's headers is refused identically — the refusal belongs to that URL and that session, not to the proxy — and a fresh URL minted by the same account from this workstation plays. What the difference leaves is what a request cannot carry: where the `/player` call came from (the page's own websocket-derived session data was fetched through the NAS) and how that client was attested when YouTube signed the URL. That is a policy applied when the URL is signed, invisible from here; it is not something the proxy can add.
+
+**What this branch changes for it.**
+
+- `MATERIALIOUS_DEBUG_UPSTREAM=1` on the server turns on one log line per outbound request (`upstreamFetch`, every proxied request): method, host, path, every header but `cookie`/`authorization` (written `[redacted]`), then the response's status, headers and first 200 bytes. Off unless the variable is `1`, read per request so the deployed container needs only the variable and a restart.
+- A failed mint now logs the stage and timings (`challenge`, `vm-init`, `snapshot`, `generate-it`, `minter`, `mint`) rather than the error object; a live mint failed 3.5 s in — the fetch of YouTube's page (`www.google.com` connect) — while the page's player response had succeeded moments before.
+- The page's cookie reached no upstream at all (the proxy forwards none), so a SABR request from a signed-in YouTube user in a signed-in Materialious session was anonymous at googlevideo's edge. It is now carried, filtered to a YouTube session's own cookies (`SID`, `SAPISID`, `__Secure-*`, `PREF`, consent), only towards Google's origins. Whether that alone explains the refusal is **not proven**: the live page measured had no YouTube session in its cookie jar.
+
+**Next, if the refusal persists on a deployment of this branch:** read the `[proxy]` line for the refused POST and compare its `ip=` with the `/player` one, then replay the exact URL from the NAS's own egress with `curl`; if that is refused too, the refusal is YouTube's policy for that URL, and the alternatives are in order — the page's session cookies (now carried), a client whose SABR URL needs no attestation (`ANDROID`, which needs no token), or minting the WebPO token in a headless browser beside the server instead of JSDOM.
+
+
 ## Make the package public once
 
 Packages are private by default. After the first successful publish:
