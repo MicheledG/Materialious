@@ -5,6 +5,9 @@
 // was found whether this step succeeds or not.
 import { readFileSync, writeFileSync } from 'node:fs';
 
+import { beaconEnabled, beaconScript, beaconUrl } from './tizenBeacon.mjs';
+
+import { bundleClassic, classicDocument } from './tizenClassic.mjs';
 import { lowerSite, relativeDocument } from './tizenBundle.mjs';
 import { restoreRouteFiles } from './tizenRoutes.mjs';
 
@@ -15,18 +18,35 @@ const routeFiles = {
 };
 
 try {
+	// ES modules do not load from file:// at Chromium 69: one classic script instead.
+	const classic = await bundleClassic(site);
+
 	const { scripts, stylesheets } = await lowerSite(site);
 
 	const index = `${site}index.html`;
-	const page = relativeDocument(readFileSync(index, 'utf8'));
+	const page = classicDocument(
+		relativeDocument(readFileSync(index, 'utf8')),
+		`./_app/${classic.script}`,
+		classic.env
+	);
+	// The diagnostics beacon loads before everything else, so it also reports a
+	// bundle that does not parse. Only a build made with TIZEN_DEBUG_BEACON=1 has it.
+	const beacon = beaconEnabled(process.env);
+	if (beacon)
+		writeFileSync(
+			`${site}beacon.js`,
+			beaconScript(beaconUrl(process.env), `${new Date().toISOString()}`)
+		);
 	writeFileSync(
 		index,
-		page.replace(/(<head[^>]*>)/, '$1\n\t\t<script src="./babel-helpers.js"></script>')
+		page.replace(
+			/(<head[^>]*>)/,
+			`$1${beacon ? '\n\t\t<script src="./beacon.js"></script>' : ''}\n\t\t<script src="./babel-helpers.js"></script>`
+		)
 	);
+	if (beacon) console.log(`Tizen build: diagnostics beacon to ${beaconUrl(process.env)}`);
 
-	console.log(
-		`Tizen build: ${scripts} script(s) and ${stylesheets} stylesheet(s) at Chromium 69`
-	);
+	console.log(`Tizen build: ${scripts} script(s) and ${stylesheets} stylesheet(s) at Chromium 69`);
 } finally {
 	// The API tree and the server layout are server-only, not Tizen output.
 	restoreRouteFiles(routeFiles);

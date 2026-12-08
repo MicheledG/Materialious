@@ -59,12 +59,13 @@ export default defineConfig({
 				preprocess: vitePreprocess(),
 				adapter,
 				version: { name: pkg.version },
+				...(tizen ? { output: { bundleStrategy: 'single' } } : {}),
 				...(paths ? { paths } : {}),
 				...(router ? { router } : {})
 			},
 			{
 				injectRegister: 'inline',
-				maximumFileSizeToCacheInBytes: 4000000,
+				maximumFileSizeToCacheInBytes: tizen ? 20000000 : 4000000,
 				generateSW: {
 					// No pages are prerendered, so the default `prerendered/**` glob never matches.
 					globStrict: false,

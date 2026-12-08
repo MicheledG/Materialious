@@ -5,7 +5,7 @@
 	"scripts": {
 		"dev": "npm run build:shared && vite dev",
 		"build": "npm run build:shared && node nodejsAndroid/build.mjs --if-installed && node scripts/prepareRoutes.mjs && vite build",
-		"build:tizen": "npm run build:shared && node scripts/prepareRoutes.mjs --tizen && MATERIALIOUS_TIZEN_BUILD=true vite build && node scripts/tizenPostBuild.mjs",
+		"build:tizen": "npm run build:shared && node scripts/prepareRoutes.mjs --tizen && MATERIALIOUS_TIZEN_BUILD=true node --env-file=tizen/tizen.env ./node_modules/vite/bin/vite.js build && node scripts/tizenPostBuild.mjs",
 		"package:tizen": "bash scripts/package-tizen.sh",
 		"build:shared": "npm run --prefix shared build",
 		"build:android-node": "npm run --prefix nodejsAndroid build",
@@ -38,6 +38,7 @@
 		"@types/papaparse": "^5.5.2",
 		"@types/semver": "^7.8.0",
 		"@vite-pwa/sveltekit": "^2.0.6",
+		"binaryen": "^132.0.0",
 		"cordova-plugin-apkupdater": "5.0.1",
 		"eslint": "^10.15.0",
 		"eslint-config-prettier": "^10.1.8",
