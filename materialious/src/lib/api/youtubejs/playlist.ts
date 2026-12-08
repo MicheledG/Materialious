@@ -3,15 +3,36 @@ import { YT, YTNodes } from 'youtubei.js';
 import { getInnertube } from '.';
 import type { PlaylistPage, PlaylistPageVideo } from '../model';
 import { hasNextPage } from './continuation';
+import { playlistVideoOf, type PlaylistLockup } from './lockup';
 
 async function fetchPlaylistWithContinuation(
 	playlist: YT.Playlist,
-	playlistId: string
+	playlistId: string,
+	offset = 0
 ): Promise<PlaylistPage> {
 	const videos: PlaylistPageVideo[] = [];
 
 	playlist.videos.forEach((video) => {
-		if (video.is(YTNodes.PlaylistVideo)) {
+		if (video.is(YTNodes.LockupView)) {
+			const lockup = playlistVideoOf(
+				video as unknown as PlaylistLockup,
+				offset + videos.length + 1
+			);
+			if (lockup) {
+				videos.push({
+					type: 'video',
+					author: lockup.author,
+					authorId: lockup.authorId,
+					index: lockup.index,
+					indexId: lockup.indexId,
+					viewCount: 0,
+					title: lockup.title,
+					videoId: lockup.videoId,
+					lengthSeconds: lockup.lengthSeconds,
+					videoThumbnails: lockup.thumbnails
+				});
+			}
+		} else if (video.is(YTNodes.PlaylistVideo)) {
 			const videoIndex = video.index.text ?? '0';
 			videos.push({
 				type: 'video',
@@ -48,7 +69,7 @@ async function fetchPlaylistWithContinuation(
 	if (hasNextPage(playlist)) {
 		playlistPage.getContinuation = async () => {
 			const continuation = await playlist.getContinuation();
-			return fetchPlaylistWithContinuation(continuation, playlistId);
+			return fetchPlaylistWithContinuation(continuation, playlistId, offset + videos.length);
 		};
 	}
 

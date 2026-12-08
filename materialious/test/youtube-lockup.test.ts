@@ -78,3 +78,79 @@ test('a real feed is handed on as it is', () => {
 	assert.equal(recommendationsOf(cards), cards);
 	assert.deepEqual(listOf(['x']), ['x']);
 });
+
+import {
+	playlistVideoCountOf,
+	playlistVideoOf,
+	secondsOfClock
+} from '../src/lib/api/youtubejs/lockup.ts';
+
+// YouTube serves a playlist's videos as LockupView cards: a list read only as
+// the older PlaylistVideo shape showed an empty playlist.
+
+test('a clock reads as seconds', () => {
+	assert.equal(secondsOfClock('6:31'), 391);
+	assert.equal(secondsOfClock('1:02:03'), 3723);
+	assert.equal(secondsOfClock('45'), 45);
+	assert.equal(secondsOfClock('Mix'), undefined);
+	assert.equal(secondsOfClock(undefined), undefined);
+});
+
+test("a playlist's video card yields its video", () => {
+	const video = playlistVideoOf(
+		{
+			content_id: 'abc',
+			content_type: 'VIDEO',
+			content_image: {
+				image: [{ url: 'https://i.ytimg.com/a.jpg', width: 336, height: 188 }],
+				overlays: [{ badges: [{ text: '6:31' }] }]
+			},
+			metadata: {
+				title: { text: 'WING IT!' },
+				metadata: {
+					metadata_rows: [
+						{
+							metadata_parts: [
+								{
+									text: {
+										text: 'Blender Studio',
+										runs: [{ endpoint: { payload: { browseId: 'UC1' } } }]
+									}
+								}
+							]
+						}
+					]
+				}
+			}
+		},
+		2
+	);
+	assert.deepEqual(video, {
+		videoId: 'abc',
+		title: 'WING IT!',
+		author: 'Blender Studio',
+		authorId: 'UC1',
+		lengthSeconds: 391,
+		index: 2,
+		indexId: '2',
+		thumbnails: [{ url: 'https://i.ytimg.com/a.jpg', width: 336, height: 188 }]
+	});
+});
+
+test('a card that is not a video, or has no id, is not a playlist video', () => {
+	assert.equal(playlistVideoOf({ content_id: 'x', content_type: 'PLAYLIST' }, 1), undefined);
+	assert.equal(playlistVideoOf({ content_type: 'VIDEO' }, 1), undefined);
+});
+
+test('a bare video card still yields a video with no duration', () => {
+	assert.equal(playlistVideoOf({ content_id: 'x', content_type: 'VIDEO' }, 1)?.lengthSeconds, 0);
+});
+
+test("a playlist card's count is read from its badge", () => {
+	const card = (text: string) => ({
+		content_image: { primary_thumbnail: { overlays: [{ badges: [{ text }] }] } }
+	});
+	assert.equal(playlistVideoCountOf(card('95 videos')), 95);
+	assert.equal(playlistVideoCountOf(card('1,204 videos')), 1204);
+	assert.equal(playlistVideoCountOf({}), 0);
+});

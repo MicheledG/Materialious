@@ -2,7 +2,7 @@ import { cleanNumber, extractNumber } from '#lib/numbers';
 import { convertToSeconds } from '#lib/time';
 import type { Channel, Playlist, Thumbnail, Video } from '../model';
 import { Helpers, YTNodes } from 'youtubei.js';
-import { badgesOf, overlaysOf } from './lockup';
+import { badgesOf, overlaysOf, playlistVideoCountOf } from './lockup';
 
 export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Playlist | undefined {
 	if (item.is(YTNodes.Video)) {
@@ -59,7 +59,9 @@ export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Pla
 			authorVerified: false,
 			author,
 			authorId: '',
-			videoCount: 0,
+			videoCount: playlistVideoCountOf(
+				item as unknown as Parameters<typeof playlistVideoCountOf>[0]
+			),
 			videos: []
 		};
 	} else if (item.is(YTNodes.ShortsLockupView)) {
