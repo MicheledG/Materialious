@@ -351,7 +351,6 @@
             "youtubeSubscriptionsGuide": "Hoe YouTube-abonnementen exporteren"
         },
         "disableSettingsSync": "Instellingen op dit apparaat niet synchroniseren",
-        "disableSettingsSyncDescription": "Bewaar de instellingen van dit apparaat lokaal in plaats van ze bij te werken vanuit je account of naar je account te verzenden.",
         "exportSettingsToAccount": "Instellingen naar account exporteren",
         "importSettingsFromAccount": "Instellingen uit account importeren",
         "settingsExportedToAccount": "Instellingen geëxporteerd naar account",
@@ -439,8 +438,7 @@
         "shareRoom": "Gedeelde kamer",
         "leaveRoom": "Kamer verlaten",
         "userJoin": "Gebruiker is de chatroom binnengekomen",
-        "userLeft": "De gebruiker heeft de ruimte verlaten",
-        "description": "Bekijk samen video’s, synchroon."
+        "userLeft": "De gebruiker heeft de ruimte verlaten"
     },
     "favouriteChannel": "Favoriete zender",
     "unfavouriteChannel": "Kanaal dat ik niet leuk vind",
@@ -468,8 +466,6 @@
     },
     "quickConnect": {
         "title": "Snelkoppeling",
-        "subtitle": "Er is geen wachtwoord nodig. Voer de code van 8 tekens in die op je aangemelde apparaat wordt weergegeven.",
-        "codeLocation": "Zoek de code in Instellingen → Account → Snel verbinden op het apparaat waarop je bent ingelogd.",
         "useQuickConnect": "Gebruik de snelkoppeling",
         "connecting": "Verbinden…",
         "waiting": "Wachten tot het andere apparaat de inloggegevens verstuurt…",
@@ -479,7 +475,6 @@
         "expired": "Die code is verlopen. Vraag een nieuwe aan.",
         "tvPlaceholder": "Druk op OK en voer vervolgens de code in",
         "senderTitle": "Snelkoppeling",
-        "senderDescription": "Meld je op een ander apparaat aan zonder wachtwoord.",
         "generate": "Code weergeven",
         "generateFailed": "Er kon geen code worden aangemaakt. Probeer het nog eens.",
         "waitingForDevice": "Wachten tot een apparaat deze code invoert…",
@@ -523,7 +518,6 @@
     },
     "invidiousAuth": {
         "tokenTab": "Inloggen met token",
-        "tokenDescription": "Aanbevolen. Log in op je Invidious-instantie en geef Materialious toestemming.",
         "registrationWarning": "Gebruik een bestaand Invidious-account. Als registratie is ingeschakeld, kan Invidious een account aanmaken als de gebruikersnaam nog niet bestaat.",
         "passwordUnavailable": "Om in te loggen met een wachtwoord heb je de Android- of desktop-app nodig, of een Materialious-server waarop de proxy is ingeschakeld.",
         "errors": {
@@ -535,19 +529,14 @@
     },
     "twoFactor": {
         "title": "Twee-factor authenticatie",
-        "description": "Beveilig je Materialious-account met codes uit een authenticator-app.",
         "enable": "Authenticatie in twee stappen inschakelen",
         "disable": "2FA uitschakelen",
         "remove": "De 2FA-configuratie verwijderen",
         "enabled": "Tweefactorauthenticatie is ingeschakeld.",
-        "scan": "Scan deze QR-code met je authenticator-app of voer de code handmatig in. Bevestig de code om de installatie te voltooien.",
         "qrLabel": "Scan deze QR-code met je authenticator-app",
         "secret": "Configuratiegeheim",
         "copy": "Geheim kopiëren",
-        "confirmPassword": "Voer je huidige wachtwoord in om de tweefactorauthenticatie aan te passen.",
-        "confirmDisable": "Voer een nieuwe code in vanuit je authenticator-app om de tweefactorauthenticatie uit te schakelen.",
         "code": "Authenticatie code",
-        "enterCode": "Voer de zescijferige code uit je authenticator-app in.",
         "verify": "Controleren en inschakelen",
         "cancelSetup": "Installatie annuleren",
         "cancelFailed": "De installatie kon niet worden geannuleerd. Probeer het opnieuw of werk je instellingen voor tweefactorauthenticatie bij.",

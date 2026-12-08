@@ -351,7 +351,6 @@
 			<header class="row">
 				<div class="max">
 					<h4>{$_('watchParty.header')}</h4>
-					<p class="muted">{$_('watchParty.description')}</p>
 				</div>
 				{#if room}
 					<span class="chip" class:primary-container={connectionState === 'connected'}>

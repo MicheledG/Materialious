@@ -229,7 +229,6 @@
         "changePassword": "Jelszó megváltoztatása",
         "hideShorts": "Rövidek elrejtése",
         "disableSettingsSync": "Beállítások szinkronizálásának mellőzése ezen az eszközön",
-        "disableSettingsSyncDescription": "Az eszköz beállításainak helyi tárolása ahelyett, hogy a rendszer a fiókból frissítené vagy oda küldené azokat.",
         "exportSettingsToAccount": "Beállítások exportálása a fiókba",
         "importSettingsFromAccount": "Beállítások importálása a fiókból",
         "settingsExportedToAccount": "A beállítások exportálása a fiókba sikerült",
@@ -422,8 +421,7 @@
         "shareRoom": "Szoba megosztása",
         "leaveRoom": "Szoba elhagyása",
         "userJoin": "Felhasználó csatlakozott a szobához",
-        "userLeft": "Felhasználó elhagyta a szobát",
-        "description": "Videók közös, szinkronizált megtekintése."
+        "userLeft": "Felhasználó elhagyta a szobát"
     },
     "markAs": {
         "watched": "Jelölés megtekintettként",
@@ -451,8 +449,6 @@
     "removeMaterialiousBackend": "Materialious-példány eltávolítása",
     "quickConnect": {
         "title": "Gyors csatlakozás",
-        "subtitle": "Nincs szükség jelszóra. Adja meg a bejelentkezett eszközén megjelenő 8 karakteres kódot.",
-        "codeLocation": "A kódot a bejelentkezett eszközén a Beállítások → Fiók → Gyors csatlakozás menüpontban találja.",
         "useQuickConnect": "Gyors csatlakozás használata",
         "connecting": "Csatlakozás…",
         "waiting": "Várakozás a másik eszközre, hogy elküldje a bejelentkezési adatokat…",
@@ -462,7 +458,6 @@
         "expired": "Ez a kód lejárt. Kérjen egy újat.",
         "tvPlaceholder": "Nyomja meg az OK gombot, majd adja meg a kódot",
         "senderTitle": "Gyors csatlakozás",
-        "senderDescription": "Jelentkezzen be egy másik eszközön jelszó nélkül.",
         "generate": "Kód megjelenítése",
         "generateFailed": "Nem sikerült létrehozni a kódot. Próbálja újra.",
         "waitingForDevice": "Várakozás arra, hogy egy eszköz megadja ezt a kódot…",

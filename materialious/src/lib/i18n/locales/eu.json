@@ -400,8 +400,6 @@
     "materialiousLogout": "Amaitu Materialious kontuko saioa",
     "quickConnect": {
         "title": "Konexio azkarra",
-        "subtitle": "Ez da pasahitzik behar. Idatzi saioa hasita duzun gailuan ageri den 8 karaktereko kodea.",
-        "codeLocation": "Bilatu kodea Ezarpenak → Kontua → Konexio azkarra atalean, saioa hasita duzun gailuan.",
         "useQuickConnect": "Erabili konexio azkarra",
         "connecting": "Konektatzen…",
         "waiting": "Beste gailuak saio-hasierako datuak bidaltzeko zain…",
@@ -411,7 +409,6 @@
         "expired": "Kode hori iraungi da. Eskatu beste bat.",
         "tvPlaceholder": "Sakatu OK, eta idatzi kodea",
         "senderTitle": "Konexio azkarra",
-        "senderDescription": "Hasi saioa beste gailu batean pasahitzik gabe.",
         "generate": "Erakutsi kodea",
         "generateFailed": "Ezin izan da koderik sortu. Saiatu berriro.",
         "waitingForDevice": "Gailu batek kode hau idazteko zain…",

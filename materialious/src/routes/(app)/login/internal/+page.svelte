@@ -309,7 +309,6 @@
 						</div>
 
 						{#if twoFactorRequired}
-							<p role="status">{$_('twoFactor.enterCode')}</p>
 							{#if !isAndroidTv()}
 								<span id="two-factor-code-label">{$_('twoFactor.code')}</span>
 							{/if}
@@ -399,7 +398,6 @@
 					{#if showsOwnCode}
 						<QuickConnectDisplay onConnected={onQuickConnected} />
 					{:else}
-						<p class="no-margin">{$_('quickConnect.subtitle')}</p>
 						<QuickConnectReceiver
 							onConnected={onQuickConnected}
 							getCaptcha={getQuickConnectCaptcha}

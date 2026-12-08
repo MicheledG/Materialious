@@ -119,7 +119,6 @@
 	"watchParty": {
 		"start": "Start a watch party",
 		"header": "Watch party",
-		"description": "Watch videos together in sync.",
 		"createRoom": "Create room",
 		"joinRoom": "Join room",
 		"roomID": "Room ID",
@@ -266,12 +265,9 @@
 	},
 	"quickConnect": {
 		"title": "Quick connect",
-		"subtitle": "No password needed. Enter the 8-character code shown on your signed-in device.",
-		"tvCodeLocation": "On a signed-in device: Settings → Account → Quick connect, then enter this code.",
 		"tvCodePlaceholder": "Code shown on the TV",
 		"tvConnect": "Connect",
 		"tvUnknownCode": "No TV is waiting for that code.",
-		"codeLocation": "Find the code in Settings → Account → Quick connect on your signed-in device.",
 		"useQuickConnect": "Use quick connect",
 		"connecting": "Connecting…",
 		"waiting": "Waiting for the other device to send sign-in details…",
@@ -281,7 +277,6 @@
 		"expired": "That code has expired. Ask for a new one.",
 		"tvPlaceholder": "Press OK, then enter the code",
 		"senderTitle": "Quick connect",
-		"senderDescription": "Sign in on another device without a password.",
 		"generate": "Show code",
 		"generateFailed": "Couldn't create a code. Try again.",
 		"waitingForDevice": "Waiting for a device to enter this code…",
@@ -330,7 +325,6 @@
 		"confirmDeleteUserBody": "Are you sure you want to delete the user \"{{username}}\"? This action cannot be undone.",
 		"materialiousAccount": "Account",
 		"disableSettingsSync": "Don't sync settings on this device",
-		"disableSettingsSyncDescription": "Keep this device's settings local instead of updating them from or sending them to your account.",
 		"exportSettingsToAccount": "Export settings to account",
 		"importSettingsFromAccount": "Import settings from account",
 		"settingsExportedToAccount": "Settings exported to account",
@@ -414,7 +408,7 @@
 		"closeWindow": "Close",
 		"androidNativeShare": "Use native share",
 		"backendEngine": {
-			"warning": "Advanced settings! For experienced users only. Do not change unless you know what you’re doing.",
+			"warning": "Advanced settings. A wrong value can stop content from loading.",
 			"cull": "Max feed items",
 			"cooldown": "Re-fetch channel hour cooldown",
 			"concurrent": "Max amount of channels to parse before feed return",
@@ -548,7 +542,6 @@
 	},
 	"invidiousAuth": {
 		"tokenTab": "Login with token",
-		"tokenDescription": "Recommended. Sign in on your Invidious instance and authorize Materialious.",
 		"registrationWarning": "Use an existing Invidious account. If registration is enabled, Invidious may create an account when the username does not exist.",
 		"passwordUnavailable": "Password login requires the Android or desktop app, or a Materialious server with its proxy enabled.",
 		"errors": {
@@ -560,19 +553,14 @@
 	},
 	"twoFactor": {
 		"title": "Two-factor authentication",
-		"description": "Protect your Materialious account with codes from an authenticator app.",
 		"enable": "Enable 2FA",
 		"disable": "Disable 2FA",
 		"remove": "Remove 2FA setup",
 		"enabled": "Two-factor authentication is enabled.",
-		"scan": "Scan this QR code with your authenticator app, or enter the secret manually. Confirm a code to finish setup.",
 		"qrLabel": "Scan this QR code with your authenticator app",
 		"secret": "Setup secret",
 		"copy": "Copy secret",
-		"confirmPassword": "Enter your current password to change two-factor authentication.",
-		"confirmDisable": "Enter a fresh code from your authenticator app to disable two-factor authentication.",
 		"code": "Authentication code",
-		"enterCode": "Enter the six-digit code from your authenticator app.",
 		"verify": "Verify and enable",
 		"cancelSetup": "Cancel setup",
 		"cancelFailed": "Could not cancel setup. Please retry or refresh your two-factor settings.",
@@ -582,7 +570,7 @@
 		"invalidCode": "Invalid, expired or already used code. Wait for a new code and try again.",
 		"loginFailed": "Login failed. Check your credentials and use a fresh authentication code.",
 		"copyFailed": "Could not copy the secret. You can select and copy it manually.",
-		"recoveryNotice": "Keep a backup of your authenticator. There are no recovery codes. Disabling 2FA requires your password and a fresh authentication code. If you lose access to your authenticator and its backup, you cannot disable 2FA. Existing sessions and Quick Connect remain usable."
+		"recoveryNotice": "There are no recovery codes. If you lose your authenticator, you cannot disable 2FA."
 	},
 	"playlistImport": {
 		"supported": "Import extracted YouTube Takeout CSV files or FreeTube exports (.db, .json, .csv) as private playlists.",

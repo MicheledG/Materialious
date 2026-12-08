@@ -103,14 +103,6 @@
 
 <article class="error-container">
 	<p>{$_('layout.backendEngine.warning')}</p>
-	<p>
-		Need Help? Check out our <a
-			class="link"
-			href="https://github.com/Materialious/Materialious/blob/main/docs/CONTENT-FILTERS.md"
-			target="_blank"
-			referrerpolicy="no-referrer">guide</a
-		>.
-	</p>
 </article>
 
 <form onsubmit={loadFilterList}>

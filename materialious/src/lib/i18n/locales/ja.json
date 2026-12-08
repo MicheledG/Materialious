@@ -366,7 +366,6 @@
         "changePassword": "パスワードの変更",
         "hideShorts": "ショート動画を隠す",
         "disableSettingsSync": "このデバイスでは設定を同期しない",
-        "disableSettingsSyncDescription": "このデバイスの設定は、アカウントから更新したりアカウントに送信したりせずローカルに保存する。",
         "exportSettingsToAccount": "設定をアカウントにエクスポート",
         "importSettingsFromAccount": "アカウントから設定をインポート",
         "settingsExportedToAccount": "アカウントにエクスポートされた設定",
@@ -441,8 +440,7 @@
         "shareRoom": "ルームを共有",
         "leaveRoom": "ルームから退出",
         "userJoin": "ユーザーがルームに参加しました",
-        "userLeft": "ユーザーがルームから退出しました",
-        "description": "動画を同期して一緒に見る。"
+        "userLeft": "ユーザーがルームから退出しました"
     },
     "markAs": {
         "watched": "視聴済みにする",
@@ -470,8 +468,6 @@
     "removeMaterialiousBackend": "Materialious インスタンスを削除する",
     "quickConnect": {
         "title": "クイック接続",
-        "subtitle": "パスワードは不要です。サインイン済みのデバイスに表示されている8桁のコードを入力してください。",
-        "codeLocation": "サインイン済みのデバイスで、[設定] → [アカウント] → [クイック接続] にあるコードを確認してください。",
         "useQuickConnect": "クイック接続を使用",
         "connecting": "接続中…",
         "waiting": "別のデバイスからサインイン情報が送信されるのを待っています…",
@@ -481,7 +477,6 @@
         "expired": "そのコードは有効期限が切れています。新しいコードを請求してください。",
         "tvPlaceholder": "OKを押してから、コードを入力してください",
         "senderTitle": "クイック接続",
-        "senderDescription": "パスワードを使わずに、別のデバイスでサインインします。",
         "generate": "コードを表示",
         "generateFailed": "コードを作成できませんでした。もう一度試してください。",
         "waitingForDevice": "デバイスがこのコードを入力するのを待っています…",
@@ -539,7 +534,6 @@
     "invidiousCheckFailed": "Invidiousセッションを確認できないか、通知を読み込めませんでした。もう一度試してください。",
     "invidiousAuth": {
         "tokenTab": "トークンでログイン",
-        "tokenDescription": "推奨。利用している Invidious インスタンスにサインインし、Materialious を承認してください。",
         "registrationWarning": "既存の Invidious アカウントを使用してください。登録が有効になっている場合、指定したユーザー名が存在しなければ、Invidious がアカウントを作成することがあります。",
         "passwordUnavailable": "パスワードによるログインには、Android アプリまたはデスクトップアプリ、あるいはプロキシが有効化された Materialious サーバーが必要です。",
         "errors": {
@@ -551,19 +545,14 @@
     },
     "twoFactor": {
         "title": "2段階認証",
-        "description": "認証アプリのコードを使用して、Materialic アカウントを保護します。",
         "enable": "2段階認証を有効にする",
         "disable": "2段階認証を無効にする",
         "remove": "2段階認証の設定を解除する",
         "enabled": "2段階認証が有効になっています。",
-        "scan": "認証アプリでこの QR コードをスキャンするか、シークレットを手動で入力してください。コードを確認して、設定を完了してください。",
         "qrLabel": "認証アプリでこの QR コードをスキャンしてください",
         "secret": "セットアップシークレット",
         "copy": "シークレットをコピー",
-        "confirmPassword": "2段階認証を変更するには、現在のパスワードを入力してください。",
-        "confirmDisable": "2段階認証を無効にするには、認証アプリから新しいコードを入力してください。",
         "code": "認証コード",
-        "enterCode": "認証アプリに表示されている 6桁のコードを入力してください。",
         "verify": "確認して有効にする",
         "cancelSetup": "セットアップをキャンセル",
         "cancelFailed": "セットアップをキャンセルできませんでした。もう一度試すか、2段階認証の設定を更新してください。",

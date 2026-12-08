@@ -107,7 +107,6 @@
 				<span class="code-char">{char}</span>
 			{/each}
 		</div>
-		<p class="small-text no-margin hint-text">{$_('quickConnect.tvCodeLocation')}</p>
 	{:else if phase === 'success'}
 		<div class="status">
 			<i class="primary-text">check_circle</i>

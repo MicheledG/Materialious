@@ -351,7 +351,6 @@
             "youtubeSubscriptionsGuide": "Kako izvesti pretplate s YouTubea"
         },
         "disableSettingsSync": "Nemoj sinkronizirati postavke na ovom uređaju",
-        "disableSettingsSyncDescription": "Sačuvajte postavke ovog uređaja lokalno umesto da ih ažurirate s ili šaljete na svoj račun.",
         "exportSettingsToAccount": "Izvoz postavki na račun",
         "importSettingsFromAccount": "Uvozi postavke s računa",
         "settingsExportedToAccount": "Postavke izvezene na račun",
@@ -439,8 +438,7 @@
         "shareRoom": "Podeli sobu",
         "leaveRoom": "Ostavite prostor",
         "userJoin": "Korisnik se pridružio sobi",
-        "userLeft": "Korisnik je napustio sobu",
-        "description": "Gledajte videozapise zajedno u sinkronizaciji."
+        "userLeft": "Korisnik je napustio sobu"
     },
     "favouriteChannel": "Omiljeni kanal",
     "unfavouriteChannel": "Neomiljeni kanal",
@@ -468,8 +466,6 @@
     },
     "quickConnect": {
         "title": "Brzo povezivanje",
-        "subtitle": "Nije potrebna lozinka. Unesite osmeroznamenkasti kod prikazan na uređaju na kojem ste prijavljeni.",
-        "codeLocation": "Pronađite kod u Postavke → Račun → Brzo povezivanje na uređaju na kojem ste prijavljeni.",
         "useQuickConnect": "Koristite brzo spajanje",
         "connecting": "Povezivanje…",
         "waiting": "Čeka se da drugi uređaj pošalje podatke za prijavu…",
@@ -479,7 +475,6 @@
         "expired": "Taj je kod istekao. Zatražite novi.",
         "tvPlaceholder": "Pritisnite OK, zatim unesite kod",
         "senderTitle": "Brzo povezivanje",
-        "senderDescription": "Prijavite se na drugom uređaju bez lozinke.",
         "generate": "Prikaži kod",
         "generateFailed": "Nije moguće stvoriti kod. Pokušajte ponovo.",
         "waitingForDevice": "Čekanje na uređaj za unos ovog koda…",
@@ -523,7 +518,6 @@
     },
     "invidiousAuth": {
         "tokenTab": "Prijava s tokenom",
-        "tokenDescription": "Preporučeno. Prijavite se na svoju Invidious instancu i autorizirajte Materialious.",
         "registrationWarning": "Koristite postojeći Invidious račun. Ako je omogućena registracija, Invidious može stvoriti račun kada korisničko ime ne postoji.",
         "passwordUnavailable": "Prijava lozinkom zahteva Android ili desktop aplikaciju ili Materialious poslužitelj s omogućenim proxyjem.",
         "errors": {
@@ -535,19 +529,14 @@
     },
     "twoFactor": {
         "title": "Dvostruka provera",
-        "description": "Zaštitite svoj Materialious račun kodovima iz aplikacije za autentifikaciju.",
         "enable": "Omogući 2FA",
         "disable": "Onemogući 2FA",
         "remove": "Ukloni postavku 2FA",
         "enabled": "Dvostruka provera je omogućena.",
-        "scan": "Skenirajte ovaj QR kod pomoću svoje aplikacije za autentifikaciju ili ručno unesite tajni kod. Potvrdite kod da biste dovršili postavljanje.",
         "qrLabel": "Skenirajte ovaj QR kod pomoću svoje aplikacije za autentifikaciju",
         "secret": "Postavka tajne",
         "copy": "Kopiraj tajnu",
-        "confirmPassword": "Unesite svoju trenutnu lozinku za promenu dvofaktorske autentifikacije.",
-        "confirmDisable": "Unesite novi kod iz svoje aplikacije za autentifikaciju kako biste onemogućili dvofaktorsku autentifikaciju.",
         "code": "Kod za autentifikaciju",
-        "enterCode": "Unesite šestoznamenkasti kod iz svoje aplikacije za autentifikaciju.",
         "verify": "Proveri i omogući",
         "cancelSetup": "Otkaži postavljanje",
         "cancelFailed": "Nije moguće otkazati postavljanje. Molimo pokušajte ponovo ili osvežite svoje postavke dvostruke provere.",

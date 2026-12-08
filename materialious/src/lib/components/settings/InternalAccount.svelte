@@ -146,7 +146,6 @@
 
 {#if isOwnBackend()?.quickConnect}
 	<h5 class="no-margin">{$_('quickConnect.senderTitle')}</h5>
-	<p class="small-text no-margin">{$_('quickConnect.senderDescription')}</p>
 	<QuickConnect />
 	<div class="space"></div>
 	<div class="divider"></div>
@@ -185,7 +184,6 @@
 	</div>
 
 	{#if resetTwoFactorRequired}
-		<p role="status">{$_('twoFactor.enterCode')}</p>
 		<div class="field label prefix surface-container-highest">
 			<i>security</i>
 			<input
@@ -233,7 +231,6 @@
 	<nav class="no-padding">
 		<div class="max">
 			<h6>{$_('layout.disableSettingsSync')}</h6>
-			<div class="small-text">{$_('layout.disableSettingsSyncDescription')}</div>
 		</div>
 		<label class="switch">
 			<input type="checkbox" role="switch" bind:checked={$disableSettingsSyncStore} />
@@ -278,7 +275,6 @@
 			<label for="delete-account-password">{$_('layout.currentPassword')}</label>
 		</div>
 		{#if deleteTwoFactorRequired}
-			<p role="status">{$_('twoFactor.enterCode')}</p>
 			<div class="field label prefix surface-container-highest">
 				<i>security</i>
 				<input

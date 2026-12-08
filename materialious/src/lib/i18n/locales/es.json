@@ -416,8 +416,6 @@
     "materialiousLogout": "Cerrar sesión de la cuenta de Materialious",
     "quickConnect": {
         "title": "Conexión rápida",
-        "subtitle": "No hace falta contraseña. Introduce el código de 8 caracteres que aparece en el dispositivo donde ya has iniciado sesión.",
-        "codeLocation": "Encuentra el código en Configuraciones → Cuenta → Conexión rápida en el dispositivo donde ya has iniciado sesión.",
         "useQuickConnect": "Usar conexión rápida",
         "connecting": "Conectando…",
         "waiting": "Esperando a que el otro dispositivo envíe los datos de inicio de sesión…",
@@ -427,7 +425,6 @@
         "expired": "Ese código ha caducado. Pide uno nuevo.",
         "tvPlaceholder": "Pulsa OK e introduce el código",
         "senderTitle": "Conexión rápida",
-        "senderDescription": "Inicia sesión en otro dispositivo sin contraseña.",
         "generate": "Mostrar código",
         "generateFailed": "No se pudo crear un código. Inténtalo de nuevo.",
         "waitingForDevice": "Esperando a que un dispositivo introduzca este código…",

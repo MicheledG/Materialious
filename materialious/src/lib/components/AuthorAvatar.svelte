@@ -5,7 +5,7 @@
 	import { avatarFromChannelId } from '#lib/thumbnail';
 	import { mergeAttrs } from 'melt';
 	import { Avatar } from 'melt/builders';
-	
+
 	let { author, authorId }: { author: string; authorId: string } = $props();
 
 	let avatarSrc = $state('');

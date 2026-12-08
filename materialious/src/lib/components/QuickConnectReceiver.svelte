@@ -268,8 +268,6 @@
 				</div>
 			{/if}
 
-			<p class="small-text no-margin hint-text">{$_('quickConnect.codeLocation')}</p>
-
 			{#if phase === 'error'}
 				<p class="error-text">{errorMessage}</p>
 			{/if}

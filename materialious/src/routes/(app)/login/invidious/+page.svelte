@@ -158,7 +158,6 @@
 					<h3>{$_('login')}</h3>
 					<p class="no-margin">{$_('invidiousLogin')}</p>
 					<p class="instance">{$invidiousInstanceStore}</p>
-					<p>{$_('invidiousAuth.tokenDescription')}</p>
 					<nav class="right-align">
 						<button type="button" class="transparent link" onclick={cancel}>{$_('cancel')}</button>
 						<button type="button" disabled={!$invidiousInstanceStore} onclick={tokenLogin}>

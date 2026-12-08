@@ -110,7 +110,6 @@
 	<button class="secondary" disabled={busy} onclick={load}>{$_('twoFactor.retry')}</button>
 {:else if action}
 	<form onsubmit={change}>
-		<p>{$_('twoFactor.confirmPassword')}</p>
 		<div class="field label prefix surface-container-highest">
 			<i>password</i>
 			<input
@@ -125,7 +124,6 @@
 			<label for="two-factor-password">{$_('layout.currentPassword')}</label>
 		</div>
 		{#if action === 'DELETE' && status.verified}
-			<p>{$_('twoFactor.confirmDisable')}</p>
 			<div class="field label prefix surface-container-highest">
 				<i>security</i>
 				<input
@@ -175,7 +173,6 @@
 		}}>{$_('twoFactor.disable')}</button
 	>
 {:else if status.secret && status.uri}
-	<p>{$_('twoFactor.scan')}</p>
 	<svg
 		{@attach fromAction(qr, () => ({
 			data: status?.uri ?? '',
@@ -222,7 +219,6 @@
 		</nav>
 	</form>
 {:else}
-	<p>{$_('twoFactor.description')}</p>
 	<p class="small-text">{$_('twoFactor.recoveryNotice')}</p>
 	<button
 		class="secondary"
