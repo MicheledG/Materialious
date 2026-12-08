@@ -214,11 +214,15 @@
 
 	{#if isAndroidTv()}
 		<style>
-			not(.item-select):focus {
-				outline: 2px solid var(--primary);
+			:not(.item-select):focus {
+				outline: 3px solid var(--primary);
+				outline-offset: 2px;
 				box-shadow: none;
 			}
 
+			body:focus,
+			#main-content:focus,
+			[tabindex='-1']:focus,
 			.item-select:focus {
 				outline: none;
 				box-shadow: none;

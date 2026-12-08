@@ -342,7 +342,7 @@
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 		z-index: 10;
 		position: relative;
-		outline: 1px solid var(--primary) !important;
+		outline: 4px solid var(--primary) !important;
 	}
 
 	.grid:focus {
