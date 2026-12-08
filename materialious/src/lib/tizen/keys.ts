@@ -50,3 +50,24 @@ export function registerTizenKeys(): void {
 		}
 	}
 }
+
+/** The Back key of a Samsung remote reaches the page as keyCode 10009 (`XF86Back`). */
+export const TIZEN_BACK_KEY_CODE = 10009;
+
+export function isTizenBackKey(event: { keyCode?: number; key?: string }): boolean {
+	return event.keyCode === TIZEN_BACK_KEY_CODE || event.key === 'XF86Back';
+}
+
+/** Leaves the app: the TV has no window to close, so Back at the first page ends it. */
+export function exitTizenApp(): void {
+	const application = (
+		window as unknown as {
+			tizen?: { application?: { getCurrentApplication: () => { exit: () => void } } };
+		}
+	).tizen?.application;
+	try {
+		application?.getCurrentApplication().exit();
+	} catch {
+		// Not inside a Tizen app: nothing to leave.
+	}
+}

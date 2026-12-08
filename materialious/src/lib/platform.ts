@@ -39,8 +39,18 @@ export function getPlatform(): Platform {
 	return (cachedPlatform = 'android');
 }
 
+/**
+ * A Samsung TV's web engine (the packaged Tizen app, `npm run build:tizen`). It
+ * is a web page, so the platform stays `web` and no native plugin applies, but
+ * it is a TV: remote control, no pointer, read from across a room.
+ */
+export function isTizenTv(): boolean {
+	return typeof navigator !== 'undefined' && /\bTizen\b/.test(navigator.userAgent);
+}
+
+/** Whether the interface is the TV one: an Android TV, or a Samsung TV's web app. */
 export function isAndroidTv(): boolean {
-	return getPlatform() === 'androidTV';
+	return getPlatform() === 'androidTV' || isTizenTv();
 }
 
 export function isAndroid(platform: Platform): boolean {

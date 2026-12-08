@@ -10,6 +10,9 @@
 		themeColorStore
 	} from '#lib/store';
 	import { isAndroidTv } from '#lib/utils';
+	import { exitTizenApp, isTizenBackKey } from '#lib/tizen/keys';
+	import { isTizenTv } from '#lib/platform';
+	import { installTizenSpatialNavigation } from '#lib/tizen/spatial';
 	import ui from 'beercss';
 	import { closeTopmostDialog } from '#lib/android/backButton';
 	import { App } from '@capacitor/app';
@@ -92,19 +95,23 @@
 		await setStatusBarColor();
 	});
 
-	App.addListener('backButton', async (data) => {
+	async function goBack(canGoBack: boolean) {
 		// Pages can preventDefault() this to handle back themselves (e.g. close an overlay).
 		if (!window.dispatchEvent(new Event('materialious:back', { cancelable: true }))) return;
 
 		// An open dialog (settings, queue) closes first, as it does for the user's thumb.
 		if (closeTopmostDialog(document, (selector) => ui(selector))) return;
 
-		if (data.canGoBack) {
+		if (canGoBack) {
 			window.history.back();
+		} else if (isTizenTv()) {
+			exitTizenApp();
 		} else {
 			await App.exitApp();
 		}
-	});
+	}
+
+	App.addListener('backButton', (data) => goBack(data.canGoBack));
 
 	App.addListener('appUrlOpen', (data) => {
 		const url = new URL(data.url);
@@ -143,6 +150,16 @@
 
 	onMount(async () => {
 		await ui();
+
+		if (isTizenTv()) {
+			installTizenSpatialNavigation();
+			// The remote's Back key is a key event, not the Android back button.
+			window.addEventListener('keydown', (event) => {
+				if (!isTizenBackKey(event)) return;
+				event.preventDefault();
+				void goBack(window.history.length > 1);
+			});
+		}
 
 		if (Capacitor.getPlatform() === 'android') {
 			if (!$themeColorStore) {
