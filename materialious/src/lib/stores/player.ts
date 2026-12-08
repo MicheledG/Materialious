@@ -88,7 +88,7 @@ export const playerMiniplayerEnabled = persist(
 	'miniplayerEnabled'
 );
 export const playerAndroidPauseOnNetworkChange = persist(
-	writable(true),
+	writable(false),
 	createStorage(),
 	'pauseOnNetworkChange'
 );
