@@ -23,7 +23,14 @@
 // `:has()` (Chrome 105), flex `gap` (Chrome 84), logical properties (Chrome 87) and
 // `aspect-ratio` (Chrome 88) have no equivalent in 69 and are left as they are; the
 // scanner, scripts/tizenCompatibility.mjs, lists where they are used.
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	copyFileSync,
+	existsSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { join } from 'node:path';
 import { transform as transformCss } from 'lightningcss';
 
@@ -541,6 +548,22 @@ export function lowerMediaRanges(stylesheet) {
 	});
 }
 
+// Inter ships as one variable font, which Chromium 69 lays out with advances more
+// than twice too wide (every label reads "H o m e"). The Tizen site carries static
+// instances of it instead (tizen/fonts, made at the weights the app uses).
+export const INTER_WEIGHTS = [400, 500, 700];
+
+export function lowerFonts(stylesheet) {
+	return stylesheet.replace(
+		/@font-face\s*\{\s*font-family:\s*Inter;\s*src:\s*url\(([^)]*?)inter\.ttf\)\s*;?\s*\}/g,
+		(_whole, directory) =>
+			INTER_WEIGHTS.map(
+				(weight) =>
+					`@font-face{font-family:Inter;font-weight:${weight};src:url(${directory}inter-${weight}.ttf)}`
+			).join('')
+	);
+}
+
 export function lowerStyles(stylesheet) {
 	const simple = lowerSelectorLists(lowerSelectors(stylesheet))
 		.replace(/:focus-visible/g, ':focus')
@@ -548,7 +571,9 @@ export function lowerStyles(stylesheet) {
 
 	// No Lightning CSS target here: it would answer `:not(:is(…))` with
 	// `:not(:-webkit-any(…))`, an alias Chromium 69 never had.
-	return lowerMediaRanges(lowerColorMix(lowerDeclarations(lowerLogicalProperties(simple))));
+	return lowerFonts(
+		lowerMediaRanges(lowerColorMix(lowerDeclarations(lowerLogicalProperties(simple))))
+	);
 }
 
 export async function lowerSite(site) {
@@ -557,6 +582,13 @@ export async function lowerSite(site) {
 	const androidNode = join(site, 'nodejsAndroid');
 	if (existsSync(androidNode)) rmSync(androidNode, { recursive: true, force: true });
 	const files = siteFiles(site);
+
+	// The static Inter instances replace the variable font the stylesheet names.
+	const fonts = new URL('../tizen/fonts/', import.meta.url).pathname;
+	for (const weight of INTER_WEIGHTS) {
+		copyFileSync(`${fonts}inter-${weight}.ttf`, join(site, `inter-${weight}.ttf`));
+	}
+	rmSync(join(site, 'inter.ttf'), { force: true });
 
 	const scripts = files.filter((file) => file.endsWith('.js'));
 	for (const file of scripts) {

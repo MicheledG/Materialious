@@ -6,6 +6,7 @@ import {
 	GLOBAL_THIS_SHIM,
 	helpersScript,
 	lowerLogicalProperties,
+	lowerFonts,
 	lowerMediaRanges,
 	lowerSelectorLists,
 	lowerStyles
@@ -76,6 +77,15 @@ test('media query ranges become min and max features', () => {
 	assert.equal(
 		lowerMediaRanges('@media (pointer:coarse){.a{x:y}}'),
 		'@media (pointer:coarse){.a{x:y}}'
+	);
+});
+
+test('the variable Inter becomes static instances', () => {
+	assert.equal(
+		lowerFonts('@font-face{font-family:Inter;src:url(../../../inter.ttf)}.a{x:y}'),
+		'@font-face{font-family:Inter;font-weight:400;src:url(../../../inter-400.ttf)}' +
+			'@font-face{font-family:Inter;font-weight:500;src:url(../../../inter-500.ttf)}' +
+			'@font-face{font-family:Inter;font-weight:700;src:url(../../../inter-700.ttf)}.a{x:y}'
 	);
 });
 
