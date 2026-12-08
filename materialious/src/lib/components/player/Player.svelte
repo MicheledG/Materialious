@@ -317,6 +317,12 @@
 			void playerElement.play().catch(() => undefined);
 		});
 	}
+	// Whether the viewer is watching: set by the element starting to play,
+	// cleared by it pausing. A rebuild that has to unload the element must not
+	// read the pause it causes (or the one a failed rebuild left behind) as the
+	// viewer's, or the video would stay paused for good.
+	let resumeIntent = false;
+	let recoveringPlayback = false;
 	let sabrSegmentActive = false;
 	// Timer-clock moment the session last delivered media; zero before any.
 	let sabrMediaDeliveredAt = 0;
@@ -1305,6 +1311,35 @@
 	}
 
 	async function reloadVideo(resumeTime?: number, forceYoutubeJs = false) {
+		recoveringPlayback = true;
+		try {
+			await rebuildVideo(resumeTime, forceYoutubeJs);
+		} finally {
+			recoveringPlayback = false;
+		}
+	}
+
+	/**
+	 * Plays again after a rebuild. Shaka pauses and replays a stalled element
+	 * to break the stall, and that pause cancels a play() made at the same
+	 * moment, so a cancelled play is made once more.
+	 */
+	async function playAfterRebuild() {
+		for (let attempt = 0; attempt < 3; attempt++) {
+			try {
+				await playerElement?.play();
+				return;
+			} catch (error) {
+				// Autoplay can be rejected by the browser: the video stays
+				// paused with its own Play button.
+				if (!(error instanceof DOMException) || error.name !== 'AbortError') return;
+				await new Promise((resolve) => setTimeout(resolve, 500));
+				if (isDestroyed || embed) return;
+			}
+		}
+	}
+
+	async function rebuildVideo(resumeTime?: number, forceYoutubeJs = false) {
 		if (isDestroyed) return;
 		const videoId = data.video.videoId;
 		// A reload triggered by the user (or the initial fallback) should also
@@ -1317,7 +1352,10 @@
 		}
 
 		const targetTime = resumeTime ?? playbackPosition();
-		const wasPlaying = playerElement ? !playerElement.paused : false;
+		// An internal rebuild keeps playing what the viewer was watching, even
+		// when an earlier rebuild left the element paused.
+		const wasPlaying =
+			(resumeTime !== undefined && resumeIntent) || (playerElement ? !playerElement.paused : false);
 		const source = currentPlaybackErrorSource();
 		const refreshPoToken = resumeTime !== undefined && source === 'sabr';
 
@@ -1347,14 +1385,7 @@
 			playerElement.currentTime = targetTime;
 		}
 
-		if (wasPlaying) {
-			try {
-				await playerElement?.play();
-			} catch {
-				// Autoplay can be rejected by the browser; playback state is
-				// still valid so there is nothing else to do here.
-			}
-		}
+		if (wasPlaying) await playAfterRebuild();
 	}
 
 	async function retryPlayback(forceYoutubeJs = false) {
@@ -1685,6 +1716,10 @@
 		player?.addEventListener('error', handlePlayerError);
 
 		playerElement?.addEventListener('volumechange', saveVolumePreference);
+		playerElement?.addEventListener('play', () => (resumeIntent = true));
+		playerElement?.addEventListener('pause', () => {
+			if (!recoveringPlayback && !playerElement?.ended) resumeIntent = false;
+		});
 
 		const { isSupported } = await KeepAwake.isSupported();
 		keepAwakeSupported = isSupported;
