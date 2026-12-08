@@ -43,7 +43,12 @@ export async function loadEntirePlaylist(
 				break;
 			}
 
+			const before = ignoreVideos.size;
 			processVideos(newPlaylist.videos, ignoreVideos, playlistVideos);
+
+			// A source that ignores the page number (YouTube.js) answers every page
+			// with the same videos: stop at the first page that adds none.
+			if (ignoreVideos.size === before) break;
 
 			page++;
 		}
