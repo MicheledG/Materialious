@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolveChannelPath } from '#lib/paths';
 	import { resolve } from '$app/paths';
 	import { getComments } from '#lib/api/index';
 	import { invidiousInstanceStore } from '#lib/store';
@@ -125,7 +126,7 @@
 			})}>{comment.author[1]}</button
 		>
 		<div class="comment-info">
-			<a href={resolve('/(app)/channel/[slug]', { slug: comment.authorId })} class="author">
+			<a href={resolveChannelPath(comment.authorId)} class="author">
 				<span class="bold" class:channel-owner={comment.authorIsChannelOwner}>
 					{truncate(comment.author, 12)}
 				</span>

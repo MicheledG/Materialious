@@ -1,6 +1,6 @@
 <script lang="ts">
+	import { resolveChannelPath } from '#lib/paths';
 	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { imageHandleCors, proxyGoogleImage } from '#lib/images';
 	import { avatarFromChannelId } from '#lib/thumbnail';
 	import { mergeAttrs } from 'melt';
@@ -31,7 +31,8 @@
 	});
 
 	function goToChannel() {
-		goto(resolve('/(app)/channel/[slug]', { slug: authorId }));
+		const path = resolveChannelPath(authorId);
+		if (path) goto(path);
 	}
 </script>
 

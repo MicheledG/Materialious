@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
+	import { resolveChannelPath } from '#lib/paths';
 	import { amSubscribed, deleteUnsubscribe, postSubscribe } from '#lib/api/index';
 	import type { Image } from '#lib/api/model';
 	import { getBestThumbnail, imageHandleCors, proxyGoogleImage } from '#lib/images';
@@ -81,7 +81,7 @@
 </script>
 
 <nav class="author">
-	<a class="author-link" href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}>
+	<a class="author-link" href={resolveChannelPath(channel.authorId)}>
 		<nav class="author-link-inner" style="gap: 0.5em;">
 			<img class="circle" {...avatar.image} alt="Channel profile" />
 			<button
