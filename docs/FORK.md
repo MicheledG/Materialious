@@ -195,3 +195,7 @@ On an instance with `PUBLIC_REQUIRE_AUTH=true` (the published image), playback g
 In the player, a video that the directly-fetchable rule rejects on an auth-requiring instance gets a ticketed manifest source: for the current video as it loads, and again when Cast is tapped if a ticket was already held. The receiver fetches the manifest and every segment it names from this server.
 
 Limits: a receiver that asks for a manifest after the ten minutes are gone gets `403`, and nothing renews a ticket mid-cast. A `<BaseURL>` on another host (a CDN) is left as is and fetched by the receiver without a ticket. The Android app's local proxy and the YouTube.js/SABR path are still not castable.
+
+## Playback path
+
+The fork plays through YouTube.js (SABR) by default on the Android app (`youTubeJsAlways` defaults to on; the browser PWA and the TV keep the Invidious path because YouTube refuses their cross-origin requests). Invidious's own DASH streams are limited by YouTube to about 1 MiB per URL, so on the Invidious path the player switches to the muxed 360p stream after a 403. Confirmed working on the Android app on 2026-12-08.
