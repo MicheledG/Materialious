@@ -28,7 +28,16 @@ export async function POST({ request, locals }) {
 			status: 200
 		});
 	} catch (err) {
-		console.error('Failed to generate PO token:', err);
+		// Which stage failed, and how long it took: the message alone does not
+		// say where a mint stopped. Never the token, the challenge or the
+		// integrity token.
+		const details =
+			err && typeof err === 'object' && 'diagnostics' in err
+				? (err as { diagnostics: unknown }).diagnostics
+				: err instanceof Error
+					? { message: err.message }
+					: { error: String(err) };
+		console.error('Failed to generate PO token:', JSON.stringify(details));
 		throw error(500, 'Failed to generate PO token');
 	}
 }
