@@ -394,3 +394,20 @@ test('a proxied body whose wire fails reports the failure to its reader and reje
 		process.off('unhandledRejection', onUnhandled);
 	}
 });
+
+test("a HEAD of the page's own object is answered from a GET", async () => {
+	// A browser fails a HEAD of a blob address; the player probes its manifest
+	// that way, and every probe logged a failed resource.
+	const methods: (string | undefined)[] = [];
+	const fetchIt = playbackFetch(
+		{ proxyBase, android: false, companion: false, pageOrigin: 'https://talky.lan' },
+		async (_input, init) => {
+			methods.push(init?.method);
+			return new Response('manifest', { headers: { 'content-type': 'application/dash+xml' } });
+		}
+	);
+	const response = await fetchIt('blob:https://talky.lan/5e3c', { method: 'HEAD' });
+	assert.deepEqual(methods, ['GET']);
+	assert.equal(response.status, 200);
+	assert.equal(response.headers.get('content-type'), 'application/dash+xml');
+});

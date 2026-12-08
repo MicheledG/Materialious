@@ -54,7 +54,15 @@ export function playbackFetch(route: PlaybackRequestRoute, base: PlaybackFetch):
 	return async (input, init) => {
 		const target = input instanceof Request ? input.url : input.toString();
 		if (target.startsWith('blob:')) {
-			// The page's own object: there is nothing to proxy.
+			// The page's own object: there is nothing to proxy. A browser refuses
+			// a HEAD of a `blob:` address (net::ERR_METHOD_NOT_SUPPORTED, logged
+			// as a failed resource each time the player probes its manifest), so
+			// the probe is answered from a GET's headers.
+			if (init?.method?.toUpperCase() === 'HEAD') {
+				const probe = await base(target, { ...init, method: 'GET' });
+				void probe.body?.cancel();
+				return new Response(null, { status: probe.status, headers: probe.headers });
+			}
 			return base(target, init);
 		}
 		const proxied = proxiedRequestUrl({ target, ...route } satisfies ProxyRequestInput);
