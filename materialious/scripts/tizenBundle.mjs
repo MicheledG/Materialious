@@ -110,13 +110,11 @@ const HELPERS = {
 	}
 	return { next: function () { return { done: true, value: undefined }; }, throw: noop, return: noop };
 }`,
-	assertClassBrand: `function _assertClassBrand(brand, receiver, method) {
-	if (method === undefined) {
-		if (brand === receiver) return;
-		throw new TypeError('Private element is not present on this object');
+	assertClassBrand: `function _assertClassBrand(brand, receiver, value) {
+	if (typeof brand === 'function' ? brand === receiver : brand.has(receiver)) {
+		return arguments.length < 3 ? receiver : value;
 	}
-	if (!brand.has(receiver)) throw new TypeError('Private method is not present on this object');
-	return method;
+	throw new TypeError('Private element is not present on this object');
 }`,
 	classPrivateFieldGet2: `function _classPrivateFieldGet(privateMap, receiver) {
 	if (!privateMap.has(receiver)) throw new TypeError('attempted to get private field on non-instance');

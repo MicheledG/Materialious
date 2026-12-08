@@ -30,6 +30,19 @@ test('the helpers script defines globalThis where the engine has none (Chromium 
 	assert.equal(vm.runInContext("new AggregateError([1], 'm').errors[0]", context), 1);
 });
 
+test('assertClassBrand takes a class or a brand set, and returns the value or the receiver', () => {
+	const context = vm.createContext({});
+	vm.runInContext('var window = this;', context);
+	vm.runInContext(helpersScript(['assertClassBrand']), context);
+	const run = (code: string) => vm.runInContext(code, context);
+	const assertBrand = 'babelHelpers.assertClassBrand';
+
+	assert.equal(run(`class A {}; ${assertBrand}(A, A, 7)`), 7);
+	assert.equal(run(`class B {}; ${assertBrand}(B, B) === B`), true);
+	assert.equal(run(`var s = new WeakSet(); var o = {}; s.add(o); ${assertBrand}(s, o, 5)`), 5);
+	assert.throws(() => run(`${assertBrand}(new WeakSet(), {}, 1)`), { name: 'TypeError' });
+});
+
 test('the shim leaves an existing globalThis alone', () => {
 	const context = vm.createContext({});
 	vm.runInContext('var window = this;', context);
