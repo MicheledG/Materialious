@@ -5,7 +5,9 @@
 		cancelQuickConnectSession,
 		createQuickConnectSession,
 		getQuickConnectStatus,
-		sendQuickConnectCredentials
+		normalizeQuickConnectCode,
+		sendQuickConnectCredentials,
+		sendToQuickConnectDevice
 	} from '#lib/api/backend/quickconnect';
 	import { addToast } from '#lib/components/Toast.svelte';
 
@@ -16,6 +18,9 @@
 	let expiresAt = $state(0);
 	let receiverPublicKey = $state<string | null>(null);
 	let now = $state(Date.now());
+
+	let tvCode = $state('');
+	let tvStatus = $state<'idle' | 'sending' | 'sent' | 'unknown' | 'failed'>('idle');
 
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
 	let clockTimer: ReturnType<typeof setInterval> | undefined;
@@ -90,6 +95,23 @@
 		});
 	}
 
+	async function connectTv(event: Event) {
+		event.preventDefault();
+		const entered = normalizeQuickConnectCode(tvCode);
+		if (entered.length !== 8 || tvStatus === 'sending') return;
+
+		tvStatus = 'sending';
+		try {
+			tvStatus = await sendToQuickConnectDevice(entered);
+		} catch {
+			tvStatus = 'failed';
+		}
+		if (tvStatus === 'sent') {
+			tvCode = '';
+			addToast({ data: { text: $_('quickConnect.sent') } });
+		}
+	}
+
 	async function cancel() {
 		stopPolling();
 		stopClock();
@@ -143,6 +165,31 @@
 			<p class="error-text small-text">{errorMessage}</p>
 		{/if}
 	</nav>
+	<div class="small-space"></div>
+	<form class="row" onsubmit={connectTv}>
+		<div class="field label border max">
+			<input
+				id="quick-connect-tv-code"
+				bind:value={tvCode}
+				type="text"
+				maxlength="9"
+				autocomplete="off"
+				autocapitalize="characters"
+				spellcheck="false"
+				oninput={() => (tvStatus = 'idle')}
+			/>
+			<label for="quick-connect-tv-code">{$_('quickConnect.tvCodePlaceholder')}</label>
+		</div>
+		<button type="submit" class="secondary" disabled={tvStatus === 'sending'}>
+			<i>tv</i>
+			<span>{$_('quickConnect.tvConnect')}</span>
+		</button>
+	</form>
+	{#if tvStatus === 'unknown'}
+		<p class="error-text small-text">{$_('quickConnect.tvUnknownCode')}</p>
+	{:else if tvStatus === 'failed'}
+		<p class="error-text small-text">{$_('quickConnect.sendFailed')}</p>
+	{/if}
 {:else}
 	<div class="quick-connect">
 		<div class="small-space"></div>

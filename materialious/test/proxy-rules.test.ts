@@ -118,7 +118,7 @@ test('the path the browser sent decodes to the target it stands for', () => {
 	assert.equal(proxyTargetOfPath('not-a-url'), undefined);
 });
 
-test('the TV app is answered on the playback routes, and nowhere else', () => {
+test('the TV app is answered on the routes it signs in and plays with, and nowhere else', () => {
 	const tv = { origin: 'null', servedOrigins: [] };
 	assert.deepEqual(
 		corsAllowOrigin({ pathname: '/api/proxy/https%3A%2F%2Fwww.youtube.com', ...tv }),
@@ -135,8 +135,17 @@ test('the TV app is answered on the playback routes, and nowhere else', () => {
 		origin: 'null',
 		vary: false
 	});
-	assert.equal(corsAllowOrigin({ pathname: '/api/user/login', ...tv }), undefined);
-	assert.equal(corsAllowOrigin({ pathname: '/api/config', ...tv }), undefined);
+	for (const pathname of [
+		'/api/config',
+		'/api/captcha',
+		'/api/user/login',
+		'/api/user/quickConnect/pair',
+		'/api/user/quickConnect/ABCD2345/credentials'
+	]) {
+		assert.deepEqual(corsAllowOrigin({ pathname, ...tv }), { origin: 'null', vary: false });
+	}
+	assert.equal(corsAllowOrigin({ pathname: '/api/admin/users', ...tv }), undefined);
+	assert.equal(corsAllowOrigin({ pathname: '/api/users', ...tv }), undefined);
 	assert.equal(corsAllowOrigin({ pathname: '/api/proxyish', ...tv }), undefined);
 	assert.equal(corsAllowOrigin({ pathname: '/', ...tv }), undefined);
 });
@@ -172,10 +181,17 @@ test('the allowed headers include the ones a TV playback needs', () => {
 	for (const header of ['Authorization', 'Content-Type', 'Range']) {
 		assert.ok(CORS_ALLOWED_HEADERS.includes(header), header);
 	}
-	assert.deepEqual(CORS_ROUTE_PREFIXES, ['/api/proxy', '/api/poToken']);
+	assert.deepEqual(CORS_ROUTE_PREFIXES, [
+		'/api/proxy',
+		'/api/poToken',
+		'/api/config',
+		'/api/captcha',
+		'/api/user'
+	]);
 	assert.equal(isCorsRoute('/api/poToken'), true);
 	assert.equal(isCorsRoute('/api/poToken/sub'), true);
-	assert.equal(isCorsRoute('/api/user/session'), false);
+	assert.equal(isCorsRoute('/api/user/session'), true);
+	assert.equal(isCorsRoute('/api/admin/users'), false);
 });
 
 test("a player's POST goes to the proxy with its body and headers", async () => {
@@ -296,7 +312,9 @@ test('a proxied body carries its own media type in the address', () => {
 	const headers = new Headers({ 'content-type': 'application/x-protobuf; charset=binary' });
 	assert.equal(contentTypeOf(headers), 'application/x-protobuf');
 
-	const address = new URL(withBodyType('https://talky.lan/api/proxy/x?y=1', contentTypeOf(headers)));
+	const address = new URL(
+		withBodyType('https://talky.lan/api/proxy/x?y=1', contentTypeOf(headers))
+	);
 	assert.equal(address.searchParams.get(BODY_TYPE_PARAM), 'application/x-protobuf');
 	assert.equal(bodyTypeOf(address), 'application/x-protobuf');
 	assert.equal(address.searchParams.get('y'), '1');
@@ -304,7 +322,10 @@ test('a proxied body carries its own media type in the address', () => {
 	// A body with no type of its own is bytes, and never an echo of a header
 	// that is not a media type.
 	assert.equal(contentTypeOf(new Headers()), 'application/octet-stream');
-	assert.equal(contentTypeOf(new Headers({ 'content-type': 'not a type' })), 'application/octet-stream');
+	assert.equal(
+		contentTypeOf(new Headers({ 'content-type': 'not a type' })),
+		'application/octet-stream'
+	);
 });
 
 test('a body sent as base64 text is decoded in either alphabet', async () => {

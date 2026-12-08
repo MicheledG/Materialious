@@ -48,6 +48,8 @@ const sensitiveRoutes = new Set([
 	'/api/user/create',
 	'/api/user/login',
 	'/api/user/passwordReset',
+	// Opens a session for anyone who asks, so it is the strictest of them.
+	'/api/user/quickConnect/pair',
 	'/api/invidious/login'
 ]);
 

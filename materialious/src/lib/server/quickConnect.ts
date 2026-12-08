@@ -65,6 +65,40 @@ export async function createQuickConnectSession(): Promise<{
 	throw new Error('Failed to generate quick connect code');
 }
 
+/**
+ * A session the receiver opens itself: the code is made for a device that
+ * shows it (a TV with no keyboard) and the receiver's key is already on it, so
+ * a signed-in device that is given the code only has to send.
+ */
+export async function createQuickConnectPairing(receiverPublicKey: string): Promise<{
+	code: string;
+	expires: Date;
+}> {
+	await purgeExpired();
+
+	const expires = new Date(Date.now() + quickConnectTtlMs);
+
+	for (let attempt = 0; attempt < 5; attempt++) {
+		const code = generateQuickConnectCode();
+
+		try {
+			await getSequelize().QuickConnectTable.create({
+				codeHash: hashQuickConnectCode(code),
+				receiverPublicKey,
+				credentialsCipher: null,
+				created: new Date(),
+				expires
+			});
+
+			return { code, expires };
+		} catch {
+			// Code collision, retry with a fresh code.
+		}
+	}
+
+	throw new Error('Failed to generate quick connect code');
+}
+
 export async function getQuickConnectSession(code: string): Promise<QuickConnectModel | null> {
 	await purgeExpired();
 

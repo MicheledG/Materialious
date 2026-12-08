@@ -37,6 +37,54 @@ export async function createQuickConnectSession(): Promise<{
 	return data;
 }
 
+/**
+ * A code this device shows for a signed-in one to send to, for a device with
+ * no keyboard: its receiver key is registered with the code in one request.
+ */
+export async function createQuickConnectPairing(): Promise<
+	| {
+			status: 'ok';
+			code: string;
+			expires: string;
+			keypair: { publicKey: Uint8Array; privateKey: Uint8Array };
+	  }
+	| { status: 'error' }
+> {
+	await sodium.ready;
+
+	const keypair = sodium.crypto_box_keypair();
+
+	const resp = await backendFetch('/api/user/quickConnect/pair', {
+		method: 'POST',
+		// A body with no type is sent as text, which a cross-origin page's POST is
+		// refused for (SvelteKit's form check); JSON is not a form.
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ publicKey: sodium.to_base64(keypair.publicKey) })
+	});
+
+	if (!resp.ok) return { status: 'error' };
+
+	const data = await resp.json().catch(() => null);
+	if (!data?.code) return { status: 'error' };
+
+	return {
+		status: 'ok',
+		code: data.code,
+		expires: data.expires,
+		keypair: { publicKey: keypair.publicKey, privateKey: keypair.privateKey }
+	};
+}
+
+/** Sends this device's sign-in to the device showing `code`. */
+export async function sendToQuickConnectDevice(
+	code: string
+): Promise<'sent' | 'unknown' | 'failed'> {
+	const status = await getQuickConnectStatus(code);
+	if (!status?.receiverPublicKey) return 'unknown';
+
+	return (await sendQuickConnectCredentials(code, status.receiverPublicKey)) ? 'sent' : 'failed';
+}
+
 export async function getQuickConnectStatus(
 	code: string
 ): Promise<{ status: QuickConnectStatus; receiverPublicKey?: string | null } | null> {

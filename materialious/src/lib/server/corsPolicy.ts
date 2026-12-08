@@ -6,8 +6,10 @@
 // runs from `file://`, so every request it makes to the backend leaves its
 // origin — which the browser reports as the opaque `null` — and, having no
 // cookie jar on that origin, it signs in with `Authorization: Bearer`. It is
-// answered for the two routes playback needs, `/api/proxy` and `/api/poToken`,
-// and for nothing else.
+// answered for the routes it signs in and plays with — `/api/config`,
+// `/api/captcha`, `/api/user/*` (quick connect included), `/api/proxy` and
+// `/api/poToken` — and for nothing else. The answer carries no credentials
+// flag, so no cookie is ever sent with it: only the bearer token it holds.
 //
 // A `file://` page is not only this application: any local HTML file can call
 // those routes from the same opaque origin, with whatever session it is given.
@@ -18,7 +20,13 @@
 // Pure: no environment reads, so it is unit tested with `node --test`.
 
 /** The routes a cross-origin client is answered on. */
-export const CORS_ROUTE_PREFIXES = ['/api/proxy', '/api/poToken'];
+export const CORS_ROUTE_PREFIXES = [
+	'/api/proxy',
+	'/api/poToken',
+	'/api/config',
+	'/api/captcha',
+	'/api/user'
+];
 
 /** Headers a cross-origin caller may send — including the session's own. */
 export const CORS_ALLOWED_HEADERS = [

@@ -22,6 +22,8 @@
 	import { onMount, onDestroy } from 'svelte';
 	import PasswordStrength from '#lib/components/PasswordStrength.svelte';
 	import QuickConnectReceiver from '#lib/components/QuickConnectReceiver.svelte';
+	import QuickConnectDisplay from '#lib/components/QuickConnectDisplay.svelte';
+	import { isFileOrigin } from '#lib/backend';
 	import { solveChallenge } from 'altcha-lib';
 	import type { Solution, Challenge } from 'altcha-lib/types';
 	import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
@@ -33,7 +35,10 @@
 	const captchaDisabled = $derived(!!isOwnBackend()?.captchaDisabled);
 
 	let needToRegister = $state(false);
-	let quickConnectMode = $state(isAndroidTv() && !!isOwnBackend()?.quickConnect);
+	// A TV has no keyboard worth typing a code on: the Android TV app asks for one,
+	// the Samsung app (file://) shows its own.
+	const showsOwnCode = isFileOrigin();
+	let quickConnectMode = $state((isAndroidTv() || showsOwnCode) && !!isOwnBackend()?.quickConnect);
 
 	let username = $state('');
 	let rawPassword = $state('');
@@ -84,7 +89,9 @@
 
 		derivePassword = (workerApi as any).derivePassword as DerivePassword;
 
-		void solveCaptchaChallenge();
+		// Its proof of work takes a TV minutes of the one thread the page has: the TV
+		// app solves it when the password form is asked for, not before.
+		if (!showsOwnCode) void solveCaptchaChallenge();
 		return materialiousBackendStore.subscribe(cancelTwoFactor);
 	});
 
@@ -229,6 +236,7 @@
 						onclick={(event) => {
 							event.preventDefault();
 							quickConnectMode = false;
+							void solveCaptchaChallenge();
 						}}>{$_('loginWithPassword')}</a
 					>
 					<a
@@ -388,12 +396,16 @@
 			{:else}
 				<div id="quick-connect-login" role="tabpanel" aria-labelledby="quick-connect-login-tab">
 					<h3>{$_('quickConnect.title')}</h3>
-					<p class="no-margin">{$_('quickConnect.subtitle')}</p>
-					<QuickConnectReceiver
-						onConnected={onQuickConnected}
-						getCaptcha={getQuickConnectCaptcha}
-						onCaptchaUsed={() => void solveCaptchaChallenge()}
-					/>
+					{#if showsOwnCode}
+						<QuickConnectDisplay onConnected={onQuickConnected} />
+					{:else}
+						<p class="no-margin">{$_('quickConnect.subtitle')}</p>
+						<QuickConnectReceiver
+							onConnected={onQuickConnected}
+							getCaptcha={getQuickConnectCaptcha}
+							onCaptchaUsed={() => void solveCaptchaChallenge()}
+						/>
+					{/if}
 				</div>
 			{/if}
 			{#if !captchaDisabled}

@@ -267,6 +267,10 @@
 	"quickConnect": {
 		"title": "Quick connect",
 		"subtitle": "No password needed. Enter the 8-character code shown on your signed-in device.",
+		"tvCodeLocation": "On a signed-in device: Settings → Account → Quick connect, then enter this code.",
+		"tvCodePlaceholder": "Code shown on the TV",
+		"tvConnect": "Connect",
+		"tvUnknownCode": "No TV is waiting for that code.",
 		"codeLocation": "Find the code in Settings → Account → Quick connect on your signed-in device.",
 		"useQuickConnect": "Use quick connect",
 		"connecting": "Connecting…",
