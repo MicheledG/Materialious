@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { resolveWatchPath } from '#lib/paths';
+	import { resolveWatchHref } from '#lib/paths';
 	import { getBestLandscapeThumbnail, getBestThumbnail, imageHandleCors } from '#lib/images';
 	import { letterCase } from '#lib/letterCasing';
 	import { cleanNumber, videoLength } from '#lib/numbers';
@@ -58,12 +58,7 @@
 			: video.publishedText;
 	}
 
-	const watchPath = resolveWatchPath(video.videoId);
-	const watchUrl = new URL(`${location.origin}${watchPath}`);
-
-	if (playlistId !== '') {
-		watchUrl.searchParams.set('playlist', playlistId);
-	}
+	const watchHref = resolveWatchHref(video.videoId, playlistId);
 
 	let progress: string | undefined = $state();
 	let historyRequest = 0;
@@ -420,7 +415,7 @@
 		<a
 			tabindex="-1"
 			class="wave thumbnail"
-			href={watchUrl.toString()}
+			href={watchHref}
 			data-sveltekit-preload-data="false"
 			onclick={onVideoSelected}
 		>
@@ -518,7 +513,7 @@
 				class="video-title"
 				title={sideways ? video.title : undefined}
 				data-sveltekit-preload-data="false"
-				href={watchUrl.toString()}
+				href={watchHref}
 				onclick={onVideoSelected}
 			>
 				<span class="bold" style="width: 100%;"

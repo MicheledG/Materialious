@@ -24,3 +24,15 @@ export function resolveWatchPath(videoId: string, playlistId?: string): string {
 export function resolveChannelPath(authorId: string | undefined | null): string | undefined {
 	return authorId ? resolve('/(app)/channel/[slug]', { slug: authorId }) : undefined;
 }
+
+/**
+ * The address a link to a video carries. A page served over HTTP gives the full
+ * address; a file page (the TV app) has no origin to put in front, and its route
+ * is the hash, so the link is the hash route itself (`#/tv/<id>`), never `file://#/…`.
+ */
+export function resolveWatchHref(videoId: string, playlistId?: string): string {
+	const path = resolveWatchPath(videoId, playlistId || undefined);
+	return typeof location !== 'undefined' && location.protocol === 'file:'
+		? path
+		: `${location.origin}${path}`;
+}
