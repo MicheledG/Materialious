@@ -6,11 +6,21 @@ const { Agent } = require('undici');
 // Upstream (e.g. YouTube's connection-allowlist-report-only) can exceed Node's 16 KB default.
 const MAX_RESPONSE_HEADER_BYTES = 128 * 1024;
 
+// Node's dual-stack connect gives each address 250 ms before it tries the next
+// family. A phone on a slow mobile link or a busy device misses that, every
+// attempt is abandoned, and the request fails with an AggregateError that has
+// no message. Give each address a realistic time to connect.
+const CONNECT_ATTEMPT_TIMEOUT_MS = 2500;
+
 const createAgent = (verifyTls) =>
 	new Agent({
 		connections: 12,
 		maxHeaderSize: MAX_RESPONSE_HEADER_BYTES,
-		connect: { rejectUnauthorized: verifyTls }
+		connect: {
+			rejectUnauthorized: verifyTls,
+			autoSelectFamily: true,
+			autoSelectFamilyAttemptTimeout: CONNECT_ATTEMPT_TIMEOUT_MS
+		}
 	});
 
 /**

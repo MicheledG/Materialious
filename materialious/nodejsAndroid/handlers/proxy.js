@@ -76,6 +76,24 @@ async function readLimited(body, limit) {
 	return Buffer.concat(chunks);
 }
 
+/**
+ * A readable reason for a failed upstream request. undici wraps connect
+ * failures in an AggregateError (every address tried) or a TypeError whose own
+ * message is empty or just "fetch failed"; the code and cause carry the reason.
+ */
+function describeError(err) {
+	const parts = [];
+	const add = (e) => {
+		if (!e) return;
+		const text = [e.code, e.message].filter(Boolean).join(' ');
+		if (text && !parts.includes(text)) parts.push(text);
+	};
+	add(err);
+	add(err?.cause);
+	for (const inner of err?.errors ?? err?.cause?.errors ?? []) add(inner);
+	return parts.join(': ') || err?.name || 'Unknown error';
+}
+
 /** Parses the target from `/<url>`; a missing scheme means http. */
 function parseTargetUrl(reqUrl) {
 	let targetUrl = reqUrl.slice(1);
@@ -199,10 +217,11 @@ async function proxyRequest(clientReq, clientRes, targetUrl, getDispatcher, prox
 		}
 	} catch (err) {
 		if (abort.signal.aborted) return; // The client went away.
-		console.error('Proxy request error:', err.message);
+		const reason = describeError(err);
+		console.error(`Proxy request error: ${reason} (${url.origin}${url.pathname})`);
 		if (clientRes.headersSent) return clientRes.destroy(err);
 		clientRes.writeHead(500, { 'Content-Type': 'text/plain' });
-		clientRes.end(`Proxy error: ${err.message}`);
+		clientRes.end(`Proxy error: ${reason}`);
 	}
 }
 
@@ -226,4 +245,4 @@ function createProxyHandler({ getDispatcher, proxySession }) {
 	};
 }
 
-module.exports = { createProxyHandler, parseTargetUrl };
+module.exports = { createProxyHandler, parseTargetUrl, describeError };
