@@ -170,11 +170,23 @@ const HELPERS = {
 }`
 };
 
-// Chromium 69 has no `globalThis` (Chrome 71), and the app, its polyfills and its
-// libraries read it while their modules evaluate: without it the first of them
-// throws and the page stays black. A classic script defines it first.
-export const GLOBAL_THIS_SHIM =
-	"if (typeof globalThis === 'undefined') { (typeof self !== 'undefined' ? self : window).globalThis = typeof self !== 'undefined' ? self : window; }\n";
+// Chromium 69 has no `globalThis` (Chrome 71) or `AggregateError` (Chrome 85), and
+// the app, its polyfills and its libraries name them while their modules evaluate
+// (a serializer lists every error class): without them the first of those throws
+// and the page stays black. A classic script defines both before any module.
+export const GLOBAL_THIS_SHIM = [
+	"var __g = typeof self !== 'undefined' ? self : window;",
+	"if (typeof globalThis === 'undefined') __g.globalThis = __g;",
+	"if (typeof AggregateError === 'undefined') {",
+	"\t__g.AggregateError = function AggregateError(errors, message) {",
+	"\t\tvar error = new Error(message);",
+	"\t\terror.name = 'AggregateError';",
+	"\t\terror.errors = Array.from(errors);",
+	"\t\treturn error;",
+	"\t};",
+	"}",
+	''
+].join('\n');
 
 /** The site's helpers module, defining only the helpers `names` asks for. */
 export function helpersScript(names) {
