@@ -140,6 +140,17 @@ export async function injectSabr(
 	): Promise<void> => {
 		checkActive();
 
+		// A reload starts the session over: the token it continues with is
+		// minted again, not the one the server just asked to leave behind. A
+		// failed mint keeps the old token, which the stream protection status
+		// then judges as before.
+		await tokenSession.refresh(true).catch((error) => {
+			checkActive();
+			console.warn('[SABR] Token refresh before reload failed', {
+				error: error instanceof Error ? error.message : String(error)
+			});
+		});
+
 		const reloadedInfo = await innertube.actions.execute('/player', {
 			videoId: video.videoId,
 			contentCheckOk: true,
@@ -205,9 +216,9 @@ export async function injectSabr(
 	);
 	sabrAdapter.onReloadPlayerResponse(reloadOnce);
 
-	if (videoInfo.streaming_data) {
+	if (videoInfo.streaming_data?.server_abr_streaming_url) {
 		const streamingUrl = await video.ytjs.innertube.session.player!.decipher(
-			videoInfo.streaming_data?.server_abr_streaming_url
+			videoInfo.streaming_data.server_abr_streaming_url
 		);
 		sabrAdapter.setStreamingURL(
 			streamingUrl ? sabrStreamingUrl(streamingUrl, clientPlaybackNonce) : streamingUrl
@@ -216,7 +227,9 @@ export async function injectSabr(
 			videoInfo.player_config?.media_common_config.media_ustreamer_request_config
 				?.video_playback_ustreamer_config
 		);
-		sabrAdapter.setServerAbrFormats(videoInfo.streaming_data.adaptive_formats.map(buildSabrFormat));
+		sabrAdapter.setServerAbrFormats(
+			(videoInfo.streaming_data.adaptive_formats ?? []).map(buildSabrFormat)
+		);
 	}
 
 	if (signal.aborted) {

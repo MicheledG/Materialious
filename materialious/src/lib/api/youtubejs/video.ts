@@ -17,6 +17,7 @@ import { isUnrestrictedPlatform } from '#lib/backend';
 import { webPoTokenMinter } from '#lib/web/youtube/minter';
 import { associateAvatar } from '#lib/thumbnail';
 import { removeUnsupportedSabrFormats } from '#lib/player/sabr/formats';
+import { fetchPlayerResponseWithRetry } from '#lib/player/sabr/playerResponseRetry';
 import { badgesOf, overlaysOf, recommendationsOf } from './lockup';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
 
@@ -45,15 +46,21 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	const clientPlaybackNonce = Utils.generateRandomString(16);
 
 	const watchEndpoint = new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } });
-	const rawPlayerResponse = await watchEndpoint.call(innertube.actions, {
-		contentCheckOk: true,
-		racyCheckOk: true,
-		playbackContext: {
-			contentPlaybackContext: {
-				signatureTimestamp: innertube.session.player?.signature_timestamp
-			}
-		}
-	});
+	// YouTube sometimes answers /player without formats or a stream address;
+	// asking again, with a fresh request each time, usually gets a real one.
+	const rawPlayerResponse = await fetchPlayerResponseWithRetry(
+		() =>
+			watchEndpoint.call(innertube.actions, {
+				contentCheckOk: true,
+				racyCheckOk: true,
+				playbackContext: {
+					contentPlaybackContext: {
+						signatureTimestamp: innertube.session.player?.signature_timestamp
+					}
+				}
+			}),
+		{ log: (message, details) => console.warn(`[YouTube.js] ${message}`, { videoId, ...details }) }
+	);
 	const rawNextResponse = await watchEndpoint.call(innertube.actions, {
 		override_endpoint: '/next'
 	});
@@ -203,14 +210,18 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 const PO_TOKEN_REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo';
 
 /**
- * Mints a WebPO playback token bound to `videoId` (the content binding WEB
- * uses for SABR and caption requests). Every call runs a fresh BotGuard
- * challenge.
+ * Mints a WebPO playback token bound to `contentBinding`, the video ID: a
+ * token bound to the session's visitor data was measured to stay pending
+ * (stream protection status 2) where this one is accepted at once. Every call
+ * runs a fresh BotGuard challenge.
  *
  * Whether YouTube accepts the token is only known from the stream protection
  * status of SABR responses, not from this call succeeding.
  */
-export async function mintPoTokenForVideo(videoId: string, forceRefresh = false): Promise<string> {
+export async function mintPoTokenForVideo(
+	contentBinding: string,
+	forceRefresh = false
+): Promise<string> {
 	let platformMinter: (
 		requestKey: string,
 		contentBinding: string,
@@ -232,11 +243,10 @@ export async function mintPoTokenForVideo(videoId: string, forceRefresh = false)
 
 	const startedAt = Date.now();
 	try {
-		const token = await platformMinter(PO_TOKEN_REQUEST_KEY, videoId, forceRefresh);
+		const token = await platformMinter(PO_TOKEN_REQUEST_KEY, contentBinding, forceRefresh);
 		if (!token) throw new Error('Minted an empty playback token');
 		console.debug('[PoToken] Minted playback token', {
 			platform,
-			videoId,
 			forceRefresh,
 			durationMs: Date.now() - startedAt
 		});
@@ -244,7 +254,6 @@ export async function mintPoTokenForVideo(videoId: string, forceRefresh = false)
 	} catch (error) {
 		console.warn('[PoToken] Unable to mint playback token', {
 			platform,
-			videoId,
 			forceRefresh,
 			durationMs: Date.now() - startedAt,
 			error: error instanceof Error ? error.message : String(error)
@@ -317,6 +326,15 @@ export async function continueVideoPlayerYTjs(
 		rawPlayerResponse = livePlayerResponse;
 	}
 
+	if (
+		video.playability_status?.status === 'OK' &&
+		!video.streaming_data?.server_abr_streaming_url &&
+		!video.streaming_data?.dash_manifest_url &&
+		!video.streaming_data?.hls_manifest_url
+	) {
+		throw new Error('YouTube returned no playable streams for this video');
+	}
+
 	const { clientName, clientVersion } = innertube.session.context.client;
 	console.debug('[PoToken] Preparing SABR playback', { videoId, clientName, clientVersion });
 
@@ -327,14 +345,14 @@ export async function continueVideoPlayerYTjs(
 
 	let dashUri: string | undefined;
 
-	if (video.streaming_data) {
+	if (video.streaming_data?.adaptive_formats) {
 		video.streaming_data.adaptive_formats = removeUnsupportedSabrFormats(
 			video.streaming_data.adaptive_formats
 		);
 	}
 
 	const adaptiveFormats: AdaptiveFormats[] = [];
-	video.streaming_data?.adaptive_formats.forEach((format) => {
+	video.streaming_data?.adaptive_formats?.forEach((format) => {
 		// A SABR manifest names no stream URL: the SABR adapter fetches the
 		// media itself, through the instance's proxy, from the stream address
 		// the player response gave.
