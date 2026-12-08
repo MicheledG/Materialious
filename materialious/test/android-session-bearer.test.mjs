@@ -1,12 +1,17 @@
-// Tests which headers the Android proxy (static/nodejsAndroid/index.js) hands
-// to the upstream, and in particular the session's Authorization: forwarded
-// when the page sets one, added for the backend's own origin only, and never
-// logged.
+// Tests which headers the Android proxy (nodejsAndroid/index.js) hands to the
+// upstream, and in particular the session's Authorization: forwarded when the
+// page sets one, added for the backend's own origin only, never across an
+// origin or a redirect, and never logged.
 //
 // The proxy listens on a fixed port at import time, so it runs in a child
 // process: the child loads it, drives it through the Capacitor bridge and
 // reports the headers the upstream received, plus the child's own output.
+// Each scenario runs against the sources and against the bundle the app ships
+// (static/nodejsAndroid/index.js, built by `npm run build:android-node`), so
+// the pin holds for the minified code too; without the bundle the second run
+// is skipped.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -161,6 +166,43 @@ const RESTORE_SCENARIO = `
 });
 `;
 
+/**
+ * A redirect to another origin: the request goes back to the page's proxy, a
+ * new hop with no credentials of its own, so the session must not follow it.
+ */
+const REDIRECT_SCENARIO = `
+(async () => {
+	const backend = await upstream(() => {});
+	const backendOrigin = 'http://127.0.0.1:' + backend.port;
+	const other = await upstream((headers) => (lastHeaders = headers));
+	const otherOrigin = 'http://127.0.0.1:' + other.port;
+
+	// The backend answers 302 to the other origin.
+	backend.server.close();
+	const redirecting = http.createServer((req, res) => {
+		res.writeHead(302, { Location: otherOrigin + '/api/v1/popular' });
+		res.end();
+	});
+	await new Promise((resolve) => redirecting.listen(backend.port, '127.0.0.1', resolve));
+
+	const proxyHeaders = { 'x-materialious-session': proxyToken };
+	await waitForProxy();
+	channel.emit('set-proxy-session', proxyToken, 'req-1', false);
+	channel.emit('set-materialious-session', backendOrigin, 'secret-token');
+
+	let lastHeaders;
+	const status = await proxyGet(backendOrigin + '/api/v1/redirected', proxyHeaders);
+
+	console.log('RESULT ' + JSON.stringify({ requests: [{ status, headers: lastHeaders }] }));
+	redirecting.close();
+	other.server.close();
+	process.exit(0);
+})().catch((error) => {
+	console.error(error);
+	process.exit(1);
+});
+`;
+
 function driverSource(scenario) {
 	return PRELUDE + scenario;
 }
@@ -191,32 +233,52 @@ function runChild(entry, scenario) {
 	});
 }
 
-const entry = fileURLToPath(new URL('../static/nodejsAndroid/index.js', import.meta.url));
+const sourceEntry = fileURLToPath(new URL('../nodejsAndroid/index.js', import.meta.url));
+const bundleEntry = fileURLToPath(
+	new URL('../static/nodejsAndroid/index.js', import.meta.url)
+);
+const bundleSkip = existsSync(bundleEntry)
+	? false
+	: 'run `npm run build:android-node` first';
 
-test('the Android proxy sends the session bearer to the backend origin only', async () => {
-	const { requests, proxyOutput } = await runChild(entry, BEARER_SCENARIO);
+/** The sources, then the bundle the app ships. */
+const entries = [
+	{ label: 'sources', entry: sourceEntry, skip: false },
+	{ label: 'bundle', entry: bundleEntry, skip: bundleSkip }
+];
 
-	const [first, second, otherOrigin, lookalike] = requests;
-	assert.equal(first.status, 200);
-	assert.equal(first.headers?.authorization, 'Bearer secret-token');
-	// The proxy's own session header never reaches the upstream.
-	assert.equal(first.headers?.['x-materialious-session'], undefined);
+for (const { label, entry, skip } of entries) {
+	test(`the Android proxy sends the session bearer to the backend origin only (${label})`, { skip }, async () => {
+		const { requests, proxyOutput } = await runChild(entry, BEARER_SCENARIO);
 
-	// A caller's own Authorization wins over the session's.
-	assert.equal(second.headers?.authorization, 'Bearer page-token');
+		const [first, second, otherOrigin, lookalike] = requests;
+		assert.equal(first.status, 200);
+		assert.equal(first.headers?.authorization, 'Bearer secret-token');
+		// The proxy's own session header never reaches the upstream.
+		assert.equal(first.headers?.['x-materialious-session'], undefined);
 
-	// Nothing leaves the backend's origin.
-	assert.notEqual(otherOrigin.headers?.authorization, 'Bearer secret-token');
-	assert.notEqual(lookalike.headers?.authorization, 'Bearer secret-token');
+		// A caller's own Authorization wins over the session's.
+		assert.equal(second.headers?.authorization, 'Bearer page-token');
 
-	// The token is never logged.
-	assert.equal(proxyOutput.includes('secret-token'), false);
-});
+		// Nothing leaves the backend's origin.
+		assert.notEqual(otherOrigin.headers?.authorization, 'Bearer secret-token');
+		assert.notEqual(lookalike.headers?.authorization, 'Bearer secret-token');
 
-test('a runtime that lost its session asks the page, and serves what it restores', async () => {
-	const { early, posts } = await runChild(entry, RESTORE_SCENARIO);
+		// The token is never logged.
+		assert.equal(proxyOutput.includes('secret-token'), false);
+	});
 
-	// Held for the page's answer, not refused for the rest of the page's life.
-	assert.equal(early, 200);
-	assert.ok(posts.includes('proxy-session-required'));
-});
+	test(`the session bearer does not follow a redirect to another origin (${label})`, { skip }, async () => {
+		const { requests } = await runChild(entry, REDIRECT_SCENARIO);
+		const [redirected] = requests;
+		assert.notEqual(redirected.headers?.authorization, 'Bearer secret-token');
+	});
+
+	test(`a runtime that lost its session asks the page, and serves what it restores (${label})`, { skip }, async () => {
+		const { early, posts } = await runChild(entry, RESTORE_SCENARIO);
+
+		// Held for the page's answer, not refused for the rest of the page's life.
+		assert.equal(early, 200);
+		assert.ok(posts.includes('proxy-session-required'));
+	});
+}

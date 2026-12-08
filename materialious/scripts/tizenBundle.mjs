@@ -23,7 +23,7 @@
 // `:has()` (Chrome 105), flex `gap` (Chrome 84), logical properties (Chrome 87) and
 // `aspect-ratio` (Chrome 88) have no equivalent in 69 and are left as they are; the
 // scanner, scripts/tizenCompatibility.mjs, lists where they are used.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { transform as transformCss } from 'lightningcss';
 
@@ -45,6 +45,24 @@ function walk(dir) {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]
 	);
+}
+
+// What the Tizen site must not carry, whatever a build left in `static/`:
+// the Android on-device Node.js sources and their bundle (`npm run build` copies
+// static/ into the site). They run in the app's Node runtime, never in a
+// WebView, and lowering a 7 MB minified bundle makes Rolldown panic.
+const NOT_TIZEN = /^nodejsAndroid([\\/]|$)/;
+
+/** Whether `path`, relative to the site's root, is code the Tizen lowering applies to. */
+export function isTizenFile(path) {
+	return !NOT_TIZEN.test(path.replace(/^[\\/]+/, ''));
+}
+/**
+ * The site's files the lowering applies to. `build-tizen` is the site itself,
+ * so a path relative to it starts with the entry's name.
+ */
+function siteFiles(site) {
+	return walk(site).filter((file) => isTizenFile(file.slice(site.length)));
 }
 
 // The helpers the lowering calls. Each is the Babel runtime's own version
@@ -353,7 +371,10 @@ export function lowerStyles(stylesheet) {
 
 export async function lowerSite(site) {
 	const { transformSync } = await import('rolldown/utils');
-	const files = walk(site);
+	// Not Tizen code: removed from the site, so it neither ships nor is lowered.
+	const androidNode = join(site, 'nodejsAndroid');
+	if (existsSync(androidNode)) rmSync(androidNode, { recursive: true, force: true });
+	const files = siteFiles(site);
 
 	const scripts = files.filter((file) => file.endsWith('.js'));
 	for (const file of scripts) {

@@ -1,14 +1,19 @@
-// The Capacitor bridge handshake that hands the on-device proxy its transport
-// session, kept free of sockets and clocks so it can be tested with plain
-// `node --test`.
+// The page's session for the on-device runtime, kept free of sockets and clocks
+// so it can be tested with plain `node --test` (test/android-proxy-session.test.ts).
 //
-// The page generates the proxy token once, persists it and sends it when the
-// runtime starts. The native side can start the Node runtime again — after the
-// process is trimmed in the background, or when the runtime is restarted under
-// a live WebView — and the new process starts out without a token: every
-// proxied request (media segments included) is then answered 401 for the rest
-// of the page's life. The runtime asks the page with `proxy-session-required`,
-// and the page answers with `refresh-proxy-session` and the token it holds.
+// It holds two things, both in memory only:
+//
+// - the proxy token. The page generates it once, persists it and sends it when
+//   the runtime starts. The native side can start the Node runtime again — after
+//   the process is trimmed in the background, or when the runtime is restarted
+//   under a live WebView — and the new process starts out without a token: every
+//   proxied request (media segments included) is then answered 401 for the rest
+//   of the page's life. The runtime asks the page with `proxy-session-required`,
+//   and the page answers with `refresh-proxy-session` and the token it holds.
+//
+// - the signed-in backend and its bearer, for requests the page cannot sign on
+//   its own (the HTTP-only filter, a native element's own fetch). It is only
+//   ever attached to the backend's own origin, and never logged.
 
 /** The event the page answers with its persisted proxy session. */
 const SESSION_REQUIRED_EVENT = 'proxy-session-required';
@@ -18,6 +23,20 @@ const SESSION_REFRESH_EVENT = 'refresh-proxy-session';
 
 /** The shortest token the page generates (43 base64url characters). */
 const MIN_TOKEN_LENGTH = 40;
+
+/** The header a caller sends the proxy token in. */
+const PROXY_TOKEN_HEADER = 'x-materialious-session';
+
+/** The bridge events that carry a session to the runtime. */
+const BRIDGE_EVENTS = {
+	proxySession: 'set-proxy-session',
+	refresh: SESSION_REFRESH_EVENT,
+	materialiousSession: 'set-materialious-session',
+	ready: 'proxy-session-ready'
+};
+
+/** The last resort when the bridge is gone and the token is not known yet. */
+const SESSION_HANDSHAKE_WAIT_MS = 3_000;
 
 function originOf(url) {
 	try {
@@ -38,8 +57,8 @@ function sessionAuthorizationFor(url, origin, token) {
 }
 
 /**
- * The native proxy session: the page's proxy token and the Materialious
- * backend and bearer the runtime may attach to requests on its origin.
+ * The page's runtime session: the proxy token, the signed-in Materialious
+ * backend and the bearer the runtime may attach to its origin.
  */
 class ProxySession {
 	constructor({ now = () => Date.now(), askIntervalMs = 3_000 } = {}) {
@@ -102,10 +121,14 @@ class ProxySession {
 	}
 }
 
-export {
-	SESSION_REQUIRED_EVENT,
+module.exports = {
+	BRIDGE_EVENTS,
+	MIN_TOKEN_LENGTH,
+	PROXY_TOKEN_HEADER,
+	ProxySession,
+	SESSION_HANDSHAKE_WAIT_MS,
 	SESSION_REFRESH_EVENT,
-	sessionAuthorizationFor,
+	SESSION_REQUIRED_EVENT,
 	originOf,
-	ProxySession
+	sessionAuthorizationFor
 };

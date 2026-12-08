@@ -1,14 +1,19 @@
 // Run with: node --test test/  (Node >= 22.18 strips TypeScript types natively)
 //
-// The bridge handshake that keeps the on-device proxy in step with the page:
-// the page persists the proxy token, a runtime started after that handshake
-// asks for it again, and the token only ever reaches the signed-in backend.
+// The page's session in the on-device proxy (nodejsAndroid/session.js): the
+// page persists the proxy token, a runtime started after that handshake asks
+// for it again, and the session bearer only ever reaches the signed-in backend.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
-const require = createRequire(new URL('../static/nodejsAndroid/', import.meta.url));
-const { ProxySession, sessionAuthorizationFor } = require('./sessionHandshake.js');
+const require = createRequire(new URL('../nodejsAndroid/', import.meta.url));
+const {
+	BRIDGE_EVENTS,
+	PROXY_TOKEN_HEADER,
+	ProxySession,
+	sessionAuthorizationFor
+} = require('./session.js');
 
 const TOKEN = 'a'.repeat(43);
 
@@ -92,4 +97,16 @@ test('sessionAuthorizationFor never invents a bearer', () => {
 		sessionAuthorizationFor('https://b.example.org/x', 'https://b.example.org', 't'),
 		'Bearer t'
 	);
+});
+
+test('the bridge events are the ones the page sends', () => {
+	// nativeProxyAuth.ts sends these names over Capacitor's Nodejs channel; a
+	// rename on either side would leave the runtime without a session.
+	assert.deepEqual(BRIDGE_EVENTS, {
+		proxySession: 'set-proxy-session',
+		refresh: 'refresh-proxy-session',
+		materialiousSession: 'set-materialious-session',
+		ready: 'proxy-session-ready'
+	});
+	assert.equal(PROXY_TOKEN_HEADER, 'x-materialious-session');
 });
