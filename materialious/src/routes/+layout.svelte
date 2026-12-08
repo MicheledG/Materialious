@@ -11,6 +11,7 @@
 	} from '#lib/store';
 	import { isAndroidTv } from '#lib/utils';
 	import ui from 'beercss';
+	import { closeTopmostDialog } from '#lib/android/backButton';
 	import { App } from '@capacitor/app';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -94,6 +95,9 @@
 	App.addListener('backButton', async (data) => {
 		// Pages can preventDefault() this to handle back themselves (e.g. close an overlay).
 		if (!window.dispatchEvent(new Event('materialious:back', { cancelable: true }))) return;
+
+		// An open dialog (settings, queue) closes first, as it does for the user's thumb.
+		if (closeTopmostDialog(document, (selector) => ui(selector))) return;
 
 		if (data.canGoBack) {
 			window.history.back();
