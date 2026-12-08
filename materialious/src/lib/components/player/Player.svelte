@@ -1822,7 +1822,7 @@
 			});
 		} else if ('mediaSession' in navigator) {
 			const metadataArtwork: MediaImage[] = [];
-			data.video.videoThumbnails.forEach((thumbnail) => {
+			(data.video.videoThumbnails ?? []).forEach((thumbnail) => {
 				metadataArtwork.push({
 					type: 'image/jpeg',
 					sizes: `${thumbnail.width}x${thumbnail.height}`,

@@ -196,7 +196,7 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		storyboards: storyboard,
 		isUpcoming: video?.playability_status?.status !== 'OK',
 		videoId: videoId,
-		videoThumbnails: video.basic_info.thumbnail as Thumbnail[],
+		videoThumbnails: (video.basic_info.thumbnail ?? []) as Thumbnail[],
 		author: video.basic_info.author || 'Unknown',
 		lengthSeconds: video.basic_info.duration || 0,
 		subCountText: video.secondary_info.owner?.subscriber_count.text || '',
