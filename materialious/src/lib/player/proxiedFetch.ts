@@ -38,6 +38,10 @@ interface BodyRecord {
 	ready: number;
 	finished: boolean;
 	waiters: Array<() => void>;
+	/** Set once `proxiedBody` reads the record: it has no backpressure to keep. */
+	drained: boolean;
+	/** Starts the read of the next chunk, if none is under way. */
+	read: () => void;
 }
 
 /**
@@ -88,7 +92,9 @@ export function recordProxiedBody(response: Response): Response {
 		bytes: 0,
 		ready: 0,
 		finished: false,
-		waiters: []
+		waiters: [],
+		drained: false,
+		read: () => undefined
 	};
 	const reader = response.body.getReader();
 	let reading: Promise<void> | undefined;
@@ -115,11 +121,14 @@ export function recordProxiedBody(response: Response): Response {
 			record.ready += 1;
 			record.bytes += value.byteLength;
 			for (const wake of record.waiters.splice(0)) wake();
-			// The stream is kept ahead of its reader.
-			if (record.ready < 4) void next();
+			// The stream is kept ahead of its reader. `proxiedBody` takes chunks
+			// from the record and never from the stream, so for it nothing
+			// counts as unread and the wire is read to its end.
+			if (record.drained || record.ready < 4) void next();
 		});
 		return reading;
 	};
+	record.read = () => void next();
 	void next();
 
 	const body = new ReadableStream<Uint8Array>({
@@ -173,6 +182,8 @@ export async function* proxiedBody(response: Response): AsyncGenerator<Uint8Arra
 	const record = bodyTracker.get(response);
 	if (!record) throw new Error('The player did not make this response through the proxy');
 
+	record.drained = true;
+	record.read();
 	let index = 0;
 	for (;;) {
 		await waitForChunks(record, index);

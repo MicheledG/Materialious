@@ -259,6 +259,36 @@ test('a proxied body is read as the proxy sent it, even from a reused buffer', a
 	assert.equal(isProxiedBody(new Response('x')), false);
 });
 
+test('a long proxied body is read to its last chunk by the one who reads it chunk by chunk', async () => {
+	// The SABR adapter reads `proxiedBody` and never the response's own stream.
+	// Reading ahead stopped after a few chunks nobody had taken from that
+	// stream, so a segment of more than a few chunks never finished arriving
+	// and the request timed out (a 6.9 MB answer on a 16 KB-chunk wire).
+	const total = 40;
+	const response = new Response(
+		new ReadableStream<Uint8Array>({
+			start(controller) {
+				for (let i = 0; i < total; i++) controller.enqueue(new Uint8Array([i]));
+				controller.close();
+			}
+		})
+	);
+
+	const read: number[] = [];
+	const reading = (async () => {
+		for await (const chunk of proxiedBody(recordProxiedBody(response))) read.push(chunk[0]);
+	})();
+	const outcome = await Promise.race([
+		reading.then(() => 'done'),
+		new Promise((resolve) => setTimeout(() => resolve('stalled'), 1000))
+	]);
+	assert.equal(outcome, 'done');
+	assert.deepEqual(
+		read,
+		Array.from({ length: total }, (_, i) => i)
+	);
+});
+
 test('a proxied body carries its own media type in the address', () => {
 	// A browser drops the type of a Blob whose part comes from another realm,
 	// so the type a caller set travels in the proxy's own address instead, and
