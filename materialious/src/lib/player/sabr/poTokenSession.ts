@@ -172,14 +172,17 @@ export class PlaybackPoTokenSession {
 		return pending;
 	}
 
-	/** Mints a replacement token, deduplicated and rate limited. */
-	async refresh(): Promise<void> {
+	/**
+	 * Mints a replacement token, deduplicated and rate limited. `force` skips
+	 * the rate limit, for a caller that is starting the session over.
+	 */
+	async refresh(force = false): Promise<void> {
 		if (!this.isActive) return;
 		if (this.pendingMint) {
 			await this.pendingMint;
 			return;
 		}
-		if (this.now() - this.lastRefreshAt < this.refreshCooldownMs) return;
+		if (!force && this.now() - this.lastRefreshAt < this.refreshCooldownMs) return;
 
 		this.diag.refreshes++;
 		await this.mint(true);

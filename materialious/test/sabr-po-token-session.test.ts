@@ -317,3 +317,21 @@ test('a failed refresh does not start the cooldown, so recovery can retry', asyn
 	assert.equal(calls, 2);
 	assert.equal(await session.getTokenForRequest(), TOKEN_B);
 });
+
+test('a session started over mints a new token at once, past the refresh cooldown', async () => {
+	const { session, mintCalls } = createSession({ initialToken: 'initial' });
+	assert.equal(await session.getTokenForRequest(), 'initial');
+
+	// Status 2 (pending) uses the one refresh this token gets.
+	await session.onStreamProtectionStatus(2);
+	await session.refresh().catch(() => {});
+	assert.deepEqual(mintCalls, [true]);
+
+	// The server then asks for a reload, inside the cooldown: a plain refresh
+	// is skipped, a forced one is not, and the next request carries its token.
+	await session.refresh();
+	assert.deepEqual(mintCalls, [true]);
+	await session.refresh(true);
+	assert.deepEqual(mintCalls, [true, true]);
+	assert.equal(await session.getTokenForRequest(), 'token-2');
+});
