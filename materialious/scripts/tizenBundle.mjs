@@ -597,6 +597,65 @@ export function lowerFonts(stylesheet) {
 	);
 }
 
+// Flex `gap` (Chrome 84) as margins between the children, which is what packs a
+// row of buttons together at Chromium 69. For each rule that sets a gap on what is
+// a flex container — it says `display: flex` itself, another rule for the same
+// selector does, or it is beer.css's `nav`, `menu` or `.row` — a rule is added
+// after it putting the gap's size on every child but the first: on its left in a
+// row, on its top in a column. A wrapping container's second line gets none
+// between its lines. A grid keeps the `gap` it has, which 69 reads.
+const FLEX_BOX = /(^|[\s>+~,])(nav|menu|a\.row|\.row)\b/;
+
+function declarationOf(body, name) {
+	const match = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]*)`).exec(body);
+	return match?.[1].trim();
+}
+
+export function lowerFlexGap(stylesheet) {
+	const rules = [...stylesheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((rule) => ({
+		selectors: items(rule[1].replace(/^[\s\S]*[;}]/, '').trim()),
+		body: rule[2]
+	}));
+	const flex = new Set();
+	const column = new Set();
+	for (const { selectors, body } of rules) {
+		const display = declarationOf(body, 'display');
+		const direction = declarationOf(body, 'flex-direction');
+		for (const selector of selectors) {
+			if (display === 'flex' || display === 'inline-flex') flex.add(selector);
+			if (direction?.startsWith('column')) column.add(selector);
+		}
+	}
+
+	return stylesheet.replace(/([^{}]+)\{([^{}]*)\}/g, (rule, prelude, body) => {
+		const gap = declarationOf(body, 'gap');
+		const columnGap = declarationOf(body, 'column-gap');
+		const rowGap = declarationOf(body, 'row-gap');
+		if (gap === undefined && columnGap === undefined && rowGap === undefined) return rule;
+
+		const [rows, columns = rows] = gap === undefined ? [] : values(gap);
+		const selectors = items(prelude.replace(/^[\s\S]*[;}]/, '').trim()).filter(
+			(selector) =>
+				!selector.startsWith('@') &&
+				(flex.has(selector) ||
+					declarationOf(body, 'display')?.endsWith('flex') ||
+					FLEX_BOX.test(selector))
+		);
+		if (selectors.length === 0) return rule;
+
+		const added = [];
+		for (const selector of selectors) {
+			const inColumn =
+				column.has(selector) || declarationOf(body, 'flex-direction')?.startsWith('column');
+			const size = inColumn ? (rowGap ?? rows) : (columnGap ?? columns);
+			if (!size || size === '0' || size === 'normal') continue;
+			const property = inColumn ? 'margin-top' : 'margin-left';
+			added.push(`${selector}>*+*{${property}:${size}}`);
+		}
+		return `${rule}${added.join('')}`;
+	});
+}
+
 export function lowerStyles(stylesheet) {
 	const simple = lowerSelectorLists(lowerSelectors(stylesheet))
 		.replace(/:focus-visible/g, ':focus')
@@ -604,8 +663,8 @@ export function lowerStyles(stylesheet) {
 
 	// No Lightning CSS target here: it would answer `:not(:is(…))` with
 	// `:not(:-webkit-any(…))`, an alias Chromium 69 never had.
-	return lowerFonts(
-		lowerMediaRanges(lowerColorMix(lowerDeclarations(lowerLogicalProperties(simple))))
+	return lowerFlexGap(
+		lowerFonts(lowerMediaRanges(lowerColorMix(lowerDeclarations(lowerLogicalProperties(simple)))))
 	);
 }
 

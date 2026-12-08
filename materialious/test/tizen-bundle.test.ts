@@ -6,6 +6,7 @@ import {
 	GLOBAL_THIS_SHIM,
 	helpersScript,
 	lowerLogicalProperties,
+	lowerFlexGap,
 	lowerFonts,
 	lowerMediaRanges,
 	lowerSelectorLists,
@@ -87,6 +88,24 @@ test('an :is() list keeps every item it names', () => {
 	);
 	assert.equal(lowerStyles('a:not(:is(.x, .y)){c:d}'), 'a:not(.x):not(.y){c:d}');
 	assert.equal(lowerStyles(':where(.a, .b) > i{c:d}'), '.a > i,.b > i{c:d}');
+});
+
+test('a flex gap becomes margins between the children', () => {
+	assert.equal(
+		lowerFlexGap('.row,nav{display:flex;gap:1rem}'),
+		'.row,nav{display:flex;gap:1rem}.row>*+*{margin-left:1rem}nav>*+*{margin-left:1rem}'
+	);
+	assert.equal(
+		lowerFlexGap('.a{display:flex;flex-direction:column;gap:.5rem 1rem}'),
+		'.a{display:flex;flex-direction:column;gap:.5rem 1rem}.a>*+*{margin-top:.5rem}'
+	);
+	// A rule that only sets the size reaches the container another rule makes flex.
+	assert.equal(
+		lowerFlexGap('.b{display:flex}@media (width>1px){.b{gap:2px}}'),
+		'.b{display:flex}@media (width>1px){.b{gap:2px}.b>*+*{margin-left:2px}}'
+	);
+	assert.equal(lowerFlexGap('.grid{display:grid;gap:1rem}'), '.grid{display:grid;gap:1rem}');
+	assert.equal(lowerFlexGap('nav{gap:0}'), 'nav{gap:0}');
 });
 
 test('the variable Inter becomes static instances', () => {
