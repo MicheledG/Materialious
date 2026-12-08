@@ -1071,14 +1071,14 @@
 
 		// A session still delivering media has not stalled: only playback
 		// stands still, and rebuilding the session for that loses the buffer.
+		// Requests are not delivery: a session the server answers with errors
+		// keeps asking, and would never be rebuilt.
 		const fromTimer = stallElapsedMs(lastTimerProgress, timerNow);
 		const elapsed =
 			sabrAdapter && !idleSabr
 				? sabrStallElapsedMs(fromTimer, sabrMediaDeliveredAt, timerNow)
 				: fromTimer;
 		const timeout = idleSabr ? IDLE_SABR_STALL_TIMEOUT_MS : STALL_TIMEOUT_MS;
-		// Requests are not delivery: a session the server answers with errors
-		// keeps asking, and would never be rebuilt.
 		if (remainingStallMs(timeout, elapsed) > 0) return;
 
 		markStallWatchdogProgress();
