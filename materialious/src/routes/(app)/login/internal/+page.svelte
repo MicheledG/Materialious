@@ -262,7 +262,6 @@
 					aria-labelledby={isOwnBackend()?.quickConnect ? 'password-login-tab' : undefined}
 				>
 					<h3>{$_(needToRegister ? 'createAccount' : 'login')}</h3>
-					<p class="no-margin">{$_(needToRegister ? 'materialiousCreate' : 'materialiousLogin')}</p>
 
 					<form onsubmit={onLogin}>
 						<div

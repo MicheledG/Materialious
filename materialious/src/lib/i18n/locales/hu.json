@@ -10,7 +10,6 @@
     "login": "Bejelentkezés",
     "recommendedVideos": "Ajánlott videók",
     "playlistVideos": "Videók lejátszási listázása",
-    "invidiousLogin": "Jelentkezzen be az Invidious-fiókjával.",
     "comments": "hozzászólások",
     "reply": "válasz",
     "replies": "válaszok",
@@ -395,8 +394,6 @@
     "needRegister": "Regisztrálni kell",
     "registrationDisabled": "A regisztráció jelenleg le van tiltva, lépjen kapcsolatba a példány tulajdonosával.",
     "needLogin": "Be kell jelentkeznem",
-    "materialiousLogin": "Jelentkezzen be a Materialious-fiókjával.",
-    "materialiousCreate": "Hozza létre Materialious-fiókját.",
     "backend": "Háttérprogram",
     "initalSetup": {
         "useInvidious": "Az Invidioust szeretném használni",

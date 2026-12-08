@@ -178,7 +178,6 @@
     "comments": "yorumlar",
     "reply": "cevapla",
     "login": "Giriş",
-    "invidiousLogin": "Lütfen Invidious hesabınız ile giriş yapınız.",
     "popularPageDisabled": "Popüler sayfası Yöneticiler tarafından devre dışı bırakıldı",
     "filters": {
         "filters": "Filtreler",
@@ -201,8 +200,6 @@
     "unlinkInvidious": "Invidious hesabını ayır",
     "createAccount": "Hesap oluştur",
     "needLogin": "Giriş yapmam gerek",
-    "materialiousLogin": "Lütfen Materialious hesabınız ile giriş yapınız.",
-    "materialiousCreate": "Lütfen Materialious heabınızı oluşturun.",
     "backend": "Backend",
     "initalSetup": {
         "useInvidious": "Invidious kullanmak istiyorum",

@@ -269,9 +269,6 @@
     "registrationDisabled": "Cadastro atualmente desativado, contate o dono da instância.",
     "needLogin": "Eu preciso me logar",
     "recommendedVideos": "Vídeos Recomendados",
-    "invidiousLogin": "Por favor logue com sua conta Invidious.",
-    "materialiousLogin": "Por favor logue com sua conta Materialious.",
-    "materialiousCreate": "Por favor crie sua conta Materialious.",
     "invalidInstance": "Por favor verifique a URL. Se está correta, a instância pode estar fora do ar ou talvez não suporte clientes de terceiros.",
     "backend": "Backend",
     "filters": {

@@ -156,7 +156,6 @@
 			{#if method === 'token' && tokenSupported}
 				<div id="invidious-token-login" role="tabpanel" aria-labelledby="invidious-token-tab">
 					<h3>{$_('login')}</h3>
-					<p class="no-margin">{$_('invidiousLogin')}</p>
 					<p class="instance">{$invidiousInstanceStore}</p>
 					<nav class="right-align">
 						<button type="button" class="transparent link" onclick={cancel}>{$_('cancel')}</button>
@@ -173,7 +172,6 @@
 					aria-labelledby={tokenSupported ? 'invidious-password-tab' : undefined}
 				>
 					<h3>{$_('login')}</h3>
-					<p class="no-margin">{$_('invidiousLogin')}</p>
 					<p class="instance">{$invidiousInstanceStore}</p>
 					{#if passwordSupported}
 						<p>{$_('invidiousAuth.registrationWarning')}</p>

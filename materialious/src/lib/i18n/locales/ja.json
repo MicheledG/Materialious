@@ -5,7 +5,6 @@
     "loadMore": "もっと表示",
     "login": "ログイン",
     "recommendedVideos": "おすすめの動画",
-    "invidiousLogin": "Invidious アカウントでログインしてください。",
     "views": "回再生",
     "playlistVideos": "再生リストの動画",
     "invalidInstance": "URLを確認してください。間違いがなければ、サーバーがダウンしているか、第三者製のクライアントに対応していない可能性があります。",
@@ -416,8 +415,6 @@
     "needRegister": "登録が必要です",
     "registrationDisabled": "現在登録は無効になっています。インスタンス所有者に問い合わせてください。",
     "needLogin": "ログインする必要があります",
-    "materialiousLogin": "Materialious アカウントでログインしてください。",
-    "materialiousCreate": "Materialious アカウントを作成してください。",
     "backend": "バックエンド",
     "initalSetup": {
         "useInvidious": "Invidiousを使いたい",

@@ -345,9 +345,6 @@
     "needLogin": "Necesito haber iniciado sesión",
     "recommendedVideos": "Videos Recomendados",
     "playlistVideos": "Videos en Lista de Reproducción",
-    "invidiousLogin": "Por favor, accede con tu cuenta de Invidious.",
-    "materialiousLogin": "Por favor, accede con tu cuenta de Materialious.",
-    "materialiousCreate": "Por favor, crea una cuenta de Materialious.",
     "invalidInstance": "Por favor, verifica la URL. Si es correcta, puede que la instancia esté inactiva o no soporte clientes externos.",
     "backend": "Backend",
     "filters": {

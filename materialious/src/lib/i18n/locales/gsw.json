@@ -260,7 +260,6 @@
         }
     },
     "subscribe": "Abonniere",
-    "invidiousLogin": "Bitte meld dich mit dim Invidious-Konto aa.",
     "invalidInstance": "Bitte prüef d URL. Wenn si korrekt isch, isch d Instanz möglicherwiis usser Betriib oder unterstützt kei Clients vo Drittaabüüter.",
     "loginRequired": "Aameldig erforderlich",
     "isUpcoming": "Video isch nonig imene aaluegbare Zuestand.",
@@ -295,8 +294,6 @@
     "needRegister": "Ich muess mich registriere",
     "registrationDisabled": "Registrierig isch aktuell deaktiviert, kontaktier de Instanzinhaber.",
     "needLogin": "Ich muess mich aamelde",
-    "materialiousLogin": "Bitte meld dich mit dim Materialious-Konto aa.",
-    "materialiousCreate": "Bite erstell dis Materialious-Konto.",
     "backend": "Backend",
     "initalSetup": {
         "useInvidious": "Ich möcht Invidious nutze",

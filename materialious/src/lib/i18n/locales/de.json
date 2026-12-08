@@ -367,7 +367,6 @@
     "playlistVideos": "Wiedergabelisten Videos",
     "defaultPage": "Standardseite",
     "disabled": "Deaktiviert",
-    "invidiousLogin": "Bitte melde dich mit deinem Invidious-Konto an.",
     "invalidInstance": "Bitte prüfe die URL. Wenn sie korrekt ist, ist die Instanz möglicherweise außer Betrieb oder unterstützt keine Clients von Drittanbietern.",
     "login": "Anmeldung",
     "premium": "YouTube-Premium-Inhalte können auf Materialious nicht angeschaut werden.",
@@ -402,8 +401,6 @@
     "needRegister": "Ich muss mich registrieren",
     "registrationDisabled": "Registrierung aktuell deaktiviert, kontaktiere den Instanzinhaber.",
     "needLogin": "Ich muss mich anmelden",
-    "materialiousLogin": "Bitte melde dich mit deinem Materialious-Konto an.",
-    "materialiousCreate": "Bitte erstelle dein Materialious-Konto.",
     "backend": "Hintergrund",
     "initalSetup": {
         "useInvidious": "Ich möchte Invidious nutzen",
