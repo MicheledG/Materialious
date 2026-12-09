@@ -1,0 +1,15 @@
+{
+	"pages": {
+		"home": "Home",
+		"trending": "Tendenze",
+		"subscriptions": "Iscrizioni",
+		"history": "Cronologia",
+		"playlists": "Playlist"
+	},
+	"player": {
+		"gestures": {
+			"seconds": "{{count}} secondi",
+			"speed": "Riproduzione a velocità {{rate}}x"
+		}
+	}
+}

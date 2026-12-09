@@ -23,6 +23,7 @@ const resources: Record<string, () => Promise<Record<string, any>>> = {
 	'pt-BR': () => import('./locales/pt-BR.json'),
 	lv: () => import('./locales/lv.json'),
 	ja: () => import('./locales/ja.json'),
+	it: () => import('./locales/it.json'),
 	mi: () => import('./locales/mi.json'),
 	'hu-HU': () => import('./locales/hu.json'),
 	'zh-TW': () => import('./locales/zh_Hant.json'),
