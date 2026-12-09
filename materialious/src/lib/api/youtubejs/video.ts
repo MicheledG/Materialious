@@ -15,6 +15,12 @@ import { Innertube, Utils, YT, YTNodes, Platform } from 'youtubei.js';
 import { getInnertube } from '.';
 import { isUnrestrictedPlatform } from '#lib/backend';
 import { webPoTokenMinter } from '#lib/web/youtube/minter';
+import { browserMintSupported, browserPoTokenMinter } from '#lib/web/youtube/browserMinter';
+import {
+	mintOrder,
+	mintWithFallback,
+	parseMinterPreference
+} from '#lib/web/youtube/mintSelection';
 import { associateAvatar } from '#lib/thumbnail';
 import { removeUnsupportedSabrFormats } from '#lib/player/sabr/formats';
 import { fetchPlayerResponseWithRetry } from '#lib/player/sabr/playerResponseRetry';
@@ -208,6 +214,14 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	};
 }
 
+function safeLocalStorage(key: string): string | null {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+
 const PO_TOKEN_REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo';
 
 /**
@@ -238,7 +252,28 @@ export async function mintPoTokenForVideo(
 			platformMinter = androidPoTokenMinter;
 			break;
 		default:
-			platformMinter = webPoTokenMinter;
+			// The page's own BotGuard first, the backend's JSDOM mint when it
+			// cannot run or fails (src/lib/web/youtube/mintSelection.ts).
+			platformMinter = async (requestKey, binding, refresh) => {
+				const order = mintOrder({
+					preference: parseMinterPreference(safeLocalStorage('poTokenMinter')),
+					browserSupported: browserMintSupported()
+				});
+				const { token, kind } = await mintWithFallback(
+					order,
+					{
+						browser: () => browserPoTokenMinter(requestKey, binding),
+						server: () => webPoTokenMinter(requestKey, binding, refresh)
+					},
+					(failed, error) =>
+						console.warn('[PoToken] Minter failed', {
+							minter: failed,
+							error: error instanceof Error ? error.message : String(error)
+						})
+				);
+				console.debug('[PoToken] Minter used', { minter: kind });
+				return token;
+			};
 			break;
 	}
 
