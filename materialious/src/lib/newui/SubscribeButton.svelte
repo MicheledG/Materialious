@@ -50,7 +50,7 @@
 </script>
 
 {#if $invidiousAuthStore || isYTBackend()}
-	<div class="flex items-center gap-1">
+	<div class="flex flex-wrap items-center gap-1">
 		<Button variant={subscribed ? 'secondary' : 'default'} onclick={toggleSubscribed}>
 			{subscribed ? $_('unsubscribe') : $_('subscribe')}
 		</Button>
