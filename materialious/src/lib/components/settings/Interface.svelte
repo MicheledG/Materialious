@@ -444,7 +444,9 @@
 
 <ComboBox
 	label={$_('defaultPage')}
-	defaultValue={$interfaceDefaultPage}
+	defaultValue={pages.some((page) => page.href === $interfaceDefaultPage)
+		? $interfaceDefaultPage
+		: pages[0]?.href}
 	options={pages.map((page) => {
 		return {
 			label: page.name,
