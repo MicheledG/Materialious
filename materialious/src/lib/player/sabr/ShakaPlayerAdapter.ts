@@ -381,6 +381,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 				(!!requestMetadata.error || streamProtectionStatus === 3) &&
 				!requestMetadata.streamInfo?.sabrContextUpdate
 			) {
+				console.warn('[SABR] Server streaming error', {
+					streamProtectionStatus,
+					error: requestMetadata.error
+				});
 				throw createRecoverableError('Server streaming error', { streamProtectionStatus });
 			}
 		};
@@ -611,6 +615,14 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 				arrayBuffer
 			});
 		} catch (error) {
+			console.warn('[SABR] Segment request failed', {
+				canceled: abortStatus.canceled,
+				timedOut: abortStatus.timedOut,
+				error:
+					error instanceof shaka.util.Error
+						? { code: error.code, data: error.data }
+						: String(error) + ' ' + String((error as Error)?.stack).slice(0, 700)
+			});
 			if (abortStatus.canceled || this.isDisposed) {
 				throw new shaka.util.Error(
 					shaka.util.Error.Severity.RECOVERABLE,

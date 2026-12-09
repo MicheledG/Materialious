@@ -185,3 +185,50 @@ test('selector lists keep what Chromium 69 reads and drop what it cannot', () =>
 	assert.equal(lowerSelectorLists('a:has(b){x:y}'), '.tz-unsupported{x:y}');
 	assert.equal(lowerSelectorLists('@media (a){.b{c:d}}'), '@media (a){.b{c:d}}');
 });
+
+test('an async generator lowered for Chromium 69 still awaits, yields, delegates and iterates', async () => {
+	const { transformSync } = await import('rolldown/utils');
+	const source = `
+		async function* inner() { yield 1; yield await Promise.resolve(2); return 'r'; }
+		async function* outer() {
+			const got = yield* inner();
+			yield await Promise.resolve('got ' + got);
+			try { yield 4; } finally { globalThis.cleaned = true; }
+		}
+		globalThis.run = async function () {
+			const seen = [];
+			for await (const value of outer()) { seen.push(value); if (value === 4) break; }
+			const g = outer();
+			const first = g.next();
+			return { seen, thenable: typeof first.then, cleaned: globalThis.cleaned };
+		};
+		globalThis.failing = async function () {
+			async function* bad() { await Promise.reject(new Error('boom')); }
+			try { await bad().next(); } catch (error) { return error.message; }
+		};
+	`;
+	const { code } = transformSync('x.js', source, {
+		target: 'es2017',
+		helpers: { mode: 'External' }
+	});
+	const context = vm.createContext({});
+	vm.runInContext('var window = this;', context);
+	vm.runInContext(
+		helpersScript([
+			'awaitAsyncGenerator',
+			'asyncGeneratorDelegate',
+			'asyncIterator',
+			'wrapAsyncGenerator'
+		]),
+		context
+	);
+	vm.runInContext(code, context);
+
+	const result = await vm.runInContext('run()', context);
+	assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+		seen: [1, 2, 'got r', 4],
+		thenable: 'function',
+		cleaned: true
+	});
+	assert.equal(await vm.runInContext('failing()', context), 'boom');
+});

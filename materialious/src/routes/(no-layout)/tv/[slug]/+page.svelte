@@ -57,6 +57,10 @@
 
 	let seekRaf: number | null = null;
 	let seekStartTime = 0;
+	let seekDirection: 'left' | 'right' = 'right';
+	let seekMoved = false;
+	// A press shorter than one seek step still skips this far.
+	const TAP_SEEK_SECONDS = 10;
 	let isSeeking = false;
 	let lastUpdate = 0;
 	let infoClosedByEnter = false;
@@ -112,6 +116,8 @@
 
 		userManualSeeking = true;
 		isSeeking = true;
+		seekDirection = direction;
+		seekMoved = false;
 		syncControls();
 		lastUpdate = performance.now();
 
@@ -145,6 +151,7 @@
 				}
 
 				lastUpdate = now;
+				seekMoved = true;
 			}
 
 			seekRaf = requestAnimationFrame(step);
@@ -170,6 +177,13 @@
 		// Only seek when this key press actually scrubbed; a key-up after moving focus
 		// would otherwise re-seek to the current position and stutter the video.
 		if (wasSeeking && playerElement && !showInfo && !showTvSettings) {
+			if (!seekMoved) {
+				const delta = seekDirection === 'right' ? TAP_SEEK_SECONDS : -TAP_SEEK_SECONDS;
+				currentTime = Math.min(
+					Math.max(playerElement.currentTime + delta, 0),
+					data.video.lengthSeconds
+				);
+			}
 			playerElement.currentTime = currentTime;
 		}
 	}

@@ -77,25 +77,42 @@ function siteFiles(site) {
 // default mode imports, absent here — ships.
 const HELPERS = {
 	awaitAsyncGenerator: `function _awaitAsyncGenerator(value) {
-	return new Promise((resolve) => { resolve(value); });
+	return new AsyncGeneratorAwait(value);
 }`,
 	asyncGeneratorDelegate: `function _asyncGeneratorDelegate(inner) {
+	var iter = {}, waiting = false;
 	function pump(key, value) {
-		return new Promise(((resolve) => { resolve(inner[key](value)); }));
+		waiting = true;
+		return {
+			done: false,
+			value: new AsyncGeneratorAwait(new Promise(function (resolve) { resolve(inner[key](value)); }))
+		};
 	}
-	return {
-		next: (value) => pump('next', value),
-		throw: (value) => pump('throw', value),
-		return: (value) => pump('return', value),
-		[typeof Symbol === 'function' ? Symbol.iterator : '@@iterator']() { return this; }
+	iter[typeof Symbol === 'function' ? Symbol.iterator : '@@iterator'] = function () { return this; };
+	iter.next = function (value) {
+		if (waiting) { waiting = false; return value; }
+		return pump('next', value);
 	};
+	if (typeof inner.throw === 'function') {
+		iter.throw = function (value) {
+			if (waiting) { waiting = false; throw value; }
+			return pump('throw', value);
+		};
+	}
+	if (typeof inner.return === 'function') {
+		iter.return = function (value) {
+			if (waiting) { waiting = false; return value; }
+			return pump('return', value);
+		};
+	}
+	return iter;
 }`,
 	asyncIterator: `function _asyncIterator(iterable) {
 	var method, async, sync, retry = 2;
 	while (retry--) {
 		if (method = iterable[typeof Symbol === 'function' ? Symbol.asyncIterator : '@@asyncIterator']) {
 			async = method.call(iterable);
-			if ((sync = async.next).return === undefined) async.return = function () { return this; };
+			sync = async.next;
 		} else if (method = iterable[typeof Symbol === 'function' ? Symbol.iterator : '@@iterator']) {
 			async = method.call(iterable);
 			if (!sync) sync = async.next;
@@ -104,7 +121,9 @@ const HELPERS = {
 			return {
 				next: function (value) { return sync.call(async, value); },
 				throw: function (value) { return async.throw(value); },
-				return: function (value) { return async.return(value); }
+				return: function (value) {
+					return typeof async.return === 'function' ? async.return(value) : { done: true, value: value };
+				}
 			};
 		}
 	}
@@ -201,16 +220,71 @@ export function helpersScript(names) {
 	return `// Written by scripts/tizenBundle.mjs: the helpers the lowered scripts call.
 ${GLOBAL_THIS_SHIM}var babelHelpers = globalThis.babelHelpers = globalThis.babelHelpers || {};
 function noop() {}
-if (typeof AsyncGenerator === 'undefined') {
-	// The lowering wraps an async generator function in it; nothing the app runs
-	// through one needs more than yielding and returning.
-	function AsyncGenerator(inner) { this.inner = inner; }
-	AsyncGenerator.prototype.next = function (value) { return this.inner.next(value); };
-	AsyncGenerator.prototype.throw = function (error) { return this.inner.throw(error); };
-	AsyncGenerator.prototype.return = function (value) {
-		return this.inner.return ? this.inner.return(value) : { done: true, value: value };
-	};
+// What an async generator function lowers to is a sync generator that yields
+// an AsyncGeneratorAwait where the source awaited and the value where it
+// yielded; AsyncGenerator runs it as the async generator it stands for.
+function AsyncGeneratorAwait(value) { this.value = value; }
+function AsyncGenerator(inner) {
+	this.inner = inner;
+	this.queue = [];
+	this.running = false;
 }
+AsyncGenerator.prototype.next = function (value) { return this.enqueue('next', value); };
+AsyncGenerator.prototype.throw = function (value) { return this.enqueue('throw', value); };
+AsyncGenerator.prototype.return = function (value) { return this.enqueue('return', value); };
+if (typeof Symbol === 'function' && Symbol.asyncIterator) {
+	AsyncGenerator.prototype[Symbol.asyncIterator] = function () { return this; };
+}
+AsyncGenerator.prototype.enqueue = function (key, value) {
+	var self = this;
+	return new Promise(function (resolve, reject) {
+		self.queue.push({ key: key, value: value, resolve: resolve, reject: reject });
+		if (!self.running) self.drain();
+	});
+};
+AsyncGenerator.prototype.drain = function () {
+	var self = this;
+	var request = this.queue[0];
+	if (!request) return;
+	this.running = true;
+	function finish(ok, value, done) {
+		self.queue.shift();
+		self.running = false;
+		if (ok) request.resolve({ value: value, done: done });
+		else request.reject(value);
+		self.drain();
+	}
+	function run(key, value) {
+		var result;
+		try {
+			if (key !== 'next' && typeof self.inner[key] !== 'function') {
+				if (key === 'return') result = { done: true, value: value };
+				else throw value;
+			} else {
+				result = self.inner[key](value);
+			}
+		} catch (error) {
+			return finish(false, error);
+		}
+		if (result.value instanceof AsyncGeneratorAwait) {
+			Promise.resolve(result.value.value).then(
+				function (resolved) { run('next', resolved); },
+				function (error) { run('throw', error); }
+			);
+		} else if (result.done) {
+			Promise.resolve(result.value).then(
+				function (resolved) { finish(true, resolved, true); },
+				function (error) { finish(false, error); }
+			);
+		} else {
+			Promise.resolve(result.value).then(
+				function (resolved) { finish(true, resolved, false); },
+				function (error) { run('throw', error); }
+			);
+		}
+	}
+	run(request.key, request.value);
+};
 ${names.map((name) => `babelHelpers.${name} = ${HELPERS[name]};`).join('\n')}
 `;
 }
