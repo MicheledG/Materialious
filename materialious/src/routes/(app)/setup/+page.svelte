@@ -12,6 +12,7 @@
 	} from '#lib/backend';
 	import { setInvidiousInstance, setMaterialiousBackend, clearCaches } from '#lib/auth';
 	import { isOwnBackend } from '#lib/shared/index';
+	import { DEFAULT_MATERIALIOUS_BACKEND } from '#lib/forkDefaults';
 	import { backendInUseStore, invidiousInstanceStore, playerYouTubeJsFallback } from '#lib/store';
 	import AllowInsecureRequests from '#lib/components/AllowInsecureRequests.svelte';
 
@@ -19,16 +20,14 @@
 		? 'https://invidious.materialio.us'
 		: $invidiousInstanceStore;
 
-	let step = $state(0);
-	let usingInvidious: boolean | undefined = $state(undefined);
+	let usingInvidious: boolean = $state(false);
 	let invidiousInstanceValid: boolean = $state(true);
 	let invidiousInstance: string = $state(defaultInstance ?? '');
-	let materialiousBackend: string = $state(getMaterialiousBackendUrl());
+	let materialiousBackend: string = $state(getMaterialiousBackendUrl() || DEFAULT_MATERIALIOUS_BACKEND);
 	let invalidMaterialiousBackend: boolean = $state(false);
 	let saving = $state(false);
 	let editingInput: HTMLInputElement | null = $state(null);
 
-	const stepNames = ['Backend', 'Player', 'Connections'];
 	let setupPage: HTMLElement;
 
 	function keepEditingInputVisible() {
@@ -60,7 +59,6 @@
 	});
 
 	$effect(() => {
-		void step;
 		if (!isAndroidTv()) return;
 		let cancelled = false;
 		void tick().then(() => {
@@ -115,35 +113,6 @@
 		goto(resolve('/(app)'), { replace: true });
 	}
 
-	/**
-	 * The instance that served this page: its backend answers every request,
-	 * playback included, so there is no Invidious to configure.
-	 */
-	async function useOwnBackend() {
-		usingInvidious = false;
-		backendInUseStore.set('yt');
-		if (remoteMaterialiousSupported()) {
-			step = 2;
-			return;
-		}
-		await setupCompleted();
-	}
-
-	async function chooseBackend(invidious: boolean) {
-		usingInvidious = invidious;
-		if (invidious) {
-			backendInUseStore.set('ivg');
-			step = 1;
-		} else {
-			backendInUseStore.set('yt');
-			if (remoteMaterialiousSupported()) {
-				step = 2;
-			} else {
-				await setupCompleted();
-			}
-		}
-	}
-
 	async function saveConnections(event: SubmitEvent) {
 		event.preventDefault();
 		saving = true;
@@ -151,6 +120,7 @@
 		invalidMaterialiousBackend = false;
 
 		try {
+			backendInUseStore.set(usingInvidious ? 'ivg' : 'yt');
 			if (usingInvidious) {
 				if (!invidiousInstance.trim()) {
 					invidiousInstanceValid = false;
@@ -160,7 +130,11 @@
 				if (!invidiousInstanceValid) return;
 			}
 
-			if (remoteMaterialiousSupported() && materialiousBackend.trim()) {
+			if (remoteMaterialiousSupported() && (!usingInvidious || materialiousBackend.trim())) {
+				if (!materialiousBackend.trim()) {
+					invalidMaterialiousBackend = true;
+					return;
+				}
 				invalidMaterialiousBackend = !(await setMaterialiousBackend(materialiousBackend.trim()));
 				if (invalidMaterialiousBackend) return;
 			}
@@ -199,123 +173,72 @@
 	{:else}
 		<section class="setup-card surface-container">
 			<header>
-				<p class="eyebrow">Welcome to Materialious</p>
-				<h1>Let’s get you set up</h1>
-				<p class="muted">Choose how you want to watch. You can change these settings later.</p>
+				<h1>Materialious</h1>
 			</header>
 
-			<nav class="stepper" aria-label="Setup progress">
-				{#each stepNames as name, index (name)}
-					<div
-						class="center-align step-item"
-						class:active={step === index}
-						class:complete={step > index}
-					>
-						<button
-							class="circle small step-circle"
-							disabled={step < index || (index === 1 && usingInvidious === false)}
-							onclick={() => (step = index)}
+			<div class="step-content">
+				<form onsubmit={saveConnections}>
+					{#if remoteMaterialiousSupported()}
+						<div
+							class="field label prefix surface-container-highest"
+							class:invalid={invalidMaterialiousBackend}
 						>
-							{#if step > index}<i>done</i>{:else}{index + 1}{/if}
-						</button>
-						<div class="small-margin">{name}</div>
-					</div>
-					{#if index < stepNames.length - 1}<hr class="max" />{/if}
-				{/each}
-			</nav>
-
-			{#if step === 0}
-				<div class="step-content">
-					<h2>{$_('initalSetup.useInvidious')}</h2>
-					<p class="muted">{$_('initalSetup.invidiousInfo')}</p>
-					<div class="choices">
-						<button class="choice surface-container-highest" onclick={() => chooseBackend(true)}>
-							<strong>{$_('initalSetup.yes')}</strong><span>Use an Invidious instance</span>
-						</button>
-						<button class="choice surface-container-highest" onclick={() => useOwnBackend()}>
-							<strong>{$_('initalSetup.no')}</strong><span>Use this instance</span>
-						</button>
-						<button class="choice surface-container-highest" onclick={() => chooseBackend(false)}>
-							<strong>{$_('initalSetup.unsure')}</strong><span>You can change this later</span>
-						</button>
-					</div>
-				</div>
-			{:else if step === 1}
-				<div class="step-content">
-					<h2>{$_('initalSetup.useLocalFallback')}</h2>
-					<p class="muted">{$_('initalSetup.localFallbackInfo')}</p>
-					<div class="choices two">
-						<button
-							class="choice surface-container-highest"
-							onclick={() => {
-								playerYouTubeJsFallback.set(true);
-								step = 2;
-							}}><strong>{$_('initalSetup.yes')}</strong></button
-						>
-						<button
-							class="choice surface-container-highest"
-							onclick={() => {
-								playerYouTubeJsFallback.set(false);
-								step = 2;
-							}}><strong>{$_('initalSetup.no')}</strong></button
-						>
-					</div>
-					<div class="space"></div>
-					<button class="surface-container-highest" onclick={() => (step = 0)}>Back</button>
-				</div>
-			{:else}
-				<div class="step-content">
-					<h2>Connect your services</h2>
-					<p class="muted">
-						{usingInvidious
-							? 'An Invidious instance is required. The Materialious backend is optional.'
-							: 'The Materialious backend is optional.'}
-					</p>
-					<form onsubmit={saveConnections}>
-						{#if usingInvidious}
-							<div
-								class="field label prefix surface-container-highest"
-								class:invalid={!invidiousInstanceValid}
-							>
-								<i>link</i><input
-									bind:value={invidiousInstance}
-									id="instanceUrl"
-									name="instanceUrl"
-									type="url"
-									required
-								/>
-								<label for="instanceUrl">{$_('invidiousInstance')}</label>
-							</div>
-						{/if}
-						{#if remoteMaterialiousSupported()}
-							<div
-								class="field label prefix surface-container-highest"
-								class:invalid={invalidMaterialiousBackend}
-							>
-								<i>link</i><input
-									bind:value={materialiousBackend}
-									id="materialiousBackendUrl"
-									name="materialiousBackendUrl"
-									type="url"
-								/>
-								<label for="materialiousBackendUrl">{$_('materialiousBackendUrl')} (Optional)</label
-								>
-							</div>
-						{/if}
-						<AllowInsecureRequests show={!invidiousInstanceValid || invalidMaterialiousBackend} />
-						<div class="actions">
-							<button
-								type="button"
-								class="surface-container-highest"
-								onclick={() => (step = usingInvidious ? 1 : 0)}>Back</button
-							>
-							<button type="submit" class="primary" disabled={saving}
-								>{saving ? 'Connecting…' : 'Finish setup'}<i>arrow_forward</i></button
-							>
+							<i>link</i><input
+								bind:value={materialiousBackend}
+								id="materialiousBackendUrl"
+								name="materialiousBackendUrl"
+								type="url"
+								required={!usingInvidious}
+							/>
+							<label for="materialiousBackendUrl">{$_('materialiousBackendUrl')}</label>
 						</div>
-					</form>
-				</div>
-			{/if}
+					{/if}
+					<div class="field no-margin">
+						<nav class="no-padding">
+							<div class="max"><div>{$_('initalSetup.useInvidious')}</div></div>
+							<label class="switch">
+								<input type="checkbox" bind:checked={usingInvidious} role="switch" />
+								<span></span>
+							</label>
+						</nav>
+					</div>
+					{#if usingInvidious}
+						<div
+							class="field label prefix surface-container-highest"
+							class:invalid={!invidiousInstanceValid}
+						>
+							<i>link</i><input
+								bind:value={invidiousInstance}
+								id="instanceUrl"
+								name="instanceUrl"
+								type="url"
+								required
+							/>
+							<label for="instanceUrl">{$_('invidiousInstance')}</label>
+						</div>
+						<div class="field no-margin">
+							<nav class="no-padding">
+								<div class="max"><div>{$_('initalSetup.useLocalFallback')}</div></div>
+								<label class="switch">
+									<input
+										type="checkbox"
+										checked={$playerYouTubeJsFallback}
+										onchange={(event) => playerYouTubeJsFallback.set(event.currentTarget.checked)}
+										role="switch"
+									/>
+									<span></span>
+								</label>
+							</nav>
+						</div>
+					{/if}
+					<AllowInsecureRequests show={!invidiousInstanceValid || invalidMaterialiousBackend} />
+					<div class="actions">
+						<button type="submit" class="primary" disabled={saving}
+							>{saving ? 'Connecting…' : 'Connect'}<i>arrow_forward</i></button
+						>
+					</div>
+				</form>
+			</div>
 		</section>
 	{/if}
 </div>
@@ -345,87 +268,23 @@
 		text-align: center;
 	}
 	h1 {
-		margin: 0.25rem 0;
-		font-size: clamp(1.7rem, 4vw, 2.3rem);
+		margin: 0 0 1.5rem;
+		font-size: 1.5rem;
 	}
-	.eyebrow {
-		color: var(--primary);
-		font-weight: 700;
-		margin: 0;
+	.step-content :global(.field) {
+		margin-bottom: 0.75rem;
 	}
-	.muted {
-		opacity: 0.72;
-	}
-	.stepper {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.5rem;
-		margin: 2rem 0;
-	}
-	.stepper hr {
-		flex: 1;
-		margin-top: 1rem;
-	}
-	.step-item {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		min-width: 4.5rem;
-		white-space: nowrap;
-		opacity: 0.55;
-		font-size: 0.9rem;
-	}
-	.step-item.active,
-	.step-item.complete {
-		opacity: 1;
-	}
-	.step-circle {
-		flex: none;
-	}
-	.step-item.active .step-circle,
-	.step-item.complete .step-circle {
-		background-color: var(--primary);
-		color: var(--on-primary);
-	}
-	.step-content h2 {
-		margin-bottom: 0.25rem;
-	}
-	.choices {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 0.75rem;
-		margin-top: 1.5rem;
-	}
-	.choices.two {
-		grid-template-columns: repeat(2, 1fr);
-	}
-	.choice {
-		min-height: 8rem;
-		padding: 1rem;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		justify-content: center;
-		gap: 0.5rem;
-		text-align: left;
-		border-radius: 1rem;
-	}
-	.choice:hover,
 	.setup-page :global(button:focus-visible),
 	.setup-page :global(input:focus-visible),
 	.setup-page :global(a:focus-visible) {
 		outline: 2px solid var(--primary);
-	}
-	.choice span {
-		opacity: 0.7;
-		font-size: 0.88rem;
 	}
 	.field {
 		width: 100%;
 	}
 	.actions {
 		display: flex;
-		justify-content: space-between;
+		justify-content: flex-end;
 		margin-top: 1.5rem;
 	}
 	.actions button {
@@ -443,22 +302,6 @@
 		}
 		.setup-card {
 			margin: 1rem auto;
-		}
-		.step-item {
-			font-size: 0.75rem;
-			gap: 0.3rem;
-		}
-		.stepper {
-			gap: 0.35rem;
-		}
-		.choices {
-			grid-template-columns: 1fr;
-		}
-		.choices.two {
-			grid-template-columns: 1fr;
-		}
-		.choice {
-			min-height: 5rem;
 		}
 	}
 </style>

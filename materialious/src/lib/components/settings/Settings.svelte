@@ -16,6 +16,13 @@
 
 	let activeTab: SettingsTabCategories = $state('interface');
 
+	// A panel mounts the first time its tab opens, so its own requests (2FA
+	// status, admin users) are not made on every page that carries the dialog.
+	let visitedTabs = $state<string[]>(['interface']);
+	$effect(() => {
+		if (!visitedTabs.includes(activeTab)) visitedTabs = [...visitedTabs, activeTab];
+	});
+
 	let triggerListElement: HTMLElement | undefined = $state();
 	let mobileTriggerListElement: HTMLElement | undefined = $state();
 
@@ -157,7 +164,7 @@
 				<div class="settings padding">
 					{#each tabs as tab (tab)}
 						<div role="tabpanel" aria-labelledby="tab-trigger-{tab.id}" hidden={!isActive(tab.id)}>
-							<tab.component />
+							{#if visitedTabs.includes(tab.id)}<tab.component />{/if}
 						</div>
 					{/each}
 				</div>

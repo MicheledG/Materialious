@@ -26,6 +26,13 @@
 
 	let activeTab: SettingsTabCategories = $state('interface');
 
+	// A panel mounts the first time its tab opens, so its own requests (2FA
+	// status, admin users) are not made on every page that carries the dialog.
+	let visitedTabs = $state<string[]>(['interface']);
+	$effect(() => {
+		if (!visitedTabs.includes(activeTab)) visitedTabs = [...visitedTabs, activeTab];
+	});
+
 	let settingsContainer: HTMLElement | undefined = $state();
 
 	const isActive = (id: string) => activeTab === id;
@@ -212,7 +219,7 @@
 				hidden={!isActive(tab.id)}
 				class:lrud-ignore={!isActive(tab.id)}
 			>
-				<tab.component />
+				{#if visitedTabs.includes(tab.id)}<tab.component />{/if}
 			</div>
 		{/each}
 	</section>
