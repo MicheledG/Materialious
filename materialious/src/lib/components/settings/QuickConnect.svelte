@@ -166,7 +166,7 @@
 		{/if}
 	</nav>
 	<div class="small-space"></div>
-	<form class="row no-margin quick-connect-tv" onsubmit={connectTv}>
+	<form class="row no-margin no-padding quick-connect-tv" onsubmit={connectTv}>
 		<div class="field label border max no-margin">
 			<input
 				id="quick-connect-tv-code"
@@ -247,7 +247,7 @@
 		align-items: center;
 		gap: 0.5rem;
 		margin: 0;
-		padding: 0;
+		padding: 0 !important;
 	}
 
 	.quick-connect-tv .field {
