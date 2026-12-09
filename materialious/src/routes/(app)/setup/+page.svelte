@@ -23,7 +23,9 @@
 	let usingInvidious: boolean = $state(false);
 	let invidiousInstanceValid: boolean = $state(true);
 	let invidiousInstance: string = $state(defaultInstance ?? '');
-	let materialiousBackend: string = $state(getMaterialiousBackendUrl() || DEFAULT_MATERIALIOUS_BACKEND);
+	let materialiousBackend: string = $state(
+		getMaterialiousBackendUrl() || DEFAULT_MATERIALIOUS_BACKEND
+	);
 	let invalidMaterialiousBackend: boolean = $state(false);
 	let saving = $state(false);
 	let editingInput: HTMLInputElement | null = $state(null);
