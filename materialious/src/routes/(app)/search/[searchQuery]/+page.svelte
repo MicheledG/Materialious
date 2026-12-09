@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { newInterfaceActive } from '#lib/newui/state';
+	import Lazy from '#lib/newui/Lazy.svelte';
 	import { getSearch } from '#lib/api/index';
 	import PageLoading from '#lib/components/PageLoading.svelte';
 	import { searchCacheStore } from '#lib/store';
@@ -99,81 +101,93 @@
 			});
 		}
 	}
+
+	const loadNew = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/pages/Search.svelte');
 </script>
 
-<nav class="search-actions">
-	<details open={filtersOpen}>
-	<summary>
-		<nav>
+{#if $newInterfaceActive}
+	<Lazy load={loadNew} {data} />
+{:else}
+	<nav class="search-actions">
+		<details open={filtersOpen}>
+			<summary>
+				<nav>
+					<button
+						class="surface-container-highest"
+						onclick={() => {
+							filtersOpen = !filtersOpen;
+						}}
+					>
+						<i>filter_alt</i>
+						<span>{$_('filters.filters')}</span>
+					</button>
+				</nav>
+			</summary>
+			<article class="scroll medium">
+				<div class="grid">
+					{#each filters as filter (filter)}
+						<div class="s12 m2 l2">
+							<h6>{filter.title}</h6>
+							<ul class="list no-margin no-padding">
+								{#each filter.options as filterOption (filterOption)}
+									<li>
+										<button
+											class="small border"
+											style="text-transform: capitalize;"
+											disabled={filter.key !== 'type' &&
+												!['all', 'video', undefined].includes(searchOptions.type)}
+											class:active={filterOption === searchOptions[filter.key]}
+											onclick={async () => {
+												if (filterOption === searchOptions[filter.key]) {
+													delete searchOptions[filter.key];
+												} else {
+													searchOptions = {
+														...searchOptions,
+														[filter.key]: filterOption
+													};
+												}
+												await updateSearch();
+											}}
+										>
+											<span>{filterOption.replaceAll('_', ' ')}</span>
+										</button>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/each}
+				</div>
+			</article>
+		</details>
+		{#if !isAndroidTv() && ($searchCacheStore[data.searchStoreId]?.length ?? 0) > 0}
 			<button
 				class="surface-container-highest"
-				onclick={() => {
-					filtersOpen = !filtersOpen;
-				}}
+				aria-label="Bulk actions"
+				aria-pressed={multipleActions}
+				onclick={() => (multipleActions = !multipleActions)}
 			>
-				<i>filter_alt</i>
-				<span>{$_('filters.filters')}</span>
+				<i>checklist</i>
+				<span class="m l">Bulk actions</span>
 			</button>
-		</nav>
-	</summary>
-	<article class="scroll medium">
-		<div class="grid">
-			{#each filters as filter (filter)}
-				<div class="s12 m2 l2">
-					<h6>{filter.title}</h6>
-					<ul class="list no-margin no-padding">
-						{#each filter.options as filterOption (filterOption)}
-							<li>
-								<button
-									class="small border"
-									style="text-transform: capitalize;"
-									disabled={filter.key !== 'type' &&
-										!['all', 'video', undefined].includes(searchOptions.type)}
-									class:active={filterOption === searchOptions[filter.key]}
-									onclick={async () => {
-										if (filterOption === searchOptions[filter.key]) {
-											delete searchOptions[filter.key];
-										} else {
-											searchOptions = {
-												...searchOptions,
-												[filter.key]: filterOption
-											};
-										}
-										await updateSearch();
-									}}
-								>
-									<span>{filterOption.replaceAll('_', ' ')}</span>
-								</button>
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/each}
-		</div>
-	</article>
-	</details>
-	{#if !isAndroidTv() && ($searchCacheStore[data.searchStoreId]?.length ?? 0) > 0}
-	<button
-		class="surface-container-highest"
-		aria-label="Bulk actions"
-		aria-pressed={multipleActions}
-		onclick={() => (multipleActions = !multipleActions)}
-	>
-		<i>checklist</i>
-		<span class="m l">Bulk actions</span>
-	</button>
+		{/if}
+	</nav>
+
+	<div class="space"></div>
+
+	{#if $searchCacheStore[data.searchStoreId]}
+		<ItemsList
+			items={$searchCacheStore[data.searchStoreId]}
+			bind:multipleActions
+			showActionButton={false}
+		/>
+	{:else}
+		<PageLoading />
 	{/if}
-</nav>
 
-<div class="space"></div>
-
-{#if $searchCacheStore[data.searchStoreId]}
-	<ItemsList items={$searchCacheStore[data.searchStoreId]} bind:multipleActions showActionButton={false} />
-{:else}
-	<PageLoading />
+	<InfiniteLoading on:infinite={loadMore} />
 {/if}
-
-<InfiniteLoading on:infinite={loadMore} />
 
 <style>
 	.search-actions {

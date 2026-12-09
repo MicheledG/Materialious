@@ -1,0 +1,16 @@
+<script lang="ts">
+	import { _ } from '#lib/i18n/index';
+	import * as Dialog from '#lib/newui/ui/dialog/index.js';
+	import SearchCommand from './SearchCommand.svelte';
+
+	let { open = $bindable(false) }: { open?: boolean } = $props();
+</script>
+
+<Dialog.Root bind:open>
+	<Dialog.Content class="top-1/3 translate-y-0 overflow-hidden p-0" showCloseButton={false}>
+		<Dialog.Header class="sr-only">
+			<Dialog.Title>{$_('newUi.search')}</Dialog.Title>
+		</Dialog.Header>
+		<SearchCommand onpick={() => (open = false)} />
+	</Dialog.Content>
+</Dialog.Root>

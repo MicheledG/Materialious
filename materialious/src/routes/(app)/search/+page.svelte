@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { newInterfaceActive } from '#lib/newui/state';
+	import Lazy from '#lib/newui/Lazy.svelte';
 	import { getSearchSuggestions } from '#lib/api/index';
 	import { _ } from '#lib/i18n/index';
 	import { goToSearch } from '#lib/search';
@@ -24,64 +26,72 @@
 			suggestionsForSearch = (await getSearchSuggestions(event.target.value)).suggestions;
 		}, 250);
 	}
+
+	const loadNew = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/pages/SearchHome.svelte');
 </script>
 
-<div class="space"></div>
+{#if $newInterfaceActive}
+	<Lazy load={loadNew} />
+{:else}
+	<div class="space"></div>
 
-<div class="search">
-	<div class="field large prefix" style="width: 600px;">
-		<i class="front" tabindex="-1">search</i>
-		<input
-			tabindex="0"
-			placeholder={$_('searchPlaceholder')}
-			type="text"
-			id="search"
-			autofocus
-			required
-			bind:value={search}
-			onkeyup={(event) => {
-				if (event.key === 'Enter') {
-					goToSearch(search);
-				} else {
-					debouncedSearch(event);
-				}
-			}}
-		/>
+	<div class="search">
+		<div class="field large prefix" style="width: 600px;">
+			<i class="front" tabindex="-1">search</i>
+			<input
+				tabindex="0"
+				placeholder={$_('searchPlaceholder')}
+				type="text"
+				id="search"
+				autofocus
+				required
+				bind:value={search}
+				onkeyup={(event) => {
+					if (event.key === 'Enter') {
+						goToSearch(search);
+					} else {
+						debouncedSearch(event);
+					}
+				}}
+			/>
+		</div>
+		<ul class="list border no-space" style="width: 600px;">
+			{#if $interfaceSearchSuggestionsStore}
+				{#each suggestionsForSearch as suggestion, index (index)}
+					<li>
+						<button
+							tabindex="0"
+							onclick={() => {
+								goToSearch(suggestion);
+							}}
+							class="border"
+						>
+							<div>{suggestion}</div>
+						</button>
+					</li>
+				{/each}
+			{/if}
+
+			{#if !suggestionsForSearch.length && $interfaceSearchHistoryEnabled}
+				{#each $searchHistoryStore as history (history)}
+					<li>
+						<button
+							tabindex="0"
+							onclick={() => {
+								goToSearch(history);
+							}}
+							class="border"
+						>
+							<div>{history}</div>
+						</button>
+					</li>
+				{/each}
+			{/if}
+		</ul>
 	</div>
-	<ul class="list border no-space" style="width: 600px;">
-		{#if $interfaceSearchSuggestionsStore}
-			{#each suggestionsForSearch as suggestion, index (index)}
-				<li>
-					<button
-						tabindex="0"
-						onclick={() => {
-							goToSearch(suggestion);
-						}}
-						class="border"
-					>
-						<div>{suggestion}</div>
-					</button>
-				</li>
-			{/each}
-		{/if}
-
-		{#if !suggestionsForSearch.length && $interfaceSearchHistoryEnabled}
-			{#each $searchHistoryStore as history (history)}
-				<li>
-					<button
-						tabindex="0"
-						onclick={() => {
-							goToSearch(history);
-						}}
-						class="border"
-					>
-						<div>{history}</div>
-					</button>
-				</li>
-			{/each}
-		{/if}
-	</ul>
-</div>
+{/if}
 
 <style>
 	.search {

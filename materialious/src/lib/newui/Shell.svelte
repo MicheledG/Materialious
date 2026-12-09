@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import History from '@lucide/svelte/icons/history';
 	import House from '@lucide/svelte/icons/house';
 	import ListVideo from '@lucide/svelte/icons/list-video';
@@ -11,7 +12,6 @@
 	import { resolve } from '$app/paths';
 	import { resolvePath } from '#lib/paths';
 	import { _ } from '#lib/i18n/index';
-	import { goToSearch } from '#lib/search';
 	import type { Pages } from '#lib/navPages';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
@@ -22,6 +22,7 @@
 	import ProfileAvatar from './ProfileAvatar.svelte';
 	import ProfileMenu from './ProfileMenu.svelte';
 	import ProfilePicker from './ProfilePicker.svelte';
+	import SearchDialog from './SearchDialog.svelte';
 	import { currentId, GUEST_PROFILE_ID, pickerRows, type Book } from './book';
 	import { loadSubscribedChannels, subscribedChannels } from './channels';
 	import { pickerWanted, pinsStore } from './state';
@@ -49,7 +50,9 @@
 	}: Props = $props();
 
 	let pickerOpen = $state(false);
-	let query = $state('');
+	let searchOpen = $state(false);
+	// Same breakpoint as Tailwind's `md` (48rem): top bar and bottom nav below it.
+	const compact = new MediaQuery('max-width: 47.99rem');
 	// Open at 80rem (1280 px at default text size) and wider, icons only below.
 	let sidebarOpen = $state(window.matchMedia('(min-width: 80rem)').matches);
 
@@ -84,11 +87,6 @@
 		const target = resolvePath(href);
 		const path = page.url.pathname;
 		return href === '/' ? path === target : path === target || path.startsWith(`${target}/`);
-	}
-
-	function submitSearch(event: Event) {
-		event.preventDefault();
-		if (query.trim()) goToSearch(query.trim());
 	}
 
 	$effect(() => {
@@ -177,24 +175,31 @@
 	<Sidebar.Inset class="min-w-0">
 		{#if !chromeHidden}
 			<div class="flex h-14 shrink-0 items-center gap-2 border-b px-3">
-				<Sidebar.Trigger class="hidden md:inline-flex" />
-				<Separator
-					orientation="vertical"
-					class="hidden data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center md:block"
-				/>
-				<a href={resolvePath(homeHref)} aria-label="Materialious" class="md:hidden">
-					<MarkLogo size={28} />
-				</a>
-				<form class="mx-auto hidden w-full max-w-xl md:block" onsubmit={submitSearch} role="search">
-					<Input
-						type="search"
-						bind:value={query}
-						placeholder={$_('searchPlaceholder')}
-						aria-label={$_('newUi.search')}
+				{#if compact.current}
+					<a href={resolvePath(homeHref)} aria-label="Materialious">
+						<MarkLogo size={28} />
+					</a>
+				{:else}
+					<Sidebar.Trigger />
+					<Separator
+						orientation="vertical"
+						class="data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
 					/>
-				</form>
-				<div class="ms-auto md:ms-0">
-					<ProfileMenu {accountLoggedIn} {onLogin} trigger={avatarTrigger} />
+					<div class="mx-auto w-full max-w-xl">
+						<Input
+							type="search"
+							readonly
+							placeholder={$_('searchPlaceholder')}
+							aria-label={$_('newUi.search')}
+							onfocus={() => (searchOpen = true)}
+							onclick={() => (searchOpen = true)}
+						/>
+					</div>
+				{/if}
+				<div class="ms-auto">
+					{#if !compact.current}
+						<ProfileMenu {accountLoggedIn} {onLogin} trigger={avatarTrigger} />
+					{/if}
 				</div>
 			</div>
 		{/if}
@@ -205,9 +210,9 @@
 			</div>
 		</div>
 
-		{#if !chromeHidden}
+		{#if !chromeHidden && compact.current}
 			<div
-				class="flex shrink-0 justify-around border-t md:hidden"
+				class="flex shrink-0 justify-around border-t"
 				role="navigation"
 				aria-label={$_('newUi.menu')}
 			>
@@ -236,6 +241,8 @@
 		<span class="sr-only min-[22rem]:not-sr-only">{$_('newUi.you')}</span>
 	</Button>
 {/snippet}
+
+<SearchDialog bind:open={searchOpen} />
 
 {#if pickerOpen}
 	<ProfilePicker onclose={() => (pickerOpen = false)} />
