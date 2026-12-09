@@ -682,8 +682,19 @@
 	function reportPlaybackError(source: PlaybackErrorSource, error: unknown) {
 		if (isDestroyed || embed || (localFallbackInProgress && source === 'invidious')) return;
 		if (source === 'sabr') {
-			const code = error instanceof shaka.util.Error ? error.code : undefined;
-			console.error('[Player] SABR playback failed', { code });
+			const detail =
+				error instanceof shaka.util.Error
+					? {
+							code: error.code,
+							category: error.category,
+							// The request or the codec the failure names; no URL is logged.
+							data: error.data?.filter((item: unknown) => typeof item !== 'string')
+						}
+					: {
+							name: (error as Error | undefined)?.name,
+							message: (error as Error | undefined)?.message
+						};
+			console.error('[Player] SABR playback failed', detail);
 		} else {
 			console.error(`[Player] ${source} playback failed:`, error);
 		}

@@ -20,8 +20,9 @@ import { removeUnsupportedSabrFormats } from '#lib/player/sabr/formats';
 import { fetchPlayerResponseWithRetry } from '#lib/player/sabr/playerResponseRetry';
 import { badgesOf, overlaysOf, recommendationsOf } from './lockup';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
+import { evalPlayerScript } from './lowerScript';
 
-Platform.shim.eval = async (data: Types.BuildScriptResult) => new Function(data.output)();
+Platform.shim.eval = async (data: Types.BuildScriptResult) => evalPlayerScript(data.output);
 
 export interface VideoIntermediate {
 	innertube: Innertube;

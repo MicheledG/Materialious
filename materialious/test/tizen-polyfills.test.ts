@@ -16,7 +16,7 @@ function chromium69() {
 		context
 	);
 	vm.runInContext(
-		`var AbortSignal = {}; var AbortController = function () {};
+		`var AbortSignal = function () {}; var AbortController = function () {};
 		var URL = function (value) { if (value === "bad") throw new TypeError("x"); };`,
 		context
 	);
@@ -36,6 +36,8 @@ test('the polyfills define what Chromium 69 lacks', () => {
 		'functionobject'
 	);
 	assert.equal(run('Array.from("a1b2".matchAll(/\\d/g)).length'), 2);
+	assert.throws(() => run('AbortSignal.prototype.throwIfAborted.call({ aborted: true, reason: new Error("r") })'));
+	assert.equal(run('AbortSignal.prototype.throwIfAborted.call({ aborted: false })'), undefined);
 	assert.equal(run('URL.canParse("bad")'), false);
 	assert.equal(run('URL.canParse("ok")'), true);
 });

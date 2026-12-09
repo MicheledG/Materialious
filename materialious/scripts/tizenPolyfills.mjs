@@ -174,6 +174,9 @@ if (typeof FinalizationRegistry === 'undefined') {
 	});
 }
 if (typeof AbortSignal !== 'undefined') {
+	define(AbortSignal.prototype, 'throwIfAborted', function () {
+		if (this.aborted) throw this.reason || new DOMException('The operation was aborted.', 'AbortError');
+	});
 	define(AbortSignal, 'any', (signals) => {
 		const controller = new AbortController();
 		for (const signal of signals) {
