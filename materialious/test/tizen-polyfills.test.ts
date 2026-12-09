@@ -36,7 +36,9 @@ test('the polyfills define what Chromium 69 lacks', () => {
 		'functionobject'
 	);
 	assert.equal(run('Array.from("a1b2".matchAll(/\\d/g)).length'), 2);
-	assert.throws(() => run('AbortSignal.prototype.throwIfAborted.call({ aborted: true, reason: new Error("r") })'));
+	assert.throws(() =>
+		run('AbortSignal.prototype.throwIfAborted.call({ aborted: true, reason: new Error("r") })')
+	);
 	assert.equal(run('AbortSignal.prototype.throwIfAborted.call({ aborted: false })'), undefined);
 	assert.equal(run('URL.canParse("bad")'), false);
 	assert.equal(run('URL.canParse("ok")'), true);

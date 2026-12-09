@@ -82,7 +82,7 @@
 
 <nav class="author">
 	<a class="author-link" href={resolveChannelPath(channel.authorId)}>
-		<nav class="author-link-inner" style="gap: 0.5em;">
+		<nav class="author-link-inner">
 			<img class="circle" {...avatar.image} alt="Channel profile" />
 			<button
 				class="circle small secondary-container"
@@ -138,6 +138,10 @@
 </nav>
 
 <style>
+	nav.author-link-inner {
+		gap: 0.5em;
+	}
+
 	/* BeerCSS gives nav children `flex: none`, so on narrow screens the row
 	   overflows and pushes the subscribe/favourite buttons off-screen. Let the
 	   channel name and subscriber count shrink (with an ellipsis) instead. */

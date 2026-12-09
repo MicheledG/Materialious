@@ -126,7 +126,8 @@ export function lowerScript(source: string): string {
 	}
 
 	const inner = (program.body as Node[])[0];
-	const fn = (inner.expression as Node).type === 'FunctionExpression' ? (inner.expression as Node) : inner;
+	const fn =
+		(inner.expression as Node).type === 'FunctionExpression' ? (inner.expression as Node) : inner;
 	const fnBody = fn.body as Node;
 	const statements = (fnBody.body as Node[]).map((statement) => render(statement)).join('\n');
 	return `${temps.length ? `var ${temps.join(',')};` : ''}${statements}`;

@@ -212,7 +212,7 @@
 				{$_('quickConnect.expiresIn', { seconds: remainingSeconds })}
 			</p>
 
-			<nav class="no-space no-margin" style="gap: 1em;">
+			<nav class="no-space no-margin qc-actions">
 				{#if phase === 'awaiting-send'}
 					<button class="primary" onclick={send}>
 						<i>send</i>
@@ -238,6 +238,10 @@
 {/if}
 
 <style>
+	nav.qc-actions {
+		gap: 1em;
+	}
+
 	.quick-connect-tv {
 		flex-wrap: nowrap;
 		padding: 0;

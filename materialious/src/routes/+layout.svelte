@@ -212,6 +212,23 @@
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 	{@html webManifestLink}
 
+	{#if isTizenTv()}
+		<style>
+			/* A TV can crop the outer 5% of the picture and is read from 3 m away. */
+			html {
+				font-size: 20px;
+			}
+
+			nav.left {
+				padding: 27px 24px 27px 48px;
+			}
+
+			main.root {
+				padding: 27px 48px 27px 8px;
+			}
+		</style>
+	{/if}
+
 	{#if isAndroidTv()}
 		<style>
 			:not(.item-select):focus {

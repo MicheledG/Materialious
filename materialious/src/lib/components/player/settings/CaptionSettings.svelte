@@ -245,10 +245,10 @@
 			</span>
 		</div>
 
-		<nav class="vertical" style="gap: 16px;">
+		<nav class="vertical cc-stack">
 			<div>
 				<span class="no-margin cc-label">{$_('player.controls.fontSize')}</span>
-				<nav class="no-wrap cc-segmented no-margin" style="gap: 4px;">
+				<nav class="no-wrap cc-segmented no-margin">
 					{#each sizeOptions as opt (opt)}
 						<button
 							class="small"
@@ -276,7 +276,7 @@
 
 			<div>
 				<span class="no-margin cc-label">{$_('player.controls.alignment')}</span>
-				<nav class="no-wrap cc-segmented no-margin" style="gap: 4px;">
+				<nav class="no-wrap cc-segmented no-margin">
 					{#each alignmentOptions as opt (opt)}
 						<button
 							class="small"
@@ -355,7 +355,7 @@
 
 			<div>
 				<span class="no-margin cc-label">{$_('player.controls.textShadow')}</span>
-				<nav class="no-wrap cc-segmented no-margin" style="gap: 4px;">
+				<nav class="no-wrap cc-segmented no-margin">
 					{#each textShadowOptions as opt (opt)}
 						<button
 							class="small"
@@ -370,7 +370,7 @@
 
 			<div>
 				<span class="no-margin cc-label">{$_('player.controls.subtitleOffset')}</span>
-				<nav class="no-wrap no-margin" style="gap: 8px;align-items:center;">
+				<nav class="no-wrap no-margin cc-inline">
 					<button
 						class="small surface-container-highest"
 						aria-label="Decrease subtitle delay"
@@ -414,6 +414,20 @@
 </dialog>
 
 <style>
+	nav.cc-stack {
+		flex-direction: column;
+		gap: 16px;
+	}
+
+	nav.cc-segmented {
+		gap: 4px;
+	}
+
+	nav.cc-inline {
+		gap: 8px;
+		align-items: center;
+	}
+
 	.cc-dialog {
 		width: min(400px, calc(100vw - 24px));
 		border-radius: 16px;

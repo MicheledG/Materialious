@@ -27,8 +27,12 @@ test('lowered output parses without ES2020 syntax', () => {
 	assert.ok(!out.includes('?.') && !out.includes('??'));
 });
 
-test('real player script lowers when available', { skip: !existsSync('/tmp/night3/player/out.js') }, () => {
-	const src = readFileSync('/tmp/night3/player/out.js', 'utf8');
-	const out = lowerScript(src);
-	assert.doesNotThrow(() => new Function(out));
-});
+test(
+	'real player script lowers when available',
+	{ skip: !existsSync('/tmp/night3/player/out.js') },
+	() => {
+		const src = readFileSync('/tmp/night3/player/out.js', 'utf8');
+		const out = lowerScript(src);
+		assert.doesNotThrow(() => new Function(out));
+	}
+);
