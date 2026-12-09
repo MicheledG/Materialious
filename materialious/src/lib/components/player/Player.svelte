@@ -47,10 +47,12 @@
 	import {
 		goToNextVideo,
 		goToPreviousVideo,
+		playerDoubleTapSeek,
 		restoreDefaultLanguage,
 		restoreQualityPreference,
 		toggleSubtitles
 	} from '#lib/player/index';
+	import { seekTarget } from '#lib/player/gestures';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
 	import {
@@ -1896,6 +1898,33 @@
 			}
 		}
 
+		// YouTube desktop: J and L jump ten seconds.
+		if (!isAndroidTv()) {
+			Mousetrap.bind('j', () => {
+				if (!playerElement) return;
+				playerElement.currentTime = seekTarget(
+					playerElement.currentTime,
+					'left',
+					playerDoubleTapSeek,
+					playerMaxKnownTime
+				);
+				showPlayerUI();
+				return false;
+			});
+
+			Mousetrap.bind('l', () => {
+				if (!playerElement) return;
+				playerElement.currentTime = seekTarget(
+					playerElement.currentTime,
+					'right',
+					playerDoubleTapSeek,
+					playerMaxKnownTime
+				);
+				showPlayerUI();
+				return false;
+			});
+		}
+
 		Mousetrap.bind($keybindStore.togglePlay, () => {
 			if (!playerElement) return;
 
@@ -2089,6 +2118,7 @@
 
 		if (!isAndroidTv()) {
 			Mousetrap.unbind($keybindStore.skipSponsor);
+			Mousetrap.unbind(['j', 'l']);
 		}
 
 		if (watchProgressInterval) clearInterval(watchProgressInterval);
@@ -2211,7 +2241,9 @@
 		{#if !playerIsPip && !isAndroidPictureInPicture && !audioOnly}
 			<TouchControls
 				{playerElement}
+				{showControls}
 				{showPlayerUI}
+				{hidePlayerUI}
 				{toggleVideoPlaybackStatus}
 				{toggleFullscreen}
 				bind:playerInitalInteract

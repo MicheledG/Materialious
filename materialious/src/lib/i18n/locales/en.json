@@ -220,6 +220,10 @@
 		"watchOnYouTube": "Watch on YouTube",
 		"youtubeEmbedUnavailable": "The embedded YouTube player could not play this video.",
 		"retrying": "Retrying…",
+		"gestures": {
+			"seconds": "{{count}} seconds",
+			"speed": "Playing at {{rate}}x speed"
+		},
 		"controls": {
 			"hideUI": "Hide controls",
 			"playbackControls": "Playback controls",
