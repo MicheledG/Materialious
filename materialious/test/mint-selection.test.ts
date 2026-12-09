@@ -8,10 +8,10 @@ import {
 	parseMinterPreference
 } from '../src/lib/web/youtube/mintSelection.ts';
 
-test('a page that can run BotGuard tries it first and the backend second', () => {
+test('the backend mints first and the page runs BotGuard only when it cannot', () => {
 	assert.deepEqual(mintOrder({ preference: 'auto', browserSupported: true }), [
-		'browser',
-		'server'
+		'server',
+		'browser'
 	]);
 });
 
@@ -32,43 +32,43 @@ test('the stored preference is read strictly', () => {
 	assert.equal(parseMinterPreference(null), 'auto');
 });
 
-test('a failed browser mint falls back to the backend', async () => {
+test('a failed backend mint falls back to the page', async () => {
 	const failures: string[] = [];
 	const result = await mintWithFallback(
-		['browser', 'server'],
+		['server', 'browser'],
 		{
-			browser: async () => {
-				throw new Error('vm failed');
+			server: async () => {
+				throw new Error('backend down');
 			},
-			server: async () => 'server-token'
+			browser: async () => 'browser-token'
 		},
 		(kind) => failures.push(kind)
 	);
-	assert.deepEqual(result, { token: 'server-token', kind: 'server' });
-	assert.deepEqual(failures, ['browser']);
+	assert.deepEqual(result, { token: 'browser-token', kind: 'browser' });
+	assert.deepEqual(failures, ['server']);
 });
 
-test('the backend is not asked when the browser mint works', async () => {
-	let serverCalls = 0;
-	const result = await mintWithFallback(['browser', 'server'], {
-		browser: async () => 'browser-token',
-		server: async () => {
-			serverCalls++;
-			return 'server-token';
+test('the page is not asked when the backend mint works', async () => {
+	let browserCalls = 0;
+	const result = await mintWithFallback(['server', 'browser'], {
+		server: async () => 'server-token',
+		browser: async () => {
+			browserCalls++;
+			return 'browser-token';
 		}
 	});
-	assert.equal(result.kind, 'browser');
-	assert.equal(serverCalls, 0);
+	assert.equal(result.kind, 'server');
+	assert.equal(browserCalls, 0);
 });
 
 test('an empty token counts as a failure and the last error is thrown', async () => {
 	await assert.rejects(
-		mintWithFallback(['browser', 'server'], {
-			browser: async () => '',
-			server: async () => {
-				throw new Error('backend down');
+		mintWithFallback(['server', 'browser'], {
+			server: async () => '',
+			browser: async () => {
+				throw new Error('vm failed');
 			}
 		}),
-		/backend down/
+		/vm failed/
 	);
 });

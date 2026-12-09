@@ -248,8 +248,8 @@ export async function mintPoTokenForVideo(
 			platformMinter = androidPoTokenMinter;
 			break;
 		default:
-			// The page's own BotGuard first, the backend's JSDOM mint when it
-			// cannot run or fails (src/lib/web/youtube/mintSelection.ts).
+			// The backend's JSDOM mint first, the page's own BotGuard when it
+			// fails (src/lib/web/youtube/mintSelection.ts).
 			platformMinter = async (requestKey, binding, refresh) => {
 				const order = mintOrder({
 					preference: parseMinterPreference(safeLocalStorage('poTokenMinter')),

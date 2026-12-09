@@ -1,9 +1,13 @@
 // Which minter a web page tries, and in which order. Pure, so it is unit
 // tested with `node --test` (test/mint-selection.test.ts).
 //
-// The page's own BotGuard VM comes first where the page can run one, with the
-// backend's JSDOM mint as the fallback; a platform that cannot (an old TV
-// engine) goes straight to the backend.
+// The backend's JSDOM mint comes first, the page's own BotGuard VM is the
+// fallback when the backend cannot mint (and a pinned choice for measuring):
+// measured against the live instance (docs/FORK.md, "Playback token"), a
+// token the browser's VM minted was left pending (stream protection status 2)
+// in every session where the backend's token was accepted (status 1). A
+// platform that cannot run BotGuard in the page (an old TV engine) only has
+// the backend.
 
 export type MinterKind = 'browser' | 'server';
 
@@ -21,7 +25,7 @@ export function mintOrder(options: {
 	if (options.preference === 'server') return ['server'];
 	if (!options.browserSupported) return ['server'];
 	if (options.preference === 'browser') return ['browser'];
-	return ['browser', 'server'];
+	return ['server', 'browser'];
 }
 
 /**
