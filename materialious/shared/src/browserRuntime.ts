@@ -10,6 +10,44 @@ import {
 	type PoTokenMintDiagnostics
 } from './poToken.js';
 
+// BotGuard reads the process's time zone (`Date`, `Intl`), not the DOM's. A
+// server in a container runs in UTC, and tokens minted there were measured to
+// be left pending by YouTube (stream protection status 2, media for about a
+// minute only) while the same mint under any other zone was accepted at once.
+// A mint under UTC therefore runs under this zone, for as long as it takes.
+const UTC_ZONE_NAMES = /^(UTC|Etc\/UTC|Etc\/GMT|GMT|Z|Etc\/Universal|Universal|Etc\/Zulu|Zulu)$/i;
+const DEFAULT_MINT_TIME_ZONE = 'Europe/Rome';
+
+/**
+ * The zone a mint should run under, or undefined when the process's own zone
+ * is not UTC. `PO_TOKEN_TIME_ZONE` names the zone to use instead of the
+ * default; `none` leaves the process's zone alone.
+ */
+export function mintTimeZone(
+	current: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
+	configured: string | undefined = typeof process !== 'undefined'
+		? process.env.PO_TOKEN_TIME_ZONE
+		: undefined
+): string | undefined {
+	if (configured === 'none') return undefined;
+	if (!UTC_ZONE_NAMES.test(current)) return undefined;
+	return configured || DEFAULT_MINT_TIME_ZONE;
+}
+
+async function withMintTimeZone<T>(run: () => Promise<T>): Promise<T> {
+	if (typeof process === 'undefined' || !process.env) return run();
+	const zone = mintTimeZone();
+	if (!zone) return run();
+	const previous = process.env.TZ;
+	process.env.TZ = zone;
+	try {
+		return await run();
+	} finally {
+		if (previous === undefined) delete process.env.TZ;
+		else process.env.TZ = previous;
+	}
+}
+
 /** The parts of a JSDOM instance the runtime needs. */
 export interface BrowserDom {
 	window: {
@@ -106,7 +144,7 @@ export function assertBrowserRuntime(dom: BrowserDom, userAgent: string): void {
  * so the whole mint holds the BotGuard lock.
  */
 export function mintPoTokenInDom(options: BrowserMintOptions): Promise<string> {
-	return withBotGuardLock(() => runMint(options));
+	return withBotGuardLock(() => withMintTimeZone(() => runMint(options)));
 }
 
 async function runMint({
