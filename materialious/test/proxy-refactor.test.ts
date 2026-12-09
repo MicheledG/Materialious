@@ -200,30 +200,39 @@ test('the instance cookie the page also holds never reaches YouTube', () => {
 	);
 });
 
-test("BotGuard's calls carry the page's own user agent, every other call the proxy's", () => {
+test("BotGuard's calls carry the page's own user agent and origin, every other call the proxy's", () => {
 	const request = new Request('https://x.example.org/', {
-		headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0' }
+		headers: {
+			'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0',
+			origin: 'https://yt.example.org'
+		}
 	});
 	const guard = upstreamRequestHeaders(
 		request,
 		new URL('https://www.youtube.com/api/jnn/v1/GenerateIT')
 	);
 	assert.equal(guard.get('user-agent'), 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0');
+	assert.equal(guard.get('origin'), 'https://yt.example.org');
 
 	for (const target of [
 		'https://www.youtube.com/youtubei/v1/player',
 		'https://rr1---sn-x.googlevideo.com/videoplayback',
 		'https://www.youtube.com.example.org/api/jnn/v1/GenerateIT'
 	]) {
-		const headers = upstreamRequestHeaders(request, new URL(target));
+		const url = new URL(target);
+		const headers = upstreamRequestHeaders(request, url);
 		assert.notEqual(headers.get('user-agent'), 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0');
 		assert.ok((headers.get('user-agent') ?? '').length > 0);
+		assert.equal(headers.get('origin'), url.origin);
 	}
 
-	// A page that sends none still gets the proxy's.
-	const bare = upstreamRequestHeaders(
+	// A page that sends none gets the proxy's agent and no origin on BotGuard's.
+	for (const page of [
 		new Request('https://x.example.org/'),
-		new URL('https://www.youtube.com/api/jnn/v1/Create')
-	);
-	assert.ok((bare.get('user-agent') ?? '').length > 0);
+		new Request('https://x.example.org/', { headers: { origin: 'null' } })
+	]) {
+		const bare = upstreamRequestHeaders(page, new URL('https://www.youtube.com/api/jnn/v1/Create'));
+		assert.ok((bare.get('user-agent') ?? '').length > 0);
+		assert.equal(bare.get('origin'), null);
+	}
 });

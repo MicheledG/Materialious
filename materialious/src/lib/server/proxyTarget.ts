@@ -256,11 +256,17 @@ function isBotGuardTarget(target: URL): boolean {
 export function upstreamRequestHeaders(request: Request, target: URL): Headers {
 	const requestHeaders = forwardedHeaders(request.headers);
 	requestHeaders.set('origin', target.origin);
-	// BotGuard's integrity-token call is answered with no token when the user
-	// agent of the request is not the one the VM in the page read from its own
-	// navigator, so a page that mints in its own VM is asked for under its own.
-	const pageAgent = isBotGuardTarget(target) ? request.headers.get('user-agent') : null;
-	requestHeaders.set('user-agent', pageAgent || USER_AGENT);
+	// BotGuard issues a challenge for the page that asked for it: a page that
+	// mints in its own VM is asked for under its own user agent and origin. A
+	// challenge asked for under another origin than the integrity token is
+	// then requested from is answered with a null integrity token.
+	const guard = isBotGuardTarget(target);
+	requestHeaders.set('user-agent', (guard && request.headers.get('user-agent')) || USER_AGENT);
+	if (guard) {
+		const pageOrigin = request.headers.get('origin');
+		if (pageOrigin && pageOrigin !== 'null') requestHeaders.set('origin', pageOrigin);
+		else requestHeaders.delete('origin');
+	}
 
 	// Google is the only upstream ever given a cookie of the page's, and only
 	// the cookies of a YouTube session: the page also holds this instance's
