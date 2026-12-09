@@ -65,6 +65,13 @@
 		}
 	});
 
+	let ContentArea = $state<typeof import('#lib/newui/ContentArea.svelte').default | null>(null);
+	$effect(() => {
+		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !ContentArea) {
+			void import('#lib/newui/ContentArea.svelte').then((module) => (ContentArea = module.default));
+		}
+	});
+
 	const ownBackendStore = derived([materialiousBackendStore, configBackendCache], () =>
 		isOwnBackend()
 	);
@@ -424,7 +431,7 @@
 <svelte:window onkeydown={recoverLostFocus} />
 
 {#if $newInterfaceActive}
-	{#if Shell}
+	{#if Shell && ContentArea}
 		<Shell
 			content={mainContent}
 			{dialogs}
@@ -758,73 +765,97 @@
 		class:full-window-main={$playerIsInWindowFullscreen}
 		class:android-pip-main={isAndroidPictureInPicture}
 	>
-		{#if $playerLoadingStore && !$playerState}
-			<div class="grid">
-				<div
-					class:pip={playerIsPip}
-					class:s12={!playerIsPip}
-					class:m12={!playerIsPip}
-					class:l12={($playerTheatreModeIsActive || $playerIsInWindowFullscreen) && !playerIsPip}
-					class:l9={!$playerTheatreModeIsActive && !$playerIsInWindowFullscreen && !playerIsPip}
-				>
-					<div class="pip-info">
-						<div class="player" bind:this={playerPlaceholderArea}>
-							<div class="player-placeholder">
-								<progress class="circle large indeterminate"></progress>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		{/if}
-		{#if $playerState?.data}
-			{@const activePlayer = $playerState}
-			<div class="grid">
-				<div
-					class:pip={playerIsPip}
-					class:s12={!playerIsPip}
-					class:m12={!playerIsPip}
-					class:l12={($playerTheatreModeIsActive || $playerIsInWindowFullscreen) && !playerIsPip}
-					class:l9={!$playerTheatreModeIsActive && !$playerIsInWindowFullscreen && !playerIsPip}
-				>
-					<div class="pip-info">
-						<div class="player" bind:this={playerActiveArea}>
-							{#key activePlayer.data.video.videoId}
-								<Player data={activePlayer.data} {playerIsPip} {isAndroidPictureInPicture} />
-							{/key}
-							{#if playerIsPip}
-								<a
-									class="pip-video-link"
-									href={resolveWatchPath(
-										activePlayer.data.video.videoId,
-										activePlayer.data.playlistId ?? undefined
-									)}
-									aria-label={activePlayer.data.video.title}
-								></a>
-							{/if}
-						</div>
-						{#if playerIsPip}
-							<div class="pip-details">
-								<PlayerPip {activePlayer} />
-							</div>
-						{/if}
-					</div>
-				</div>
-			</div>
-		{/if}
-
-		<!-- The picture-in-picture window shows the player and nothing else. -->
-		{#if !isAndroidPictureInPicture}
-			{#await navigating.complete}
-				<PageLoading />
-				<!-- eslint-disable-next-line  @typescript-eslint/no-unused-vars -->
-			{:then _}
-				{@render children?.()}
-			{/await}
-
-			<Toast />
+		{#if $newInterfaceActive && ContentArea}
+			<ContentArea>{@render mainBody()}</ContentArea>
+		{:else}
+			{@render mainBody()}
 		{/if}
 	</main>
+{/snippet}
+
+{#snippet mainBody()}
+	{#if $playerLoadingStore && !$playerState}
+		<div
+			class:grid={!$newInterfaceActive}
+			data-newui-player={$newInterfaceActive && !playerIsPip ? '' : undefined}
+		>
+			<div
+				class:pip={playerIsPip}
+				class:s12={!playerIsPip && !$newInterfaceActive}
+				class:m12={!playerIsPip && !$newInterfaceActive}
+				class:l12={($playerTheatreModeIsActive || $playerIsInWindowFullscreen) &&
+					!playerIsPip &&
+					!$newInterfaceActive}
+				class:l9={!$playerTheatreModeIsActive &&
+					!$playerIsInWindowFullscreen &&
+					!playerIsPip &&
+					!$newInterfaceActive}
+			>
+				<div class="pip-info">
+					<div class="player" bind:this={playerPlaceholderArea}>
+						<div class="player-placeholder">
+							<progress class="circle large indeterminate"></progress>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	{/if}
+	{#if $playerState?.data}
+		{@const activePlayer = $playerState}
+		<div
+			class:grid={!$newInterfaceActive}
+			data-newui-player={$newInterfaceActive && !playerIsPip ? '' : undefined}
+		>
+			<div
+				class:pip={playerIsPip}
+				class:s12={!playerIsPip && !$newInterfaceActive}
+				class:m12={!playerIsPip && !$newInterfaceActive}
+				class:l12={($playerTheatreModeIsActive || $playerIsInWindowFullscreen) &&
+					!playerIsPip &&
+					!$newInterfaceActive}
+				class:l9={!$playerTheatreModeIsActive &&
+					!$playerIsInWindowFullscreen &&
+					!playerIsPip &&
+					!$newInterfaceActive}
+			>
+				<div class="pip-info">
+					<div class="player" bind:this={playerActiveArea}>
+						{#key activePlayer.data.video.videoId}
+							<Player data={activePlayer.data} {playerIsPip} {isAndroidPictureInPicture} />
+						{/key}
+						{#if playerIsPip}
+							<a
+								class="pip-video-link"
+								href={resolveWatchPath(
+									activePlayer.data.video.videoId,
+									activePlayer.data.playlistId ?? undefined
+								)}
+								aria-label={activePlayer.data.video.title}
+							></a>
+						{/if}
+					</div>
+					{#if playerIsPip}
+						<div class="pip-details">
+							<PlayerPip {activePlayer} />
+						</div>
+					{/if}
+				</div>
+			</div>
+		</div>
+	{/if}
+
+	<!-- The picture-in-picture window shows the player and nothing else. -->
+	{#if !isAndroidPictureInPicture}
+		{#await navigating.complete}
+			<PageLoading />
+			<!-- eslint-disable-next-line  @typescript-eslint/no-unused-vars -->
+		{:then _}
+			{@render children?.()}
+		{/await}
+
+		<Toast />
+	{/if}
 {/snippet}
 
 <style>
