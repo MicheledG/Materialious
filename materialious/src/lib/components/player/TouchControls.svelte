@@ -228,7 +228,7 @@
 							<span class="arrows" class:mirrored={seekOverlay.side === 'left'} aria-hidden="true">
 								<i>play_arrow</i><i>play_arrow</i><i>play_arrow</i>
 							</span>
-							<span>{$_('player.gestures.seconds', { values: { count: seekOverlay.total } })}</span>
+							<span>{$_('player.gestures.seconds', { count: seekOverlay.total })}</span>
 						</div>
 					</div>
 				{/key}
@@ -242,8 +242,9 @@
 		{#if holdActive}
 			<div
 				class="speed-pill"
+				class:below-controls={showControls}
 				role="status"
-				aria-label={$_('player.gestures.speed', { values: { rate: HOLD_PLAYBACK_RATE } })}
+				aria-label={$_('player.gestures.speed', { rate: HOLD_PLAYBACK_RATE })}
 			>
 				<i aria-hidden="true">fast_forward</i>
 				<span aria-hidden="true">{HOLD_PLAYBACK_RATE}x</span>
@@ -298,7 +299,7 @@
 
 	.gesture-surface {
 		position: absolute;
-		inset: 0 0 5rem 0;
+		inset: 0;
 		touch-action: pan-y;
 		user-select: none;
 		-webkit-user-select: none;
@@ -308,7 +309,7 @@
 
 	#player-center > .player-status {
 		position: absolute;
-		inset: 0 0 5rem 0;
+		inset: 0;
 		pointer-events: none;
 	}
 
@@ -321,7 +322,7 @@
 		display: flex;
 		justify-content: center;
 		align-items: center;
-		background-color: rgb(255 255 255 / 0.2);
+		background-color: rgb(0 0 0 / 0.4);
 		color: white;
 		pointer-events: none;
 		animation: seek-in 150ms ease-out;
@@ -384,6 +385,7 @@
 		top: 1rem;
 		left: 50%;
 		transform: translateX(-50%);
+		z-index: 3;
 		display: flex;
 		align-items: center;
 		gap: 0.25rem;
@@ -394,6 +396,10 @@
 		font-weight: 500;
 		pointer-events: none;
 		user-select: none;
+	}
+
+	.speed-pill.below-controls {
+		top: 4rem;
 	}
 
 	@keyframes seek-in {
