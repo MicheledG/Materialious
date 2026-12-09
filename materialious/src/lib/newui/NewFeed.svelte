@@ -7,7 +7,7 @@
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as ToggleGroup from '#lib/newui/ui/toggle-group/index.js';
-	import ProfileAvatar from './ProfileAvatar.svelte';
+	import ChannelAvatar from './ChannelAvatar.svelte';
 	import ItemGrid from './ItemGrid.svelte';
 	import { subscribedChannels } from './channels';
 	import { channelsWithNewVideos, feedChips, filterFeed, type FeedChip } from './feedFilter';
@@ -37,8 +37,9 @@
 					class="flex w-16 shrink-0 flex-col items-center gap-1"
 					href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
 				>
-					<ProfileAvatar
+					<ChannelAvatar
 						label={channel.author}
+						channelId={channel.authorId}
 						class={fresh.has(channel.authorId)
 							? 'size-14 ring-primary ring-2 ring-offset-2'
 							: 'size-14'}

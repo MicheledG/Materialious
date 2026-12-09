@@ -19,6 +19,7 @@
 	import { Separator } from '#lib/newui/ui/separator/index.js';
 	import * as Sidebar from '#lib/newui/ui/sidebar/index.js';
 	import MarkLogo from './MarkLogo.svelte';
+	import ChannelAvatar from './ChannelAvatar.svelte';
 	import ProfileAvatar from './ProfileAvatar.svelte';
 	import ProfileMenu from './ProfileMenu.svelte';
 	import ProfilePicker from './ProfilePicker.svelte';
@@ -110,7 +111,7 @@
 	</Button>
 {/snippet}
 
-<Sidebar.Provider bind:open={sidebarOpen} class="h-svh">
+<Sidebar.Provider bind:open={sidebarOpen} class="text-foreground h-svh">
 	{#if !chromeHidden}
 		<Sidebar.Root collapsible="icon">
 			<Sidebar.Header>
@@ -158,7 +159,12 @@
 												{...props}
 												href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
 											>
-												<ProfileAvatar label={channel.author} size="sm" class="-ms-1" />
+												<ChannelAvatar
+													label={channel.author}
+													channelId={channel.authorId}
+													size="sm"
+													class="-ms-1"
+												/>
 												<span>{channel.author}</span>
 											</a>
 										{/snippet}
@@ -205,7 +211,7 @@
 		{/if}
 
 		<div class="h-0 flex-1 overflow-y-auto">
-			<div class="beer-content bg-transparent! min-h-0! p-0!">
+			<div class="beer-content text-foreground bg-transparent! min-h-0! p-0!">
 				{@render content()}
 			</div>
 		</div>

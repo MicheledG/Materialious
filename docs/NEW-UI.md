@@ -57,6 +57,12 @@ Recommendation: option 3 for the TV, with stock shadcn-svelte on web, PWA and AP
 
 The TV shell itself is not built. The spike renders are scratch and not committed.
 
+Three findings from a real synced account, two of them consequences of sharing the page with BeerCSS, found against a real synced account:
+
+- BeerCSS sets `color` on `<body>` from the account theme, and that palette can disagree with the light/dark class (light grey text on the light shadcn theme). Anything that inherits its colour rendered washed out. `Shell` therefore sets `text-foreground` on its root and on the content wrapper.
+- BeerCSS has an unlayered `* { padding: 0 }`. A Tailwind utility on an element that is not inside a `data-slot` (the wrappers in `ContentArea`, which cannot carry one because the revert would reach the legacy player) loses to it unless it is `!important` (`@4xl:p-4!`).
+- Channel avatars (a third change, not an isolation matter): the subscription list has names only. `channels.ts` reads the avatar cache that channel and watch visits fill (`associateAvatar`) and fetches the missing channels one at a time, so `ChannelAvatar` takes a `channelId`.
+
 ## Multi-user
 
 A profile is a Materialious account remembered on this device. What exists already (`src/lib/profiles/`, `src/lib/auth.ts`):

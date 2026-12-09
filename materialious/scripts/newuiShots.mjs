@@ -1,7 +1,7 @@
 // Renders the new interface against a mocked Invidious API and writes PNGs.
 //
 //   node scripts/newuiShots.mjs --base http://127.0.0.1:5197 --out ../design/shots/new-ui \
-//     [--oldui] [--dump <dir>] [--pages feed,search,...] [--viewports phone,w1280,w1600] [--themes dark,light] [--text 100,200]
+//     [--oldui] [--dump <dir>] [--pages feed,search,...] [--viewports phone,w1280,w1600] [--themes dark,light] [--leak] [--text 100,200]
 //
 // Needs a running `vite dev` (the history is seeded through its module graph) and
 // `playwright-core` resolvable from NODE_PATH or this directory. The chromium binary
@@ -563,6 +563,16 @@ async function main() {
 						if (message.type() === 'error')
 							problems.push(`console ${message.text().slice(0, 160)}`);
 					});
+					// --leak: the page-wide text colour BeerCSS gives <body> under a synced account
+					// theme whose palette disagrees with the light/dark class (light grey on light).
+					if (args.leak !== undefined)
+						await page.addInitScript(() => {
+							document.addEventListener('DOMContentLoaded', () => {
+								const style = document.createElement('style');
+								style.textContent = 'body{color:rgb(230,225,230)!important}';
+								document.head.append(style);
+							});
+						});
 					await mockApi(page, unmatched);
 					await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
 					await waitPage(page, 300);
