@@ -1,23 +1,21 @@
 import { Capacitor } from '@capacitor/core';
-import { getMaterialiousAuthHeaders, isFileOrigin } from '#lib/backend';
+import { backendFetch } from '#lib/api/backend/request';
 import { PO_TOKEN_ROUTE } from './poTokenRoute';
 
 /**
- * The backend's PoToken route (`poTokenRoute.ts`). The address is relative on
- * a page with an origin, so it is always the backend that served the page; a
- * `file://` page's relative address is the widget's own, so there it is the
- * configured backend's.
+ * The backend's PoToken route (`poTokenRoute.ts`), on the backend that served
+ * the page or, from a `file://` page, the configured one.
  */
 export async function webPoTokenMinter(
 	requestKey: string,
 	contentBinding: string,
 	forceRefresh = false
 ): Promise<string> {
-	const resp = await fetch(PO_TOKEN_ROUTE, {
+	// A `file://` page has no cookie for the backend to read, and no origin of its
+	// own to put in front of the address: the configured backend's address and
+	// the session's bearer token are what `backendFetch` adds.
+	const resp = await backendFetch(PO_TOKEN_ROUTE, {
 		signal: AbortSignal.timeout(60_000),
-		// A `file://` page has no cookie for the backend to read, and no origin
-		// of its own to send one from.
-		headers: isFileOrigin() ? { ...getMaterialiousAuthHeaders() } : undefined,
 		body: JSON.stringify({
 			requestKey,
 			contextData: contentBinding,
