@@ -740,7 +740,13 @@ export function lowerFlexGap(stylesheet) {
 	});
 }
 
-export function lowerStyles(stylesheet) {
+// beer.css draws `progress.circle` from `attr(value type(<number>))` and an
+// unprefixed `mask-image`, neither of which Chromium 69 reads: it falls back to the
+// full-width bar. A bordered, rotating circle takes its place.
+const CIRCLE_PROGRESS = `progress.circle{-webkit-appearance:none;appearance:none;box-sizing:border-box;width:2.5rem;height:2.5rem;background:none;-webkit-mask-image:none;mask-image:none;border:.2rem solid rgba(128,128,128,.35);border-top-color:currentColor;border-radius:50%;animation:tz-spin 1s linear infinite}progress.circle.small{width:1.5rem;height:1.5rem;border-width:.15rem}progress.circle.large{width:3.5rem;height:3.5rem;border-width:.25rem}progress.circle::-webkit-progress-bar,progress.circle::-webkit-progress-value{background:none}@keyframes tz-spin{to{transform:rotate(360deg)}}`;
+
+export function lowerStyles(input) {
+	const stylesheet = /progress\.circle/.test(input) ? `${input}\n${CIRCLE_PROGRESS}` : input;
 	const simple = lowerSelectorLists(lowerSelectors(stylesheet))
 		.replace(/:focus-visible/g, ':focus')
 		.replace(/(\d)dvh\b/g, '$1vh');

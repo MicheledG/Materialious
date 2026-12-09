@@ -232,3 +232,9 @@ test('an async generator lowered for Chromium 69 still awaits, yields, delegates
 	});
 	assert.equal(await vm.runInContext('failing()', context), 'boom');
 });
+
+test('a stylesheet with circular progress gets a spinner Chromium 69 can draw', () => {
+	const lowered = lowerStyles('progress.circle{inline-size:2.5rem}');
+	assert.match(lowered, /animation:tz-spin 1s linear infinite/);
+	assert.doesNotMatch(lowerStyles('.a{color:red}'), /tz-spin/);
+});
