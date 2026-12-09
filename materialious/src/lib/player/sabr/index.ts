@@ -12,6 +12,7 @@ import { mintPoTokenForVideo } from '#lib/api/youtubejs/video';
 import { PlaybackPoTokenSession } from './poTokenSession';
 import { fetchViaProxy } from '#lib/fetchProxy';
 import { sabrStreamingUrl } from './request';
+import { resetSabrPlaybackState } from './reloadState';
 import { singleFlight } from './singleFlight';
 
 const PLAYER_RELOAD_RETRIES = 3;
@@ -176,6 +177,8 @@ export async function injectSabr(
 		}
 
 		checkActive();
+		// The reloaded playback starts without the old one's cookie and contexts.
+		resetSabrPlaybackState(sabrAdapter);
 		sabrAdapter.setStreamingURL(sabrStreamingUrl(decipheredUrl, clientPlaybackNonce));
 
 		const ustreamerConfig =
