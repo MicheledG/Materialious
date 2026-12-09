@@ -757,7 +757,9 @@
 {/snippet}
 
 {#snippet mainContent()}
-	<main
+	<!-- The new interface's shell is already the page's <main>. -->
+	<svelte:element
+		this={$newInterfaceActive ? 'div' : 'main'}
 		id="main-content"
 		tabindex={isAndroidTv() ? -1 : 0}
 		onfocusin={(event) => (lastMainFocus = event.target as HTMLElement)}
@@ -770,7 +772,7 @@
 		{:else}
 			{@render mainBody()}
 		{/if}
-	</main>
+	</svelte:element>
 {/snippet}
 
 {#snippet mainBody()}
