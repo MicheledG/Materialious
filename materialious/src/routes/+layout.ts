@@ -9,7 +9,6 @@ import '#lib/i18n/index.js';
 import { initI18n } from '#lib/i18n/index';
 import { getPages } from '#lib/navPages';
 import {
-	invidiousAuthStore,
 	invidiousInstanceStore,
 	interfaceDefaultPage,
 	materialiousBackendStore,
@@ -103,7 +102,7 @@ export async function load({ url }) {
 		window.history.length < 3
 	) {
 		for (const page of getPages()) {
-			if (page.href === defaultPage && (!page.requiresAuth || get(invidiousAuthStore))) {
+			if (page.href === defaultPage) {
 				throw redirect(302, resolvePath(defaultPage));
 			}
 		}

@@ -4,6 +4,8 @@ import { isOwnBackend } from './shared';
 import {
 	authTokenStore,
 	backendInUseStore,
+	invidiousAuthStore,
+	invidiousInstanceStore,
 	materialiousBackendStore,
 	rawMasterKeyStore
 } from './store';
@@ -90,4 +92,21 @@ export function isYTBackend(): boolean {
 /** Whether this is the fork's own build (the instance's backend included). */
 function isForkBuild(): boolean {
 	return isOwnBackend()?.builtWithBackend === true;
+}
+
+/**
+ * Whether the account is linked to an Invidious that keeps its subscriptions.
+ *
+ * Playback stays on YouTube.js, but the feed and the subscription list of that
+ * link are the ones the account had before: they are read from, and written to,
+ * Invidious, so a person who subscribed there does not start from an empty list.
+ */
+export function invidiousSubscriptionsLinked(): boolean {
+	const auth = get(invidiousAuthStore);
+	return !!auth?.token && !!(auth.instance || get(invidiousInstanceStore));
+}
+
+/** Whether subscriptions are read from Invidious while playback runs on YouTube.js. */
+export function subscriptionsFromInvidious(): boolean {
+	return isYTBackend() && invidiousSubscriptionsLinked();
 }

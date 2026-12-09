@@ -16,6 +16,16 @@ export function buildPath(path: string): URL {
 	return setLocale(new URL(`${get(invidiousInstanceStore)}/api/v1/${path}`));
 }
 
+/**
+ * The instance of the account's Invidious link, for the calls that go to the link
+ * itself: a device that never typed an instance still has the one the link names.
+ */
+export function buildLinkedPath(path: string): URL {
+	const linked = get(invidiousAuthStore)?.instance;
+	const instance = linked || get(invidiousInstanceStore) || '';
+	return setLocale(new URL(`${instance.replace(/\/$/, '')}/api/v1/${path}`));
+}
+
 export function setLocale(url: URL): URL {
 	const region = normalizeContentRegion(get(interfaceRegionStore));
 	if (region) {
@@ -70,9 +80,13 @@ export async function fetchErrorHandle(response: Response): Promise<Response> {
 	return response;
 }
 
-export function buildAuthHeaders(): { headers: Record<string, string> } {
+export function buildAuthHeaders(linked = false): { headers: Record<string, string> } {
 	const auth = get(invidiousAuthStore);
-	if (auth?.instance && auth.instance !== get(invidiousInstanceStore)?.replace(/\/$/, '')) {
+	if (
+		!linked &&
+		auth?.instance &&
+		auth.instance !== get(invidiousInstanceStore)?.replace(/\/$/, '')
+	) {
 		return { headers: {} };
 	}
 	const authToken = auth?.token ?? '';

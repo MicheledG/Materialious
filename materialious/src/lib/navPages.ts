@@ -1,6 +1,10 @@
 import { _ } from '#lib/i18n/index';
 import { get } from 'svelte/store';
-import { isMaterialiousAccountActive, isYTBackend } from './backend';
+import {
+	invidiousSubscriptionsLinked,
+	isMaterialiousAccountActive,
+	isYTBackend
+} from './backend';
 import { invidiousAuthStore } from './store';
 
 export type Pages = { icon: string; href: string; name: string; requiresAuth: boolean }[];
@@ -41,6 +45,20 @@ export function getPages(): Pages {
 			(get(invidiousAuthStore) && !isYTBackend())
 		);
 	});
+
+	// On the YouTube.js backend the home page is the subscription feed: one entry
+	// says so, once the account has subscriptions to show.
+	if (isYTBackend() && (isMaterialiousAccountActive() || invidiousSubscriptionsLinked())) {
+		pages = [
+			{
+				icon: 'subscriptions',
+				href: '/subscriptions',
+				name: get(_)('pages.subscriptions'),
+				requiresAuth: false
+			},
+			...pages.filter((page) => page.icon !== 'home' && page.href !== '/subscriptions')
+		];
+	}
 
 	return pages;
 }

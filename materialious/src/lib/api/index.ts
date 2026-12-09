@@ -36,7 +36,12 @@ import type {
 } from './model';
 import { commentsSetDefaults, searchSetDefaults, useEngineFallback } from './misc';
 import { getSearchYTjs } from './youtubejs/search';
-import { isMaterialiousAccountActive, isUnrestrictedPlatform, isYTBackend } from '#lib/backend';
+import {
+	isMaterialiousAccountActive,
+	isUnrestrictedPlatform,
+	isYTBackend,
+	subscriptionsFromInvidious
+} from '#lib/backend';
 import { getSearchSuggestionsYTjs } from './youtubejs/searchSuggestions';
 import { getResolveUrlYTjs } from './youtubejs/misc';
 import { getCommentsYTjs } from './youtubejs/comments';
@@ -262,7 +267,7 @@ export async function getFeed(
 	page: number,
 	fetchOptions: RequestInit = {}
 ): Promise<Feed> {
-	if (isYTBackend()) {
+	if (isYTBackend() && !subscriptionsFromInvidious()) {
 		return getFeedYTjs(maxResults, page);
 	}
 
@@ -277,7 +282,7 @@ export async function notificationsMarkAsRead(fetchOptions: RequestInit = {}) {
 }
 
 export async function getSubscriptions(fetchOptions: RequestInit = {}): Promise<Subscription[]> {
-	if (isYTBackend()) {
+	if (isYTBackend() && !subscriptionsFromInvidious()) {
 		if (isMaterialiousAccountActive()) {
 			return (await getSubscriptionsBackend()).map((sub) => {
 				return {
@@ -297,7 +302,7 @@ export async function amSubscribed(
 	authorId: string,
 	fetchOptions: RequestInit = {}
 ): Promise<boolean> {
-	if (isYTBackend()) {
+	if (isYTBackend() && !subscriptionsFromInvidious()) {
 		if (isMaterialiousAccountActive()) {
 			return amSubscribedBackend(authorId);
 		}
@@ -313,7 +318,7 @@ export async function postSubscribe(
 	authorName: string | undefined = undefined,
 	fetchOptions: RequestInit = {}
 ) {
-	if (isYTBackend()) {
+	if (isYTBackend() && !subscriptionsFromInvidious()) {
 		if (isMaterialiousAccountActive()) {
 			return postSubscribeBackend(authorId, authorName);
 		}
@@ -325,7 +330,7 @@ export async function postSubscribe(
 }
 
 export async function deleteUnsubscribe(authorId: string, fetchOptions: RequestInit = {}) {
-	if (isYTBackend()) {
+	if (isYTBackend() && !subscriptionsFromInvidious()) {
 		// deleteUnsubscribeYTjs still should run
 		// as cleans feeds of that channel.
 		if (isMaterialiousAccountActive()) {
