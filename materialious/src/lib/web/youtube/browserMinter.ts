@@ -7,7 +7,7 @@
 // bgutils-js is loaded on demand: a page that never mints in the browser does
 // not carry it.
 
-import { fetchViaProxy, originalFetch } from '#lib/fetchProxy';
+import { fetchViaProxy } from '#lib/fetchProxy';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -36,40 +36,6 @@ export function browserMintSupported(): boolean {
 	);
 }
 
-function isNativeFunction(fn: unknown): boolean {
-	return typeof fn === 'function' && /\[native code\]/.test(Function.prototype.toString.call(fn));
-}
-
-/**
- * Runs `run` with the browser's own `window.fetch` in place. BotGuard reads
- * the page it runs in, and a page whose `fetch` is not native (this app's is
- * the proxy's) is answered by `GenerateIT` with a null integrity token.
- */
-async function withNativeFetch<T>(run: () => Promise<T>): Promise<T> {
-	const current = window.fetch;
-	if (isNativeFunction(current)) return run();
-
-	let native: typeof fetch | undefined = isNativeFunction(originalFetch)
-		? originalFetch
-		: undefined;
-	let frame: HTMLIFrameElement | undefined;
-	if (!native) {
-		frame = document.createElement('iframe');
-		frame.style.display = 'none';
-		document.body.appendChild(frame);
-		native = frame.contentWindow?.fetch;
-	}
-	if (!native) throw new Error('No native fetch to run BotGuard with');
-
-	window.fetch = native;
-	try {
-		return await run();
-	} finally {
-		window.fetch = current;
-		frame?.remove();
-	}
-}
-
 async function mintInPage(requestKey: string, contentBinding: string): Promise<string> {
 	const [{ BotGuardClient, getChallenge }, { WebPoMinter }, { buildURL, getHeaders }] =
 		await Promise.all([
@@ -94,15 +60,14 @@ async function mintInPage(requestKey: string, contentBinding: string): Promise<s
 
 	let client: Awaited<ReturnType<typeof BotGuardClient.create>> | undefined;
 	try {
-		const webPoSignalOutput: Parameters<typeof WebPoMinter.create>[1] = [];
-		const botguardResponse = await withNativeFetch(async () => {
-			client = await BotGuardClient.create({
-				program: challenge.program,
-				globalName: challenge.globalName,
-				globalObject: globalThis
-			});
-			return client.snapshot({ webPoSignalOutput });
+		client = await BotGuardClient.create({
+			program: challenge.program,
+			globalName: challenge.globalName,
+			globalObject: globalThis
 		});
+
+		const webPoSignalOutput: Parameters<typeof WebPoMinter.create>[1] = [];
+		const botguardResponse = await client.snapshot({ webPoSignalOutput });
 		if (!botguardResponse) throw new Error('BotGuard returned an empty snapshot');
 
 		const response = await fetchFunction(buildURL('GenerateIT', true), {
