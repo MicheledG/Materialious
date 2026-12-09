@@ -1,6 +1,7 @@
 import { extractNumber } from '#lib/numbers';
 import { YT, YTNodes } from 'youtubei.js';
 import { getInnertube } from '.';
+import { isEmptyCommentsError } from './continuation';
 import type { Comment, Comments, CommentsOptions, Thumbnail } from '../model';
 
 function invidiousCommentContentSchema(
@@ -86,12 +87,21 @@ async function fetchCommentsWithContinuation(
 	if (comments.continuation) {
 		let currentResults = innerResults;
 		comments.getContinuation = async () => {
-			currentResults = await currentResults.getContinuation();
+			try {
+				currentResults = await currentResults.getContinuation();
+			} catch (error) {
+				if (isEmptyCommentsError(error)) return noComments(videoId);
+				throw error;
+			}
 			return fetchCommentsWithContinuation(videoId, currentResults, options);
 		};
 	}
 
 	return comments;
+}
+
+function noComments(videoId: string): Comments {
+	return { videoId, comments: [], commentCount: 0 };
 }
 
 export async function getCommentsYTjs(
@@ -100,10 +110,16 @@ export async function getCommentsYTjs(
 ): Promise<Comments> {
 	const innertube = await getInnertube();
 
-	const innerResults = await innertube.getComments(
-		videoId,
-		options.sort_by === 'top' ? 'TOP_COMMENTS' : 'NEWEST_FIRST'
-	);
+	let innerResults: YT.Comments;
+	try {
+		innerResults = await innertube.getComments(
+			videoId,
+			options.sort_by === 'top' ? 'TOP_COMMENTS' : 'NEWEST_FIRST'
+		);
+	} catch (error) {
+		if (isEmptyCommentsError(error)) return noComments(videoId);
+		throw error;
+	}
 
 	return fetchCommentsWithContinuation(videoId, innerResults, options);
 }

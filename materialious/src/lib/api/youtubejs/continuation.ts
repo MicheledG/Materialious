@@ -47,3 +47,12 @@ export function collectItems<T>(
 	visit(root, 0);
 	return found;
 }
+
+/**
+ * YouTube.js throws when the response carries no comment section at all —
+ * comments turned off, or a video nobody has commented on yet. That is an
+ * empty list, not a failure.
+ */
+export function isEmptyCommentsError(error: unknown): boolean {
+	return error instanceof Error && /comments page did not have any content/i.test(error.message);
+}

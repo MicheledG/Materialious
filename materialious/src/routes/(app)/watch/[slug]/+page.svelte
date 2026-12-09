@@ -668,7 +668,13 @@
 				</article>
 			{/if}
 
-			{#if comments && comments.comments.length > 0}
+			{#if comments && comments.comments.length === 0}
+				<article class="border">
+					<nav>
+						<div class="max">0 {$_('comments')}</div>
+					</nav>
+				</article>
+			{:else if comments}
 				<article class="border">
 					<details>
 						<summary id="comment-section" class="none bold">
