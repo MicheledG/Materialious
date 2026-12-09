@@ -1,13 +1,13 @@
 // Renders the new interface against a mocked Invidious API and writes PNGs.
 //
 //   node scripts/newuiShots.mjs --base http://127.0.0.1:5197 --out ../design/shots/new-ui \
-//     [--pages feed,search,...] [--viewports phone,w1280,w1600] [--themes dark,light] [--text 100,200]
+//     [--oldui] [--dump <dir>] [--pages feed,search,...] [--viewports phone,w1280,w1600] [--themes dark,light] [--text 100,200]
 //
 // Needs a running `vite dev` (the history is seeded through its module graph) and
 // `playwright-core` resolvable from NODE_PATH or this directory. The chromium binary
 // is read from PLAYWRIGHT_CHROMIUM or the playwright cache.
 import { createRequire } from 'node:module';
-import { mkdirSync, readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -501,7 +501,7 @@ function storageFor() {
 	const entries = {
 		invidiousInstance: serialize(MOCK),
 		authToken: serialize({ username: 'anna', token: 'mock-token', instance: MOCK }),
-		newInterface: serialize(true),
+		newInterface: serialize(args.oldui === undefined),
 		backendInUse: serialize('ivg'),
 		defaultPage: serialize('/subscriptions'),
 		searchSuggestions: serialize(true),
@@ -574,6 +574,10 @@ async function main() {
 						out,
 						`${name}-${viewportName}-${theme}${text === '200' ? '-200' : ''}.png`
 					);
+					if (args.dump) {
+						mkdirSync(args.dump, { recursive: true });
+						writeFileSync(path.join(args.dump, `${name}.html`), await page.evaluate(() => document.body.innerHTML.replace(/\s+/g, ' ')));
+					}
 					await page.screenshot({ path: file });
 					console.log(
 						file.replace(out + '/', ''),
