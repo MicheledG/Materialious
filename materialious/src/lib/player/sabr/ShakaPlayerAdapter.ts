@@ -25,6 +25,11 @@ import {
 	makeResponse
 } from '#lib/player/sabr/helpers';
 import { isProxiedBody, proxiedBody } from '#lib/player/proxiedFetch';
+import { pickFallbackAudioFormat } from '#lib/player/sabr/formats';
+
+function isMimeTypeSupported(mimeType: string): boolean {
+	return typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(mimeType);
+}
 
 /** What a SABR request carries beyond its URL (`sabr/request.ts`). */
 export interface SabrRequestHeaders {
@@ -683,28 +688,35 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 	} {
 		this.checkPlayerStatus();
 
-		const activeVariant = this.player
-			.getVariantTracks()
-			.find(
-				(track) =>
-					getUniqueFormatId(activeFormat) ===
-					(activeFormat.width ? track.originalVideoId : track.originalAudioId)
-			);
-
-		if (!activeVariant) {
-			return { videoFormat: undefined, audioFormat: undefined };
-		}
+		const tracks = this.player.getVariantTracks();
+		const activeVariant = tracks.find(
+			(track) =>
+				getUniqueFormatId(activeFormat) ===
+				(activeFormat.width ? track.originalVideoId : track.originalAudioId)
+		);
 
 		const formatMap = new Map(sabrFormats.map((format) => [getUniqueFormatId(format), format]));
+		const fromVariant = (variant: shaka.extern.Track | undefined) => ({
+			videoFormat: variant?.originalVideoId ? formatMap.get(variant.originalVideoId) : undefined,
+			audioFormat: variant?.originalAudioId ? formatMap.get(variant.originalAudioId) : undefined
+		});
 
-		return {
-			videoFormat: activeVariant.originalVideoId
-				? formatMap.get(activeVariant.originalVideoId)
-				: undefined,
-			audioFormat: activeVariant.originalAudioId
-				? formatMap.get(activeVariant.originalAudioId)
-				: undefined
-		};
+		let { videoFormat, audioFormat } = fromVariant(activeVariant);
+
+		// A request that names no audio format is refused with
+		// `sabr.no_audio_selected`, which stalls playback. When the player holds no
+		// variant for the segment asked for, name the format being fetched, then
+		// the variant on screen, then one this client can play.
+		if (!activeFormat.width) audioFormat ??= activeFormat;
+		else videoFormat ??= activeFormat;
+		if (!audioFormat) {
+			audioFormat = fromVariant(tracks.find((track) => track.active)).audioFormat;
+		}
+		if (!audioFormat) {
+			audioFormat = pickFallbackAudioFormat(sabrFormats, isMimeTypeSupported);
+		}
+
+		return { videoFormat, audioFormat };
 	}
 
 	public registerRequestInterceptor(interceptor: RequestFilter): void {

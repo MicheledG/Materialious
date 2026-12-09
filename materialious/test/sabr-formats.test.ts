@@ -73,3 +73,33 @@ test('after filtering, every SABR format has a unique id', () => {
 	);
 	assert.equal(new Set(ids).size, ids.length);
 });
+
+import { pickFallbackAudioFormat } from '../src/lib/player/sabr/formats.ts';
+
+test('the fallback audio is a format the client can play, not the first one listed', () => {
+	const formats = [
+		{ hasAudio: true, mimeType: 'audio/mp4; codecs="mp4a.40.2"', bitrate: 130000 },
+		{ hasAudio: true, mimeType: 'audio/webm; codecs="opus"', bitrate: 120000 },
+		{ hasAudio: true, mimeType: 'audio/webm; codecs="opus"', bitrate: 150000 },
+		{ hasAudio: false, width: 1280, mimeType: 'video/webm; codecs="vp9"', bitrate: 1 }
+	];
+	const picked = pickFallbackAudioFormat(formats, (mime) => !mime.includes('mp4a'));
+	assert.equal(picked, formats[2]);
+});
+
+test('the fallback audio skips voice boost and falls back to anything when nothing plays', () => {
+	const vb = { hasAudio: true, isVb: true, mimeType: 'audio/webm; codecs="opus"', bitrate: 999 };
+	const plain = { hasAudio: true, mimeType: 'audio/webm; codecs="opus"', bitrate: 50 };
+	assert.equal(
+		pickFallbackAudioFormat([vb, plain], () => true),
+		plain
+	);
+	assert.equal(
+		pickFallbackAudioFormat([plain], () => false),
+		plain
+	);
+	assert.equal(
+		pickFallbackAudioFormat([], () => true),
+		undefined
+	);
+});
