@@ -120,7 +120,7 @@
 	<nav class="center-align">
 		<article class="padding left-align login-card">
 			{#if tokenSupported}
-				<div class="tabs scroll" role="tablist" aria-label={$_('login')}>
+				<div class="tabs login-tabs" role="tablist" aria-label={$_('login')}>
 					<a
 						id="invidious-token-tab"
 						href="#token"
@@ -155,7 +155,7 @@
 
 			{#if method === 'token' && tokenSupported}
 				<div id="invidious-token-login" role="tabpanel" aria-labelledby="invidious-token-tab">
-					<h3>{$_('login')}</h3>
+					<h5>{$_('login')}</h5>
 					<p class="instance">{$invidiousInstanceStore}</p>
 					<nav class="right-align">
 						<button type="button" class="transparent link" onclick={cancel}>{$_('cancel')}</button>
@@ -171,7 +171,7 @@
 					role={tokenSupported ? 'tabpanel' : undefined}
 					aria-labelledby={tokenSupported ? 'invidious-password-tab' : undefined}
 				>
-					<h3>{$_('login')}</h3>
+					<h5>{$_('login')}</h5>
 					<p class="instance">{$invidiousInstanceStore}</p>
 					{#if passwordSupported}
 						<p>{$_('invidiousAuth.registrationWarning')}</p>
@@ -235,6 +235,14 @@
 {/if}
 
 <style>
+	.login-tabs a {
+		flex: 1 1 0;
+		min-width: 0;
+		white-space: normal;
+		text-align: center;
+		line-height: 1.2;
+	}
+
 	.login-card {
 		width: 100%;
 		max-width: 440px;

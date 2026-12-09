@@ -59,7 +59,7 @@
 	{/if}
 </div>
 
-<h4>{$_('contributors')}</h4>
+<h5>{$_('contributors')}</h5>
 
 <div class="grid">
 	{#each ghContributors as contributor (contributor)}

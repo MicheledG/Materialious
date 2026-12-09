@@ -45,7 +45,7 @@
 </article>
 
 {#if $backendInUseStore === 'yt'}
-	<h3>Feed</h3>
+	<h5>Feed</h5>
 	<div class="field label prefix surface-container-highest">
 		<i>view_stream</i>
 		<input
@@ -85,7 +85,7 @@
 		<label for="concurrent">{$_('layout.backendEngine.concurrent')}</label>
 	</div>
 {:else}
-	<h3>{$_('layout.backendEngine.fallbacks')}</h3>
+	<h5>{$_('layout.backendEngine.fallbacks')}</h5>
 	{#each engineFallbacks as fallback (fallback)}
 		<nav class="no-padding">
 			<div class="max">

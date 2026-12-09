@@ -63,7 +63,7 @@
 </script>
 
 {#if ($invidiousAuthStore && $backendInUseStore === 'ivg') || $backendInUseStore === 'yt'}
-	<h3>{$_('pages.subscriptions')}</h3>
+	<h5>{$_('pages.subscriptions')}</h5>
 	<div class="space"></div>
 
 	<div>
@@ -157,7 +157,7 @@
 
 <PlaylistImport />
 
-<h3>{$_('layout.settings')}</h3>
+<h5>{$_('layout.settings')}</h5>
 <div class="space"></div>
 <button
 	class="no-margin surface-container-highest"

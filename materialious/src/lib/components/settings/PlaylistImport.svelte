@@ -196,7 +196,7 @@
 	}
 </script>
 
-<h3>{$_('pages.playlists')}</h3>
+<h5>{$_('pages.playlists')}</h5>
 <p>{$_('playlistImport.supported')}</p>
 
 {#if materialiousAvailable || invidiousAvailable}

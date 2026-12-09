@@ -225,7 +225,7 @@
 	<nav class="center-align">
 		<article class="padding left-align login-card">
 			{#if isOwnBackend()?.quickConnect}
-				<div class="tabs scroll" role="tablist" aria-label={$_('login')}>
+				<div class="tabs login-tabs" role="tablist" aria-label={$_('login')}>
 					<a
 						id="password-login-tab"
 						href="#password"
@@ -261,7 +261,7 @@
 					role={isOwnBackend()?.quickConnect ? 'tabpanel' : undefined}
 					aria-labelledby={isOwnBackend()?.quickConnect ? 'password-login-tab' : undefined}
 				>
-					<h3>{$_(needToRegister ? 'createAccount' : 'login')}</h3>
+					<h5>{$_(needToRegister ? 'createAccount' : 'login')}</h5>
 
 					<form onsubmit={onLogin}>
 						<div
@@ -393,7 +393,7 @@
 				</div>
 			{:else}
 				<div id="quick-connect-login" role="tabpanel" aria-labelledby="quick-connect-login-tab">
-					<h3>{$_('quickConnect.title')}</h3>
+					<h5>{$_('quickConnect.title')}</h5>
 					{#if showsOwnCode}
 						<QuickConnectDisplay onConnected={onQuickConnected} />
 					{:else}
@@ -438,6 +438,14 @@
 {/if}
 
 <style>
+	.login-tabs a {
+		flex: 1 1 0;
+		min-width: 0;
+		white-space: normal;
+		text-align: center;
+		line-height: 1.2;
+	}
+
 	.login-card {
 		width: 100%;
 		max-width: 440px;

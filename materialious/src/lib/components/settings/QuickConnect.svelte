@@ -244,11 +244,21 @@
 
 	.quick-connect-tv {
 		flex-wrap: nowrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0;
 		padding: 0;
 	}
 
 	.quick-connect-tv .field {
+		flex: 1 1 0;
 		min-width: 0;
+		margin: 0;
+	}
+
+	.quick-connect-tv button {
+		flex: none;
+		margin: 0;
 	}
 
 	.quick-connect {
