@@ -10,7 +10,7 @@
 		themeColorStore
 	} from '#lib/store';
 	import { isAndroidTv } from '#lib/utils';
-	import { exitTizenApp, isTizenBackKey } from '#lib/tizen/keys';
+	import { exitTizenApp, isTizenBackKey, registerTizenKeys } from '#lib/tizen/keys';
 	import { isTizenTv } from '#lib/platform';
 	import { installTizenSpatialNavigation } from '#lib/tizen/spatial';
 	import ui from 'beercss';
@@ -153,6 +153,7 @@
 
 		if (isTizenTv()) {
 			installTizenSpatialNavigation();
+			registerTizenKeys();
 			// The remote's Back key is a key event, not the Android back button.
 			window.addEventListener('keydown', (event) => {
 				if (!isTizenBackKey(event)) return;

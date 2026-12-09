@@ -6,6 +6,8 @@
 // focus to the nearest focusable in that direction.
 import { getNextFocus } from '@bbc/tv-lrud-spatial';
 
+import { isTizenSelectKey } from './keys';
+
 const ARROW_KEY_CODES = [37, 38, 39, 40];
 const LEFT = 37;
 const RIGHT = 39;
@@ -52,7 +54,45 @@ function focusTo(element: HTMLElement): void {
 	element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+/** Whether Enter on this element is the element's own business (typing, picking). */
+function keepsEnter(element: HTMLElement): boolean {
+	if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) return true;
+	if (element instanceof HTMLInputElement) return TEXT_INPUT_TYPES.includes(element.type);
+	return element.isContentEditable;
+}
+
+/**
+ * The remote's OK button. A Tizen engine does not always turn it into a click, so
+ * the focused element is clicked here; an anchor to a hash route is followed by
+ * hand when the click was not taken by the router.
+ */
+function activate(event: KeyboardEvent): void {
+	const element = document.activeElement as HTMLElement | null;
+	if (!element || element === document.body || keepsEnter(element)) return;
+	// The watch page binds Enter itself.
+	if (location.hash.startsWith('#/tv/')) return;
+
+	event.preventDefault();
+	if (event.repeat) return;
+
+	const anchor = element.closest('a[href]') as HTMLAnchorElement | null;
+	const href = anchor?.getAttribute('href');
+	const before = location.href;
+	const proceeded = element.dispatchEvent(
+		new MouseEvent('click', { bubbles: true, cancelable: true, view: window })
+	);
+	if (proceeded && href && href.startsWith('#') && location.href === before) {
+		location.hash = href;
+	}
+}
+
 function onKeyDown(event: KeyboardEvent): void {
+	if (!event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey) {
+		if (isTizenSelectKey(event) && arrowKeyCode(event) === undefined) {
+			activate(event);
+			return;
+		}
+	}
 	if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
 		return;
 	}

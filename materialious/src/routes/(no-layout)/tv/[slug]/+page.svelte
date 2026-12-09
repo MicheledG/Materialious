@@ -21,7 +21,7 @@
 	import { goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
 	import { isItemFiltered } from '#lib/filtering/index';
-	import { registerTizenKeys } from '#lib/tizen/keys';
+	import { registerTizenKeys, tizenMediaKey } from '#lib/tizen/keys';
 
 	let { data } = $props();
 
@@ -289,6 +289,23 @@
 		else playerElement.pause();
 	}
 
+	// The remote's media keys, once the app registered them.
+	function onMediaKey(event: KeyboardEvent) {
+		const key = tizenMediaKey(event);
+		if (!key || !playerElement || embeddedPlayback) return;
+		event.preventDefault();
+		if (key === 'MediaPlayPause') togglePlayback();
+		else if (key === 'MediaPlay') void playerElement.play();
+		else if (key === 'MediaPause') playerElement.pause();
+		else if (key === 'MediaFastForward' || key === 'MediaRewind') {
+			const delta = key === 'MediaFastForward' ? TAP_SEEK_SECONDS : -TAP_SEEK_SECONDS;
+			playerElement.currentTime = Math.min(
+				Math.max(playerElement.currentTime + delta, 0),
+				data.video.lengthSeconds
+			);
+		}
+	}
+
 	function restoreControlFocus() {
 		if (!returnFocusTo) return;
 
@@ -420,6 +437,7 @@
 	onMount(() => {
 		// A packaged Tizen app only gets the remote's media keys once it asks.
 		registerTizenKeys();
+		window.addEventListener('keydown', onMediaKey);
 
 		window.addEventListener('materialious:back', handleBack);
 
@@ -557,6 +575,7 @@
 
 	onDestroy(() => {
 		window.removeEventListener('materialious:back', handleBack);
+		window.removeEventListener('keydown', onMediaKey);
 		clearTimeout(controlsPinTimeout);
 		// unbind() only removes the default action; these were bound on keyup too.
 		Mousetrap.unbind(['up', 'down', 'left', 'right', 'enter', 'esc']);

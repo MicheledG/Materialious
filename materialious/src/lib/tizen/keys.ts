@@ -51,6 +51,36 @@ export function registerTizenKeys(): void {
 	}
 }
 
+/** Key codes of the remote's media keys, by the name `registerKey` takes. */
+export const TIZEN_MEDIA_KEY_CODES: Record<string, string> = {
+	'10252': 'MediaPlayPause',
+	'415': 'MediaPlay',
+	'19': 'MediaPause',
+	'413': 'MediaStop',
+	'417': 'MediaFastForward',
+	'412': 'MediaRewind'
+};
+
+/** The media key of a key event, by its name, or none for any other key. */
+export function tizenMediaKey(event: { keyCode?: number; key?: string }): string | undefined {
+	if (event.key && Object.values(TIZEN_MEDIA_KEY_CODES).includes(event.key)) return event.key;
+	return event.keyCode === undefined ? undefined : TIZEN_MEDIA_KEY_CODES[String(event.keyCode)];
+}
+
+/**
+ * Whether a key event is the remote's centre OK button. Samsung remotes send
+ * keyCode 13 (sometimes with no `key`), or 29443 / 65376 on older firmware.
+ */
+export function isTizenSelectKey(event: { keyCode?: number; key?: string }): boolean {
+	return (
+		event.key === 'Enter' ||
+		event.key === 'Select' ||
+		event.keyCode === 13 ||
+		event.keyCode === 29443 ||
+		event.keyCode === 65376
+	);
+}
+
 /** The Back key of a Samsung remote reaches the page as keyCode 10009 (`XF86Back`). */
 export const TIZEN_BACK_KEY_CODE = 10009;
 
