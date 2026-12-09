@@ -49,6 +49,8 @@
 	import SleepTimer from '#lib/components/watch/SleepTimer.svelte';
 	import { sleepTimerShakeToReset, sleepTimerVibrateBeforeEnd } from '#lib/stores/player';
 	import { getPlatform } from '#lib/platform.ts';
+	import { newInterfaceActive } from '#lib/newui/state';
+	import Lazy from '#lib/newui/Lazy.svelte';
 
 	let { data = $bindable() }: { data: any } = $props();
 
@@ -463,6 +465,43 @@
 
 {#if !loaded}
 	<PageLoading />
+{:else if !data.video.playbackUnavailable && $newInterfaceActive}
+	<Lazy
+		load={import.meta.env.TIZEN_BUILD
+			? undefined
+			: () => import('#lib/newui/watch/WatchChrome.svelte')}
+		video={data.video}
+		content={data.content}
+		playlistId={data.playlistId}
+		{comments}
+		{commentSort}
+		{returnYTDislikes}
+		{playerElement}
+		{playerCurrentTime}
+		placeholder={data.video.premium
+			? { text: $_('premium') }
+			: hasPremiere()
+				? { text: $_('player.premiere'), time: premiereTime }
+				: null}
+		{showTranscript}
+		onToggleTranscript={() => (
+			(showTranscript = !showTranscript),
+			playerTheatreModeIsActive.set(false)
+		)}
+		onToggleTheatre={toggleTheatreMode}
+		onSeek={(time: number) => {
+			if (playerElement) playerElement.currentTime = time;
+		}}
+		onSortComments={reloadComments}
+		onLoadMoreComments={loadMoreComments}
+		sleepTimer={{
+			available: canSetPauseTimer,
+			remaining: pauseTimerRemaining,
+			showAndroidOptions: showAndroidSleepTimerOptions,
+			add: addPauseTimer,
+			disable: disablePauseTimer
+		}}
+	/>
 {:else if !data.video.playbackUnavailable}
 	<div class="grid no-padding">
 		<div

@@ -1,0 +1,256 @@
+<script lang="ts">
+	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import FileText from '@lucide/svelte/icons/file-text';
+	import RectangleHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
+	import { resolve } from '$app/paths';
+	import type { Comments, ReturnYTDislikes, VideoPlay } from '#lib/api/model';
+	import type { ParsedDescription } from '#lib/description';
+	import { _, locale } from '#lib/i18n/index';
+	import { letterCase } from '#lib/letterCasing';
+	import {
+		interfaceWatchOnYouTubeButton,
+		playerIsInWindowFullscreen,
+		playerTheatreModeIsActive,
+		playlistCacheStore
+	} from '#lib/store';
+	import { humanizeSeconds } from '#lib/time';
+	import { Button } from '#lib/newui/ui/button/index.js';
+	import * as Card from '#lib/newui/ui/card/index.js';
+	import ActionTip from './ActionTip.svelte';
+	import Chapters from './Chapters.svelte';
+	import ChannelRow from './ChannelRow.svelte';
+	import CommentsSection from './Comments.svelte';
+	import Description from './Description.svelte';
+	import DownloadDialog from './DownloadDialog.svelte';
+	import LikeCounts from './LikeCounts.svelte';
+	import SaveMenu from './SaveMenu.svelte';
+	import ShareMenu from './ShareMenu.svelte';
+	import SleepTimerDialog from './SleepTimerDialog.svelte';
+	import TranscriptPanel from './TranscriptPanel.svelte';
+	import UpNext from './UpNext.svelte';
+
+	interface Props {
+		video: VideoPlay;
+		content: ParsedDescription;
+		playlistId: string | null;
+		comments: Comments | null;
+		commentSort: 'top' | 'new';
+		returnYTDislikes: Promise<ReturnYTDislikes> | null;
+		playerElement?: HTMLMediaElement;
+		playerCurrentTime: number;
+		/** Shown in place of the player for premium videos and premieres. */
+		placeholder: { text: string; time?: string } | null;
+		showTranscript: boolean;
+		onToggleTranscript: () => void;
+		onToggleTheatre: () => void;
+		onSeek: (time: number) => void;
+		onSortComments: (sort: 'top' | 'new') => void;
+		onLoadMoreComments: () => void;
+		sleepTimer: {
+			available: boolean;
+			remaining: number;
+			showAndroidOptions: boolean;
+			add: (seconds: number) => void;
+			disable: () => void;
+		};
+	}
+
+	let {
+		video,
+		content,
+		playlistId,
+		comments,
+		commentSort,
+		returnYTDislikes,
+		playerElement,
+		playerCurrentTime,
+		placeholder,
+		showTranscript,
+		onToggleTranscript,
+		onToggleTheatre,
+		onSeek,
+		onSortComments,
+		onLoadMoreComments,
+		sleepTimer
+	}: Props = $props();
+
+	let sleepOpen = $state(false);
+
+	// Player and Up next sit side by side on a wide content area; theatre and
+	// fullscreen give the player the whole width and Up next moves below.
+	const split = $derived(!$playerTheatreModeIsActive && !$playerIsInWindowFullscreen);
+
+	const time = () => Math.round(playerCurrentTime);
+	const shares = $derived([
+		{
+			type: 'materialious' as const,
+			path: resolve('/(app)/watch/[slug]', { slug: video.videoId }),
+			param: { key: 'time', value: time }
+		},
+		{
+			type: 'invidious' as const,
+			path: `/watch?v=${video.videoId}`,
+			param: { key: 't', value: time }
+		},
+		{
+			type: 'invidious redirect' as const,
+			path: `/watch?v=${video.videoId}`,
+			param: { key: 't', value: time }
+		},
+		{
+			type: 'youtube' as const,
+			path: `/watch?v=${video.videoId}`,
+			param: { key: 't', value: time }
+		}
+	]);
+</script>
+
+<div data-slot="watch" class="contents">
+	<div
+		class={[
+			'flex min-w-0 flex-col gap-4 px-4 pb-4 @4xl:px-0 @4xl:pb-0',
+			split && '@4xl:col-start-1 @4xl:row-start-2'
+		]}
+	>
+		{#if placeholder}
+			<Card.Root class="h-[50vh] items-center justify-center text-center">
+				<span class="text-lg font-medium">{placeholder.text}</span>
+				{#if placeholder.time}<span class="text-muted-foreground">{placeholder.time}</span>{/if}
+			</Card.Root>
+		{/if}
+
+		<h1 class="text-xl font-semibold break-words">{letterCase(video.title)}</h1>
+
+		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+			<ChannelRow channel={video} />
+			<div class="flex flex-wrap items-center gap-2">
+				<LikeCounts {video} {returnYTDislikes} />
+				<div class="hidden @4xl:block">
+					<ActionTip label={$_('player.theatreMode')}>
+						{#snippet trigger({ props })}
+							<Button
+								{...props}
+								variant={$playerTheatreModeIsActive ? 'default' : 'secondary'}
+								size="icon"
+								aria-label={$_('player.theatreMode')}
+								aria-pressed={$playerTheatreModeIsActive}
+								onclick={onToggleTheatre}
+							>
+								<RectangleHorizontal />
+							</Button>
+						{/snippet}
+					</ActionTip>
+				</div>
+				{#if sleepTimer.available || sleepTimer.remaining > 0}
+					<ActionTip label={$_('player.pauseTimer')}>
+						{#snippet trigger({ props })}
+							<Button
+								{...props}
+								variant={sleepTimer.remaining > 0 ? 'default' : 'secondary'}
+								size={sleepTimer.remaining > 0 ? 'default' : 'icon'}
+								aria-label={$_('player.pauseTimer')}
+								aria-haspopup="dialog"
+								onclick={() => (sleepOpen = true)}
+							>
+								<AlarmClock />
+								{#if sleepTimer.remaining > 0}{humanizeSeconds(sleepTimer.remaining, $locale)}{/if}
+							</Button>
+						{/snippet}
+					</ActionTip>
+				{/if}
+				<ActionTip label={$_('transcript')}>
+					{#snippet trigger({ props })}
+						<Button
+							{...props}
+							variant={showTranscript ? 'default' : 'secondary'}
+							size="icon"
+							aria-label={$_('transcript')}
+							aria-pressed={showTranscript}
+							onclick={onToggleTranscript}
+						>
+							<FileText />
+						</Button>
+					{/snippet}
+				</ActionTip>
+				<ShareMenu {shares} withTimestamp />
+				<DownloadDialog {video} />
+				<SaveMenu videoId={video.videoId} />
+				{#if $interfaceWatchOnYouTubeButton}
+					<ActionTip label={$_('player.watchOnYouTube')}>
+						{#snippet trigger({ props })}
+							<Button
+								{...props}
+								variant="secondary"
+								size="icon"
+								aria-label={$_('player.watchOnYouTube')}
+								onclick={() =>
+									window.open(
+										`https://www.youtube.com/watch?v=${video.videoId}`,
+										'_blank',
+										'noopener,noreferrer'
+									)}
+							>
+								<ExternalLink />
+							</Button>
+						{/snippet}
+					</ActionTip>
+				{/if}
+			</div>
+		</div>
+
+		<Description {video} description={content.description} />
+
+		{#if content.timestamps.length > 0}
+			<Chapters
+				timestamps={content.timestamps}
+				thumbnails={video.videoThumbnails}
+				currentTime={playerCurrentTime}
+				{onSeek}
+			/>
+		{/if}
+
+		{#if comments}
+			<CommentsSection
+				{comments}
+				videoId={video.videoId}
+				sort={commentSort}
+				onSort={onSortComments}
+				onLoadMore={onLoadMoreComments}
+				{onSeek}
+			/>
+		{/if}
+	</div>
+
+	{#if !$playerIsInWindowFullscreen}
+		<div
+			class={[
+				'flex min-w-0 flex-col gap-3 px-4 pb-4 @4xl:px-0 @4xl:pb-0',
+				split && '@4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:self-start'
+			]}
+		>
+			{#if showTranscript}
+				{#key video.videoId}
+					<TranscriptPanel {video} {playerElement} {onSeek} />
+				{/key}
+			{/if}
+			<UpNext
+				{video}
+				playlist={playlistId && playlistId in $playlistCacheStore
+					? $playlistCacheStore[playlistId]
+					: undefined}
+			/>
+		</div>
+	{/if}
+</div>
+
+{#if sleepTimer.available || sleepTimer.remaining > 0}
+	<SleepTimerDialog
+		bind:open={sleepOpen}
+		showAndroidOptions={sleepTimer.showAndroidOptions}
+		videoDuration={video.lengthSeconds}
+		pauseTimerRemaining={sleepTimer.remaining}
+		addPauseTimer={sleepTimer.add}
+		disablePauseTimer={sleepTimer.disable}
+	/>
+{/if}

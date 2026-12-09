@@ -1,0 +1,54 @@
+<script lang="ts">
+	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
+	import { cleanNumber, videoLength } from '#lib/numbers';
+	import { _ } from '#lib/i18n/index';
+	import { resolveWatchHref } from '#lib/paths';
+	import type { ThumbnailVideo } from '#lib/thumbnail';
+	import { Badge } from '#lib/newui/ui/badge/index.js';
+	import * as Card from '#lib/newui/ui/card/index.js';
+
+	let {
+		video,
+		playlistId = '',
+		current = false
+	}: { video: ThumbnailVideo; playlistId?: string; current?: boolean } = $props();
+
+	const href = $derived(resolveWatchHref(video.videoId, playlistId));
+	const cover = $derived(
+		'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails)
+	);
+	const live = $derived('liveNow' in video && video.liveNow === true);
+	const views = $derived(
+		'viewCountText' in video && video.viewCountText
+			? video.viewCountText
+			: 'viewCount' in video && video.viewCount !== undefined
+				? cleanNumber(video.viewCount)
+				: ''
+	);
+</script>
+
+<a {href} class="block min-w-0" id={video.videoId}>
+	<Card.Root class={['flex-row gap-0 py-0', current && 'ring-primary ring-2']}>
+		<div class="relative aspect-video w-2/5 shrink-0">
+			{#await imageHandleCors(cover) then source}
+				{#if source}
+					<img src={source} alt="" loading="lazy" class="absolute inset-0 size-full object-cover" />
+				{/if}
+			{/await}
+			{#if live}
+				<Badge variant="destructive" class="absolute right-1 bottom-1"
+					>{$_('newUi.chips.live')}</Badge
+				>
+			{:else if 'lengthSeconds' in video && video.lengthSeconds}
+				<Badge variant="secondary" class="absolute right-1 bottom-1">
+					{videoLength(video.lengthSeconds)}
+				</Badge>
+			{/if}
+		</div>
+		<div class="flex min-w-0 flex-1 flex-col gap-0.5 p-2">
+			<span class="line-clamp-2 text-sm leading-snug font-medium">{video.title}</span>
+			<span class="text-muted-foreground truncate text-xs">{video.author}</span>
+			{#if views}<span class="text-muted-foreground truncate text-xs">{views}</span>{/if}
+		</div>
+	</Card.Root>
+</a>

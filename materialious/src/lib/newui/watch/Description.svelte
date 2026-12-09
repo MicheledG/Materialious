@@ -1,0 +1,52 @@
+<script lang="ts">
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import { resolve } from '$app/paths';
+	import type { VideoPlay } from '#lib/api/model';
+	import { _ } from '#lib/i18n/index';
+	import { cleanNumber } from '#lib/numbers';
+	import { interfaceAutoExpandDesc } from '#lib/store';
+	import { Badge } from '#lib/newui/ui/badge/index.js';
+	import * as Card from '#lib/newui/ui/card/index.js';
+	import * as Collapsible from '#lib/newui/ui/collapsible/index.js';
+
+	let { video, description }: { video: VideoPlay; description: string } = $props();
+
+	let open = $state($interfaceAutoExpandDesc);
+</script>
+
+<Collapsible.Root bind:open>
+	<Card.Root class="gap-0 py-0">
+		<Collapsible.Trigger
+			class="flex w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium"
+		>
+			<span>
+				{cleanNumber(video.viewCount)}
+				{$_('views')} · {video.publishedText}
+			</span>
+			<ChevronDown class={['size-4 shrink-0 transition-transform', open && 'rotate-180']} />
+		</Collapsible.Trigger>
+		<Collapsible.Content>
+			<div class="flex flex-col gap-3 px-4 pb-4">
+				<div
+					class="max-h-72 overflow-y-auto text-sm break-words whitespace-pre-line [&_a]:text-primary [&_a]:underline"
+				>
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+					{@html description}
+					<!-- Description comes directly from YT so is already sanitized -->
+				</div>
+				{#if video.keywords && video.keywords.length > 0}
+					<div class="flex flex-wrap gap-2">
+						{#each video.keywords as keyword (keyword)}
+							<Badge
+								variant="secondary"
+								href={resolve('/(app)/search/[searchQuery]', {
+									searchQuery: encodeURIComponent(keyword)
+								})}>{keyword}</Badge
+							>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		</Collapsible.Content>
+	</Card.Root>
+</Collapsible.Root>

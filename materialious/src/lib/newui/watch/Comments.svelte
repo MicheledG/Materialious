@@ -1,0 +1,89 @@
+<script lang="ts">
+	import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import type { Comments } from '#lib/api/model';
+	import { _ } from '#lib/i18n/index';
+	import { numberWithCommas } from '#lib/numbers';
+	import { interfaceAutoExpandComments } from '#lib/store';
+	import { Button } from '#lib/newui/ui/button/index.js';
+	import * as Card from '#lib/newui/ui/card/index.js';
+	import * as Collapsible from '#lib/newui/ui/collapsible/index.js';
+	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
+	import CommentRow from './CommentRow.svelte';
+
+	let {
+		comments,
+		videoId,
+		sort,
+		onSort,
+		onLoadMore,
+		onSeek
+	}: {
+		comments: Comments;
+		videoId: string;
+		sort: 'top' | 'new';
+		onSort: (sort: 'top' | 'new') => void;
+		onLoadMore: () => void;
+		onSeek: (time: number) => void;
+	} = $props();
+
+	let open = $state($interfaceAutoExpandComments);
+	const empty = $derived(comments.comments.length === 0);
+</script>
+
+{#if empty}
+	<Card.Root class="gap-0 py-0">
+		<div class="px-4 py-3 text-sm font-medium">0 {$_('comments')}</div>
+	</Card.Root>
+{:else}
+	<Collapsible.Root bind:open>
+		<Card.Root class="gap-0 py-0">
+			<Collapsible.Trigger
+				class="flex w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium"
+			>
+				<span>{numberWithCommas(comments.commentCount)} {$_('comments')}</span>
+				<ChevronDown class={['size-4 shrink-0 transition-transform', open && 'rotate-180']} />
+			</Collapsible.Trigger>
+			<Collapsible.Content>
+				<div class="flex flex-col gap-4 px-4 pb-4">
+					<div>
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger>
+								{#snippet child({ props })}
+									<Button {...props} variant="secondary" size="sm">
+										<ArrowDownUp />
+										{$_('commentSortBy')}: {sort === 'top'
+											? $_('commentSortTop')
+											: $_('commentSortNewest')}
+									</Button>
+								{/snippet}
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content align="start">
+								<DropdownMenu.RadioGroup
+									value={sort}
+									onValueChange={(v) => onSort(v as 'top' | 'new')}
+								>
+									<DropdownMenu.RadioItem value="top">{$_('commentSortTop')}</DropdownMenu.RadioItem
+									>
+									<DropdownMenu.RadioItem value="new">
+										{$_('commentSortNewest')}
+									</DropdownMenu.RadioItem>
+								</DropdownMenu.RadioGroup>
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					</div>
+					<div class="flex max-h-[40rem] flex-col gap-4 overflow-y-auto">
+						{#each comments.comments as comment (comment)}
+							<CommentRow {comment} {videoId} onTimestampClick={onSeek} />
+						{/each}
+					</div>
+					{#if comments.continuation}
+						<div>
+							<Button variant="outline" onclick={onLoadMore}>{$_('loadMore')}</Button>
+						</div>
+					{/if}
+				</div>
+			</Collapsible.Content>
+		</Card.Root>
+	</Collapsible.Root>
+{/if}

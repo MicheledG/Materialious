@@ -405,6 +405,34 @@ const SCENARIOS = {
 	history: { url: '/history', seed: 'history' },
 	watch: { url: '/watch/vid00000000', settle: 2500 },
 	// The same page scrolled past the player, to see the chrome under it.
+	'watch-share': {
+		url: '/watch/vid00000000',
+		settle: 2500,
+		after: async (page) => {
+			await page.getByRole('button', { name: 'Share', exact: true }).click();
+			await T(500);
+		}
+	},
+	'watch-timer': {
+		url: '/watch/vid00000000',
+		settle: 2500,
+		after: async (page) => {
+			await page.getByRole('button', { name: 'Sleep timer' }).click();
+			await T(500);
+		}
+	},
+	'watch-end': {
+		url: '/watch/vid00000000',
+		settle: 2500,
+		after: async (page) => {
+			await page.evaluate(() => {
+				let node = document.querySelector('[data-newui-player]')?.parentElement;
+				while (node && node.scrollHeight <= node.clientHeight + 1) node = node.parentElement;
+				if (node) node.scrollTop = node.scrollHeight;
+			});
+			await T(400);
+		}
+	},
 	'watch-below': {
 		url: '/watch/vid00000000',
 		settle: 2500,
