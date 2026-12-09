@@ -11,13 +11,20 @@
 	import { isYTBackend } from '#lib/backend';
 	import { onSubscriptionFeedUpdated } from '#lib/api/youtubejs/subscriptions';
 	import { _sortVideosByFavourites } from './+page';
-	import NewFeed from '#lib/newui/NewFeed.svelte';
 	import { newInterfaceActive } from '#lib/newui/state';
 	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
 
 	let currentPage = 1;
 	let multipleActions = $state(false);
+
+	// Loaded on demand, never in the old interface's bundle path (docs/NEW-UI.md, "Isolation").
+	let NewFeed = $state<typeof import('#lib/newui/NewFeed.svelte').default | null>(null);
+	$effect(() => {
+		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !NewFeed) {
+			void import('#lib/newui/NewFeed.svelte').then((module) => (NewFeed = module.default));
+		}
+	});
 	let videos: (VideoBase | Video | PlaylistPageVideo)[] = $derived($feedCacheStore.subscription);
 
 	onMount(() => {
@@ -54,7 +61,7 @@
 
 {#if $newInterfaceActive}
 	{#if !$feedLoadingStore}
-		<NewFeed videos={videos ?? []} bind:multipleActions />
+		{#if NewFeed}<NewFeed videos={videos ?? []} />{/if}
 		<InfiniteLoading on:infinite={loadMore} />
 	{:else}
 		<PageLoading />

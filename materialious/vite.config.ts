@@ -3,6 +3,7 @@ import adapterNode from '@sveltejs/adapter-node';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { withPwa } from '@vite-pwa/sveltekit';
 import { defineConfig } from 'vite';
+import tailwindcss from '@tailwindcss/vite';
 import pkg from './package.json';
 import path from 'path';
 import { resolveForkBuild } from './scripts/forkBuild.mjs';
@@ -54,6 +55,9 @@ export default defineConfig({
 		extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.svelte']
 	},
 	plugins: [
+		// The new interface's stylesheet (src/lib/newui/tailwind.css). The Tizen build never
+		// loads it: its Chromium 69 cannot read it (docs/NEW-UI.md, "TV").
+		...(tizen ? [] : [tailwindcss()]),
 		withPwa(
 			{
 				preprocess: vitePreprocess(),
@@ -112,6 +116,7 @@ export default defineConfig({
 		'import.meta.env.FORK_BUILD': JSON.stringify(forkBuild),
 		'import.meta.env.FORK_NAME': JSON.stringify(FORK_NAME),
 		'import.meta.env.ANDROID_TV_BUILD': JSON.stringify(process.env.ANDROID_TV_BUILD === 'true'),
+		'import.meta.env.TIZEN_BUILD': JSON.stringify(tizen),
 		'import.meta.env.ELECTRON_BUILD': JSON.stringify(process.env.ELECTRON_BUILD === 'true')
 	},
 	server: {

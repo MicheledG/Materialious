@@ -367,7 +367,11 @@
 				<input
 					type="checkbox"
 					bind:checked={$newInterfaceStore}
-					onclick={() => newInterfaceStore.set(!$newInterfaceStore)}
+					onclick={() => {
+						newInterfaceStore.set(!$newInterfaceStore);
+						// Turning it off reloads, so the new interface's stylesheet leaves the page.
+						if (!$newInterfaceStore) setTimeout(() => location.reload(), 300);
+					}}
 					role="switch"
 				/>
 				<span></span>

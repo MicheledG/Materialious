@@ -1,21 +1,31 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
+	import History from '@lucide/svelte/icons/history';
+	import House from '@lucide/svelte/icons/house';
+	import ListVideo from '@lucide/svelte/icons/list-video';
+	import Search from '@lucide/svelte/icons/search';
+	import SquarePlay from '@lucide/svelte/icons/square-play';
+	import User from '@lucide/svelte/icons/user';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { resolvePath } from '#lib/paths';
 	import { _ } from '#lib/i18n/index';
+	import { goToSearch } from '#lib/search';
 	import type { Pages } from '#lib/navPages';
-	import Search from '#lib/components/Search.svelte';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
-	import Avatar from './Avatar.svelte';
+	import { Button } from '#lib/newui/ui/button/index.js';
+	import { Input } from '#lib/newui/ui/input/index.js';
+	import { Separator } from '#lib/newui/ui/separator/index.js';
+	import * as Sidebar from '#lib/newui/ui/sidebar/index.js';
 	import MarkLogo from './MarkLogo.svelte';
+	import ProfileAvatar from './ProfileAvatar.svelte';
 	import ProfileMenu from './ProfileMenu.svelte';
 	import ProfilePicker from './ProfilePicker.svelte';
 	import { currentId, GUEST_PROFILE_ID, pickerRows, type Book } from './book';
 	import { loadSubscribedChannels, subscribedChannels } from './channels';
 	import { pickerWanted, pinsStore } from './state';
-	import './newui.css';
+	import './tailwind.css';
 
 	interface Props {
 		content: Snippet;
@@ -38,9 +48,10 @@
 		homeHref
 	}: Props = $props();
 
-	let menuOpen = $state(false);
 	let pickerOpen = $state(false);
-	let railOpen = $state(true);
+	let query = $state('');
+	// Open at 80rem (1280 px at default text size) and wider, icons only below.
+	let sidebarOpen = $state(window.matchMedia('(min-width: 80rem)').matches);
 
 	onMount(() => {
 		pickerOpen = pickerWanted();
@@ -53,31 +64,20 @@
 	});
 	const active = $derived(pickerRows(book, $_('newUi.account')).find((row) => row.active));
 	const guestActive = $derived(currentId(book) === GUEST_PROFILE_ID);
+	const avatarLabel = $derived(guestActive ? $_('newUi.guest') : (active?.label ?? ''));
 
 	const hasSubscriptions = $derived(pages.some((entry) => entry.href === '/subscriptions'));
 	const hasPlaylists = $derived(pages.some((entry) => entry.href === '/playlists'));
 
 	const items = $derived([
 		hasSubscriptions
-			? {
-					id: 'subs',
-					icon: 'subscriptions',
-					label: $_('newUi.subscriptions'),
-					href: '/subscriptions'
-				}
-			: { id: 'home', icon: 'home', label: $_('pages.home'), href: '/' },
-		{ id: 'search', icon: 'search', label: $_('newUi.search'), href: '/search' },
+			? { id: 'subs', icon: SquarePlay, label: $_('newUi.subscriptions'), href: '/subscriptions' }
+			: { id: 'home', icon: House, label: $_('pages.home'), href: '/' },
+		{ id: 'search', icon: Search, label: $_('newUi.search'), href: '/search' },
 		...(hasPlaylists
-			? [
-					{
-						id: 'playlists',
-						icon: 'video_library',
-						label: $_('newUi.playlists'),
-						href: '/playlists'
-					}
-				]
+			? [{ id: 'playlists', icon: ListVideo, label: $_('newUi.playlists'), href: '/playlists' }]
 			: []),
-		{ id: 'history', icon: 'history', label: $_('newUi.history'), href: '/history' }
+		{ id: 'history', icon: History, label: $_('newUi.history'), href: '/history' }
 	]);
 
 	function isActive(href: string): boolean {
@@ -86,99 +86,158 @@
 		return href === '/' ? path === target : path === target || path.startsWith(`${target}/`);
 	}
 
+	function submitSearch(event: Event) {
+		event.preventDefault();
+		if (query.trim()) goToSearch(query.trim());
+	}
+
 	$effect(() => {
 		if (hasSubscriptions && accountLoggedIn) void loadSubscribedChannels();
 	});
 </script>
 
-<div class="nu" class:nu-bare={chromeHidden} class:nu-collapsed={!railOpen}>
+{#snippet avatarTrigger({ props }: { props: Record<string, unknown> })}
+	<Button
+		{...props}
+		variant="ghost"
+		size="icon"
+		class="rounded-full"
+		aria-label={$_('newUi.profiles')}
+	>
+		{#if accountLoggedIn || guestActive}
+			<ProfileAvatar label={avatarLabel} guest={guestActive} />
+		{:else}
+			<ProfileAvatar label="" guest />
+		{/if}
+	</Button>
+{/snippet}
+
+<Sidebar.Provider bind:open={sidebarOpen} class="h-svh">
 	{#if !chromeHidden}
-		<header class="nu-top">
-			<button
-				type="button"
-				class="nu-icon nu-wide"
+		<Sidebar.Root collapsible="icon">
+			<Sidebar.Header>
+				<Sidebar.Menu>
+					<Sidebar.MenuItem>
+						<Sidebar.MenuButton size="lg" tooltipContent="Materialious">
+							{#snippet child({ props })}
+								<a {...props} href={resolvePath(homeHref)} aria-label="Materialious">
+									<MarkLogo size={24} />
+								</a>
+							{/snippet}
+						</Sidebar.MenuButton>
+					</Sidebar.MenuItem>
+				</Sidebar.Menu>
+			</Sidebar.Header>
+			<Sidebar.Content>
+				<Sidebar.Group>
+					<Sidebar.Menu>
+						{#each items as item (item.id)}
+							<Sidebar.MenuItem>
+								<Sidebar.MenuButton isActive={isActive(item.href)} tooltipContent={item.label}>
+									{#snippet child({ props })}
+										<a {...props} href={resolvePath(item.href)}>
+											<item.icon />
+											<span>{item.label}</span>
+										</a>
+									{/snippet}
+								</Sidebar.MenuButton>
+							</Sidebar.MenuItem>
+						{/each}
+					</Sidebar.Menu>
+				</Sidebar.Group>
+				{#if $subscribedChannels.length > 0}
+					<Sidebar.Group>
+						<Sidebar.GroupLabel>{$_('newUi.channels')}</Sidebar.GroupLabel>
+						<Sidebar.Menu>
+							{#each $subscribedChannels as channel (channel.authorId)}
+								<Sidebar.MenuItem>
+									<Sidebar.MenuButton
+										isActive={page.url.pathname.endsWith(`/channel/${channel.authorId}`)}
+										tooltipContent={channel.author}
+									>
+										{#snippet child({ props })}
+											<a
+												{...props}
+												href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
+											>
+												<ProfileAvatar label={channel.author} size="sm" class="-ms-1" />
+												<span>{channel.author}</span>
+											</a>
+										{/snippet}
+									</Sidebar.MenuButton>
+								</Sidebar.MenuItem>
+							{/each}
+						</Sidebar.Menu>
+					</Sidebar.Group>
+				{/if}
+			</Sidebar.Content>
+		</Sidebar.Root>
+	{/if}
+
+	<Sidebar.Inset class="min-w-0">
+		{#if !chromeHidden}
+			<div class="flex h-14 shrink-0 items-center gap-2 border-b px-3">
+				<Sidebar.Trigger class="hidden md:inline-flex" />
+				<Separator
+					orientation="vertical"
+					class="hidden data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center md:block"
+				/>
+				<a href={resolvePath(homeHref)} aria-label="Materialious" class="md:hidden">
+					<MarkLogo size={28} />
+				</a>
+				<form class="mx-auto hidden w-full max-w-xl md:block" onsubmit={submitSearch} role="search">
+					<Input
+						type="search"
+						bind:value={query}
+						placeholder={$_('searchPlaceholder')}
+						aria-label={$_('newUi.search')}
+					/>
+				</form>
+				<div class="ms-auto md:ms-0">
+					<ProfileMenu {accountLoggedIn} {onLogin} trigger={avatarTrigger} />
+				</div>
+			</div>
+		{/if}
+
+		<div class="h-0 flex-1 overflow-y-auto">
+			<div class="beer-content bg-transparent! min-h-0! p-0!">
+				{@render content()}
+			</div>
+		</div>
+
+		{#if !chromeHidden}
+			<div
+				class="flex shrink-0 justify-around border-t md:hidden"
+				role="navigation"
 				aria-label={$_('newUi.menu')}
-				onclick={() => (railOpen = !railOpen)}><i>menu</i></button
 			>
-			<a class="nu-logo" href={resolvePath(homeHref)} aria-label="Materialious">
-				<MarkLogo size={34} />
-			</a>
-			<div class="nu-search nu-wide"><Search /></div>
-			<span class="nu-grow"></span>
-			<button
-				type="button"
-				class="nu-avbtn"
-				aria-label={active?.label ?? $_('newUi.profiles')}
-				aria-haspopup="menu"
-				aria-expanded={menuOpen}
-				onclick={() => (menuOpen = !menuOpen)}
-			>
-				{#if accountLoggedIn && active}
-					<Avatar label={active.label} size={32} />
-				{:else if guestActive}
-					<Avatar label={$_('newUi.guest')} size={32} guest />
-				{:else}
-					<span class="nu-av nu-anon" style="width:32px;height:32px"><i>person</i></span>
-				{/if}
-			</button>
-		</header>
-
-		<div class="nu-rail" role="navigation" aria-label={$_('newUi.menu')}>
-			{#each items as item (item.id)}
-				<a class="nu-ri" class:on={isActive(item.href)} href={resolvePath(item.href)}>
-					<i>{item.icon}</i><span>{item.label}</span>
-				</a>
-			{/each}
-			{#if $subscribedChannels.length > 0}
-				<hr />
-				<h3>{$_('newUi.channels')}</h3>
-				{#each $subscribedChannels as channel (channel.authorId)}
-					<a
-						class="nu-ri nu-chan"
-						class:on={page.url.pathname.endsWith(`/channel/${channel.authorId}`)}
-						href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
+				{#each items as item (item.id)}
+					<Button
+						variant="ghost"
+						href={resolvePath(item.href)}
+						class={[
+							'h-auto flex-col gap-1 rounded-none px-2 py-2 text-xs',
+							isActive(item.href) && 'text-primary'
+						]}
 					>
-						<Avatar label={channel.author} size={24} /><span>{channel.author}</span>
-					</a>
+						<item.icon />
+						<span class="sr-only min-[22rem]:not-sr-only">{item.label}</span>
+					</Button>
 				{/each}
-			{/if}
-		</div>
-	{/if}
+				<ProfileMenu {accountLoggedIn} {onLogin} trigger={youTrigger} />
+			</div>
+		{/if}
+	</Sidebar.Inset>
+</Sidebar.Provider>
 
-	<div class="nu-body">
-		{@render content()}
-	</div>
+{#snippet youTrigger({ props }: { props: Record<string, unknown> })}
+	<Button {...props} variant="ghost" class="h-auto flex-col gap-1 rounded-none px-2 py-2 text-xs">
+		<User />
+		<span class="sr-only min-[22rem]:not-sr-only">{$_('newUi.you')}</span>
+	</Button>
+{/snippet}
 
-	{#if !chromeHidden}
-		<div class="nu-bottom" role="navigation" aria-label={$_('newUi.menu')}>
-			{#each items as item (item.id)}
-				<a class="nu-bi" class:on={isActive(item.href)} href={resolvePath(item.href)}>
-					<i>{item.icon}</i><span>{item.label}</span>
-				</a>
-			{/each}
-			<button
-				type="button"
-				class="nu-bi"
-				class:on={menuOpen}
-				onclick={() => (menuOpen = !menuOpen)}
-			>
-				{#if accountLoggedIn && active}
-					<Avatar label={active.label} size={24} />
-				{:else if guestActive}
-					<Avatar label={$_('newUi.guest')} size={24} guest />
-				{:else}
-					<i>person</i>
-				{/if}
-				<span>{$_('newUi.you')}</span>
-			</button>
-		</div>
-	{/if}
-
-	{#if menuOpen}
-		<ProfileMenu {accountLoggedIn} {onLogin} onclose={() => (menuOpen = false)} />
-	{/if}
-	{#if pickerOpen}
-		<ProfilePicker onclose={() => (pickerOpen = false)} />
-	{/if}
-	{@render dialogs?.()}
-</div>
+{#if pickerOpen}
+	<ProfilePicker onclose={() => (pickerOpen = false)} />
+{/if}
+{@render dialogs?.()}

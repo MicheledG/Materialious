@@ -1,10 +1,19 @@
 <script lang="ts">
 	import ui from 'beercss';
+	import Check from '@lucide/svelte/icons/check';
+	import KeyRound from '@lucide/svelte/icons/key-round';
+	import LockIcon from '@lucide/svelte/icons/lock';
+	import LockOpen from '@lucide/svelte/icons/lock-open';
+	import LogIn from '@lucide/svelte/icons/log-in';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Settings from '@lucide/svelte/icons/settings';
 	import { _ } from '#lib/i18n/index';
 	import { addAccount, signOut, switchProfile } from '#lib/auth';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
-	import Avatar from './Avatar.svelte';
-	import PinPad from './PinPad.svelte';
+	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
+	import PinDialog from './PinDialog.svelte';
+	import ProfileAvatar from './ProfileAvatar.svelte';
 	import {
 		chooseProfile,
 		currentId,
@@ -22,14 +31,16 @@
 		unlockedProfiles,
 		waitSeconds
 	} from './state';
+	import type { Snippet } from 'svelte';
 
 	interface Props {
 		accountLoggedIn: boolean;
 		onLogin: () => void;
-		onclose: () => void;
+		/** The avatar button that opens the menu. */
+		trigger: Snippet<[{ props: Record<string, unknown> }]>;
 	}
 
-	let { accountLoggedIn, onLogin, onclose }: Props = $props();
+	let { accountLoggedIn, onLogin, trigger }: Props = $props();
 
 	const book = $derived<Book>({
 		profiles: $profilesStore,
@@ -42,15 +53,12 @@
 	const activeRow = $derived(rows.find((row) => row.active));
 	const hasPin = $derived(!!$pinsStore[activeId]);
 
+	let open = $state(false);
 	let pad = $state<{ mode: 'check' | 'set'; row: PickerRow } | null>(null);
 
 	async function pick(row: PickerRow) {
-		const unlocked = unlockedProfiles();
-		const decision = chooseProfile(book, row.id, unlocked);
-		if (decision.kind === 'stay' || decision.kind === 'unknown') {
-			onclose();
-			return;
-		}
+		const decision = chooseProfile(book, row.id, unlockedProfiles());
+		if (decision.kind === 'stay' || decision.kind === 'unknown') return;
 		if (decision.kind === 'pin') {
 			pad = { mode: 'check', row };
 			return;
@@ -70,7 +78,6 @@
 		if (target.mode === 'set') {
 			await setProfilePin(target.row.id, pin);
 			pad = null;
-			onclose();
 			return null;
 		}
 		const result = await tryProfilePin(target.row.id, pin);
@@ -80,105 +87,74 @@
 		await pick(target.row);
 		return null;
 	}
-
-	function openSettings() {
-		onclose();
-		ui('#dialog-settings');
-	}
-
-	function add() {
-		markChosen();
-		addAccount();
-	}
-
-	async function leave() {
-		onclose();
-		await signOut();
-	}
 </script>
 
-<button type="button" class="nu-scrim" aria-label={$_('cancel')} onclick={onclose}></button>
-<div class="nu-menu" role="menu">
-	{#if pad}
-		<PinPad
-			title={pad.mode === 'set' ? $_('newUi.pinNew') : $_('newUi.pinFor', { name: pad.row.label })}
-			note={pad.mode === 'set' ? $_('newUi.pinLocal') : undefined}
-			onsubmit={submitPad}
-			oncancel={() => (pad = null)}
-		/>
-	{:else}
-		<span class="nu-grab" aria-hidden="true"></span>
-		{#each rows as row (row.id)}
-			<button
-				type="button"
-				role="menuitem"
-				class="nu-row"
-				class:on={row.active}
-				onclick={() => pick(row)}
-			>
-				<Avatar label={row.label} size={40} />
-				<span class="nu-rowt">
-					<span>{row.label}</span>
-					{#if row.username && row.active}<small>@{row.username}</small>{/if}
-				</span>
-				{#if row.locked}<i class="nu-rowi">lock</i>{/if}
-				{#if row.active && !guestActive}<i class="nu-rowi nu-tick">check</i>{/if}
-			</button>
-		{/each}
-		<button type="button" role="menuitem" class="nu-row" class:on={guestActive} onclick={guest}>
-			<Avatar label={$_('newUi.guest')} size={40} guest />
-			<span class="nu-rowt"><span>{$_('newUi.guest')}</span></span>
-			{#if guestActive}<i class="nu-rowi nu-tick">check</i>{/if}
-		</button>
-		<hr />
-		<button type="button" role="menuitem" class="nu-row" onclick={add}>
-			<i class="nu-rowlead">add</i><span class="nu-rowt">{$_('newUi.addProfile')}</span>
-		</button>
-		{#if activeRow && !guestActive}
-			<button
-				type="button"
-				role="menuitem"
-				class="nu-row"
-				onclick={() => (pad = { mode: 'set', row: activeRow })}
-			>
-				<i class="nu-rowlead">pin</i>
-				<span class="nu-rowt">{hasPin ? $_('newUi.changePin') : $_('newUi.setPin')}</span>
-			</button>
-			{#if hasPin}
-				<button
-					type="button"
-					role="menuitem"
-					class="nu-row"
-					onclick={() => {
-						clearProfilePin(activeRow.id);
-						onclose();
-					}}
-				>
-					<i class="nu-rowlead">lock_open</i>
-					<span class="nu-rowt">{$_('newUi.removePin')}</span>
-				</button>
-			{/if}
-		{/if}
-		<button type="button" role="menuitem" class="nu-row" onclick={openSettings}>
-			<i class="nu-rowlead">settings</i><span class="nu-rowt">{$_('newUi.settings')}</span>
-		</button>
-		{#if accountLoggedIn && !guestActive}
-			<button type="button" role="menuitem" class="nu-row" onclick={leave}>
-				<i class="nu-rowlead">logout</i>
-				<span class="nu-rowt">{$_('newUi.signOutName', { name: activeRow?.label ?? '' })}</span>
-			</button>
-		{:else if !accountLoggedIn}
-			<button
-				type="button"
-				role="menuitem"
-				class="nu-row"
-				onclick={() => {
-					onclose();
-					onLogin();
+<DropdownMenu.Root bind:open>
+	<DropdownMenu.Trigger>
+		{#snippet child({ props })}
+			{@render trigger({ props })}
+		{/snippet}
+	</DropdownMenu.Trigger>
+	<DropdownMenu.Content align="end" class="w-64">
+		<DropdownMenu.Group>
+			{#each rows as row (row.id)}
+				<DropdownMenu.Item onSelect={() => pick(row)}>
+					<ProfileAvatar label={row.label} size="sm" />
+					<span class="truncate">{row.label}</span>
+					{#if row.locked}<LockIcon class="text-muted-foreground ms-auto" />{/if}
+					{#if row.active && !guestActive}<Check class="ms-auto" />{/if}
+				</DropdownMenu.Item>
+			{/each}
+			<DropdownMenu.Item onSelect={guest}>
+				<ProfileAvatar label={$_('newUi.guest')} size="sm" guest />
+				<span class="truncate">{$_('newUi.guest')}</span>
+				{#if guestActive}<Check class="ms-auto" />{/if}
+			</DropdownMenu.Item>
+		</DropdownMenu.Group>
+		<DropdownMenu.Separator />
+		<DropdownMenu.Group>
+			<DropdownMenu.Item
+				onSelect={() => {
+					markChosen();
+					addAccount();
 				}}
 			>
-				<i class="nu-rowlead">login</i><span class="nu-rowt">{$_('newUi.signInNew')}</span>
-			</button>
-		{/if}
-	{/if}
-</div>
+				<Plus />{$_('newUi.addProfile')}
+			</DropdownMenu.Item>
+			{#if activeRow && !guestActive}
+				<DropdownMenu.Item onSelect={() => (pad = { mode: 'set', row: activeRow })}>
+					<KeyRound />{hasPin ? $_('newUi.changePin') : $_('newUi.setPin')}
+				</DropdownMenu.Item>
+				{#if hasPin}
+					<DropdownMenu.Item onSelect={() => clearProfilePin(activeRow.id)}>
+						<LockOpen />{$_('newUi.removePin')}
+					</DropdownMenu.Item>
+				{/if}
+			{/if}
+		</DropdownMenu.Group>
+		<DropdownMenu.Separator />
+		<DropdownMenu.Group>
+			<DropdownMenu.Item onSelect={() => ui('#dialog-settings')}>
+				<Settings />{$_('newUi.settings')}
+			</DropdownMenu.Item>
+			{#if accountLoggedIn && !guestActive}
+				<DropdownMenu.Item onSelect={() => signOut()}>
+					<LogOut />{$_('newUi.signOutName', { name: activeRow?.label ?? '' })}
+				</DropdownMenu.Item>
+			{:else if !accountLoggedIn}
+				<DropdownMenu.Item onSelect={onLogin}>
+					<LogIn />{$_('newUi.signInNew')}
+				</DropdownMenu.Item>
+			{/if}
+		</DropdownMenu.Group>
+	</DropdownMenu.Content>
+</DropdownMenu.Root>
+
+{#if pad}
+	<PinDialog
+		title={pad.mode === 'set' ? $_('newUi.pinNew') : $_('newUi.pinFor', { name: pad.row.label })}
+		note={pad.mode === 'set' ? $_('newUi.pinLocal') : undefined}
+		onsubmit={submitPad}
+		oncancel={() => (pad = null)}
+	/>
+{/if}

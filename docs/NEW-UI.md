@@ -13,8 +13,48 @@ Spec: `design/proposals/new-ui-phone-web` and `design/proposals/new-ui-tv`, vari
 
 - `src/routes/(app)/+layout.svelte` keeps all its logic (player area, queue, watch party, notifications, keybinds). Its markup is split in two snippets: the content (`<main>` with the player and `children`) and the chrome. With the switch off the chrome is today's `nav.left` / `nav.top` / `nav.bottom`. With it on the chrome is `src/lib/newui/Shell.svelte`, which receives the content snippet.
 - No data fetching or player code is duplicated: the new feed and pages call the same `getFeed`, `getSubscriptions`, stores and `Player`.
-- New code lives in `src/lib/newui/` (shell, avatar menu, picker, PIN pad, feed, pure PIN logic). Its CSS is scoped to `.nu` and uses `--nu-*` tokens defined from the proposal (dark and light); text sizes use `rem`, so 200% text works.
-- Routes are shared. `/subscriptions` renders the new feed when the switch is on; the other pages (search, playlists, history, channel, watch) render inside the new chrome unchanged for this slice.
+- Routes are shared. `/subscriptions` renders the new feed when the switch is on; search, playlists, history, channel and watch render inside the new chrome unchanged (still BeerCSS, wrapped in `.beer-content`).
+
+## Look: stock shadcn-svelte
+
+The visuals are stock shadcn-svelte (v1.8, preset vega, base colour neutral, Tailwind v4, `@lucide/svelte`, bits-ui), the same as `Nido/packages/web`. Components are generated into `src/lib/newui/ui/` with the CLI (`components.json`, alias `#lib/newui`) and are excluded from eslint and prettier. Pieces used: Sidebar (collapsible to icons), Button, Avatar, Badge, Card, Dialog, DropdownMenu, Tabs, ToggleGroup, InputOTP, Field, Input, Spinner, Skeleton, Tooltip, Separator, ScrollArea, Sheet. App code (`Shell`, `NewFeed`, `VideoCard`, `ProfileMenu`, `ProfilePicker`, `PinDialog`, `AddProfile`, `ProfileAvatar`) only composes them.
+
+Layout: below 768 CSS px a top bar and a bottom nav; from there a Sidebar (open from 80rem, icons below) and a header with search and the avatar menu. The feed grid uses container queries, 1 to 6 columns. Breakpoints are in rem, so 200% text falls back to the narrower layout.
+
+Deviations from stock, both in `tailwind.css` / `ui/button/button.svelte`:
+
+- `--background`, `--primary`, `--secondary` are named `--sc-*`, because BeerCSS defines the same names on `<body>`.
+- `bg-clip-padding` is removed from the Button base classes: BeerCSS's `[class*=-padding]{padding:...!important}` matches it and forces 1rem padding. Re-apply both after `shadcn-svelte add -o button`.
+
+## Isolation from the old UI
+
+Approach: load-time separation plus a scoped reset.
+
+- Tailwind is imported only by `Shell.svelte`, which the layout loads with a dynamic `import()` when the switch is on (same for `NewFeed` and `AddProfile`). With the switch off no Tailwind CSS is downloaded (it lives in the `Shell.*.css` chunk). Turning the switch off reloads the page.
+- `@import "tailwindcss" source(none); @source "./";` limits class scanning to `src/lib/newui`.
+- With the switch on both systems share a page. Tailwind is layered, BeerCSS is not, so BeerCSS would win. An unlayered rule in `tailwind.css` (`all: revert-layer` on every `[data-slot]` element and descendants, with `:not(#beer)` for specificity) rolls shadcn components, and their `::before`/`::after`, back to Tailwind alone (BeerCSS draws its state layer on `button::after`, which otherwise paints a giant shape). Inside the `.beer-content` wrapper (legacy pages) only components nested there are reset.
+- Chrome uses `div role="navigation"`, not `<nav>`/`<header>`, because BeerCSS styles those elements with `!important`.
+- Tizen: `import.meta.env.TIZEN_BUILD` removes the dynamic imports and the Tailwind plugin is not added, so the TV bundle is unchanged.
+
+## TV spike: Tailwind v4 on Chromium 69 (Tizen 5.5)
+
+Method: Chromium 69.0.3497.0 (headless, CLI screenshots) renders a static DOM snapshot of the new feed, styled with the built `Shell.*.css` (88 KB), in three variants: raw; lightningcss with `chrome 69` targets; `@csstools/postcss-cascade-layers` then lightningcss.
+
+Findings:
+
+- Raw and lightningcss-only render identically and fully unstyled: Chromium 69 has no `@layer`, and lightningcss does not remove layers. (lightningcss does lower `oklch()`.)
+- Flattening layers is the first necessary step. With it, Chromium 69 renders the sidebar, header and avatars styled; the feed region stays blank, because the grid hangs on container queries (Chromium 105).
+- Still present after lowering: about 85 `color-mix()` (111), 70 `@property` (85, only affects defaults of `--tw-*`, which must then be set by hand), `gap` on flex (84), `inset` (87), `aspect-ratio` (88), `:is()`/`:where()` (88), logical properties (87). The Tizen pipeline (`scripts/tizenBundle.mjs`) already handles part of this for the BeerCSS UI.
+
+Options:
+
+1. Downlevel v4 output at build: flatten layers, lightningcss, inject `--tw-*` initial values, replace container queries with media queries on the TV (fixed viewport), polyfill gap/inset/aspect-ratio. Keeps one stock component set, but needs a bespoke post-processing chain that must be re-verified on a real TV after every shadcn or Tailwind update.
+2. shadcn-svelte legacy on Tailwind v3: v3 emits no layers, no `@property`, no oklch, so far less lowering is needed (still `gap`, `inset`, `:is`). The legacy registry is unmaintained and diverges from the Tailwind v4 components used on the other platforms, so web and TV would carry two component trees.
+3. TV-only shell: a small hand-built TV layout (large focusable tiles, remote navigation) on its own CSS, sharing only the logic. A TV UI needs focus handling that shadcn does not offer anyway.
+
+Recommendation: option 3 for the TV, with stock shadcn-svelte on web, PWA and APK. A TV screen is a fixed 1920x1080 viewport with D-pad focus, so responsive Sidebar, dialogs and dropdowns add nothing, and option 1's chain is the costliest to keep working. Reuse `profiles/`, PIN logic and the feed data layer, and reuse the existing Tizen lowering pipeline for its CSS. If the owner insists on shadcn visuals on the TV, option 1 is the way, starting with layer flattening, which a 15-line postcss step does; it has been shown to work.
+
+The TV shell itself is not built. The spike renders are scratch and not committed.
 
 ## Multi-user
 
@@ -26,9 +66,9 @@ A profile is a Materialious account remembered on this device. What exists alrea
 
 Added by the new interface:
 
-- **Picker.** Full-screen tiles (avatar initial, name), plus Guest and Add. Shown at launch when two or more profiles exist or the active one has a PIN, once per browser session (`sessionStorage`), so the reload that finishes a switch does not show it again. On the TV it has no timeout.
-- **Switcher.** The avatar in the top bar opens a menu (sheet on phone, popover on desktop): profiles, Add profile, Settings, Sign out.
-- **Add profile.** Reuses the existing add-account flow (`addAccount()` reserves an id and reloads onto the sign-in page, which finishes by loading the new slot): the new device shows a code and a signed-in device approves it (Settings > Account > Quick connect), or username and password. The sign-in page is restyled with a Code / Password segmented control when the new interface is on. The quick-connect receiver path is fixed to save into the reserved profile instead of overwriting the account in use.
+- **Picker.** A dialog with tiles (avatar initial, name), plus Guest and Add. Shown at launch when two or more profiles exist or the active one has a PIN, once per browser session (`sessionStorage`), so the reload that finishes a switch does not show it again. On the TV it has no timeout.
+- **Switcher.** The avatar in the top bar opens a dropdown menu: profiles, Add profile, Settings, Sign out.
+- **Add profile.** Reuses the existing add-account flow (`addAccount()` reserves an id and reloads onto the sign-in page, which finishes by loading the new slot): the new device shows a code and a signed-in device approves it (Settings > Account > Quick connect), or username and password. With the new interface on, the sign-in page shows a Code / Password tab card (`AddProfile`). The quick-connect receiver path is fixed to save into the reserved profile instead of overwriting the account in use.
 - **Guest.** A pseudo profile with id `guest`, never listed in the registry: switching to it saves the outgoing credentials, loads an empty slot (all live keys cleared) and reloads. Guest has no history, subscriptions or playlists; the home page is trending.
-- **PIN (optional, per profile).** A 4-digit PIN stored in device storage as PBKDF2-SHA256 (random salt, 100 000 iterations). It is a lock for the family tablet, not security: whoever can read the device storage can switch the profile themselves. The UI says so in one line. Verified before a switch or at launch; three wrong tries add a 30 s wait. Removing a profile removes its PIN. Pure logic in `src/lib/newui/pin.ts`, with tests.
+- **PIN (optional, per profile).** A 4-digit PIN stored in device storage as PBKDF2-SHA256 (random salt, 100 000 iterations). It is a lock for the family tablet, not security: whoever can read the device storage can switch the profile themselves. The PIN dialog (InputOTP) says so in one line. Verified before a switch or at launch; three wrong tries add a 30 s wait. Removing a profile removes its PIN. Pure logic in `src/lib/newui/pin.ts`, with tests.
 - **Reload on switch.** A switch reloads the page. The persisted stores (`persist(..., createStorage(), key)`) are created at import time and cannot be re-pointed at another key set; making them re-pointable touches about 100 stores and the player. The cost is a few seconds on the TV and well under one on phone and desktop. A warm switch is a later optimisation, not part of this slice.

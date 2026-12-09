@@ -1,9 +1,14 @@
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import { _ } from '#lib/i18n/index';
 	import { addAccount, switchProfile } from '#lib/auth';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
-	import Avatar from './Avatar.svelte';
-	import PinPad from './PinPad.svelte';
+	import { Button } from '#lib/newui/ui/button/index.js';
+	import * as Avatar from '#lib/newui/ui/avatar/index.js';
+	import * as Dialog from '#lib/newui/ui/dialog/index.js';
+	import PinDialog from './PinDialog.svelte';
+	import ProfileAvatar from './ProfileAvatar.svelte';
 	import {
 		chooseProfile,
 		currentId,
@@ -61,38 +66,47 @@
 	}
 </script>
 
-<div class="nu-picker" role="dialog" aria-label={$_('newUi.profiles')}>
-	{#if asking}
-		<PinPad
-			title={$_('newUi.pinFor', { name: asking.label })}
-			onsubmit={checkPin}
-			oncancel={() => (asking = null)}
-		/>
-	{:else}
-		<div class="nu-tiles">
-			{#each rows as row (row.id)}
-				<button type="button" class="nu-tile" onclick={() => pick(row.id, row.label)}>
-					<span class="nu-tilea" class:ring={row.active}>
-						<Avatar label={row.label} size={112} />
-						{#if row.locked}<i class="nu-lock">lock</i>{/if}
-					</span>
-					<span class="nu-tilen">{row.label}</span>
-				</button>
-			{/each}
-			<button
-				type="button"
-				class="nu-tile"
-				onclick={() => pick(GUEST_PROFILE_ID, $_('newUi.guest'))}
-			>
-				<span class="nu-tilea" class:ring={guestActive}>
-					<Avatar label={$_('newUi.guest')} size={112} guest />
-				</span>
-				<span class="nu-tilen">{$_('newUi.guest')}</span>
-			</button>
-			<button type="button" class="nu-tile" onclick={addProfile}>
-				<span class="nu-tilea nu-add"><i>add</i></span>
-				<span class="nu-tilen">{$_('newUi.add')}</span>
-			</button>
-		</div>
-	{/if}
-</div>
+{#if asking}
+	<PinDialog
+		title={$_('newUi.pinFor', { name: asking.label })}
+		onsubmit={checkPin}
+		oncancel={() => (asking = null)}
+	/>
+{:else}
+	<Dialog.Root open onOpenChange={(open) => !open && pick(currentId(book), '')}>
+		<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl" showCloseButton={false}>
+			<Dialog.Header>
+				<Dialog.Title>{$_('newUi.profiles')}</Dialog.Title>
+			</Dialog.Header>
+			<div class="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
+				{#each rows as row (row.id)}
+					<Button
+						variant={row.active && !guestActive ? 'secondary' : 'ghost'}
+						class="h-auto flex-col gap-2 py-4"
+						onclick={() => pick(row.id, row.label)}
+					>
+						<ProfileAvatar label={row.label} class="size-16" />
+						<span class="flex max-w-full items-center gap-1">
+							<span class="truncate">{row.label}</span>
+							{#if row.locked}<LockIcon />{/if}
+						</span>
+					</Button>
+				{/each}
+				<Button
+					variant={guestActive ? 'secondary' : 'ghost'}
+					class="h-auto flex-col gap-2 py-4"
+					onclick={() => pick(GUEST_PROFILE_ID, $_('newUi.guest'))}
+				>
+					<ProfileAvatar label={$_('newUi.guest')} class="size-16" guest />
+					<span class="truncate">{$_('newUi.guest')}</span>
+				</Button>
+				<Button variant="ghost" class="h-auto flex-col gap-2 py-4" onclick={addProfile}>
+					<Avatar.Root class="size-16">
+						<Avatar.Fallback><Plus class="size-6" /></Avatar.Fallback>
+					</Avatar.Root>
+					<span>{$_('newUi.add')}</span>
+				</Button>
+			</div>
+		</Dialog.Content>
+	</Dialog.Root>
+{/if}

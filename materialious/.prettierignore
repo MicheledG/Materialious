@@ -9,3 +9,7 @@ node_modules/
 shared/dist/
 static/nodejsAndroid/
 static/localApi/ghContributors.json
+src/lib/newui/ui/
+src/lib/newui/hooks/
+src/lib/newui/utils.ts
+src/lib/newui/tailwind.css

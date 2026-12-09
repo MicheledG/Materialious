@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import {
 		cancelQuickConnectSession,
 		createQuickConnectPairing,
@@ -17,9 +17,11 @@
 	// with the key it made for that code.
 	interface Props {
 		onConnected?: (credentials: QuickConnectCredentials) => void;
+		/** Draws the code instead of the default markup; the pairing logic stays here. */
+		view?: Snippet<[{ phase: 'starting' | 'showing' | 'success' | 'error'; code: string }]>;
 	}
 
-	let { onConnected = () => {} }: Props = $props();
+	let { onConnected = () => {}, view }: Props = $props();
 
 	let phase = $state<'starting' | 'showing' | 'success' | 'error'>('starting');
 	let code = $state('');
@@ -98,29 +100,33 @@
 	});
 </script>
 
-<div class="space"></div>
+{#if view}
+	{@render view({ phase, code })}
+{:else}
+	<div class="space"></div>
 
-<div class="center-align">
-	{#if phase === 'showing'}
-		<div class="code" aria-live="polite">
-			{#each code.split('') as char, index (index)}
-				<span class="code-char">{char}</span>
-			{/each}
-		</div>
-	{:else if phase === 'success'}
-		<div class="status">
-			<i class="primary-text">check_circle</i>
-			<span>{$_('quickConnect.success')}</span>
-		</div>
-	{:else if phase === 'error'}
-		<p class="error-text">{$_('quickConnect.generateFailed')}</p>
-	{:else}
-		<div class="status">
-			<progress class="circle indeterminate small"></progress>
-			<span>{$_('quickConnect.connecting')}</span>
-		</div>
-	{/if}
-</div>
+	<div class="center-align">
+		{#if phase === 'showing'}
+			<div class="code" aria-live="polite">
+				{#each code.split('') as char, index (index)}
+					<span class="code-char">{char}</span>
+				{/each}
+			</div>
+		{:else if phase === 'success'}
+			<div class="status">
+				<i class="primary-text">check_circle</i>
+				<span>{$_('quickConnect.success')}</span>
+			</div>
+		{:else if phase === 'error'}
+			<p class="error-text">{$_('quickConnect.generateFailed')}</p>
+		{:else}
+			<div class="status">
+				<progress class="circle indeterminate small"></progress>
+				<span>{$_('quickConnect.connecting')}</span>
+			</div>
+		{/if}
+	</div>
+{/if}
 
 <style>
 	.code {

@@ -52,10 +52,18 @@
 	import { configBackendCache } from '#lib/stores/backend';
 	import WatchParty from '#lib/components/WatchParty.svelte';
 	import VideoQueue from '#lib/components/VideoQueue.svelte';
-	import Shell from '#lib/newui/Shell.svelte';
 	import { newInterfaceActive } from '#lib/newui/state';
 
 	let { children } = $props();
+
+	// The new interface (and its stylesheet) loads on demand: with the switch off,
+	// none of it reaches the page. See docs/NEW-UI.md, "Isolation".
+	let Shell = $state<typeof import('#lib/newui/Shell.svelte').default | null>(null);
+	$effect(() => {
+		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !Shell) {
+			void import('#lib/newui/Shell.svelte').then((module) => (Shell = module.default));
+		}
+	});
 
 	const ownBackendStore = derived([materialiousBackendStore, configBackendCache], () =>
 		isOwnBackend()
@@ -416,15 +424,17 @@
 <svelte:window onkeydown={recoverLostFocus} />
 
 {#if $newInterfaceActive}
-	<Shell
-		content={mainContent}
-		{dialogs}
-		{pages}
-		{accountLoggedIn}
-		onLogin={login}
-		chromeHidden={$playerIsInWindowFullscreen || isAndroidPictureInPicture}
-		homeHref={$interfaceDefaultPage}
-	/>
+	{#if Shell}
+		<Shell
+			content={mainContent}
+			{dialogs}
+			{pages}
+			{accountLoggedIn}
+			onLogin={login}
+			chromeHidden={$playerIsInWindowFullscreen || isAndroidPictureInPicture}
+			homeHref={$interfaceDefaultPage}
+		/>
+	{/if}
 {:else}
 	<div class:custom-title-bar={customTitleBarVisible}>
 		<nav

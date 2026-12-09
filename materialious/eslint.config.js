@@ -57,6 +57,10 @@ export default ts.config(
 	{
 		ignores: [
 			'.DS_Store',
+			// shadcn-svelte's own files, as its registry publishes them
+			'src/lib/newui/ui/**',
+			'src/lib/newui/hooks/**',
+			'src/lib/newui/utils.ts',
 			'node_modules',
 			'/build',
 			'**/.svelte-kit/*',

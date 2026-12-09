@@ -38,6 +38,12 @@
 	// The new interface adds a profile the way the TV does: this device shows a
 	// code and a signed-in device approves it.
 	const newUiAdding = isAddingAccount() && get(newInterfaceActive);
+	let AddProfile = $state<typeof import('#lib/newui/AddProfile.svelte').default | null>(null);
+	$effect(() => {
+		if (newUiAdding && !import.meta.env.TIZEN_BUILD && !AddProfile) {
+			void import('#lib/newui/AddProfile.svelte').then((module) => (AddProfile = module.default));
+		}
+	});
 	const showsOwnCode = isFileOrigin() || newUiAdding;
 	let quickConnectMode = $state((isAndroidTv() || showsOwnCode) && !!isOwnBackend()?.quickConnect);
 
@@ -214,6 +220,44 @@
 
 {#if isLoading}
 	<PageLoading />
+{:else if newUiAdding}
+	{#if AddProfile}
+		<AddProfile
+			tab={quickConnectMode ? 'code' : 'password'}
+			codeAvailable={!!isOwnBackend()?.quickConnect}
+			ontab={(tab) => {
+				if (tab === 'code') {
+					cancelTwoFactor();
+					quickConnectMode = true;
+				} else {
+					quickConnectMode = false;
+					void solveCaptchaChallenge();
+				}
+			}}
+			bind:username
+			bind:password={rawPassword}
+			{twoFactorRequired}
+			bind:twoFactorToken
+			{needToRegister}
+			{registrationAllowed}
+			error={!failed
+				? ''
+				: needToRegister
+					? $_(registrationError === USERNAME_TAKEN ? 'usernameTaken' : 'registrationFailed')
+					: $_(twoFactorRequired ? 'twoFactor.loginFailed' : 'invalidPassword')}
+			blocked={captchaState !== 'solved' && !captchaDisabled}
+			solving={captchaState === 'solving'}
+			canCancel={addingAccount}
+			onsubmit={onLogin}
+			oncancel={cancel}
+			ontoggleRegister={() => {
+				needToRegister = !needToRegister;
+				cancelTwoFactor();
+			}}
+			oncancelTwoFactor={cancelTwoFactor}
+			onconnected={onQuickConnected}
+		/>
+	{/if}
 {:else}
 	<nav class="center-align">
 		<article class="padding left-align login-card">
@@ -230,7 +274,7 @@
 							event.preventDefault();
 							quickConnectMode = false;
 							void solveCaptchaChallenge();
-						}}>{$_(newUiAdding ? 'newUi.password' : 'loginWithPassword')}</a
+						}}>{$_('loginWithPassword')}</a
 					>
 					<a
 						id="quick-connect-login-tab"
@@ -243,7 +287,7 @@
 							event.preventDefault();
 							cancelTwoFactor();
 							quickConnectMode = true;
-						}}>{$_(newUiAdding ? 'newUi.code' : 'loginWithQuickConnect')}</a
+						}}>{$_('loginWithQuickConnect')}</a
 					>
 				</div>
 				<div class="space"></div>
@@ -255,7 +299,7 @@
 					aria-labelledby={isOwnBackend()?.quickConnect ? 'password-login-tab' : undefined}
 				>
 					<h5>
-						{$_(newUiAdding ? 'newUi.addProfile' : needToRegister ? 'createAccount' : 'login')}
+						{$_(needToRegister ? 'createAccount' : 'login')}
 					</h5>
 
 					<form onsubmit={onLogin}>
@@ -388,7 +432,7 @@
 				</div>
 			{:else}
 				<div id="quick-connect-login" role="tabpanel" aria-labelledby="quick-connect-login-tab">
-					<h5>{$_(newUiAdding ? 'newUi.addProfile' : 'quickConnect.title')}</h5>
+					<h5>{$_('quickConnect.title')}</h5>
 					{#if showsOwnCode}
 						<QuickConnectDisplay onConnected={onQuickConnected} />
 					{:else}
