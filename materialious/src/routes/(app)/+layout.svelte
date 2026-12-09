@@ -762,7 +762,7 @@
 		this={$newInterfaceActive ? 'div' : 'main'}
 		id="main-content"
 		tabindex={isAndroidTv() ? -1 : 0}
-		onfocusin={(event) => (lastMainFocus = event.target as HTMLElement)}
+		onfocusin={(event: FocusEvent) => (lastMainFocus = event.target as HTMLElement)}
 		class="responsive max root"
 		class:full-window-main={$playerIsInWindowFullscreen}
 		class:android-pip-main={isAndroidPictureInPicture}

@@ -576,7 +576,10 @@ async function main() {
 					);
 					if (args.dump) {
 						mkdirSync(args.dump, { recursive: true });
-						writeFileSync(path.join(args.dump, `${name}.html`), await page.evaluate(() => document.body.innerHTML.replace(/\s+/g, ' ')));
+						writeFileSync(
+							path.join(args.dump, `${name}.html`),
+							await page.evaluate(() => document.body.innerHTML.replace(/\s+/g, ' '))
+						);
 					}
 					await page.screenshot({ path: file });
 					console.log(
