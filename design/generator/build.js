@@ -2,7 +2,7 @@ const fs=require('fs');const W=require('./web');const {screens}=require('./tv');
 const OUT=process.argv[2];
 const webCss=fs.readFileSync('/tmp/gen/web.css','utf8'),tvCss=fs.readFileSync('/tmp/gen/tv.css','utf8');
 const LOGO=(()=>{let x=fs.readFileSync('/home/michele/projects/Materialious-wt-design/materialious/static/logo.svg','utf8');const inner=x.replace(/^[\s\S]*?<defs[^>]*\/>/,'').replace(/<\/svg>\s*$/,'').replace(/ id="[^"]*"/g,'').replace(/color:#000000;/g,'').replace(/fill:#ffffff/g,'fill:currentColor');return `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="mlogo">${inner}</g></defs></svg>`})();
-const DECISION=`<div class="note decision"><h3>DECISION</h3><p>Variant A chosen by Michele on 2026-12-09; Materialious logo only, no product name text, no YouTube marks.</p><p>Status: <b>accepted</b></p></div>`;
+const DECISION=`<div class="note decision"><h3>DECISION</h3><p>Variant A chosen by Michele on 2026-12-09; Materialious logo only, no product name text, no YouTube marks.</p><p>QWERTY on-screen keyboard on every client that draws its own keyboard (TV search; the PIN uses a numeric keypad; phone and web use the system keyboard).</p><p>Status: <b>accepted</b></p></div>`;
 const pageCss=`*{box-sizing:border-box}body{margin:0;background:#0b0b0c;color:#e8e8e8;font:15px/1.5 system-ui,Roboto,sans-serif}
 .page{max-width:1700px;margin:0 auto;padding:32px 24px 80px}h1{font-size:30px;margin:0 0 6px}h2{font-size:22px;margin:40px 0 4px}h3{font-size:16px;margin:0 0 8px;color:#fff}
 .lead{color:#a8a8a8;max-width:900px}.note{background:#17171a;border:1px solid #2a2a30;border-radius:14px;padding:18px 22px;margin:18px 0}
@@ -63,7 +63,7 @@ function tvPage(){
  const qs=[
  '<em>Hero updates on focus.</em> Debounced 400 ms; swapping the backdrop on every key press makes Chromium 69 repaint a full-screen image at key-repeat speed.',
  '<em>Focus style.</em> 6 px white ring, scale 1.08, bold title; only transform and opacity are animated. Rail items invert to white.',
- '<em>On-screen keyboard.</em> Alphabetical 9-column grid with live suggestions; results appear as you type.',
+ '<em>On-screen keyboard.</em> QWERTY layout (digits row on top, space and backspace below) with live suggestions; results appear as you type.',
  '<em>Profile picker at launch.</em> Shown when two or more profiles exist, focus on the last used one; skipped with one profile. No timeout.',
  '<em>PIN.</em> Optional, 4 digits, device-local, off by default. It protects the feed, not the account.',
  '<em>Guest.</em> One tile: no sign-in, no history written, trending shelf instead of subscriptions.',
