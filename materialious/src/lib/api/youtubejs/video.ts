@@ -16,11 +16,7 @@ import { getInnertube } from '.';
 import { isUnrestrictedPlatform } from '#lib/backend';
 import { webPoTokenMinter } from '#lib/web/youtube/minter';
 import { browserMintSupported, browserPoTokenMinter } from '#lib/web/youtube/browserMinter';
-import {
-	mintOrder,
-	mintWithFallback,
-	parseMinterPreference
-} from '#lib/web/youtube/mintSelection';
+import { mintOrder, mintWithFallback, parseMinterPreference } from '#lib/web/youtube/mintSelection';
 import { associateAvatar } from '#lib/thumbnail';
 import { removeUnsupportedSabrFormats } from '#lib/player/sabr/formats';
 import { fetchPlayerResponseWithRetry } from '#lib/player/sabr/playerResponseRetry';

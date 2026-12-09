@@ -99,9 +99,6 @@ async function mintInPage(requestKey: string, contentBinding: string): Promise<s
 }
 
 /** Mints a WebPO token bound to `contentBinding` in this page's BotGuard VM. */
-export function browserPoTokenMinter(
-	requestKey: string,
-	contentBinding: string
-): Promise<string> {
+export function browserPoTokenMinter(requestKey: string, contentBinding: string): Promise<string> {
 	return serialised(() => mintInPage(requestKey, contentBinding));
 }
