@@ -143,6 +143,16 @@ TIZEN_PROFILE=<signing profile> npm run package:tizen
 - **PWA manifest.** Also shipped, though a Tizen app is installed from its `config.xml`.
 - **`/api/config`.** The page's fetch of it cannot answer from `file://`; the app reads that as "no fork backend" and goes on with the instance configured on the TV.
 
+### Simulating the TV
+
+A Chromium 69.0.3497.0 snapshot (revision 576753, from the Chromium snapshot bucket) is the closest thing to the TV's engine that runs on a workstation. Driven over CDP at 1920x1080, with a Tizen user agent and `--allow-file-access-from-files`, it loads `build-tizen/index.html` from `file://` as the TV does. It plays VP9, VP8 and Opus and has no H.264, AAC, AV1 or HEVC; MediaSource and EME exist. Remote keys are sent as key events, Back as keyCode 10009.
+
+- **TV mode.** The platform stays `web`; `isTizenTv()` (user agent) makes `isAndroidTv()` true, which switches on the TV layout, the `/tv/[slug]` watch route and the TV player.
+- **Navigation.** Tizen has no native spatial navigation, so `src/lib/tizen/spatial.ts` handles the arrow keys on `window` with `@bbc/tv-lrud-spatial`, and the layout handles Back (10009).
+- **Screen.** The outer 5% is kept clear (27 px at the top and bottom, 48 px at the sides) and the root font is 20 px for reading at 3 m.
+- **Player script.** YouTube.js builds a script for the signature functions that uses `?.` and `??`; `src/lib/api/youtubejs/lowerScript.ts` rewrites those to ES2017 when the TV fails to parse it.
+- **Inline `gap`.** Flex `gap` in a stylesheet is lowered by the build; in a `style=""` attribute it is not, so components put it in their own stylesheet.
+
 ### What was verified, and what was not
 
 The browser and TV SABR path does not yet play on the live instance, and the reason is now known and located in this code.
@@ -267,7 +277,7 @@ Every client plays through YouTube.js (SABR), from the first frame, with nothing
 
 ### The TV's cross-origin allowance
 
-The Tizen app runs from `file://`, so its requests to the backend have the opaque origin `null` and no cookie there. `src/hooks.server.ts` answers exactly two routes for it — `/api/proxy` and `/api/poToken` — with `Access-Control-Allow-Origin: null`, and answers its preflight including the `Authorization` header. **Nothing else is opened**: `/api/user/*`, `/api/config`, the pages themselves answer no cross-origin request, and no other origin is answered.
+The Tizen app runs from `file://`, so its requests to the backend have the origin `null` (a TV that sends `Origin: file://` is answered as well, and its header is echoed back) and no cookie there. `src/hooks.server.ts` answers exactly two routes for it — `/api/proxy` and `/api/poToken` — and answers its preflight, reflecting the request headers that are on the allow-list or start with `x-goog-` or `x-youtube-`. The app never sends credentials to the backend from `file://` (`credentials: 'omit'`), and the proxy never forwards the session bearer to a YouTube or Google origin. **Nothing else is opened**: `/api/user/*`, `/api/config`, the pages themselves answer no cross-origin request, and no other origin is answered.
 
 A `file://` page is not only this app, so the allowance is the TV's build, not a general one. A TV build served over HTTP instead needs its origin named in `PUBLIC_TIZEN_ORIGIN` (comma-separated, exact origins); those are echoed back and `Vary: Origin` is sent. The rules are pure (`materialious/src/lib/server/corsPolicy.ts`) and tested in `materialious/test/proxy-rules.test.ts`.
 
