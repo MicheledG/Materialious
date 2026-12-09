@@ -17,10 +17,16 @@ test('the credential names are the ones the stores have always used', () => {
 	assert.equal(invidiousKey, 'authToken');
 });
 
-test('profile #1 keeps the keys a single-account install already has', () => {
-	const live = { profileId: LEGACY_PROFILE_ID, namespaced: true };
+test('profile #1 is read from the live keys while it is the one in use', () => {
+	const live = { profileId: LEGACY_PROFILE_ID, namespaced: false };
 	assert.equal(namespacePrefix(live), '');
 	assert.deepEqual(credentialKeys(live), liveCredentialKeys);
+});
+
+test('profile #1 saves its credentials in a slot of its own, not over the live keys', () => {
+	const saved = credentialKeys({ profileId: LEGACY_PROFILE_ID, namespaced: true });
+	assert.deepEqual(saved, ['1:rawMasterKey', '1:materialiousAuthToken', '1:authToken']);
+	for (const key of saved) assert.ok(!liveCredentialKeys.includes(key));
 });
 
 test('without namespacing every profile uses the live keys', () => {

@@ -39,6 +39,8 @@
 		interfaceMobileBackButtonStore
 	} from '../../store';
 	import { isOwnBackend } from '#lib/shared/index';
+	import { isTizenTv } from '#lib/platform';
+	import { newInterfaceStore } from '#lib/newui/state';
 	import ComboBox from '../ComboBox.svelte';
 	import AllowInsecureRequests from '../AllowInsecureRequests.svelte';
 	import LogoutButton from './LogoutButton.svelte';
@@ -354,6 +356,25 @@
 		</label>
 	</nav>
 </div>
+
+{#if !isTizenTv()}
+	<div class="field no-margin">
+		<nav class="no-padding">
+			<div class="max">
+				<div>{$_('newUi.setting')}</div>
+			</div>
+			<label class="switch" tabindex="0">
+				<input
+					type="checkbox"
+					bind:checked={$newInterfaceStore}
+					onclick={() => newInterfaceStore.set(!$newInterfaceStore)}
+					role="switch"
+				/>
+				<span></span>
+			</label>
+		</nav>
+	</div>
+{/if}
 
 {#if isMobile()}
 	<div class="field no-margin">

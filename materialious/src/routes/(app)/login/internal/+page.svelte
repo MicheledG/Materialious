@@ -5,15 +5,11 @@
 	import { backendFetch } from '#lib/api/backend/request';
 	import {
 		cancelAddingAccount,
-		finishAddingAccount,
+		completeSignIn,
 		isAddingAccount,
-		placeSignedInCredential,
 		readAddingAccountOrigin,
 		syncAuthTokenFromCloud
 	} from '#lib/auth';
-	import { authTokenStore, invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
-	import { invidiousKey, masterKeyKey, tokenKey } from '#lib/profiles/credentialKeys';
-	import { get } from 'svelte/store';
 	import { materialiousBackendStore } from '#lib/store';
 	import PageLoading from '#lib/components/PageLoading.svelte';
 	import { _ } from '#lib/i18n/index';
@@ -30,6 +26,8 @@
 	import { isAndroidTv } from '#lib/utils';
 	import { PinInput } from 'melt/builders';
 	import { USERNAME_TAKEN } from '#lib/auth/userCreateError';
+	import { newInterfaceActive } from '#lib/newui/state';
+	import { get } from 'svelte/store';
 
 	const registrationAllowed = $derived(!!isOwnBackend()?.registrationAllowed);
 	const captchaDisabled = $derived(!!isOwnBackend()?.captchaDisabled);
@@ -37,7 +35,10 @@
 	let needToRegister = $state(false);
 	// A TV has no keyboard worth typing a code on: the Android TV app asks for one,
 	// the Samsung app (file://) shows its own.
-	const showsOwnCode = isFileOrigin();
+	// The new interface adds a profile the way the TV does: this device shows a
+	// code and a signed-in device approves it.
+	const newUiAdding = isAddingAccount() && get(newInterfaceActive);
+	const showsOwnCode = isFileOrigin() || newUiAdding;
 	let quickConnectMode = $state((isAndroidTv() || showsOwnCode) && !!isOwnBackend()?.quickConnect);
 
 	let username = $state('');
@@ -91,7 +92,7 @@
 
 		// Its proof of work takes a TV minutes of the one thread the page has: the TV
 		// app solves it when the password form is asked for, not before.
-		if (!showsOwnCode) void solveCaptchaChallenge();
+		if (!showsOwnCode || !quickConnectMode) void solveCaptchaChallenge();
 		return materialiousBackendStore.subscribe(cancelTwoFactor);
 	});
 
@@ -201,17 +202,9 @@
 		void solveCaptchaChallenge();
 	}
 
-	/**
-	 * Books the account that has just signed in. When another one is in use, its
-	 * live credentials are still its own: the new ones are saved under the
-	 * reserved profile and only then loaded in their place.
-	 */
+	/** Books the account that has just signed in, finishing an "Add account" when one is in progress. */
 	function registerAccount() {
-		placeSignedInCredential(masterKeyKey, get(rawMasterKeyStore));
-		placeSignedInCredential(tokenKey, get(authTokenStore));
-		placeSignedInCredential(invidiousKey, get(invidiousAuthStore));
-
-		finishAddingAccount();
+		completeSignIn();
 	}
 
 	function onQuickConnected() {
@@ -237,7 +230,7 @@
 							event.preventDefault();
 							quickConnectMode = false;
 							void solveCaptchaChallenge();
-						}}>{$_('loginWithPassword')}</a
+						}}>{$_(newUiAdding ? 'newUi.password' : 'loginWithPassword')}</a
 					>
 					<a
 						id="quick-connect-login-tab"
@@ -250,7 +243,7 @@
 							event.preventDefault();
 							cancelTwoFactor();
 							quickConnectMode = true;
-						}}>{$_('loginWithQuickConnect')}</a
+						}}>{$_(newUiAdding ? 'newUi.code' : 'loginWithQuickConnect')}</a
 					>
 				</div>
 				<div class="space"></div>
@@ -261,7 +254,9 @@
 					role={isOwnBackend()?.quickConnect ? 'tabpanel' : undefined}
 					aria-labelledby={isOwnBackend()?.quickConnect ? 'password-login-tab' : undefined}
 				>
-					<h5>{$_(needToRegister ? 'createAccount' : 'login')}</h5>
+					<h5>
+						{$_(newUiAdding ? 'newUi.addProfile' : needToRegister ? 'createAccount' : 'login')}
+					</h5>
 
 					<form onsubmit={onLogin}>
 						<div
@@ -393,7 +388,7 @@
 				</div>
 			{:else}
 				<div id="quick-connect-login" role="tabpanel" aria-labelledby="quick-connect-login-tab">
-					<h5>{$_('quickConnect.title')}</h5>
+					<h5>{$_(newUiAdding ? 'newUi.addProfile' : 'quickConnect.title')}</h5>
 					{#if showsOwnCode}
 						<QuickConnectDisplay onConnected={onQuickConnected} />
 					{:else}

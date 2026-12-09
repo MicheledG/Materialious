@@ -20,14 +20,13 @@ import { isOwnBackend } from './shared';
 import { Browser } from '@capacitor/browser';
 import { clearFeedYTjs } from './api/youtubejs/subscriptions';
 import { ensureNoTrailingSlash } from './utils';
-import { isMaterialiousAccountActive, isYTBackend } from './backend';
+import { isFileOrigin, isMaterialiousAccountActive, isYTBackend } from './backend';
 import { deleteKeyValue, getKeyValue, type KeyValue } from './api/backend/keyvalue';
 import semver from 'semver';
 import { configBackend } from './api/backend';
 import { backendFetch } from './api/backend/request';
 import { configBackendCache } from './stores/backend';
 import {
-	addProfile,
 	discardPendingProfile,
 	getActiveProfileId,
 	hasSavedCredentials,
@@ -37,9 +36,10 @@ import {
 	persistActiveCredentials,
 	setActiveProfile,
 	signOutActiveProfile,
+	upsertActiveProfile,
 	writeProfileCredential
 } from './profiles/store';
-import { LEGACY_PROFILE_ID } from './profiles/credentialKeys';
+import { invidiousKey, LEGACY_PROFILE_ID, masterKeyKey, tokenKey } from './profiles/credentialKeys';
 import { allocateProfileId, makeProfileId, type PendingProfile } from './profiles/pending';
 import { setStorageNamespace } from './stores/storage';
 import { resetInnertube } from './api/youtubejs';
@@ -107,9 +107,9 @@ export function readAddingAccountOrigin(): string | null {
  * Saves what the app is signed in to as a device profile. A Materialious
  * account is profiled by its server and username; an Invidious account by its
  * instance and username. The username is only read once per server and
- * session, and `addProfile` folds a repeat save into the existing entry, so
- * calling this on every load is harmless — except for making the account the
- * active profile, which `makeActive` reserves for a fresh sign-in.
+ * session, and `upsertActiveProfile` folds a repeat save into the existing
+ * entry, so calling this on every load is harmless. `makeActive` is set by a
+ * fresh sign-in, which counts even while an "Add account" is in progress.
  */
 export function rememberActiveProfile(makeActive = false): void {
 	// The live credentials still belong to the profile the device is signed in
@@ -117,32 +117,35 @@ export function rememberActiveProfile(makeActive = false): void {
 	// takes over once `finishAddingAccount()` loads its own slot.
 	if (!makeActive && readPendingProfile()) return;
 
-	const materialiousBackend = get(materialiousBackendStore);
+	// An instance serving its own page has no backend address stored: the page's
+	// own origin is the server the account lives on.
+	const materialiousBackend =
+		get(materialiousBackendStore) ||
+		(isOwnBackend() && !isFileOrigin() ? location.origin : undefined);
 	const token = get(authTokenStore);
 
 	if (isMaterialiousAccountActive() && materialiousBackend) {
 		const key = knownAccountKey(materialiousBackend, token);
 		const username = rememberedMaterialiousUsername.get(key);
 		if (username) {
-			saveMaterialiousProfile(materialiousBackend, username, makeActive);
+			saveMaterialiousProfile(materialiousBackend, username);
 			return;
 		}
 
 		// Not saved yet: the account is named once the server answers.
 		if (token && !pendingUsernameLookups.has(key)) {
-			void startUsernameLookup(key, materialiousBackend, token, makeActive);
+			void startUsernameLookup(key, materialiousBackend, token);
 		}
 		return;
 	}
 
 	const invidious = get(invidiousAuthStore);
 	if (invidious) {
-		const profile = addProfile('invidious', {
+		upsertActiveProfile('invidious', {
 			username: invidious.username,
 			instance: invidious.instance ?? get(invidiousInstanceStore) ?? undefined,
 			label: invidious.username
 		});
-		if (makeActive) setActiveProfile(profile.id);
 	}
 }
 
@@ -150,7 +153,7 @@ export function rememberActiveProfile(makeActive = false): void {
  * Records the account just signed in as the active profile. Called from the
  * sign-in paths, where the live credentials are the ones that were just
  * entered, so the account is the one the app is really using — even when it
- * was already saved, in which case `addProfile` folds it back into its entry.
+ * was already saved, in which case `upsertActiveProfile` folds it back into its entry.
  */
 export function registerSignedInProfile(): void {
 	rememberActiveProfile(true);
@@ -165,22 +168,16 @@ function knownAccountKey(backendUrl: string, token: string | undefined): string 
 	return `${backendUrl}|${token ?? ''}`;
 }
 
-function saveMaterialiousProfile(backendUrl: string, username: string, makeActive: boolean): void {
-	const profile = addProfile('materialious', { username, backendUrl, label: username });
-	if (makeActive) setActiveProfile(profile.id);
+function saveMaterialiousProfile(backendUrl: string, username: string): void {
+	upsertActiveProfile('materialious', { username, backendUrl, label: username });
 }
 
-function startUsernameLookup(
-	key: string,
-	backendUrl: string,
-	token: string,
-	makeActive: boolean
-): Promise<void> {
+function startUsernameLookup(key: string, backendUrl: string, token: string): Promise<void> {
 	const lookup = fetchMaterialiousUsername(backendUrl, token)
 		.then((username) => {
 			if (!username) return;
 			rememberedMaterialiousUsername.set(key, username);
-			saveMaterialiousProfile(backendUrl, username, makeActive);
+			saveMaterialiousProfile(backendUrl, username);
 		})
 		.finally(() => pendingUsernameLookups.delete(key));
 
@@ -413,11 +410,18 @@ export function addAccount(): void {
 	const current = `${location.pathname}${location.search}${location.hash}`;
 	const returnTo = current.includes('/login/') ? undefined : current;
 
-	// Nothing below creates a store, so moving the namespace now takes nothing
-	// from the signed-in profile; the page reloads before any store of the new
-	// profile is created, the same way a switch does it.
+	// The sign-in writes to the live keys, so the account in use is saved to its
+	// own slot first and loaded back if the sign-in is abandoned.
+	persistActiveCredentials();
 	setPendingProfile({ id, previousId, returnTo });
 	setStorageNamespace(id);
+
+	// A page opened on the sign-in address, not a route change followed by a
+	// reload: the reload would land on the page this was started from.
+	if (!isFileOrigin()) {
+		location.assign(new URL(resolve('/(app)/login/internal'), location.href).href);
+		return;
+	}
 
 	goto(resolve('/(app)/login/internal'), { replace: true }).catch(() => {
 		// The reload below shows the sign-in page.
@@ -436,6 +440,10 @@ export function cancelAddingAccount(): void {
 
 	setPendingProfile(null);
 	discardPendingProfile(pending.id);
+	// A sign-in that got as far as the live keys must not leave the account in use without its own.
+	if (hasSavedCredentials(pending.previousId) && pending.previousId !== getActiveProfileId()) {
+		loadProfileCredentials(pending.previousId);
+	}
 }
 
 /**
@@ -468,16 +476,28 @@ export function finishAddingAccount(): boolean {
 
 	setPendingProfile(null);
 
-	// A page reloaded onto the reserved id wrote the profile in use's settings
-	// under it; that profile never switched away, so its live credentials are
-	// still its own and are saved to its own slot now. The reserved id's small
-	// leftovers go with the entry, which the sign-in recreates correctly named.
-	discardPendingProfile(pending.id);
-	persistActiveCredentials();
-	loadProfileCredentials(pending.id);
+	// The new account's credentials are the live keys now, and the account that
+	// was in use was saved to its own slot when the sign-in started. The new
+	// profile takes the reserved id; `registerSignedInProfile()` names it.
+	setActiveProfile(pending.id);
 	setStorageNamespace(pending.id);
 
 	return true;
+}
+
+/**
+ * What every sign-in path does once the server has accepted the credentials:
+ * finish an "Add account" that was in progress, then list the account.
+ */
+export function completeSignIn(): void {
+	if (isAddingAccount()) {
+		placeSignedInCredential(masterKeyKey, get(rawMasterKeyStore));
+		placeSignedInCredential(tokenKey, get(authTokenStore));
+		placeSignedInCredential(invidiousKey, get(invidiousAuthStore));
+		finishAddingAccount();
+	}
+
+	registerSignedInProfile();
 }
 
 /**

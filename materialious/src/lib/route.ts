@@ -9,7 +9,13 @@
 
 /** The route's pathname: `url.pathname`, or the path after `#` when there is one. */
 export function routePathname(url: { pathname: string; hash: string }): string {
-	const hash = url.hash;
+	// The dev server's pathname router throws when a load reads `url.hash`.
+	let hash = '';
+	try {
+		hash = url.hash;
+	} catch {
+		return url.pathname;
+	}
 	if (!hash.startsWith('#/')) return url.pathname;
 
 	const path = hash.slice(1).split(/[?#]/)[0];

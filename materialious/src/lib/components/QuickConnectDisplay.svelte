@@ -10,7 +10,7 @@
 		openQuickConnectCredentials,
 		type QuickConnectCredentials
 	} from '#lib/api/backend/quickconnect';
-	import { registerSignedInProfile, syncAuthTokenFromCloud } from '#lib/auth';
+	import { completeSignIn, syncAuthTokenFromCloud } from '#lib/auth';
 
 	// The sign-in for a device nobody types on (the TV app): it shows a code of
 	// its own, a signed-in device sends the credentials to it, and it opens them
@@ -69,7 +69,7 @@
 					stopPolling();
 					phase = 'success';
 					applyQuickConnectCredentials(credentials);
-					registerSignedInProfile();
+					completeSignIn();
 					await syncAuthTokenFromCloud();
 					onConnected(credentials);
 					return;

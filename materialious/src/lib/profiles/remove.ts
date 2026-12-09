@@ -1,6 +1,7 @@
 import { eraseProfileDb } from '../dexie';
 import { clearCaches } from '../auth';
 import { setStorageNamespace } from '../stores/storage';
+import { clearProfilePin } from '../newui/state';
 import {
 	getActiveProfileId,
 	hasSavedCredentials,
@@ -22,6 +23,7 @@ export async function removeSavedProfile(id: string): Promise<void> {
 	const wasActive = getActiveProfileId() === id;
 
 	removeProfile(id);
+	clearProfilePin(id);
 	await eraseProfileDb(id).catch(() => {
 		// A database that cannot be deleted is emptied on its next open.
 	});

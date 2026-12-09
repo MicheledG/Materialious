@@ -11,6 +11,8 @@
 	import { isYTBackend } from '#lib/backend';
 	import { onSubscriptionFeedUpdated } from '#lib/api/youtubejs/subscriptions';
 	import { _sortVideosByFavourites } from './+page';
+	import NewFeed from '#lib/newui/NewFeed.svelte';
+	import { newInterfaceActive } from '#lib/newui/state';
 	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
 
@@ -50,26 +52,35 @@
 	}
 </script>
 
-<nav class="right-align">
-	{#if !isAndroidTv() && (videos?.length ?? 0) > 0}
-		<button
-			class="button surface-container-highest"
-			aria-label="Bulk actions"
-			aria-pressed={multipleActions}
-			onclick={() => (multipleActions = !multipleActions)}
-		>
-			<i>checklist</i><span class="m l">Bulk actions</span>
-		</button>
+{#if $newInterfaceActive}
+	{#if !$feedLoadingStore}
+		<NewFeed videos={videos ?? []} bind:multipleActions />
+		<InfiniteLoading on:infinite={loadMore} />
+	{:else}
+		<PageLoading />
 	{/if}
-	<a class="button surface-container-highest" href={resolve('/(app)/subscriptions/manage')}>
-		{$_('subscriptions.manageSubscriptions')}
-	</a>
-</nav>
-<div class="space"></div>
-
-{#if !$feedLoadingStore}
-	<ItemsList items={videos ?? []} bind:multipleActions showActionButton={false} />
-	<InfiniteLoading on:infinite={loadMore} />
 {:else}
-	<PageLoading />
+	<nav class="right-align">
+		{#if !isAndroidTv() && (videos?.length ?? 0) > 0}
+			<button
+				class="button surface-container-highest"
+				aria-label="Bulk actions"
+				aria-pressed={multipleActions}
+				onclick={() => (multipleActions = !multipleActions)}
+			>
+				<i>checklist</i><span class="m l">Bulk actions</span>
+			</button>
+		{/if}
+		<a class="button surface-container-highest" href={resolve('/(app)/subscriptions/manage')}>
+			{$_('subscriptions.manageSubscriptions')}
+		</a>
+	</nav>
+	<div class="space"></div>
+
+	{#if !$feedLoadingStore}
+		<ItemsList items={videos ?? []} bind:multipleActions showActionButton={false} />
+		<InfiniteLoading on:infinite={loadMore} />
+	{:else}
+		<PageLoading />
+	{/if}
 {/if}

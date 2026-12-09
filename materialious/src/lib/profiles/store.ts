@@ -1,6 +1,11 @@
 import { writable, get, type Writable } from 'svelte/store';
 import { createGlobalStorage, eraseProfileStorage } from '../stores/storage';
-import { LEGACY_PROFILE_ID, credentialKeys, liveCredentialKeys } from './credentialKeys.js';
+import {
+	GUEST_PROFILE_ID,
+	LEGACY_PROFILE_ID,
+	credentialKeys,
+	liveCredentialKeys
+} from './credentialKeys.js';
 import { allocateProfileId, makeProfileId } from './pending.js';
 import {
 	defaultProfileLabel,
@@ -84,6 +89,37 @@ export function addProfile(
 	const id = allocateProfileId(profiles, makeProfileId);
 	const result = upsertProfile(profiles, id, kind, { ...details, label }, now);
 	profilesStore.set(result.profiles);
+
+	return result.profiles.find((profile) => profile.id === result.id) as Profile;
+}
+
+/**
+ * Lists the account the device is signed in to, under the id of the profile in
+ * use, so the registry row and the credential slot are the same profile. The
+ * same account already saved under another id wins that id, and the device
+ * follows it: the live credentials are the fresh ones. Guest has no account of
+ * its own: signing in from it makes a new profile.
+ */
+export function upsertActiveProfile(
+	kind: ProfileKind,
+	details: Omit<ProfileDetails, 'label'> & { label?: string },
+	now = Date.now()
+): Profile {
+	const profiles = get(profilesStore);
+	const active = getActiveProfileId();
+	const id = active === GUEST_PROFILE_ID ? allocateProfileId(profiles, makeProfileId) : active;
+
+	const existing = profiles.find((profile) => profile.id === id);
+	const label = existing
+		? existing.label
+		: uniqueProfileLabel(
+				profiles,
+				details.label?.trim() || details.username?.trim() || defaultProfileLabel
+			);
+
+	const result = upsertProfile(profiles, id, kind, { ...details, label }, now);
+	profilesStore.set(result.profiles);
+	if (result.id !== get(activeProfileIdStore)) setActiveProfile(result.id);
 
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;
 }

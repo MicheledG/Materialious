@@ -52,6 +52,8 @@
 	import { configBackendCache } from '#lib/stores/backend';
 	import WatchParty from '#lib/components/WatchParty.svelte';
 	import VideoQueue from '#lib/components/VideoQueue.svelte';
+	import Shell from '#lib/newui/Shell.svelte';
+	import { newInterfaceActive } from '#lib/newui/state';
 
 	let { children } = $props();
 
@@ -413,273 +415,291 @@
 
 <svelte:window onkeydown={recoverLostFocus} />
 
-<div class:custom-title-bar={customTitleBarVisible}>
-	<nav
-		id="left-nav"
-		class="left m l surface-container"
-		class:tv-nav={isAndroidTv()}
-		class:hide-element={$playerTheatreModeIsActive ||
-			$playerIsInWindowFullscreen ||
-			isAndroidPictureInPicture}
-		bind:this={leftNavElement}
-		onkeydown={handleLeftNavKeyDown}
-	>
-		{#if !isAndroidTv()}
-			<header class="small-padding no-margin">
-				<a
-					href={resolvePath($interfaceDefaultPage)}
-					tabindex="-1"
-					data-sveltekit-preload-data="false"
-				>
-					<Logo />
-				</a>
-			</header>
-		{/if}
-		{#if isAndroidTv()}
-			<a
-				href={resolve('/(app)/search')}
-				class:active={page.url.pathname === resolve('/(app)/search')}
-			>
-				<i>search</i>
-				<div>{$_('searchPlaceholder')}</div>
-			</a>
-		{/if}
-		{#each pages as navPage (navPage)}
-			<a
-				href={resolvePath(navPage.href)}
-				class:active={page.url.pathname === resolvePath(navPage.href)}
-				><i>{navPage.icon}</i>
-				<div>{navPage.name}</div>
-			</a>
-		{/each}
-		{#if isAndroidTv()}
-			<div class="divider"></div>
-			<a
-				href={resolve('/(app)/settings')}
-				class:active={page.url.pathname === resolve('/(app)/settings')}
-			>
-				<i>settings</i>
-				<div>{$_('layout.settings')}</div>
-			</a>
-			{#if showLogin}
-				{#if !accountLoggedIn}
-					<a
-						onclick={login}
-						href="#login"
-						class:active={page.url.pathname === resolve('/(app)/login/internal') ||
-							page.url.pathname === resolve('/(app)/login/invidious')}
-					>
-						<i>login</i>
-						<div>{$_('layout.login')}</div>
-					</a>
-				{/if}
-			{/if}
-		{/if}
-		{#if Capacitor.getPlatform() === 'android' && !isAndroidTv() && showLogin && !accountLoggedIn}
-			<a
-				href={$ownBackendStore?.internalAuth ? resolve('/(app)/login/internal') : '#login'}
-				class:active={page.url.pathname === resolve('/(app)/login/internal') ||
-					page.url.pathname === resolve('/(app)/login/invidious')}
-				onclick={(event) => {
-					event.preventDefault();
-					void login();
-				}}
-			>
-				<i>login</i>
-				<div>{$_('layout.login')}</div>
-			</a>
-		{/if}
-	</nav>
-	{#if !isAndroidTv()}
-		{#if customTitleBarVisible}
-			<div
-				class="window-title-bar"
-				role="presentation"
-				class:hide-element={$playerIsInWindowFullscreen}
-			>
-				<div class="window-controls">
-					<button
-						class="circle small transparent"
-						aria-label={$_('layout.minimizeWindow')}
-						title={$_('layout.minimizeWindow')}
-						onclick={() => windowControl('minimize')}
-					>
-						<i>remove</i>
-					</button>
-					<button
-						class="circle small transparent"
-						aria-label={desktopWindowMaximized
-							? $_('layout.restoreWindow')
-							: $_('layout.maximizeWindow')}
-						title={desktopWindowMaximized
-							? $_('layout.restoreWindow')
-							: $_('layout.maximizeWindow')}
-						onclick={() => windowControl('maximize')}
-					>
-						<i>{desktopWindowMaximized ? 'filter_none' : 'crop_square'}</i>
-					</button>
-					<button
-						class="circle small transparent window-close"
-						aria-label={$_('layout.closeWindow')}
-						title={$_('layout.closeWindow')}
-						onclick={() => windowControl('close')}
-					>
-						<i>close</i>
-					</button>
-				</div>
-			</div>
-		{/if}
+{#if $newInterfaceActive}
+	<Shell
+		content={mainContent}
+		{dialogs}
+		{pages}
+		{accountLoggedIn}
+		onLogin={login}
+		chromeHidden={$playerIsInWindowFullscreen || isAndroidPictureInPicture}
+		homeHref={$interfaceDefaultPage}
+	/>
+{:else}
+	<div class:custom-title-bar={customTitleBarVisible}>
 		<nav
-			class="top"
-			id="top-content"
+			id="left-nav"
+			class="left m l surface-container"
 			class:tv-nav={isAndroidTv()}
-			class:electron-drag={customTitleBarVisible}
-			class:hide-element={$playerIsInWindowFullscreen || isAndroidPictureInPicture}
+			class:hide-element={$playerTheatreModeIsActive ||
+				$playerIsInWindowFullscreen ||
+				isAndroidPictureInPicture}
+			bind:this={leftNavElement}
+			onkeydown={handleLeftNavKeyDown}
 		>
-			{#if $playerTheatreModeIsActive}
-				<header role="presentation" style="cursor: pointer;" tabindex="-1" class="small-padding">
-					<a href={resolvePath($interfaceDefaultPage)}>
+			{#if !isAndroidTv()}
+				<header class="small-padding no-margin">
+					<a
+						href={resolvePath($interfaceDefaultPage)}
+						tabindex="-1"
+						data-sveltekit-preload-data="false"
+					>
 						<Logo />
 					</a>
 				</header>
 			{/if}
-
-			{#if Capacitor.getPlatform() === 'electron' || ($interfaceMobileBackButtonStore && isMobile() && !mobileSearchShow)}
-				<nav class="no-space connected">
-					<button
-						onclick={() => window.history.back()}
-						class="surface-container-highest left-round"
-					>
-						<i>arrow_back</i>
-					</button>
-					<button
-						onclick={() => window.history.forward()}
-						class="surface-container-highest right-round"
-					>
-						<i>arrow_forward</i>
-					</button>
-				</nav>
-			{/if}
-
-			{#if !mobileSearchShow}
-				<button
-					onclick={() => (mobileSearchShow = !mobileSearchShow)}
-					class="transparent s circle large"
+			{#if isAndroidTv()}
+				<a
+					href={resolve('/(app)/search')}
+					class:active={page.url.pathname === resolve('/(app)/search')}
 				>
 					<i>search</i>
-				</button>
+					<div>{$_('searchPlaceholder')}</div>
+				</a>
 			{/if}
-
-			<div class="max m l"></div>
-
-			{#if !$hideSearchStore}
-				<div class="m l">
-					<Search />
-				</div>
-			{/if}
-			{#if !mobileSearchShow}
-				<div class="max"></div>
-			{/if}
-
-			{#if mobileSearchShow && isSmallScreen}
-				<div class="mobile-search-container s">
-					<div style="width: 100%;">
-						<Search autoFocus on:searchCancelled={() => (mobileSearchShow = false)} />
-					</div>
-				</div>
-			{:else}
-				<button
-					class="circle large transparent"
-					onclick={() => {
-						if (!showVideoQueue) showVideoQueue = true;
-						else ui('#dialog-video-queue');
-					}}
-					aria-label={$_('queue.header')}
+			{#each pages as navPage (navPage)}
+				<a
+					href={resolvePath(navPage.href)}
+					class:active={page.url.pathname === resolvePath(navPage.href)}
+					><i>{navPage.icon}</i>
+					<div>{navPage.name}</div>
+				</a>
+			{/each}
+			{#if isAndroidTv()}
+				<div class="divider"></div>
+				<a
+					href={resolve('/(app)/settings')}
+					class:active={page.url.pathname === resolve('/(app)/settings')}
 				>
-					<i>queue_music</i>
-					<div class="badge secondary">{$videoQueueStore.length}</div>
-					<div class="tooltip bottom">{$_('queue.header')}</div>
-				</button>
-				<!-- Watch parties run on the own backend -->
-				{#if watchPartySupported}
-					<button
-						onclick={() => {
-							if (!showWatchParty) showWatchParty = true;
-							else ui('#dialog-watch-party');
-						}}
-						class="circle large transparent"
-						class:active={showWatchParty}
-					>
-						<i>groups</i>
-						<div class="tooltip bottom">{$_('watchParty.start')}</div>
-					</button>
-				{/if}
-				{#if $invidiousAuthStore && !isYTBackend()}
-					<button
-						class="circle large transparent"
-						onclick={() => {
-							ui('#dialog-notifications');
-							notificationsMarkAsRead();
-						}}
-						><i>notifications</i>
-						<div class="badge secondary">
-							{#if newNotifications.length > 99}
-								99+
-							{:else}
-								{newNotifications.length}
-							{/if}
-						</div>
-						<div class="tooltip bottom">{$_('layout.notifications')}</div>
-					</button>
-				{/if}
-				{#if !isOwnBackend()?.requireAuth || $rawMasterKeyStore}
-					<button class="circle large transparent" onclick={() => ui('#dialog-settings')}>
-						<i>settings</i>
-						<div class="tooltip bottom">{$_('layout.settings')}</div>
-					</button>
-				{/if}
-				{#if showLogin && Capacitor.getPlatform() !== 'android'}
+					<i>settings</i>
+					<div>{$_('layout.settings')}</div>
+				</a>
+				{#if showLogin}
 					{#if !accountLoggedIn}
-						<button onclick={login} class="circle large transparent">
+						<a
+							onclick={login}
+							href="#login"
+							class:active={page.url.pathname === resolve('/(app)/login/internal') ||
+								page.url.pathname === resolve('/(app)/login/invidious')}
+						>
 							<i>login</i>
-							<div class="tooltip bottom">{$_('layout.login')}</div>
-						</button>
+							<div>{$_('layout.login')}</div>
+						</a>
 					{/if}
 				{/if}
 			{/if}
+			{#if Capacitor.getPlatform() === 'android' && !isAndroidTv() && showLogin && !accountLoggedIn}
+				<a
+					href={$ownBackendStore?.internalAuth ? resolve('/(app)/login/internal') : '#login'}
+					class:active={page.url.pathname === resolve('/(app)/login/internal') ||
+						page.url.pathname === resolve('/(app)/login/invidious')}
+					onclick={(event) => {
+						event.preventDefault();
+						void login();
+					}}
+				>
+					<i>login</i>
+					<div>{$_('layout.login')}</div>
+				</a>
+			{/if}
 		</nav>
-	{/if}
-
-	<nav
-		class="bottom s"
-		class:hide-element={$playerIsInWindowFullscreen || isAndroidPictureInPicture}
-	>
-		{#each pages as navPage (navPage)}
-			<a
-				class="round"
-				href={resolvePath(navPage.href)}
-				class:active={page.url.pathname === resolvePath(navPage.href)}
-				data-sveltekit-preload-data="false"
-				><i>{navPage.icon}</i>
-				<span style="font-size: .8em;">{navPage.name}</span>
-			</a>
-		{/each}
-		{#if Capacitor.getPlatform() === 'android' && !isAndroidTv() && showLogin && !accountLoggedIn}
-			<a
-				class="round"
-				href={$ownBackendStore?.internalAuth ? resolve('/(app)/login/internal') : '#login'}
-				class:active={page.url.pathname === resolve('/(app)/login/internal')}
-				onclick={(event) => {
-					event.preventDefault();
-					void login();
-				}}
+		{#if !isAndroidTv()}
+			{#if customTitleBarVisible}
+				<div
+					class="window-title-bar"
+					role="presentation"
+					class:hide-element={$playerIsInWindowFullscreen}
+				>
+					<div class="window-controls">
+						<button
+							class="circle small transparent"
+							aria-label={$_('layout.minimizeWindow')}
+							title={$_('layout.minimizeWindow')}
+							onclick={() => windowControl('minimize')}
+						>
+							<i>remove</i>
+						</button>
+						<button
+							class="circle small transparent"
+							aria-label={desktopWindowMaximized
+								? $_('layout.restoreWindow')
+								: $_('layout.maximizeWindow')}
+							title={desktopWindowMaximized
+								? $_('layout.restoreWindow')
+								: $_('layout.maximizeWindow')}
+							onclick={() => windowControl('maximize')}
+						>
+							<i>{desktopWindowMaximized ? 'filter_none' : 'crop_square'}</i>
+						</button>
+						<button
+							class="circle small transparent window-close"
+							aria-label={$_('layout.closeWindow')}
+							title={$_('layout.closeWindow')}
+							onclick={() => windowControl('close')}
+						>
+							<i>close</i>
+						</button>
+					</div>
+				</div>
+			{/if}
+			<nav
+				class="top"
+				id="top-content"
+				class:tv-nav={isAndroidTv()}
+				class:electron-drag={customTitleBarVisible}
+				class:hide-element={$playerIsInWindowFullscreen || isAndroidPictureInPicture}
 			>
-				<i>login</i>
-				<span style="font-size: .8em;">{$_('layout.login')}</span>
-			</a>
-		{/if}
-	</nav>
+				{#if $playerTheatreModeIsActive}
+					<header role="presentation" style="cursor: pointer;" tabindex="-1" class="small-padding">
+						<a href={resolvePath($interfaceDefaultPage)}>
+							<Logo />
+						</a>
+					</header>
+				{/if}
 
+				{#if Capacitor.getPlatform() === 'electron' || ($interfaceMobileBackButtonStore && isMobile() && !mobileSearchShow)}
+					<nav class="no-space connected">
+						<button
+							onclick={() => window.history.back()}
+							class="surface-container-highest left-round"
+						>
+							<i>arrow_back</i>
+						</button>
+						<button
+							onclick={() => window.history.forward()}
+							class="surface-container-highest right-round"
+						>
+							<i>arrow_forward</i>
+						</button>
+					</nav>
+				{/if}
+
+				{#if !mobileSearchShow}
+					<button
+						onclick={() => (mobileSearchShow = !mobileSearchShow)}
+						class="transparent s circle large"
+					>
+						<i>search</i>
+					</button>
+				{/if}
+
+				<div class="max m l"></div>
+
+				{#if !$hideSearchStore}
+					<div class="m l">
+						<Search />
+					</div>
+				{/if}
+				{#if !mobileSearchShow}
+					<div class="max"></div>
+				{/if}
+
+				{#if mobileSearchShow && isSmallScreen}
+					<div class="mobile-search-container s">
+						<div style="width: 100%;">
+							<Search autoFocus on:searchCancelled={() => (mobileSearchShow = false)} />
+						</div>
+					</div>
+				{:else}
+					<button
+						class="circle large transparent"
+						onclick={() => {
+							if (!showVideoQueue) showVideoQueue = true;
+							else ui('#dialog-video-queue');
+						}}
+						aria-label={$_('queue.header')}
+					>
+						<i>queue_music</i>
+						<div class="badge secondary">{$videoQueueStore.length}</div>
+						<div class="tooltip bottom">{$_('queue.header')}</div>
+					</button>
+					<!-- Watch parties run on the own backend -->
+					{#if watchPartySupported}
+						<button
+							onclick={() => {
+								if (!showWatchParty) showWatchParty = true;
+								else ui('#dialog-watch-party');
+							}}
+							class="circle large transparent"
+							class:active={showWatchParty}
+						>
+							<i>groups</i>
+							<div class="tooltip bottom">{$_('watchParty.start')}</div>
+						</button>
+					{/if}
+					{#if $invidiousAuthStore && !isYTBackend()}
+						<button
+							class="circle large transparent"
+							onclick={() => {
+								ui('#dialog-notifications');
+								notificationsMarkAsRead();
+							}}
+							><i>notifications</i>
+							<div class="badge secondary">
+								{#if newNotifications.length > 99}
+									99+
+								{:else}
+									{newNotifications.length}
+								{/if}
+							</div>
+							<div class="tooltip bottom">{$_('layout.notifications')}</div>
+						</button>
+					{/if}
+					{#if !isOwnBackend()?.requireAuth || $rawMasterKeyStore}
+						<button class="circle large transparent" onclick={() => ui('#dialog-settings')}>
+							<i>settings</i>
+							<div class="tooltip bottom">{$_('layout.settings')}</div>
+						</button>
+					{/if}
+					{#if showLogin && Capacitor.getPlatform() !== 'android'}
+						{#if !accountLoggedIn}
+							<button onclick={login} class="circle large transparent">
+								<i>login</i>
+								<div class="tooltip bottom">{$_('layout.login')}</div>
+							</button>
+						{/if}
+					{/if}
+				{/if}
+			</nav>
+		{/if}
+
+		<nav
+			class="bottom s"
+			class:hide-element={$playerIsInWindowFullscreen || isAndroidPictureInPicture}
+		>
+			{#each pages as navPage (navPage)}
+				<a
+					class="round"
+					href={resolvePath(navPage.href)}
+					class:active={page.url.pathname === resolvePath(navPage.href)}
+					data-sveltekit-preload-data="false"
+					><i>{navPage.icon}</i>
+					<span style="font-size: .8em;">{navPage.name}</span>
+				</a>
+			{/each}
+			{#if Capacitor.getPlatform() === 'android' && !isAndroidTv() && showLogin && !accountLoggedIn}
+				<a
+					class="round"
+					href={$ownBackendStore?.internalAuth ? resolve('/(app)/login/internal') : '#login'}
+					class:active={page.url.pathname === resolve('/(app)/login/internal')}
+					onclick={(event) => {
+						event.preventDefault();
+						void login();
+					}}
+				>
+					<i>login</i>
+					<span style="font-size: .8em;">{$_('layout.login')}</span>
+				</a>
+			{/if}
+		</nav>
+
+		{@render dialogs()}
+
+		{@render mainContent()}
+	</div>
+{/if}
+
+{#snippet dialogs()}
 	{#if !isAndroidTv()}
 		<Settings />
 	{/if}
@@ -710,6 +730,16 @@
 		{/if}
 	</dialog>
 
+	{#if showWatchParty && watchPartySupported}
+		<WatchParty onLeave={() => (showWatchParty = false)} />
+	{/if}
+
+	{#if showVideoQueue}
+		<VideoQueue />
+	{/if}
+{/snippet}
+
+{#snippet mainContent()}
 	<main
 		id="main-content"
 		tabindex={isAndroidTv() ? -1 : 0}
@@ -785,15 +815,7 @@
 			<Toast />
 		{/if}
 	</main>
-
-	{#if showWatchParty && watchPartySupported}
-		<WatchParty onLeave={() => (showWatchParty = false)} />
-	{/if}
-
-	{#if showVideoQueue}
-		<VideoQueue />
-	{/if}
-</div>
+{/snippet}
 
 <style>
 	.hide-element {

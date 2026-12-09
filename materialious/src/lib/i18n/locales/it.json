@@ -11,5 +11,43 @@
 			"seconds": "{{count}} secondi",
 			"speed": "Riproduzione a velocità {{rate}}x"
 		}
+	},
+	"newUi": {
+		"setting": "Nuova interfaccia (sperimentale)",
+		"subscriptions": "Iscrizioni",
+		"search": "Cerca",
+		"playlists": "Playlist",
+		"history": "Cronologia",
+		"you": "Tu",
+		"channels": "Canali",
+		"menu": "Menu",
+		"settings": "Impostazioni",
+		"chips": {
+			"all": "Tutti",
+			"today": "Oggi",
+			"live": "Dal vivo",
+			"videos": "Video"
+		},
+		"profiles": "Profili",
+		"guest": "Ospite",
+		"add": "Aggiungi",
+		"addProfile": "Aggiungi profilo",
+		"signOutName": "Esci da {{name}}",
+		"code": "Codice",
+		"password": "Password",
+		"signIn": "Accedi",
+		"setPin": "Imposta PIN",
+		"changePin": "Cambia PIN",
+		"removePin": "Rimuovi PIN",
+		"pinFor": "PIN di {{name}}",
+		"pinNew": "Nuovo PIN",
+		"pinLocal": "Blocca questo profilo solo su questo dispositivo.",
+		"pinWrong": "PIN errato",
+		"pinWait": "Riprova tra {{seconds}} s",
+		"delete": "Elimina",
+		"back": "Indietro",
+		"account": "Account",
+		"notSignedIn": "Non connesso",
+		"signInNew": "Accedi"
 	}
 }

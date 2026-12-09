@@ -581,5 +581,43 @@
 		"download": "Export YouTube CSV",
 		"exporting": "Exporting playlist…",
 		"finished": "Playlist exported."
+	},
+	"newUi": {
+		"setting": "New interface (experimental)",
+		"subscriptions": "Subscriptions",
+		"search": "Search",
+		"playlists": "Playlists",
+		"history": "History",
+		"you": "You",
+		"channels": "Channels",
+		"menu": "Menu",
+		"settings": "Settings",
+		"chips": {
+			"all": "All",
+			"today": "Today",
+			"live": "Live",
+			"videos": "Videos"
+		},
+		"profiles": "Profiles",
+		"guest": "Guest",
+		"add": "Add",
+		"addProfile": "Add profile",
+		"signOutName": "Sign out {{name}}",
+		"code": "Code",
+		"password": "Password",
+		"signIn": "Sign in",
+		"setPin": "Set PIN",
+		"changePin": "Change PIN",
+		"removePin": "Remove PIN",
+		"pinFor": "PIN for {{name}}",
+		"pinNew": "New PIN",
+		"pinLocal": "Locks this profile on this device only.",
+		"pinWrong": "Wrong PIN",
+		"pinWait": "Try again in {{seconds}} s",
+		"delete": "Delete",
+		"back": "Back",
+		"account": "Account",
+		"notSignedIn": "Not signed in",
+		"signInNew": "Sign in"
 	}
 }
