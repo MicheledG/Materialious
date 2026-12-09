@@ -3,7 +3,6 @@
     "copyUrl": "Copiar URL",
     "loadMore": "Cargar más",
     "views": "vistas",
-    "invidiousBlockWarning": "Invidious está actualmente bloqueado por Google. Si los vídeos no se cargan en esta instancia, utilice esta instancia en Materialious en {android} o {desktop} para evitarlo con la opción de vídeo local.",
     "videos": "videos",
     "cancel": "Cancelar",
     "create": "Crear",
@@ -357,15 +356,7 @@
     },
     "initalSetup": {
         "useInvidious": "Quiero usar Invidious",
-        "useLocalFallback": "Quiero usar la opción de video local",
-        "yes": "Sí",
-        "no": "No",
-        "unsure": "No estoy seguro",
-        "required": "Configuración requerida",
-        "invidiousInfo": "Invidious es una interfaz auto-hospedable para YouTube.",
-        "localFallbackInfo": "Cuando Invidious falla en cargar un video, Materialious lo hace localmente.",
-        "configureInstance": "Configurar instancia",
-        "done": "Hecho"
+        "useLocalFallback": "Quiero usar la opción de video local"
     },
     "skip": "Omitir",
     "upcomingSegment": "Próximo ",

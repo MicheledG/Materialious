@@ -118,7 +118,7 @@
 				return {
 					icon: 'system_update',
 					title: 'Updates',
-					detail: `${installedText}. Check GitHub for a newer release.`
+					detail: installedText
 				};
 		}
 	});
@@ -198,9 +198,6 @@
 			<i>update</i>
 			<div class="max wrap">
 				<div>Check for updates automatically</div>
-				<div class="small-text supporting">
-					Check for updates when Materialious starts{desktop ? ' and in the background' : ''}.
-				</div>
 			</div>
 			<label class="switch" tabindex="0">
 				<input
@@ -222,9 +219,6 @@
 				<i>autorenew</i>
 				<div class="max wrap">
 					<div>Install updates automatically</div>
-					<div class="small-text supporting">
-						Download new versions in the background and install them when Materialious closes.
-					</div>
 				</div>
 				<label class="switch" tabindex="0">
 					<input

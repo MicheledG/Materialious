@@ -380,7 +380,6 @@
         "closeWindow": "閉じる"
     },
     "subscribe": "チャンネル登録",
-    "invidiousBlockWarning": "Invidious は、現在Googleにブロックされています。このインスタンスで動画が読み込めない場合、{android} 版または {desktop} 版の Materialious でこのインスタンスを使用し、動画取得を直接行う代替接続を使ってください。",
     "reply": "返信",
     "comments": "コメント",
     "premium": "プレミアムなYouTubeコンテンツはMaterialiousでは視聴できません。",
@@ -418,15 +417,7 @@
     "backend": "バックエンド",
     "initalSetup": {
         "useInvidious": "Invidiousを使いたい",
-        "useLocalFallback": "ローカルビデオフォールバックを使用したい",
-        "yes": "はい",
-        "no": "いいえ",
-        "unsure": "不明",
-        "required": "セットアップが必要です",
-        "invidiousInfo": "Invidious は自己ホスト可能な YouTube インターフェースです。",
-        "localFallbackInfo": "Invidious からのビデオの読み込みに失敗した場合、Materialious はそれをローカルに読み込みます。",
-        "configureInstance": "インスタンスの構成",
-        "done": "完了"
+        "useLocalFallback": "ローカルビデオフォールバックを使用したい"
     },
     "watchParty": {
         "start": "ウォッチパーティーを開始",
@@ -490,7 +481,6 @@
     "companionRequired": {
         "title": "ブラウザ用コンパニオンアプリが必要です",
         "description": "この Materialious のインスタンスは、ブラウザ用拡張機能、または Android およびデスクトップアプリと組み合わせてのみ動作します。",
-        "installInstruction": "対応する拡張機能をインストールして有効にするか、以下のアプリをダウンロードしてください。",
         "setupTitle": "このインスタンスをブラウザ拡張機能に追加する",
         "setupStepOne": "ブラウザのツールバーにある「Materialious Companion」のアイコンを選択してください。",
         "setupStepTwo": "「インスタンスを追加」フィールドに、次のURLを入力してください：",

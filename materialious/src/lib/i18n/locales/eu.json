@@ -27,7 +27,6 @@
     "recommendedVideos": "Gomendatutako bideoak",
     "playlistVideos": "Erreprodukzio-zerrendako bideoak",
     "invalidInstance": "Egiaztatu URLa, mesedez. Zuzena bada, baliteke instantzia geldirik egotea edo hirugarrenen bezeroak ez onartzea.",
-    "invidiousBlockWarning": "Invidious Googlek blokeatzen ari da une honetan. Instantzia honetako bideoak kargatzen ez badira, erabili instantzia hau Materialiousen {android} edo {desktop} gainean, tokiko bideo-ordezkoarekin arazoa saihesteko.",
     "videos": "bideo",
     "cancel": "Utzi",
     "create": "Sortu",
@@ -49,15 +48,7 @@
     },
     "initalSetup": {
         "useInvidious": "Invidious erabili nahi dut",
-        "useLocalFallback": "Tokiko bideo-ordezkoa erabili nahi dut",
-        "yes": "Bai",
-        "no": "Ez",
-        "unsure": "Ez nago ziur",
-        "required": "Konfigurazioa beharrezkoa",
-        "invidiousInfo": "Invidious norberak ostatatu daitekeen YouTube interfaze bat da.",
-        "localFallbackInfo": "Bideo bat Invidioustik kargatzean huts egiten badu, Materialiousek tokian kargatuko du.",
-        "configureInstance": "Konfiguratu instantzia",
-        "done": "Eginda"
+        "useLocalFallback": "Tokiko bideo-ordezkoa erabili nahi dut"
     },
     "title": "Izenburua",
     "searchPlaceholder": "Bilatu",

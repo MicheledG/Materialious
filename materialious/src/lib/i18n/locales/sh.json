@@ -3,7 +3,6 @@
     "copyUrl": "Kopiraj URL",
     "loadMore": "Učitaj više",
     "views": "pogledi",
-    "invidiousBlockWarning": "Google trenutno blokira Invidious. Ako se video snimci ne učitavaju za ovu instancu, koristite ovu instancu na Materialious na {android} ili {desktop} da biste to zaobišli pomoću lokalnog video povlačenja.",
     "videos": "videozapisi",
     "cancel": "Otkaži",
     "create": "Kreiraj",
@@ -402,15 +401,7 @@
     },
     "initalSetup": {
         "useInvidious": "Želim koristiti Invidious",
-        "useLocalFallback": "Želim koristiti lokalnu rezervnu opciju za video",
-        "yes": "Da",
-        "no": "Ne",
-        "unsure": "Nisam siguran",
-        "required": "Potreban je postavak",
-        "invidiousInfo": "Invidious je sučelje za YouTube koje se može samostalno osnivati.",
-        "localFallbackInfo": "Kada video ne uspe učitati s Invidiousa, Materialious ga učitava lokalno.",
-        "configureInstance": "Konfiguriraj instancu",
-        "done": "Gotovo"
+        "useLocalFallback": "Želim koristiti lokalnu rezervnu opciju za video"
     },
     "skip": "Preskoči",
     "upcomingSegment": "Uskoro ",
@@ -487,7 +478,6 @@
     "companionRequired": {
         "title": "Potreban je preglednik",
         "description": "Ovaj primerak Materialiousa radi samo s dodatkom za preglednik ili s Android i desktop aplikacijama.",
-        "installInstruction": "Instalirajte i omogućite prateći dodatak ili preuzmite aplikaciju u nastavku.",
         "setupTitle": "Dodajte ovaj primerak u proširenje preglednika",
         "setupStepOne": "Odaberite ikonu Materialious Companion u alatnoj traci preglednika.",
         "setupStepTwo": "Unesite ovu URL adresu u polje Dodaj primerak:",

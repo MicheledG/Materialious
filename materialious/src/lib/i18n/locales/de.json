@@ -3,7 +3,6 @@
     "copyUrl": "URL kopieren",
     "loadMore": "Mehr laden",
     "views": "Aufrufe",
-    "invidiousBlockWarning": "Invidious wird derzeit von Google blockiert. Wenn Videos für diese Instanz nicht geladen werden, verwende diese Instanz bitte auf Materialious auf {android} oder {desktop}, um dies mit lokalem Video-Fallback zu umgehen.",
     "videos": "Videos",
     "cancel": "Abbrechen",
     "create": "Erstellen",
@@ -404,15 +403,7 @@
     "backend": "Hintergrund",
     "initalSetup": {
         "useInvidious": "Ich möchte Invidious nutzen",
-        "useLocalFallback": "Ich möchte den lokalen Video-Fallback nutzen",
-        "yes": "Ja",
-        "no": "Nein",
-        "unsure": "Unsicher",
-        "required": "Einrichtung erforderlich",
-        "invidiousInfo": "Invidious ist eine selbständig hostbare YouTube-Benutzeroberfläche.",
-        "localFallbackInfo": "Wenn das Laden eines Videos von Invidious fehlschlägt, lädt Materialious es lokal.",
-        "configureInstance": "Instanz konfigurieren",
-        "done": "Fertig"
+        "useLocalFallback": "Ich möchte den lokalen Video-Fallback nutzen"
     },
     "markAs": {
         "watched": "Als gesehen markieren",
@@ -489,7 +480,6 @@
     "companionRequired": {
         "title": "Browser-Ergänzung erforderlich",
         "description": "Diese Instanz von Materialious funktioniert nur in Verbindung mit der Browser-Erweiterung oder den Android- und Desktop-Apps.",
-        "installInstruction": "Installieren und aktivieren Sie die zugehörige Erweiterung oder laden Sie eine der unten aufgeführten Apps herunter.",
         "setupTitle": "Füge diese Instanz in die Browser-Erweiterung ein",
         "setupStepOne": "Wählen Sie das Symbol für „Materialious Companion“ in der Symbolleiste Ihres Browsers aus.",
         "setupStepTwo": "Geben Sie diese URL in das Feld „Instanz hinzufügen“ ein:",

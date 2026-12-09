@@ -6,7 +6,6 @@
     "views": "Uufrüef",
     "login": "Aameldig",
     "recommendedVideos": "Vorgschlagni Videos",
-    "invidiousBlockWarning": "Invidious wird grad vo Google blockiert. Wenn Videos für die Instanz nöd glade werded, nutz die Instanz bitte uf Materialious uf {android} oder {Desktop}, zum das mit em lokale Video-Fallback z umgah.",
     "playlistVideos": "Widergabelischte Videos",
     "thumbnail": {
         "failedToLoadImage": "Lade vom Bild fehlgschlage",
@@ -297,15 +296,7 @@
     "backend": "Backend",
     "initalSetup": {
         "useInvidious": "Ich möcht Invidious nutze",
-        "useLocalFallback": "Ich möcht de lokali Video-Fallback nutze",
-        "yes": "Ja",
-        "no": "Nei",
-        "unsure": "Unsicher",
-        "required": "Iirichtig erforderlich",
-        "invidiousInfo": "Invidious isch e selbständig hostbari YouTube-Benutzeroberflächi.",
-        "localFallbackInfo": "Wenn s Lade vomene Video vo Invidious fehlschlaat, ladet Materialious es lokal.",
-        "configureInstance": "Instanz konfiguriere",
-        "done": "Fertig"
+        "useLocalFallback": "Ich möcht de lokali Video-Fallback nutze"
     },
     "markAs": {
         "watched": "Als gseh markiere",

@@ -195,7 +195,6 @@
     "region": "Reģions",
     "subscribe": "Abonēt",
     "disabled": "Atspējots",
-    "invidiousBlockWarning": "Google pašlaik bloķē Invidious. Ja video nelādējas šajā serverī (instancē), lūdzu, izmantojiet šo serveri (instanci) Materialious uz {android} vai {desktop}, lai apietu šo problēmu ar vietējo video ieguves rezerves variantu.",
     "skipping": "Izlaiž",
     "playlistVideos": "Atskaņošanas saraksta video",
     "invalidInstance": "Lūdzu, pārbaudiet URL saiti. Ja tā ir pareiza, tad iespējams serveris (instance) šobrīd nav pieejams vai neatbalsta trešo pušu klientus.",
@@ -231,8 +230,6 @@
     "invalidPassword": "Nederīga parole",
     "verifyingCaptcha": "Pārbauda…",
     "initalSetup": {
-        "yes": "Jā",
-        "no": "Nē"
     },
     "commentSortBy": "Kārtot pēc",
     "commentSortTop": "Populārākie augšgalā",

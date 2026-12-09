@@ -3,7 +3,6 @@
     "copyUrl": "Копировать ссылку",
     "loadMore": "Загрузить ещё",
     "views": "просмотров",
-    "invidiousBlockWarning": "Google блокирует Invidious. Если видео не загружается для этого сервера, то попробуйте этот же сервер через Materialious на {android} или {desktop}, чтобы обойти эту проблему с помощью резервного локального видео.",
     "videos": "видео",
     "cancel": "Отмена",
     "create": "Создать",
@@ -263,13 +262,7 @@
         "unwatched": "Пометить как непросмотренное"
     },
     "initalSetup": {
-        "useInvidious": "Я хочу использовать Invidious",
-        "yes": "Да",
-        "no": "Нет",
-        "unsure": "Не уверен",
-        "localFallbackInfo": "Когда видео не загрузилось от Invidious, Materialious загружает его локально.",
-        "configureInstance": "Конфигурация экземпляра",
-        "done": "Выполнено"
+        "useInvidious": "Я хочу использовать Invidious"
     },
     "skip": "Пропустить",
     "commentSortBy": "Сортировать по",

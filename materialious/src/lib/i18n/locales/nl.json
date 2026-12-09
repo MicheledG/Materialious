@@ -3,7 +3,6 @@
     "copyUrl": "URL kopiëren",
     "loadMore": "Meer laden",
     "views": "uitzichten",
-    "invidiousBlockWarning": "Invidious wordt momenteel geblokkeerd door Google. Als video's niet worden geladen voor deze instantie, gebruik dan deze instantie op Materialious op {android} of {desktop} om dit te omzeilen met lokale video terugval.",
     "videos": "video's",
     "cancel": "Annuleren",
     "create": "Creëren",
@@ -402,15 +401,7 @@
     },
     "initalSetup": {
         "useInvidious": "Ik wil Invidious gebruiken",
-        "useLocalFallback": "Ik wil gebruikmaken van een lokale videoreserveoptie",
-        "yes": "Ja",
-        "no": "Nee",
-        "unsure": "Ik weet het niet zeker",
-        "required": "Instelling vereist",
-        "invidiousInfo": "Invidious is een YouTube-interface die je zelf kunt hosten.",
-        "localFallbackInfo": "Als een video niet kan worden geladen via Invidious, laadt Materialious deze lokaal.",
-        "configureInstance": "Instantie configureren",
-        "done": "Klaar"
+        "useLocalFallback": "Ik wil gebruikmaken van een lokale videoreserveoptie"
     },
     "skip": "Overslaan",
     "upcomingSegment": "Aankomende ",
@@ -487,7 +478,6 @@
     "companionRequired": {
         "title": "Browser-add-on vereist",
         "description": "Deze versie van Materialious werkt alleen in combinatie met de bijbehorende browserextensie of de Android- en desktop-apps.",
-        "installInstruction": "Installeer en schakel de bijbehorende extensie in, of download hieronder een app.",
         "setupTitle": "Voeg deze instantie toe aan de browserextensie",
         "setupStepOne": "Klik op het pictogram van Materialious Companion in de werkbalk van je browser.",
         "setupStepTwo": "Voer deze URL in het veld ‘Een instantie toevoegen’ in:",

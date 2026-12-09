@@ -365,7 +365,6 @@
     "letterCase": "Címek nagybetűs írásmódja",
     "unsubscribe": "Leiratkozás",
     "subscribe": "Feliratkozás",
-    "invidiousBlockWarning": "Az Invidious jelenleg le van tiltva a Google által. Ha ebben az esetben a videók nem töltődnek be, akkor használja ezt a példányt a Materialiouson {android} vagy {desktop} platformon, hogy helyi videó visszatéréssel megkerülje ezt a problémát.",
     "version": "Verzió",
     "contributors": "Közreműködők",
     "popularPageDisabled": "A népszerű oldal letiltva az adminok által",
@@ -397,15 +396,7 @@
     "backend": "Háttérprogram",
     "initalSetup": {
         "useInvidious": "Az Invidioust szeretném használni",
-        "useLocalFallback": "A helyi videó visszatérést szeretném használni",
-        "yes": "Igen",
-        "no": "Nem",
-        "unsure": "Bizonytalan",
-        "required": "Beállítás szükséges",
-        "invidiousInfo": "Az Invidious egy önállóan üzemeltethető YouTube-felület.",
-        "localFallbackInfo": "Ha egy videó betöltése sikertelen az Invidiousról, a Materialious helyileg tölti be.",
-        "configureInstance": "Példány konfigurálása",
-        "done": "Kész"
+        "useLocalFallback": "A helyi videó visszatérést szeretném használni"
     },
     "copy": "Másolás a vágólapra",
     "captionStyle": "Feliratstílusok",
@@ -472,7 +463,6 @@
         "setupStepTwo": "Adja meg ezt az webcímet a „Példány hozzáadása” mezőben:",
         "instanceUrl": "Példány webcíme",
         "title": "Böngészőbővítmény szükséges",
-        "installInstruction": "Telepítse és engedélyezze a böngészőhöz készült kiegészítőt, vagy töltse le az alábbi alkalmazások egyikét.",
         "setupStepOne": "Válassza ki a Materialious Companion ikonját a böngésző eszköztárán.",
         "setupStepThree": "Válassza a „Hozzáadás” lehetőséget, majd engedélyezze a böngésző engedélykérését.",
         "copyUrl": "Webcím másolása",
