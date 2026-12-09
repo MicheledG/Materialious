@@ -1,0 +1,72 @@
+<script lang="ts">
+	import ListPlus from '@lucide/svelte/icons/list-plus';
+	import { addPlaylistVideo, ensurePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
+	import { _ } from '#lib/i18n/index';
+	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
+	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
+	import { Button } from '#lib/newui/ui/button/index.js';
+	import * as Dialog from '#lib/newui/ui/dialog/index.js';
+	import { ScrollArea } from '#lib/newui/ui/scroll-area/index.js';
+
+	let { videoIds, ondone }: { videoIds: string[]; ondone?: () => void } = $props();
+
+	let open = $state(false);
+	let working = $state('');
+	let failure = $state('');
+
+	const canManage = $derived(
+		($rawMasterKeyStore && isMaterialiousAccountActive()) || ($invidiousAuthStore && !isYTBackend())
+	);
+
+	$effect(() => {
+		if (open && canManage) void ensurePersonalPlaylists();
+	});
+
+	async function add(playlistId: string) {
+		if (working) return;
+		failure = '';
+		working = playlistId;
+		try {
+			for (const id of videoIds) await addPlaylistVideo(playlistId, id);
+			personalPlaylistsCacheStore.set(await getPersonalPlaylists());
+			open = false;
+			ondone?.();
+		} catch (error) {
+			failure = error instanceof Error ? error.message : String(error);
+		}
+		working = '';
+	}
+</script>
+
+{#if canManage}
+	<Dialog.Root bind:open>
+		<Dialog.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} variant="outline" size="sm" disabled={videoIds.length === 0}>
+					<ListPlus />
+					{$_('newUi.addToPlaylist')}
+				</Button>
+			{/snippet}
+		</Dialog.Trigger>
+		<Dialog.Content class="max-w-sm">
+			<Dialog.Header>
+				<Dialog.Title>{$_('newUi.addToPlaylist')}</Dialog.Title>
+			</Dialog.Header>
+			<ScrollArea class="max-h-80">
+				<div class="flex flex-col gap-1">
+					{#each $personalPlaylistsCacheStore ?? [] as playlist (playlist.playlistId)}
+						<Button
+							variant="ghost"
+							class="justify-start"
+							disabled={!!working}
+							onclick={() => add(playlist.playlistId)}
+						>
+							<span class="truncate">{playlist.title}</span>
+						</Button>
+					{/each}
+				</div>
+			</ScrollArea>
+			{#if failure}<p role="alert" class="text-destructive text-sm">{failure}</p>{/if}
+		</Dialog.Content>
+	</Dialog.Root>
+{/if}

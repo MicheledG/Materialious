@@ -1,0 +1,41 @@
+<script lang="ts">
+	import { getBestThumbnail, imageHandleCors, proxyGoogleImage } from '#lib/images';
+	import type { Image } from '#lib/api/model';
+	import * as Avatar from '#lib/newui/ui/avatar/index.js';
+	import { avatarInitial } from './book';
+
+	let {
+		label,
+		thumbnails,
+		size = 'default',
+		class: className
+	}: {
+		label: string;
+		thumbnails?: Image[];
+		size?: 'default' | 'sm' | 'lg';
+		class?: string;
+	} = $props();
+
+	let src = $state('');
+
+	$effect(() => {
+		const url = thumbnails?.length ? proxyGoogleImage(getBestThumbnail(thumbnails)) : '';
+		let active = true;
+		src = '';
+		if (url) {
+			imageHandleCors(url)
+				.then((resolved) => {
+					if (active) src = resolved || '';
+				})
+				.catch(() => {});
+		}
+		return () => {
+			active = false;
+		};
+	});
+</script>
+
+<Avatar.Root {size} class={className}>
+	{#if src}<Avatar.Image {src} alt="" />{/if}
+	<Avatar.Fallback>{avatarInitial(label)}</Avatar.Fallback>
+</Avatar.Root>

@@ -6,11 +6,25 @@
 	import { _ } from '#lib/i18n/index';
 	import { Badge } from '#lib/newui/ui/badge/index.js';
 	import * as Card from '#lib/newui/ui/card/index.js';
+	import { Checkbox } from '#lib/newui/ui/checkbox/index.js';
+	import { Progress } from '#lib/newui/ui/progress/index.js';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 
-	let { video }: { video: ThumbnailVideo } = $props();
+	let {
+		video,
+		playlistId = '',
+		selecting = false,
+		selected = false,
+		onselect
+	}: {
+		video: ThumbnailVideo;
+		playlistId?: string;
+		selecting?: boolean;
+		selected?: boolean;
+		onselect?: () => void;
+	} = $props();
 
-	const href = $derived(resolveWatchHref(video.videoId, ''));
+	const href = $derived(resolveWatchHref(video.videoId, playlistId));
 	const cover = $derived(
 		'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails)
 	);
@@ -33,30 +47,56 @@
 			: ''
 	);
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
+	const watched = $derived(
+		'progress' in video && video.lengthSeconds
+			? Math.min(100, Math.round((video.progress / video.lengthSeconds) * 100))
+			: 0
+	);
 </script>
 
-<a {href} class="block h-full min-w-0">
-	<Card.Root class="h-full gap-0 overflow-hidden py-0">
-		<div class="relative aspect-video w-full">
-			{#await imageHandleCors(cover) then source}
-				{#if source}
-					<img src={source} alt="" loading="lazy" class="size-full object-cover" />
+<div class="relative h-full min-w-0">
+	<a
+		{href}
+		class="block h-full"
+		onclick={(event) => {
+			if (!selecting) return;
+			event.preventDefault();
+			onselect?.();
+		}}
+	>
+		<Card.Root class={['h-full gap-0 overflow-hidden py-0', selected && 'ring-primary ring-2']}>
+			<div class="relative aspect-video w-full">
+				{#await imageHandleCors(cover) then source}
+					{#if source}
+						<img src={source} alt="" loading="lazy" class="size-full object-cover" />
+					{/if}
+				{/await}
+				{#if live}
+					<Badge variant="destructive" class="absolute right-2 bottom-2"
+						>{$_('newUi.chips.live')}</Badge
+					>
+				{:else if 'lengthSeconds' in video && video.lengthSeconds}
+					<Badge variant="secondary" class="absolute right-2 bottom-2">
+						{videoLength(video.lengthSeconds)}
+					</Badge>
 				{/if}
-			{/await}
-			{#if live}
-				<Badge variant="destructive" class="absolute right-2 bottom-2"
-					>{$_('newUi.chips.live')}</Badge
-				>
-			{:else if 'lengthSeconds' in video && video.lengthSeconds}
-				<Badge variant="secondary" class="absolute right-2 bottom-2">
-					{videoLength(video.lengthSeconds)}
-				</Badge>
-			{/if}
-		</div>
-		<Card.Header class="gap-1 px-3 py-3">
-			<Card.Title class="line-clamp-2 text-sm leading-snug">{video.title}</Card.Title>
-			<Card.Description class="truncate text-xs">{video.author}</Card.Description>
-			{#if meta}<Card.Description class="truncate text-xs">{meta}</Card.Description>{/if}
-		</Card.Header>
-	</Card.Root>
-</a>
+				{#if watched > 0}
+					<Progress value={watched} class="absolute inset-x-0 bottom-0" />
+				{/if}
+			</div>
+			<Card.Header class="gap-1 px-3 py-3">
+				<Card.Title class="line-clamp-2 text-sm leading-snug">{video.title}</Card.Title>
+				<Card.Description class="truncate text-xs">{video.author}</Card.Description>
+				{#if meta}<Card.Description class="truncate text-xs">{meta}</Card.Description>{/if}
+			</Card.Header>
+		</Card.Root>
+	</a>
+	{#if selecting}
+		<Checkbox
+			checked={selected}
+			onCheckedChange={() => onselect?.()}
+			aria-label={video.title}
+			class="bg-background absolute top-2 left-2"
+		/>
+	{/if}
+</div>
