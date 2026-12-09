@@ -247,11 +247,20 @@ export function proxiedResponseHeaders(response: UpstreamResponse): Headers {
 	return responseHeaders;
 }
 
+/** YouTube's BotGuard endpoints (`Create`, `GenerateIT`). */
+function isBotGuardTarget(target: URL): boolean {
+	return target.hostname === 'www.youtube.com' && target.pathname.startsWith('/api/jnn/');
+}
+
 /** Headers every proxied upstream request carries. */
 export function upstreamRequestHeaders(request: Request, target: URL): Headers {
 	const requestHeaders = forwardedHeaders(request.headers);
 	requestHeaders.set('origin', target.origin);
-	requestHeaders.set('user-agent', USER_AGENT);
+	// BotGuard's integrity-token call is answered with no token when the user
+	// agent of the request is not the one the VM in the page read from its own
+	// navigator, so a page that mints in its own VM is asked for under its own.
+	const pageAgent = isBotGuardTarget(target) ? request.headers.get('user-agent') : null;
+	requestHeaders.set('user-agent', pageAgent || USER_AGENT);
 
 	// Google is the only upstream ever given a cookie of the page's, and only
 	// the cookies of a YouTube session: the page also holds this instance's

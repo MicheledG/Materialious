@@ -199,3 +199,31 @@ test('the instance cookie the page also holds never reaches YouTube', () => {
 		'SOCS=CAI; CONSENT=YES+cb'
 	);
 });
+
+test("BotGuard's calls carry the page's own user agent, every other call the proxy's", () => {
+	const request = new Request('https://x.example.org/', {
+		headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0' }
+	});
+	const guard = upstreamRequestHeaders(
+		request,
+		new URL('https://www.youtube.com/api/jnn/v1/GenerateIT')
+	);
+	assert.equal(guard.get('user-agent'), 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0');
+
+	for (const target of [
+		'https://www.youtube.com/youtubei/v1/player',
+		'https://rr1---sn-x.googlevideo.com/videoplayback',
+		'https://www.youtube.com.example.org/api/jnn/v1/GenerateIT'
+	]) {
+		const headers = upstreamRequestHeaders(request, new URL(target));
+		assert.notEqual(headers.get('user-agent'), 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0');
+		assert.ok((headers.get('user-agent') ?? '').length > 0);
+	}
+
+	// A page that sends none still gets the proxy's.
+	const bare = upstreamRequestHeaders(
+		new Request('https://x.example.org/'),
+		new URL('https://www.youtube.com/api/jnn/v1/Create')
+	);
+	assert.ok((bare.get('user-agent') ?? '').length > 0);
+});
