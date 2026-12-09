@@ -61,7 +61,7 @@ Three findings from a real synced account, two of them consequences of sharing t
 
 - BeerCSS sets `color` on `<body>` from the account theme, and that palette can disagree with the light/dark class (light grey text on the light shadcn theme). Anything that inherits its colour rendered washed out. `Shell` therefore sets `text-foreground` on its root and on the content wrapper.
 - BeerCSS has an unlayered `* { padding: 0 }`. A Tailwind utility on an element that is not inside a `data-slot` (the wrappers in `ContentArea`, which cannot carry one because the revert would reach the legacy player) loses to it unless it is `!important` (`@4xl:p-4!`).
-- Channel avatars (a third change, not an isolation matter): the subscription list has names only. `channels.ts` reads the avatar cache that channel and watch visits fill (`associateAvatar`) and fetches the missing channels one at a time, so `ChannelAvatar` takes a `channelId`.
+- Channel avatars (a third change, not an isolation matter): the subscription list has names only. `channels.ts` reads the avatar cache that channel and watch visits fill (`associateAvatar`), nothing is fetched in the background, and a channel without a cached avatar keeps its letter. `ChannelAvatar` takes a `channelId`.
 
 ## Multi-user
 
