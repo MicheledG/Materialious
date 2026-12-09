@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { newInterfaceActive } from '#lib/newui/state';
+	import Lazy from '#lib/newui/Lazy.svelte';
 	import { getChannelContent, searchChannelContent } from '#lib/api/index';
 	import type { ChannelContent, ChannelContentTypes, ChannelSortBy } from '#lib/api/model';
 	import PageLoading from '#lib/components/PageLoading.svelte';
@@ -114,152 +116,160 @@
 	);
 	let failedBannerSrc = $state<string | null>(null);
 	let showBanner = $derived(bannerSrc !== '' && bannerSrc !== failedBannerSrc);
+
+	const loadNew = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/pages/Channel.svelte');
 </script>
 
-{#if $channelCacheStore[slug]}
-	<div class="padding">
-		{#if showBanner}
-			<img
-				src={bannerSrc}
-				width="100%"
-				alt="Channel banner"
-				onerror={() => (failedBannerSrc = bannerSrc)}
-			/>
-		{/if}
-		<div class="description">
-			<div>
-				<Author
-					channel={{
-						...$channelCacheStore[slug].channel,
-						subCountText: cleanNumber($channelCacheStore[slug].channel.subCount)
-					}}
-				/>
-				<p class="channel-about">
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html $channelCacheStore[slug].channel.description}
-				</p>
-			</div>
-			{#if !isAndroidTv()}
-				<Share
-					iconOnly={false}
-					shares={[
-						{
-							type: 'materialious',
-							path: resolve('/(app)/channel/[slug]', {
-								slug
-							})
-						},
-						{
-							type: 'youtube',
-							path: `/channel/${slug}`
-						},
-						{
-							type: 'invidious',
-							path: `/channel/${slug}`
-						},
-						{
-							type: 'invidious redirect',
-							path: `/channel/${slug}`
-						}
-					]}
+{#if $newInterfaceActive}
+	<Lazy load={loadNew} />
+{:else}
+	{#if $channelCacheStore[slug]}
+		<div class="padding">
+			{#if showBanner}
+				<img
+					src={bannerSrc}
+					width="100%"
+					alt="Channel banner"
+					onerror={() => (failedBannerSrc = bannerSrc)}
 				/>
 			{/if}
-		</div>
-
-		<div class="tabs left-align scroll">
-			{#if $channelCacheStore[slug].channel.tabs.includes('videos')}
-				<a class:active={tab === 'videos'} onclick={() => changeTab('videos')} href="#video">
-					<i>movie</i>
-					<span>{$_('videoTabs.videos')}</span>
-				</a>
-			{/if}
-			{#if $channelCacheStore[slug].channel.tabs.includes('shorts')}
-				<a class:active={tab === 'shorts'} onclick={() => changeTab('shorts')} href="#short">
-					<i>smartphone</i>
-					<span>{$_('videoTabs.shorts')}</span>
-				</a>
-			{/if}
-			{#if $channelCacheStore[slug].channel.tabs.includes('streams')}
-				<a class:active={tab === 'streams'} onclick={() => changeTab('streams')} href="#stream">
-					<i>stream</i>
-					<span>{$_('videoTabs.streams')}</span>
-				</a>
-			{/if}
-			{#if $channelCacheStore[slug].channel.tabs.includes('playlists')}
-				<a
-					class:active={tab === 'playlists'}
-					onclick={() => changeTab('playlists')}
-					href="#playlist"
-				>
-					<i>playlist_add_check</i>
-					<span>{$_('videoTabs.playlists')}</span>
-				</a>
-			{/if}
-		</div>
-
-		<div class="channel-toolbar">
-			<nav class="group">
-				{#each tab === 'playlists' ? [] : sortByOptions as sortingOption (sortingOption)}
-					<button
-						class="no-round"
-						onclick={async () => {
-							sortBy = sortingOption;
-
-							displayContent = await getChannelContent(slug, {
-								type: tab,
-								sortBy: sortBy
-							});
+			<div class="description">
+				<div>
+					<Author
+						channel={{
+							...$channelCacheStore[slug].channel,
+							subCountText: cleanNumber($channelCacheStore[slug].channel.subCount)
 						}}
-						class:active={sortBy === sortingOption}>{$_(sortingOption)}</button
+					/>
+					<p class="channel-about">
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+						{@html $channelCacheStore[slug].channel.description}
+					</p>
+				</div>
+				{#if !isAndroidTv()}
+					<Share
+						iconOnly={false}
+						shares={[
+							{
+								type: 'materialious',
+								path: resolve('/(app)/channel/[slug]', {
+									slug
+								})
+							},
+							{
+								type: 'youtube',
+								path: `/channel/${slug}`
+							},
+							{
+								type: 'invidious',
+								path: `/channel/${slug}`
+							},
+							{
+								type: 'invidious redirect',
+								path: `/channel/${slug}`
+							}
+						]}
+					/>
+				{/if}
+			</div>
+
+			<div class="tabs left-align scroll">
+				{#if $channelCacheStore[slug].channel.tabs.includes('videos')}
+					<a class:active={tab === 'videos'} onclick={() => changeTab('videos')} href="#video">
+						<i>movie</i>
+						<span>{$_('videoTabs.videos')}</span>
+					</a>
+				{/if}
+				{#if $channelCacheStore[slug].channel.tabs.includes('shorts')}
+					<a class:active={tab === 'shorts'} onclick={() => changeTab('shorts')} href="#short">
+						<i>smartphone</i>
+						<span>{$_('videoTabs.shorts')}</span>
+					</a>
+				{/if}
+				{#if $channelCacheStore[slug].channel.tabs.includes('streams')}
+					<a class:active={tab === 'streams'} onclick={() => changeTab('streams')} href="#stream">
+						<i>stream</i>
+						<span>{$_('videoTabs.streams')}</span>
+					</a>
+				{/if}
+				{#if $channelCacheStore[slug].channel.tabs.includes('playlists')}
+					<a
+						class:active={tab === 'playlists'}
+						onclick={() => changeTab('playlists')}
+						href="#playlist"
 					>
-				{/each}
-			</nav>
-			<div class="channel-toolbar-actions">
-				{#if !isYTBackend()}
-					{#if showSearch}
-						<div
-							class="field prefix suffix small no-margin round channel-search surface-container-highest"
+						<i>playlist_add_check</i>
+						<span>{$_('videoTabs.playlists')}</span>
+					</a>
+				{/if}
+			</div>
+
+			<div class="channel-toolbar">
+				<nav class="group">
+					{#each tab === 'playlists' ? [] : sortByOptions as sortingOption (sortingOption)}
+						<button
+							class="no-round"
+							onclick={async () => {
+								sortBy = sortingOption;
+
+								displayContent = await getChannelContent(slug, {
+									type: tab,
+									sortBy: sortBy
+								});
+							}}
+							class:active={sortBy === sortingOption}>{$_(sortingOption)}</button
 						>
-							<i class="front" tabindex="-1">search</i><input
-								bind:value={channelSearch}
-								oninput={searchChannel}
-								type="text"
-								placeholder={$_('searchPlaceholder')}
-							/>
-							<i class="front" role="presentation" onclick={closeChannelSearch}>close</i>
-						</div>
-					{:else}
+					{/each}
+				</nav>
+				<div class="channel-toolbar-actions">
+					{#if !isYTBackend()}
+						{#if showSearch}
+							<div
+								class="field prefix suffix small no-margin round channel-search surface-container-highest"
+							>
+								<i class="front" tabindex="-1">search</i><input
+									bind:value={channelSearch}
+									oninput={searchChannel}
+									type="text"
+									placeholder={$_('searchPlaceholder')}
+								/>
+								<i class="front" role="presentation" onclick={closeChannelSearch}>close</i>
+							</div>
+						{:else}
+							<button
+								class="surface-container-highest"
+								aria-label="Search channel"
+								onclick={() => (showSearch = true)}><i>search</i></button
+							>
+						{/if}
+					{/if}
+					{#if !isAndroidTv() && displayContent && ('videos' in displayContent ? displayContent.videos.length > 0 : 'playlists' in displayContent && displayContent.playlists.length > 0)}
 						<button
 							class="surface-container-highest"
-							aria-label="Search channel"
-							onclick={() => (showSearch = true)}><i>search</i></button
+							aria-label="Bulk actions"
+							aria-pressed={multipleActions}
+							onclick={() => (multipleActions = !multipleActions)}
 						>
+							<i>checklist</i><span class="m l">Bulk actions</span>
+						</button>
 					{/if}
-				{/if}
-				{#if !isAndroidTv() && displayContent && ('videos' in displayContent ? displayContent.videos.length > 0 : 'playlists' in displayContent && displayContent.playlists.length > 0)}
-					<button
-						class="surface-container-highest"
-						aria-label="Bulk actions"
-						aria-pressed={multipleActions}
-						onclick={() => (multipleActions = !multipleActions)}
-					>
-						<i>checklist</i><span class="m l">Bulk actions</span>
-					</button>
-				{/if}
+				</div>
 			</div>
 		</div>
-	</div>
-{/if}
-
-{#if displayContent}
-	{#if 'videos' in displayContent}
-		<ItemsList items={displayContent.videos} bind:multipleActions showActionButton={false} />
-	{:else}
-		<ItemsList items={displayContent.playlists} bind:multipleActions showActionButton={false} />
 	{/if}
-	<InfiniteLoading on:infinite={loadMore} />
-{:else}
-	<PageLoading />
+
+	{#if displayContent}
+		{#if 'videos' in displayContent}
+			<ItemsList items={displayContent.videos} bind:multipleActions showActionButton={false} />
+		{:else}
+			<ItemsList items={displayContent.playlists} bind:multipleActions showActionButton={false} />
+		{/if}
+		<InfiniteLoading on:infinite={loadMore} />
+	{:else}
+		<PageLoading />
+	{/if}
 {/if}
 
 <style>

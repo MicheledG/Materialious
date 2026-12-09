@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { newInterfaceActive } from '#lib/newui/state';
+	import Lazy from '#lib/newui/Lazy.svelte';
 	import { resolve } from '$app/paths';
 	import { resolveWatchPath } from '#lib/paths';
 	import { isAndroidTv, unsafeRandomItem } from '#lib/utils';
@@ -49,9 +51,15 @@
 			goto(resolveWatchPath(playlist.videos[0].videoId, playlist.info.playlistId));
 		}
 	}
+
+	const loadNew = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/pages/Playlist.svelte');
 </script>
 
-{#if !loaded}
+{#if $newInterfaceActive}
+	<Lazy load={loadNew} {data} />
+{:else if !loaded}
 	<PageLoading />
 {:else}
 	<article class="border padding">

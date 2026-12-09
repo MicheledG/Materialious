@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { newInterfaceActive } from '#lib/newui/state';
+	import Lazy from '#lib/newui/Lazy.svelte';
 	import ItemsList from '#lib/components/layout/ItemsList.svelte';
 	import InfiniteLoading, { type InfiniteEvent } from '#lib/components/InfiniteLoading.svelte';
 	import { _ } from '#lib/i18n/index';
@@ -24,32 +26,36 @@
 		await deleteWatchHistory();
 		data.videos = [];
 	}
+
+	const loadNew = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/pages/History.svelte');
 </script>
 
-{#if data.videos.length > 0}
-	<nav class="right-align history-actions">
-		<button
-			class="surface-container-highest"
-			aria-label="Bulk actions"
-			aria-pressed={multipleActions}
-			onclick={() => (multipleActions = !multipleActions)}
-		>
-			<i>checklist</i><span class="m l">Bulk actions</span>
-		</button>
-		<button onclick={deleteHistory} class="button surface-container-highest">
-			<i>clear_all</i>
-			<span>{$_('deleteAllHistory')}</span>
-		</button>
-	</nav>
-	<div class="space"></div>
-{/if}
+{#if $newInterfaceActive}
+	<Lazy load={loadNew} {data} />
+{:else}
+	{#if data.videos.length > 0}
+		<nav class="right-align history-actions">
+			<button
+				class="surface-container-highest"
+				aria-label="Bulk actions"
+				aria-pressed={multipleActions}
+				onclick={() => (multipleActions = !multipleActions)}
+			>
+				<i>checklist</i><span class="m l">Bulk actions</span>
+			</button>
+			<button onclick={deleteHistory} class="button surface-container-highest">
+				<i>clear_all</i>
+				<span>{$_('deleteAllHistory')}</span>
+			</button>
+		</nav>
+		<div class="space"></div>
+	{/if}
 
-<ItemsList
-	items={data.videos}
-	bind:multipleActions
-	showActionButton={false}
-/>
-<InfiniteLoading on:infinite={loadMore} />
+	<ItemsList items={data.videos} bind:multipleActions showActionButton={false} />
+	<InfiniteLoading on:infinite={loadMore} />
+{/if}
 
 <style>
 	.history-actions {
