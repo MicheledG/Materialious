@@ -12,9 +12,9 @@
 	--nu-guest: #4d4d4d;
 	--nu-scrim: rgba(0, 0, 0, 0.6);
 	--nu-hover: rgba(255, 255, 255, 0.1);
-	--nu-top: 56px;
-	--nu-bottom: 64px;
-	--nu-rail: 240px;
+	--nu-top: 3.5rem;
+	--nu-bottom: 4rem;
+	--nu-rail: 15rem;
 	min-height: 100vh;
 	background: var(--nu-bg);
 	color: var(--nu-text);
@@ -80,6 +80,7 @@ body.light .nu {
 
 /* Top bar */
 .nu-top {
+	overflow: hidden;
 	position: fixed;
 	top: 0;
 	left: 0;
@@ -97,8 +98,8 @@ body.light .nu {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 40px;
-	height: 40px;
+	width: 2.5rem;
+	height: 2.5rem;
 	border: 0;
 	border-radius: 50%;
 	background: transparent;
@@ -151,8 +152,9 @@ body.light .nu {
 	margin: 0;
 	background: var(--nu-bg);
 	border: 1px solid var(--nu-line);
-	border-radius: 20px;
-	block-size: 40px;
+	border-radius: 1.25rem;
+	block-size: 2.5rem !important;
+	min-block-size: 0 !important;
 }
 
 .nu-search input {
@@ -438,8 +440,8 @@ body.light .nu {
 	}
 
 	.nu-collapsed .nu-rail {
-		width: 72px;
-		padding-inline: 6px;
+		width: 4.5rem;
+		padding-inline: 0.375rem;
 	}
 
 	.nu-collapsed .nu-rail h3,
@@ -458,25 +460,13 @@ body.light .nu {
 	}
 
 	.nu-collapsed .nu-body {
-		margin-left: 72px;
+		margin-left: 4.5rem;
 	}
 }
 
-@media (min-width: 900px) {
+@media (min-width: 720px) {
 	.nu-body .grid {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
-
-@media (min-width: 1100px) {
-	.nu-body .grid {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-	}
-}
-
-@media (min-width: 1280px) {
-	.nu-body .grid {
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
 	}
 }
 
@@ -627,6 +617,9 @@ body.light .nu {
 }
 
 .nu-tile {
+	height: auto !important;
+	min-height: 0 !important;
+	width: 140px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -642,6 +635,8 @@ body.light .nu {
 .nu-tilea {
 	position: relative;
 	display: inline-flex;
+	box-sizing: content-box;
+	flex: 0 0 auto;
 	padding: 4px;
 	border-radius: 50%;
 	border: 3px solid transparent;
@@ -738,8 +733,10 @@ body.light .nu {
 
 .nu-key {
 	height: 64px;
+	width: 64px;
+	padding: 0;
 	border: 0;
-	border-radius: 50%;
+	border-radius: 50% !important;
 	background: var(--nu-raised2);
 	color: var(--nu-text);
 	font-size: 1.5rem;

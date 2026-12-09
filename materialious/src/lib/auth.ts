@@ -53,6 +53,9 @@ export function clearCaches() {
 	channelCacheStore.set({});
 }
 
+// Set once a switch has started: the page is about to reload onto another profile.
+let leavingProfile = false;
+
 const rememberedMaterialiousUsername = new Map<string, string>();
 const pendingUsernameLookups = new Map<string, Promise<void>>();
 
@@ -112,6 +115,9 @@ export function readAddingAccountOrigin(): string | null {
  * fresh sign-in, which counts even while an "Add account" is in progress.
  */
 export function rememberActiveProfile(makeActive = false): void {
+	// The stores still hold the account being left until the reload: whatever
+	// they say now must not be filed under the profile being switched to.
+	if (leavingProfile) return;
 	// The live credentials still belong to the profile the device is signed in
 	// to: the account being added is only listed under its reserved id, and
 	// takes over once `finishAddingAccount()` loads its own slot.
@@ -175,7 +181,7 @@ function saveMaterialiousProfile(backendUrl: string, username: string): void {
 function startUsernameLookup(key: string, backendUrl: string, token: string): Promise<void> {
 	const lookup = fetchMaterialiousUsername(backendUrl, token)
 		.then((username) => {
-			if (!username) return;
+			if (!username || leavingProfile) return;
 			rememberedMaterialiousUsername.set(key, username);
 			saveMaterialiousProfile(backendUrl, username);
 		})
@@ -342,6 +348,7 @@ export async function signOut() {
 		return;
 	}
 
+	leavingProfile = true;
 	loadProfileCredentials(next.id);
 	setStorageNamespace(next.id);
 
@@ -377,6 +384,7 @@ export async function switchProfile(id: string): Promise<void> {
 		return;
 	}
 
+	leavingProfile = true;
 	tearDownActiveAccount();
 	persistActiveCredentials();
 	loadProfileCredentials(id);
