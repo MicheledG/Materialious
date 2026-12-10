@@ -374,7 +374,7 @@ Code: `android-native/feature/player` (package `it.micheledg.materialious.player
     ./gradlew :feature:player:recordRoborazziDebug --max-workers=2     # re-record shots/ (a deliberate step)
     ./gradlew :feature:player:verifyRoborazziDebug --max-workers=2
 
-`feature/player` has 95 tests: session (start position, rejoin), MP4 and WebM extractors, loader on saved responses, caption parser, timeline and rules on synthetic and recorded fixtures, chapters, auto quality, failures, Compose controls on a fake `SimpleBasePlayer`, Roborazzi. Shots are in `feature/player/shots/` (controls, captions, chapter sheet, settings, quality, error; light, dark and 2x font).
+`feature/player` has 97 tests: session (start position, rejoin), MP4 and WebM extractors, loader on saved responses, caption parser, timeline and rules on synthetic and recorded fixtures, chapters, auto quality, failures, Compose controls on a fake `SimpleBasePlayer`, Roborazzi. Shots are in `feature/player/shots/` (controls, captions, chapter sheet, settings, quality, error; light, dark and 2x font).
 
 ### Loads used
 
