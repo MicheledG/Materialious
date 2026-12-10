@@ -320,8 +320,62 @@ Stock Compose only: `PlayerSurface` from `media3-ui-compose`, `OutlinedTextField
 
 ### Next steps
 
-- Deploy the server with `/api/nsig`; drop the stand-in and the `nsigUrl` build property.
+- ~~Deploy the server with `/api/nsig`; drop the stand-in and the `nsigUrl` build property.~~ Done in M3 (below).
 - One in-app `/player` run when the budget allows; then compare `LOGIN_REQUIRED` rates between probe and app (they send the same requests).
 - Pump and ExoPlayer start a throwaway epoch at 0 before the first seek or the resume position; harmless but wasteful, fix by passing the start position to the sources.
 - Test a video longer than the 6 h address validity (reloader), a token refresh under Media3, and Opus/VP9 (needs a Matroska extractor wrapper).
 - Argon2id 1 GiB on real phones; Quick Connect receiving side.
+
+## M3: the player module (2026-12-10)
+
+Code: `android-native/feature/player` (package `it.micheledg.materialious.player`). The Media3 glue moved out of `app` (`SabrSession`, `SabrDataSource`, `SabrMediaSource`, extractors, `VideoLoader`); `app` keeps only a prototype shell that calls `PlayerScreen`.
+
+### What the app shell must wire
+
+1. **Dependency and manifest.** `implementation(project(":feature:player"))`. The library manifest adds `PlaybackService` (media playback foreground service) and the permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `WAKE_LOCK`. The host activity declares `android:supportsPictureInPicture="true"`, `android:resizeableActivity="true"` and `android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"` (a rotation or the picture-in-picture resize must not restart the video). Ask for the notification permission once at shell level (Android 13+); without it playback works and only the notification is hidden.
+2. **The call.** `PlayerScreen(videoId, environment, modifier, startPositionMs, onBack, below)`. `below` is drawn under the 16:9 video (title, description, comments). In landscape or full screen the video fills the composable, so the shell must give it the whole window (hide its bars while the player is on screen). Leaving the composition (back) stops playback; sending the app to the background does not.
+3. **The environment**, one per opened video, built from the active profile:
+
+        PlayerEnvironment(
+            backend = BackendClient(url, sessionToken),            // /api/proxy, /api/nsig, /api/poToken
+            captionRules = CaptionRules.fromJson(keyValue["captionRules"]),
+            chapters = null,                                       // or Invidious chapters; null reads the description
+            fallback = FallbackResolver { id -> ... },             // optional: Invidious/companion stream
+            onProgress = { id, positionMs, durationMs -> ... },    // history, about every 10 s and on pause/stop
+        )
+
+   `fallback` returns a `FallbackStream(url, ManifestKind.HLS|DASH, viaProxy)` and is asked only when the SABR load fails (not for a refused sign-in). `viaProxy = true` sends the manifest and every segment through `/api/proxy`.
+4. **`captionRules`** is a per-profile keyValue key (the web app shares the name). The settings screen reads and writes the string with `CaptionRules.fromJson` / `toJson`; the player never writes it. Unreadable or missing means the defaults. Shape:
+
+        {"version":1,"rules":[
+          {"videoLanguage":"it","captions":"off"},
+          {"videoLanguage":"*","captions":"on","language":"en","prefer":"uploaded","translate":true}
+        ]}
+
+   The first rule whose `videoLanguage` matches the spoken language of the video decides (`*` matches all; a region suffix is ignored; the spoken language is the language of the automatic caption track, else the original audio track). `captions` is `on` or `off`; `language` is the language to show (default `en`); `prefer` is `uploaded` (captions somebody wrote, then automatic) or `auto`; `translate` machine-translates another track when none exists in `language`. The default is the two rules above: Italian video, no captions; anything else English, uploaded before automatic. The caption button in the player overrides the rule for that video only.
+5. **Debug replay** is optional: `PlayerEnvironment.replay/saveReplay/recordFixture` let a debug build keep the answer of one live `/player` load in the app's files and replay it, so UI work spends no video load (the prototype shell shows the wiring).
+
+### What works, and how it is built
+
+- **`/api/nsig`** is the deployed backend endpoint; the loopback stand-in, `-PnsigUrl` and `MATERIALIOUS_NSIG_URL` are removed.
+- **Start position without a wasted epoch.** `SabrSession(startPositionMs)` makes the first request ask from there. Media3 opens each track at 0 to read the header and then again at the resume position; a track's first open at 0 is read as the start position, and a second open at the same position before any segment was handed to that track rejoins the epoch. Only a repeated seek after data was consumed starts a new one.
+- **Containers.** H.264 and AAC through the fragmented MP4 extractor, VP9 and Opus through the Matroska extractor, both wrapped by `SabrSeekableExtractor` (seek map by time). The Matroska extractor must be built with `FLAG_DISABLE_SEEK_FOR_CUES`: the header names a Cues element that SABR never delivers and the default would seek for it. The format ladder has one format per height, preferred codec first (default `avc1` then `vp09`; AV1 is not played).
+- **Quality.** Auto steps by the throughput the SABR answers measure (`ThroughputEstimator`, `AutoQuality`): down at once when the network cannot carry the format or the buffer is under 8 s, up one rung after 20 s of buffer and at most every 30 s. A manual height is a `SabrSession.switchVideo` and a new source resumed at the playhead.
+- **Fallback to a manifest.** A player response without SABR formats (post-live, premiere) or a live video plays its HLS (else DASH) manifest through `ResolvingDataSource`, which sends every request through `/api/proxy` with the bearer. If the whole SABR load fails and the environment has a `fallback`, that stream plays. Quality selection is not offered on manifests.
+- **Errors.** `PlayerFailure` kinds (bot check, unavailable, sign-in, network, other) become a panel with a title, the reason and, when retrying can help, "Try again". One automatic reload per two minutes on a player error (new addresses, same position). PO token refresh, SABR redirects, backoff and reloads are the `playback:sabr` client's (unchanged, covered by its tests).
+- **Controls** (stock Material 3 on Media3 `PlayerSurface`): tap toggles, double tap on the left or right half jumps 10 s, hold plays at 2x until release, fullscreen (landscape), speed 0.25x to 2x, captions button, chapter title under the seekbar with a gap in the track at each chapter start, tap on the title opens the chapter list, previous and next chapter buttons (previous restarts the chapter after 3 s, else goes back one). Text over the video follows the system font up to 1.3x.
+- **Background and session.** One `ExoPlayer` per process in `PlaybackController`; `PlaybackService` (a `MediaSessionService`) gives it the media notification and lock-screen controls; audio focus and becoming-noisy handling are on; seek increments are 10 s. Picture in picture: auto-enter while playing, plus a button.
+- **Captions.** Automatic captions (`json3` with word timings; `srv3` is also parsed) roll like YouTube's: words appear as they are spoken, two lines at most, the oldest scrolls off, a 2.5 s silence starts a fresh paragraph. Uploaded captions show whole cues. The timed text of automatic captions answers an empty body without a playback token; the controller retries once with `&pot=...&c=WEB` (measured on 2026-12-10).
+
+### Tests
+
+    cd android-native
+    ./gradlew :feature:player:testDebugUnitTest :core:network:test :playback:sabr:test --max-workers=2
+    ./gradlew :feature:player:recordRoborazziDebug --max-workers=2     # re-record shots/ (a deliberate step)
+    ./gradlew :feature:player:verifyRoborazziDebug --max-workers=2
+
+`feature/player` has 95 tests: session (start position, rejoin), MP4 and WebM extractors, loader on saved responses, caption parser, timeline and rules on synthetic and recorded fixtures, chapters, auto quality, failures, Compose controls on a fake `SimpleBasePlayer`, Roborazzi. Shots are in `feature/player/shots/` (controls, captions, chapter sheet, settings, quality, error; light, dark and 2x font).
+
+### Loads used
+
+One live `/player` load in the app (the 3Blue1Brown neural-network video `aircAruvnKk`, 18:40, 12 chapters in the description, uploaded and automatic English captions, 30 audio languages), logged in `~/.materialious/sabr-probe-loads.log`. Everything after it replayed the saved response (live PO token, nsig and SABR, no `/player`).
