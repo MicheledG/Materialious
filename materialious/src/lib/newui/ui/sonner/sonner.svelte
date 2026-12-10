@@ -9,6 +9,8 @@
 
 	let { ...restProps }: SonnerProps = $props();
 
+	// `fill-none!` on the icons: BeerCSS sets `fill` on every svg, unlayered, which fills
+	// the stroke-only lucide glyphs solid.
 	// The app's light/dark switch is BeerCSS's `dark` class on <body>, not mode-watcher.
 	let theme = $state<'light' | 'dark'>('light');
 	onMount(() => {
@@ -23,27 +25,27 @@
 <Sonner
 	{theme}
 	class="toaster group"
-	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
+	style="--normal-bg: var(--popover); --normal-text: var(--popover-foreground); --normal-border: var(--border);"
 	toastOptions={{
 		classes: {
-			toast: "cn-toast",
+			toast: "cn-toast font-sans! text-base!"
 		},
 	}}
 	{...restProps}
 >
 	{#snippet loadingIcon()}
-		<Loader2Icon class="size-4 animate-spin" />
+		<Loader2Icon class="size-4 animate-spin fill-none!" />
 	{/snippet}
 	{#snippet successIcon()}
-		<CircleCheckIcon class="size-4" />
+		<CircleCheckIcon class="size-4 fill-none!" />
 	{/snippet}
 	{#snippet errorIcon()}
-		<OctagonXIcon class="size-4" />
+		<OctagonXIcon class="size-4 fill-none!" />
 	{/snippet}
 	{#snippet infoIcon()}
-		<InfoIcon class="size-4" />
+		<InfoIcon class="size-4 fill-none!" />
 	{/snippet}
 	{#snippet warningIcon()}
-		<TriangleAlertIcon class="size-4" />
+		<TriangleAlertIcon class="size-4 fill-none!" />
 	{/snippet}
 </Sonner>

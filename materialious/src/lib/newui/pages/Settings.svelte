@@ -71,9 +71,8 @@
 
 	function open(id: string) {
 		void goto(`?section=${id}`, {
-			noScroll: true,
-			keepFocus: true,
-			replaceState: !compact.current
+			reset: false,
+			replace: !compact.current
 		});
 	}
 </script>
