@@ -11,6 +11,7 @@
 		subtitleSettings,
 		defaultSubtitleSettings,
 		activeCaptionTrack,
+		captionPreview,
 		type SubtitleSettings
 	} from '#lib/store';
 
@@ -156,6 +157,7 @@
 		textShadow = $subtitleSettings.textShadow;
 		alignment = $subtitleSettings.alignment ?? 'center';
 		offset = $subtitleSettings.offset ?? 0;
+		captionPreview.set(true);
 		dialog.showModal();
 	}
 </script>
@@ -218,7 +220,12 @@
 	</button>
 {/if}
 
-<dialog bind:this={dialog} class="cc-dialog" onclick={(e) => e.target === dialog && dialog.close()}>
+<dialog
+	bind:this={dialog}
+	class="cc-dialog"
+	onclose={() => captionPreview.set(false)}
+	onclick={(e) => e.target === dialog && dialog.close()}
+>
 	<div class="cc-dialog-inner">
 		<nav class="no-wrap dialog-header">
 			<h6 class="max no-margin">{$_('layout.customize')}</h6>
@@ -226,24 +233,6 @@
 				><i>close</i></button
 			>
 		</nav>
-
-		<div
-			class="cc-preview"
-			style:justify-content={alignment === 'start'
-				? 'flex-start'
-				: alignment === 'end'
-					? 'flex-end'
-					: 'center'}
-		>
-			<span
-				class="cc-preview-text"
-				style="color: {color};background: {backgroundColor};font-size: {14 +
-					fontSize *
-						2}px;text-shadow: {textShadow};text-align: {alignment}; font-family: {fontFamily};"
-			>
-				&#11015; &nbsp; Hello, welcome to Materialious
-			</span>
-		</div>
 
 		<nav class="vertical cc-stack">
 			<div>
@@ -428,27 +417,34 @@
 		align-items: center;
 	}
 
+	/* Anchored to the side, or to the bottom of a portrait screen, so the captions
+	   it changes stay visible on the video. The backdrop is clear for the same reason. */
 	.cc-dialog {
-		width: min(400px, calc(100vw - 24px));
-		border-radius: 16px;
+		position: fixed;
+		inset: 0 0 0 auto;
+		margin: 0;
+		width: min(360px, 100vw);
+		height: 100dvh;
+		max-height: 100dvh;
+		border-radius: 16px 0 0 16px;
 		padding: 0;
 		overflow-x: hidden;
 		overflow-y: auto;
 		border: none;
-		max-width: calc(100vw - 24px);
 	}
 
-	@media (max-width: 360px) {
+	.cc-dialog::backdrop {
+		background: transparent;
+	}
+
+	@media (max-aspect-ratio: 1/1) {
 		.cc-dialog {
+			inset: auto 0 0 0;
 			width: 100vw;
 			max-width: 100vw;
-			height: 100dvh;
-			max-height: 100dvh;
-			min-inline-size: 100vw;
-			margin: 0;
-			inset: 0;
-			transform: none;
-			border-radius: 0;
+			height: auto;
+			max-height: 58dvh;
+			border-radius: 16px 16px 0 0;
 		}
 	}
 
@@ -458,25 +454,6 @@
 
 	.dialog-header {
 		margin-bottom: 16px;
-	}
-
-	.cc-preview {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 64px;
-		border-radius: 12px;
-		margin-bottom: 16px;
-		background: #111;
-	}
-
-	.cc-preview-text {
-		padding: 6px 12px;
-		border-radius: 4px;
-		display: inline-block;
-		max-width: 90%;
-		line-height: 1.3;
-		text-align: center;
 	}
 
 	.cc-label {

@@ -5,14 +5,17 @@
 	export const loadingCaptionTrack = writable<string | null>(null);
 
 	// The player controls outside this component address the currently mounted player.
-	let controller: { select: (track: string) => Promise<void>; hide: () => void } | undefined;
+	let controller:
+		{ select: (track: string) => Promise<void>; hide: () => void; choose: () => void } | undefined;
 
 	export function setTextTrackVisibility(visible: boolean) {
+		controller?.choose();
 		if (!visible) controller?.hide();
 		else if (controller) void controller.select('');
 	}
 
 	export async function selectTextTrack(track: string) {
+		controller?.choose();
 		await controller?.select(track);
 	}
 </script>
@@ -22,11 +25,24 @@
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { get } from 'svelte/store';
-	import ISO6391 from 'iso-639-1';
 	import { parseResponse, CaptionsRenderer } from 'media-captions';
 	import { addToast } from '../Toast.svelte';
 	import { getCaptionUrls, fetchCaption } from '#lib/player/captions';
-	import { subtitleSettings, playerDefaultSubtitleLanguage, playerCCByDefault } from '#lib/store';
+	import {
+		decideCaptions,
+		isAutoTrack,
+		normalizeCaptionRules,
+		translatedUrl
+	} from '#lib/player/captionRules';
+	import {
+		buildLines,
+		charsPerLine,
+		rollAt,
+		sameRows,
+		type RollRow
+	} from '#lib/player/captionRoll';
+	import { json3Url, parseJson3, type TimedWord } from '#lib/player/timedText';
+	import { subtitleSettings, captionRules, captionPreview } from '#lib/store';
 	import 'media-captions/styles/captions.css';
 	import 'media-captions/styles/regions.css';
 
@@ -53,52 +69,143 @@
 					: bounds.height * 0.02)
 		)
 	);
-	let tracks = $derived(
-		video.captions
-			.map((track) => ({
-				...track,
-				urls: getCaptionUrls(track, video.fallbackPatch)
-			}))
-			.filter((track) => track.urls.length > 0)
-	);
+	type Track = { label: string; language_code: string; url: string; urls: string[] };
+	type Loaded =
+		| { kind: 'cues'; parsed: Awaited<ReturnType<typeof parseResponse>> }
+		| { kind: 'roll'; words: TimedWord[] };
+
+	function withUrls(track: { label: string; language_code: string; url: string }): Track {
+		return { ...track, urls: getCaptionUrls(track, video.fallbackPatch) };
+	}
+
+	let tracks = $derived(video.captions.map(withUrls).filter((track) => track.urls.length > 0));
+	// Machine translations picked by a rule: not in the player menu, selectable by url.
+	let extraTracks: Track[] = [];
 	let generation = 0;
 	let lastTrack = '';
-	const cachedTracks = new SvelteMap<string, Awaited<ReturnType<typeof parseResponse>>>();
+	let appliedFor = '';
+	let userChose = false;
+	let lastTime = 0;
+	const cachedTracks = new SvelteMap<string, Loaded>();
 
-	function defaultTrack() {
-		const language = get(playerDefaultSubtitleLanguage);
-		if (language === 'original' || !language) {
-			return tracks.find((track) => /auto/i.test(track.label)) ?? tracks[0];
+	// Rolling (automatic) captions.
+	let rolling = $state(false);
+	let rollWords = $state.raw<TimedWord[]>([]);
+	let rollRows = $state.raw<RollRow[]>([]);
+	const fontPx = $derived((bounds.height / 100) * $subtitleSettings.fontSize);
+	const rollLines = $derived(
+		buildLines(rollWords, { maxChars: charsPerLine(bounds.width, fontPx) })
+	);
+	const sampleRows: RollRow[] = [
+		{ key: 0, text: 'This is how captions look' },
+		{ key: 1, text: 'while you change the settings' }
+	];
+	const previewing = $derived($captionPreview && $activeCaptionTrack === null);
+	const shownRows = $derived(previewing ? sampleRows : rollRows);
+	const rowAlign = $derived(
+		$subtitleSettings.alignment === 'start'
+			? 'flex-start'
+			: $subtitleSettings.alignment === 'end'
+				? 'flex-end'
+				: 'center'
+	);
+	const boxStyle = $derived(
+		`left:${bounds.left}px;top:${bounds.top}px;width:${bounds.width}px;height:${captionHeight}px;` +
+			`--cue-color:${$subtitleSettings.color};--cue-bg-color:${$subtitleSettings.backgroundColor};` +
+			`--cue-font-size:${fontPx}px;--cue-text-shadow:${$subtitleSettings.textShadow};` +
+			`--user-cue-alignment:${$subtitleSettings.alignment ?? 'center'};--roll-align:${rowAlign};` +
+			`font-family:${
+				!$subtitleSettings.fontFamily || $subtitleSettings.fontFamily === 'inherit'
+					? 'var(--font)'
+					: $subtitleSettings.fontFamily
+			}`
+	);
+
+	function rollTo(time: number) {
+		lastTime = time;
+		if (!rolling) return;
+		const rows = rollAt(rollLines, time);
+		if (!sameRows(rows, rollRows)) rollRows = rows;
+	}
+
+	$effect(() => {
+		void rollLines;
+		untrack(() => rollTo(lastTime));
+	});
+
+	async function load(track: Track): Promise<Loaded> {
+		const timed = isAutoTrack(track) ? json3Url(track.url) : undefined;
+		if (timed && video.fallbackPatch === 'youtubejs') {
+			try {
+				const response = await fetchCaption(getCaptionUrls({ ...track, url: timed }, 'youtubejs'));
+				if (response) {
+					const result = parseJson3(await response.text());
+					if (result.wordTimed && result.words.length > 0) {
+						return { kind: 'roll', words: result.words };
+					}
+				}
+			} catch {
+				// Word timings are an upgrade: cue display is the fallback.
+			}
 		}
-		const code = ISO6391.getCode(language) || language.toLowerCase();
-		return (
-			tracks.find((track) => track.language_code.toLowerCase() === code.toLowerCase()) ??
-			tracks.find((track) => track.language_code.toLowerCase().startsWith(`${code.toLowerCase()}-`))
+		const response = await fetchCaption(track.urls);
+		if (!response) throw new Error('Caption fetch failed');
+		return { kind: 'cues', parsed: await parseResponse(response) };
+	}
+
+	function applyRules() {
+		const decision = decideCaptions(
+			normalizeCaptionRules(get(captionRules)),
+			tracks.map(({ url, label, language_code }) => ({ url, label, language_code }))
 		);
+		if (decision.kind === 'off') return;
+		if (decision.kind === 'track') {
+			void select(decision.track.url);
+			return;
+		}
+		const url = translatedUrl(decision.track.url, decision.lang);
+		extraTracks = [
+			withUrls({
+				label: `${decision.track.label} > ${decision.lang}`,
+				language_code: decision.lang,
+				url
+			})
+		];
+		void select(url);
 	}
 
 	async function select(trackId: string) {
+		const all = [...tracks, ...extraTracks];
 		const track =
-			tracks.find((item) => item.url === trackId) ??
-			tracks.find((item) => item.language_code === trackId) ??
-			(!trackId ? (tracks.find((item) => item.url === lastTrack) ?? defaultTrack()) : undefined);
+			all.find((item) => item.url === trackId) ??
+			all.find((item) => item.language_code === trackId) ??
+			(!trackId ? (all.find((item) => item.url === lastTrack) ?? tracks[0]) : undefined);
 		if (!track || !renderer) return;
 		const request = ++generation;
 		try {
-			let parsed = untrack(() => cachedTracks.get(track.url));
-			if (!parsed) {
+			let loaded = untrack(() => cachedTracks.get(track.url));
+			if (!loaded) {
 				loadingCaptionTrack.set(track.url);
-				const response = await fetchCaption(track.urls);
-				if (!response) throw new Error('Caption fetch failed');
-				parsed = await parseResponse(response);
+				loaded = await load(track);
 				if (request !== generation || !renderer) return;
-				cachedTracks.set(track.url, parsed);
+				cachedTracks.set(track.url, loaded);
 			} else {
 				loadingCaptionTrack.set(null);
 			}
 			if (request !== generation || !renderer) return;
-			renderer.changeTrack(parsed);
-			loadedTrack = parsed;
+			if (loaded.kind === 'roll') {
+				renderer.reset();
+				loadedTrack = undefined;
+				rollWords = loaded.words;
+				rolling = true;
+			} else {
+				rolling = false;
+				rollWords = [];
+				rollRows = [];
+				renderer.changeTrack(loaded.parsed);
+				loadedTrack = loaded.parsed;
+			}
+			rollTo(lastTime);
 			lastTrack = track.url;
 			activeCaptionTrack.set(track.url);
 		} catch {
@@ -110,15 +217,22 @@
 
 	function hide() {
 		generation++;
+		rolling = false;
+		rollRows = [];
 		loadingCaptionTrack.set(null);
 		activeCaptionTrack.set(null);
 	}
 
 	onMount(() => {
 		renderer = new CaptionsRenderer(captionElement);
-		const instance = { select, hide };
+		const instance = {
+			select,
+			hide,
+			choose: () => {
+				userChose = true;
+			}
+		};
 		controller = instance;
-		if (get(playerCCByDefault)) void select('');
 		return () => {
 			generation++;
 			renderer?.destroy();
@@ -136,12 +250,28 @@
 		void video.videoId;
 		generation++;
 		lastTrack = '';
+		appliedFor = '';
+		userChose = false;
+		extraTracks = [];
 		cachedTracks.clear();
 		loadingCaptionTrack.set(null);
 		loadedTrack = undefined;
+		rolling = false;
+		rollWords = [];
+		rollRows = [];
 		renderer?.reset();
 		activeCaptionTrack.set(null);
-		if (renderer && get(playerCCByDefault)) void select('');
+	});
+
+	$effect(() => {
+		// The caption rules pick a track once per video, as soon as it has tracks.
+		const id = video.videoId;
+		if (!renderer || tracks.length === 0) return;
+		untrack(() => {
+			if (appliedFor === id || userChose) return;
+			appliedFor = id;
+			applyRules();
+		});
 	});
 
 	$effect(() => {
@@ -201,7 +331,9 @@
 		if (!element) return;
 		let frame = 0;
 		const update = () => {
-			if (renderer) renderer.currentTime = element.currentTime - offset;
+			const time = element.currentTime - offset;
+			if (renderer) renderer.currentTime = time;
+			rollTo(time);
 		};
 		const tick = () => {
 			update();
@@ -235,21 +367,17 @@
 
 <div
 	id="captions"
-	class:hide={$activeCaptionTrack === null}
+	class:hide={$activeCaptionTrack === null || rolling}
 	bind:this={captionElement}
-	style:left="{bounds.left}px"
-	style:top="{bounds.top}px"
-	style:width="{bounds.width}px"
-	style:height="{captionHeight}px"
-	style:--cue-color={$subtitleSettings.color}
-	style:--cue-bg-color={$subtitleSettings.backgroundColor}
-	style:--cue-font-size="{(bounds.height / 100) * $subtitleSettings.fontSize}px"
-	style:--cue-text-shadow={$subtitleSettings.textShadow}
-	style:--user-cue-alignment={$subtitleSettings.alignment ?? 'center'}
-	style:font-family={!$subtitleSettings.fontFamily || $subtitleSettings.fontFamily === 'inherit'
-		? 'var(--font)'
-		: $subtitleSettings.fontFamily}
+	style={boxStyle}
 ></div>
+{#if (rolling && $activeCaptionTrack !== null) || previewing}
+	<div id="captions-roll" style={boxStyle}>
+		{#each shownRows as row (row.key)}
+			<span class="roll-line">{row.text}</span>
+		{/each}
+	</div>
+{/if}
 
 <style>
 	#captions {
@@ -259,5 +387,34 @@
 	}
 	#captions :global([part='cue-display']) {
 		text-align: var(--user-cue-alignment);
+	}
+	#captions-roll {
+		position: absolute;
+		margin: 0;
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		align-items: var(--roll-align);
+		padding: 0 4% 2%;
+		overflow: hidden;
+		pointer-events: none;
+		color: var(--cue-color);
+		font-size: var(--cue-font-size);
+		line-height: 1.4;
+		text-shadow: var(--cue-text-shadow);
+	}
+	.roll-line {
+		max-width: 100%;
+		padding: 0.05em 0.4em;
+		background: var(--cue-bg-color);
+		white-space: pre-wrap;
+		animation: roll-in 0.16s ease-out;
+	}
+	@keyframes roll-in {
+		from {
+			opacity: 0;
+			transform: translateY(0.7em);
+		}
 	}
 </style>
