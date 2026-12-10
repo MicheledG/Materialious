@@ -379,3 +379,37 @@ Code: `android-native/feature/player` (package `it.micheledg.materialious.player
 ### Loads used
 
 One live `/player` load in the app (the 3Blue1Brown neural-network video `aircAruvnKk`, 18:40, 12 chapters in the description, uploaded and automatic English captions, 30 audio languages), logged in `~/.materialious/sabr-probe-loads.log`. Everything after it replayed the saved response (live PO token, nsig and SABR, no `/player`).
+
+## M1 result: shell, sign-in, multi-user, feed (2026-12-10)
+
+Code under `android-native/app` (UI, profiles, data) and `android-native/core/network` (account and Invidious clients, libsodium formats on BouncyCastle).
+
+**Sign-in.** Quick Connect receive is the only sign-in in M1: the app asks the backend for a code, the user types it under Settings, Account, Quick connect on a signed-in device, and the app opens the sealed `{token, masterKey, username}` it polls for. Password sign-in is hidden. Argon2id measured on the emulator with BouncyCastle (192 MiB heap): 2 passes / 64 MiB takes 5.5 s; 3 passes / 256 MiB and 4 passes / 1 GiB (the web client's sensitive profile) both fail with OutOfMemoryError. Password sign-in therefore waits for native libsodium (Lazysodium) and a spike in M2; there is no 2FA path until then.
+
+**Multi-user.** A profile is server URL + username. The registry is a JSON file; the token and master key live in Keystore-backed AES-GCM blobs, one alias per profile. Each profile has its own OkHttp client, Room database and feed controller, built as a `ProfileScope` and swapped in-process by `AppContainer`, so switching needs no restart and no credentials. A picker shows at launch when there is more than one profile. An optional per-profile PIN (PBKDF2-SHA256, 120k iterations, salt; device-only; three wrong tries add a 30 s wait) gates the switch. Removing a profile erases its secrets and database. Adding the same server and username again refreshes the existing profile.
+
+**Settings sync.** Read from keyValue per key (no batched endpoint on main; 404 = unset): authToken (the Invidious link), invidiousInstance, darkMode, hideShorts, region, displayThumbnailAvatars.
+
+**Feed.** `GET /api/v1/auth/feed` with `X-Invidious-SID` only: the gate passes `Authorization` on to Invidious on that path, which rejects a Materialious bearer. The household instance returns the unwatched videos under `notifications` and `videos` empty, and labels every item `shortVideo`, so the client merges both lists and treats an item as a short only when it is labelled so and lasts at most 180 s.
+
+**Known gaps.** Navigation labels truncate at font scale 2.0; the avatar menu popup ignores the font-scale override in Roborazzi shots; Expressive motion is internal in Material3 1.4.0, so the stock theme is used; the feed pages by number rather than Paging 3 and has no Room cache; tab switching resets scroll.
+
+## Integration: M1 shell and M3 player in one app (2026-12-10)
+
+Branch `feat-native-app` = `feat-native-m3` + a merge of `feat-native-m1`. One installable app, `it.micheledg.materialious` (debug builds keep the `.debug` suffix).
+
+**Merge decisions.** M1 owns `app` (shell, navigation, profiles, feed, tests under `app/src/test`); M3 owns `feature/player` and `playback/sabr`. M1's prototype `PlayerScreen`/`PlayerViewModel` and the old `app/playback` code are gone; `core/network` is one module (M1's account and Invidious clients next to M3's `BackendClient` changes). Roborazzi is 1.81.0 (M3's), the version catalog is the union of both.
+
+**Wiring (all in `app`).**
+- `ui/Watch.kt`: a tap on a feed card pushes `WatchKey`; `WatchHost` builds a `PlayerEnvironment` from the active `ProfileScope` (its `BackendClient`, `captionRules` from the synced key of that name, `defaultQuality` as the format ceiling) and calls `PlayerScreen`. The environment is rebuilt per profile, so a switch never reuses another profile's session.
+- `SyncedSettings` gained `defaultQuality` and `captionRules`; `ProfileScope.refreshSettings` reads them with the other keys.
+- The bottom bar is hidden while the player is up (the player gets the whole window); back pops the watch destination, and inside the player it first leaves full screen.
+- `MainActivity` keeps M1's manifest flags (`supportsPictureInPicture`, `configChanges`) and asks for `POST_NOTIFICATIONS` once on Android 13+. `PlaybackService` and the media permissions come from the `feature:player` manifest.
+- Debug builds only: `DebugReplay.kt` saves and replays one live `/player` answer (a test run then spends no video load).
+- M1 open list: the bottom bar shows icons only (with content descriptions) from font scale 1.5, and the feed grid state is hoisted above the tab switch, so scroll survives tab changes and a visit to a video.
+
+**Release build.** `app` has a `release` type with R8 and resource shrinking (`app/proguard-rules.pro`). Gradle never sees the key: `android-native/bin/sign-release.sh` builds `assembleRelease`, then zipaligns (16 KB) and signs with `apksigner` using `~/.materialious/android-release.env` (alias and passwords, sourced with `set -a`) and `~/.materialious/android-release.jks`, as `fork-android.yml` does for the Capacitor app. Output: `app/build/outputs/signed/materialious-native.apk`. CI builds `assembleRelease` unsigned to keep R8 honest.
+
+**Live check on the emulator (release APK, 2026-12-10).** Quick Connect sign-in (approved from the web app), live subscriptions feed, a second profile added the same way with its own feed, switch between the two without credentials, PIN on one profile (wrong PIN reports the tries left, the right one unlocks), scroll kept across tabs, opening a video shows the player with a live `/player` request, back returns to the feed. Both `/player` loads were answered with "YouTube is checking this connection" (bot check from the NAS egress, the same answer M3 saw on its emulator run), so **live playback, PiP and background audio were not verified in this build**; they were verified by M3 on a debug build replaying a saved response. Next step for whoever has load budget: one load from a phone on the household network.
+
+**For M2 (rebase).** M2 branched from M3, so it already has `feature/player` and no `app` shell. Rebase onto `feat-native-app`: new feature modules go in `settings.gradle.kts` and `app/build.gradle.kts` (one line each); screens plug into `ui/AppRoot.kt` (`TabKey` tabs, `entry<...>` for channel, playlist and so on) and `ui/Shell.kt` (`TabScreen`); the watch screen is `WatchHost` and its `below` slot is where video details and comments go; history progress goes into `PlayerEnvironment.onProgress` in `playerEnvironment()`. Expect conflicts only in `settings.gradle.kts`, `libs.versions.toml` and `app/build.gradle.kts`.

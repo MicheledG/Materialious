@@ -18,6 +18,8 @@ on:
       - main
     paths-ignore:
       - "**/*.md"
+      # The native Android app has its own workflow and is not part of the server image.
+      - "android-native/**"
 
 permissions:
   contents: write
