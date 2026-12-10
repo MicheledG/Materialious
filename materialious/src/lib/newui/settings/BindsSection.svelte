@@ -56,6 +56,8 @@
 		{ key: 'frameForward', label: $_('layout.binds.frameForward') },
 		{ key: 'seekBack', label: $_('layout.binds.seekBack') },
 		{ key: 'seekForward', label: $_('layout.binds.seekForward') },
+		{ key: 'chapterBack', label: $_('layout.binds.chapterBack') },
+		{ key: 'chapterForward', label: $_('layout.binds.chapterForward') },
 		{ key: 'search', label: $_('layout.binds.search') },
 		{ key: 'pageBack', label: $_('layout.binds.pageBack') },
 		{ key: 'pageForward', label: $_('layout.binds.pageForward') },

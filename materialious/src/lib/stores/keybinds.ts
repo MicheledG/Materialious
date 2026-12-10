@@ -15,6 +15,8 @@ export interface Keybinds {
 	frameForward: string;
 	seekBack: string;
 	seekForward: string;
+	chapterBack: string;
+	chapterForward: string;
 	search: string;
 	pageBack: string;
 	pageForward: string;
@@ -38,9 +40,11 @@ export const defaultKeybinds: Keybinds = {
 	frameForward: '.',
 	seekBack: 'left',
 	seekForward: 'right',
+	chapterBack: 'ctrl+left',
+	chapterForward: 'ctrl+right',
 	search: 'ctrl+k',
-	pageBack: 'ctrl+left',
-	pageForward: 'ctrl+right',
+	pageBack: 'alt+left',
+	pageForward: 'alt+right',
 	closePlayer: 'esc',
 	tab1: 'ctrl+1',
 	tab2: 'ctrl+2',

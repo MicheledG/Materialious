@@ -93,6 +93,8 @@
 	import { isOwnBackend } from '#lib/shared/index';
 	import Settings, { setActiveAudioTrack, setActiveVideoTrack } from './settings/Settings.svelte';
 	import CaptionSettings from './settings/CaptionSettings.svelte';
+	import ChapterMenu from './ChapterMenu.svelte';
+	import { nextChapterTime, previousChapterTime } from '#lib/player/chapters';
 	import Airplay from './settings/Airplay.svelte';
 	import Cast from './settings/Cast.svelte';
 	import Pip from './settings/Pip.svelte';
@@ -1972,6 +1974,24 @@
 			});
 		}
 
+		Mousetrap.bind($keybindStore.chapterBack, () => {
+			if (!playerElement) return;
+			playerElement.currentTime = previousChapterTime(
+				data.content.timestamps,
+				playerElement.currentTime
+			);
+			showPlayerUI();
+			return false;
+		});
+
+		Mousetrap.bind($keybindStore.chapterForward, () => {
+			if (!playerElement) return;
+			const next = nextChapterTime(data.content.timestamps, playerElement.currentTime);
+			if (next !== undefined) playerElement.currentTime = next;
+			showPlayerUI();
+			return false;
+		});
+
 		Mousetrap.bind($keybindStore.toggleSubtitles, () => {
 			toggleSubtitles();
 			showPlayerUI();
@@ -2139,6 +2159,8 @@
 		Mousetrap.unbind([
 			$keybindStore.togglePlay,
 			$keybindStore.toggleSubtitles,
+			$keybindStore.chapterBack,
+			$keybindStore.chapterForward,
 			$keybindStore.toggleFullscreen,
 			$keybindStore.speedDown,
 			$keybindStore.speedUp,
@@ -2346,7 +2368,16 @@
 						</nav>
 					{/if}
 
-					<div class="max"></div>
+					<div class="max chapter-slot">
+						<ChapterMenu
+							timestamps={data.content.timestamps}
+							{currentTime}
+							onSeek={(time) => {
+								if (playerElement) playerElement.currentTime = time;
+								showPlayerUI();
+							}}
+						/>
+					</div>
 
 					<nav class="no-wrap">
 						{#if data.video.liveNow}
