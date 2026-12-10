@@ -424,8 +424,10 @@
 		inset: 0 0 0 auto;
 		margin: 0;
 		width: min(360px, 100vw);
+		min-inline-size: 0;
 		height: 100dvh;
 		max-height: 100dvh;
+		transform: none !important;
 		border-radius: 16px 0 0 16px;
 		padding: 0;
 		overflow-x: hidden;
@@ -439,11 +441,11 @@
 
 	@media (max-aspect-ratio: 1/1) {
 		.cc-dialog {
-			inset: auto 0 0 0;
-			width: 100vw;
-			max-width: 100vw;
-			height: auto;
-			max-height: 58dvh;
+			inset: auto 0 0 0 !important;
+			width: 100vw !important;
+			max-width: 100vw !important;
+			height: auto !important;
+			max-height: 58dvh !important;
 			border-radius: 16px 16px 0 0;
 		}
 	}

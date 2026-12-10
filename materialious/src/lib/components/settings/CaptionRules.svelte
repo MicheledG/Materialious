@@ -25,7 +25,7 @@
 	<h6 class="small">{$_('player.captionRules')}</h6>
 	{#each rules.rules as rule, index (index)}
 		<div class="caption-rule">
-			<div class="field border small">
+			<div class="field border">
 				<select
 					aria-label={$_('player.captionRuleSpoken')}
 					value={rule.match}
@@ -38,7 +38,7 @@
 					{/each}
 				</select>
 			</div>
-			<div class="field border small">
+			<div class="field border">
 				<select
 					aria-label={$_('player.captionRuleAction')}
 					value={rule.action}
@@ -53,7 +53,7 @@
 				</select>
 			</div>
 			{#if rule.action !== 'off'}
-				<div class="field border small">
+				<div class="field border">
 					<select
 						aria-label={$_('player.captionRuleLanguage')}
 						value={rule.lang}
@@ -99,15 +99,25 @@
 		margin-block: 0.5rem 1rem;
 	}
 	.caption-rule {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
 		align-items: center;
 		width: 100%;
-		margin-bottom: 0.5rem;
+		margin-bottom: 0.25rem;
 	}
 	.caption-rule > :global(.field) {
-		flex: 1 1 8rem;
-		min-width: 0;
-		margin: 0 0.5rem 0.25rem 0;
+		margin: 0 0.5rem 0 0;
+	}
+	.caption-rule > nav {
+		grid-column: 4;
+	}
+	@media (max-width: 600px) {
+		.caption-rule {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+		}
+		.caption-rule > nav {
+			grid-column: 3;
+			grid-row: 1;
+		}
 	}
 </style>

@@ -52,7 +52,7 @@
 		<div class="flex min-w-0 flex-1 flex-col gap-0.5 p-2">
 			<span class="line-clamp-2 text-sm leading-snug font-medium">{video.title}</span>
 			<span class="text-muted-foreground truncate text-xs">{video.author}</span>
-			{#if meta}<span class="text-muted-foreground truncate text-xs">{meta}</span>{/if}
+			{#if meta}<span class="text-muted-foreground line-clamp-2 text-xs">{meta}</span>{/if}
 		</div>
 	</Card.Root>
 </a>

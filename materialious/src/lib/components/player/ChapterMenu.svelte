@@ -13,33 +13,46 @@
 </script>
 
 {#if timestamps.length > 0}
-	<button
-		class="chapter-button surface-container-highest"
-		aria-label={$_('player.chapters')}
-		title={$_('player.chapters')}
-	>
-		<i aria-hidden="true">format_list_bulleted</i>
-		<span class="chapter-title">{timestamps[current].title}</span>
-		<menu class="no-wrap mobile player-settings" id="chapter-menu" data-ui="#chapter-menu">
-			{#each timestamps as chapter, index (chapter)}
-				<li
-					role="presentation"
-					data-ui="#chapter-menu"
-					class:selected={index === current}
-					onclick={() => onSeek(chapter.time)}
-				>
-					<span class="chapter-time">{chapter.timePretty}</span>
-					<span class="chapter-name">{chapter.title}</span>
-				</li>
-			{/each}
-		</menu>
-	</button>
+	<div class="chapter-row">
+		<button
+			class="chapter-button small surface-container-highest"
+			aria-label={$_('player.chapters')}
+			title={$_('player.chapters')}
+		>
+			<i aria-hidden="true">format_list_bulleted</i>
+			<span class="chapter-title">{timestamps[current].title}</span>
+			<menu class="no-wrap mobile player-settings" id="chapter-menu" data-ui="#chapter-menu">
+				{#each timestamps as chapter, index (chapter)}
+					<li
+						role="presentation"
+						data-ui="#chapter-menu"
+						class:selected={index === current}
+						onclick={() => onSeek(chapter.time)}
+					>
+						<span class="chapter-time">{chapter.timePretty}</span>
+						<span class="chapter-name">{chapter.title}</span>
+					</li>
+				{/each}
+			</menu>
+		</button>
+	</div>
 {/if}
 
 <style>
+	.chapter-row {
+		display: flex;
+		justify-content: flex-start;
+		min-width: 0;
+		margin: 0 0 0.25rem;
+	}
 	.chapter-button {
 		max-width: 100%;
 		overflow: visible;
+	}
+	/* Opens above the chip, from its left edge: it sits at the left of the controls. */
+	.chapter-button menu.player-settings {
+		inset: auto auto 100% 0 !important;
+		transform: none !important;
 	}
 	.chapter-title {
 		min-width: 0;

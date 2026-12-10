@@ -137,7 +137,7 @@ test('sameRows and charsPerLine', () => {
 	assert.equal(sameRows([{ key: 1, text: 'a' }], [{ key: 1, text: 'a' }]), true);
 	assert.equal(sameRows([{ key: 1, text: 'a' }], [{ key: 1, text: 'b' }]), false);
 	assert.equal(charsPerLine(0, 20), 32);
-	assert.equal(charsPerLine(1000, 20), 48);
+	assert.equal(charsPerLine(1000, 20), 42);
 	assert.equal(charsPerLine(200, 30), 16);
 });
 
@@ -273,4 +273,23 @@ test('related list: dedupe on append and the Show more rule', () => {
 	assert.equal(hasMoreRelated(20, 20, false, false), false);
 	assert.equal(hasMoreRelated(20, 20, true, false), true);
 	assert.equal(hasMoreRelated(20, 20, true, true), false);
+});
+
+import { readFileSync } from 'node:fs';
+
+test('fixture: a whole automatic track rolls in two rows of at most 40 characters', () => {
+	const source = readFileSync(new URL('./fixtures/asr-en.json3.json', import.meta.url), 'utf8');
+	const { words, wordTimed } = parseJson3(source);
+	assert.equal(wordTimed, true);
+	assert.ok(words.length > 150);
+	const lines = buildLines(words, { maxChars: 40 });
+	for (let t = 0; t < 85; t += 0.25) {
+		const rows = rollAt(lines, t);
+		assert.ok(rows.length <= 2, `rows at ${t}`);
+		for (const row of rows) assert.ok(row.text.length <= 40, `row length at ${t}`);
+	}
+	// Mid-sentence there are two rows and the lower one is still being spoken.
+	const mid = rollAt(lines, words[12].start + 0.01);
+	assert.equal(mid.length, 2);
+	assert.ok(mid[1].text.endsWith(words[12].text));
 });

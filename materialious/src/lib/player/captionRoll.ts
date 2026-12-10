@@ -94,5 +94,5 @@ export function sameRows(a: readonly RollRow[], b: readonly RollRow[]): boolean 
 /** Characters per line for a caption box, from its width and the font size in px. */
 export function charsPerLine(boxWidth: number, fontPx: number): number {
 	if (!(boxWidth > 0) || !(fontPx > 0)) return 32;
-	return Math.max(16, Math.min(48, Math.floor((boxWidth * 0.8) / (fontPx * 0.55))));
+	return Math.max(16, Math.min(42, Math.floor((boxWidth * 0.8) / (fontPx * 0.55))));
 }

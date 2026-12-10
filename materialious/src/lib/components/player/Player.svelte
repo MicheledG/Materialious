@@ -2336,6 +2336,14 @@
 					bind:userManualSeeking
 					bind:playerMaxKnownTime
 				/>
+				<ChapterMenu
+					timestamps={data.content.timestamps}
+					{currentTime}
+					onSeek={(time) => {
+						if (playerElement) playerElement.currentTime = time;
+						showPlayerUI();
+					}}
+				/>
 				<nav>
 					{#if !isAndroidTv()}
 						<nav class="no-wrap">
@@ -2368,16 +2376,7 @@
 						</nav>
 					{/if}
 
-					<div class="max chapter-slot">
-						<ChapterMenu
-							timestamps={data.content.timestamps}
-							{currentTime}
-							onSeek={(time) => {
-								if (playerElement) playerElement.currentTime = time;
-								showPlayerUI();
-							}}
-						/>
-					</div>
+					<div class="max"></div>
 
 					<nav class="no-wrap">
 						{#if data.video.liveNow}
