@@ -19,6 +19,10 @@
 			"types": "./dist/download/index.d.ts",
 			"default": "./dist/download/index.js"
 		},
+		"./nsig": {
+			"types": "./dist/nsig.d.ts",
+			"default": "./dist/nsig.js"
+		},
 		"./invidious": {
 			"types": "./dist/invidious/auth.d.ts",
 			"default": "./dist/invidious/auth.js"
