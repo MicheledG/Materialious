@@ -247,6 +247,93 @@ function json(route, body, status = 200) {
 	});
 }
 
+// A Materialious backend with its own accounts, for the internal sign-in page.
+const BACKEND = 'http://mock.backend';
+const BACKEND_CONFIG = {
+	builtWithBackend: false,
+	internalAuth: true,
+	twoFactorAuth: true,
+	requireAuth: false,
+	registrationAllowed: true,
+	allowAnyProxy: false,
+	captchaDisabled: false,
+	quickConnect: true,
+	requireCompanion: false
+};
+
+async function mockBackend(page, state = {}) {
+	await page.route(/mock\.backend/, async (route) => {
+		const request = route.request();
+		const headers = {
+			'access-control-allow-origin': '*',
+			'access-control-allow-headers': '*',
+			'access-control-allow-methods': '*'
+		};
+		if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+		// Behind the dev server's proxy the mock origin is a path segment.
+		const p = new URL(
+			`http://${decodeURIComponent(request.url().slice(request.url().indexOf('mock.backend')))}`
+		).pathname;
+		const body = request.postData() ?? '';
+		const reply = (data, status = 200) =>
+			route.fulfill({
+				status,
+				contentType: 'application/json',
+				headers,
+				body: JSON.stringify(data)
+			});
+		if (p === '/api/config') return reply(BACKEND_CONFIG);
+		// Signed-in account endpoints (settings-account, settings-admin).
+		if (p === '/api/user/isLoggedIn') return reply({});
+		if (p === '/api/user/me')
+			return reply({ id: 'u1', username: '', passwordSalt: 'AAAAAAAAAAAAAAAAAAAAAA' });
+		if (p === '/api/user/2fa')
+			return reply(
+				state.twoFactor === 'setup'
+					? {
+							configured: true,
+							verified: false,
+							secret: 'JBSWY3DPEHPK3PXP',
+							uri: 'otpauth://totp/Materialious:anna?secret=JBSWY3DPEHPK3PXP&issuer=Materialious'
+						}
+					: state.twoFactor === 'on'
+						? { configured: true, verified: true }
+						: { configured: false, verified: false }
+			);
+		if (p === '/api/user/quickConnect' && request.method() === 'POST')
+			return reply({ code: 'K7M2QX9P', expires: new Date(Date.now() + 240_000).toISOString() });
+		if (p === '/api/user/quickConnect/K7M2QX9P' && request.method() === 'GET')
+			return reply(
+				state.quickConnect === 'awaiting'
+					? { status: 'pending', receiverPublicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }
+					: { status: 'pending' }
+			);
+		if (p === '/api/captcha') return reply({});
+		if (p.startsWith('/api/watchParty/')) return reply({});
+		if (p === '/api/user/quickConnect/pair')
+			return reply({ code: 'K7M2QX9P', expires: new Date(Date.now() + 300_000).toISOString() });
+		if (p.endsWith('/receiver')) return reply({}, p.includes('WR0NG123') ? 404 : 200);
+		if (p.startsWith('/api/user/quickConnect/') && p.endsWith('/credentials'))
+			return reply({}, 404);
+		if (p.startsWith('/api/user/quickConnect/')) return reply({ status: 'pending' });
+		const salts = p.match(/^\/api\/user\/([^/]+)\/public$/);
+		if (salts)
+			return salts[1] === 'wrong'
+				? reply({}, 404)
+				: reply({
+						passwordSalt: 'AAAAAAAAAAAAAAAAAAAAAA',
+						decryptionKeySalt: 'AAAAAAAAAAAAAAAAAAAAAA'
+					});
+		if (p === '/api/user/login')
+			return reply(
+				{ error: body.includes('"twoFactorToken"') ? 'invalid' : 'two_factor_required' },
+				401
+			);
+		if (p === '/api/user/create') return reply({ error: 'username_taken' }, 409);
+		return reply({}, 404);
+	});
+}
+
 async function mockApi(page, unmatched) {
 	await page.route(/mock\.invidious/, async (route) => {
 		const request = route.request();
@@ -486,6 +573,179 @@ for (const id of [
 ])
 	SCENARIOS[`settings-${id}`] = { url: `/settings?section=${id}`, settle: 1200 };
 
+// Settings interaction states (filters editor, keybind recording, sponsorblock toggle).
+SCENARIOS['settings-filters-edit'] = {
+	url: '/settings?section=filters',
+	settle: 1200,
+	after: async (page) => {
+		await page.getByRole('button', { name: 'Add filter' }).click();
+		await page.getByRole('menuitem', { name: 'Video' }).click();
+		await page.getByRole('button', { name: 'Add conditional' }).click();
+		await page.getByRole('button', { name: 'Add OR' }).click();
+		await page.getByRole('button', { name: 'Add conditional' }).click();
+		await T(400);
+		const stored = await page.evaluate(() =>
+			Object.entries(localStorage).filter(([key]) => /filter/i.test(key))
+		);
+		console.log('filters stored:', JSON.stringify(stored).slice(0, 400));
+	}
+};
+SCENARIOS['settings-binds-record'] = {
+	url: '/settings?section=binds',
+	settle: 1200,
+	after: async (page) => {
+		await page.getByRole('button', { name: 'space' }).first().click();
+		await page.keyboard.press('Control+KeyJ');
+		await T(300);
+		console.log('bind stored:', await page.evaluate(() => localStorage.getItem('keybinds')));
+		await page.getByRole('button', { name: 'ctrl+j' }).click();
+		await T(300);
+	}
+};
+SCENARIOS['settings-sponsorblock-toggle'] = {
+	url: '/settings?section=sponsorblock',
+	settle: 1200,
+	after: async (page) => {
+		const before = await page.getByRole('switch', { name: 'Enabled' }).getAttribute('aria-checked');
+		await page.getByRole('switch', { name: 'Enabled' }).click();
+		await T(300);
+		console.log(
+			'sponsorblock enabled',
+			before,
+			'->',
+			await page.getByRole('switch', { name: 'Enabled' }).getAttribute('aria-checked'),
+			await page.evaluate(() =>
+				Object.entries(localStorage).filter(([key]) => /sponsor/i.test(key))
+			)
+		);
+	}
+};
+
+// Account and admin: a signed-in Materialious account on the mock backend; the admin list
+// is read from the page's own origin. Empty PUBLIC_ADMIN_USERNAMES makes the username '' an admin.
+const account = {
+	url: '/settings?section=account',
+	settle: 3500,
+	backend: true,
+	signedIn: true
+};
+const scrollToText = (text) => async (page) => {
+	await page.getByText(text, { exact: true }).first().scrollIntoViewIfNeeded();
+	await T(300);
+};
+SCENARIOS['settings-account'] = account;
+SCENARIOS['settings-account-qc'] = {
+	...account,
+	after: async (page) => {
+		await page.getByRole('button', { name: 'Show code' }).click();
+		await T(900);
+		await page.getByText('K7M2QX9P').first().scrollIntoViewIfNeeded();
+	}
+};
+SCENARIOS['settings-account-qc-send'] = {
+	...account,
+	state: { quickConnect: 'awaiting' },
+	after: async (page) => {
+		await page.getByRole('button', { name: 'Show code' }).click();
+		await T(1200);
+		await page.getByText('K7M2QX9P').first().scrollIntoViewIfNeeded();
+	}
+};
+SCENARIOS['settings-account-2fa'] = {
+	...account,
+	state: { twoFactor: 'setup' },
+	after: scrollToText('Two-factor authentication')
+};
+SCENARIOS['settings-account-2fa-off'] = {
+	...account,
+	after: scrollToText('Two-factor authentication')
+};
+SCENARIOS['settings-account-2fa-on'] = {
+	...account,
+	state: { twoFactor: 'on' },
+	after: scrollToText('Two-factor authentication')
+};
+SCENARIOS['settings-account-profiles'] = {
+	...account,
+	after: async (page) => {
+		await page.getByRole('button', { name: 'Add account' }).scrollIntoViewIfNeeded();
+		await T(300);
+	}
+};
+SCENARIOS['settings-account-delete'] = {
+	...account,
+	after: async (page) => {
+		await page.getByRole('button', { name: 'Delete account' }).first().click();
+		await T(500);
+	}
+};
+SCENARIOS['settings-admin'] = {
+	url: '/settings?section=admin',
+	settle: 3500,
+	backend: true,
+	signedIn: true,
+	admin: true
+};
+SCENARIOS['settings-admin-delete'] = {
+	...SCENARIOS['settings-admin'],
+	after: async (page) => {
+		await page
+			.getByRole('button', { name: /^Delete / })
+			.first()
+			.click();
+		await T(500);
+	}
+};
+// Interaction checks: logs the result, the shot shows the end state.
+SCENARIOS['settings-admin-delete-flow'] = {
+	...SCENARIOS['settings-admin'],
+	after: async (page) => {
+		await page
+			.getByRole('button', { name: /^Delete / })
+			.first()
+			.click();
+		await T(400);
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await T(400);
+		const kept = await page.getByRole('row').count();
+		await page
+			.getByRole('button', { name: /^Delete / })
+			.first()
+			.click();
+		await T(400);
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+		await T(600);
+		console.log(
+			'admin rows after cancel',
+			kept,
+			'after delete',
+			await page.getByRole('row').count()
+		);
+	}
+};
+SCENARIOS['settings-account-qc-flow'] = {
+	...account,
+	state: { quickConnect: 'awaiting' },
+	after: async (page) => {
+		await page.getByRole('button', { name: 'Show code' }).click();
+		await T(3500);
+		await page.getByRole('button', { name: 'Cancel' }).first().click();
+		await T(500);
+		console.log(
+			'qc back to idle',
+			await page.getByRole('button', { name: 'Show code' }).isVisible()
+		);
+	}
+};
+SCENARIOS['settings-export-playlists'] = {
+	url: '/settings?section=export',
+	settle: 1200,
+	after: async (page) => {
+		await page.getByRole('button', { name: 'Export playlists' }).click();
+		await T(900);
+	}
+};
+
 // Sign-in pages.
 SCENARIOS['login-invidious'] = { url: '/login/invidious', settle: 1000 };
 SCENARIOS['login-invidious-password'] = {
@@ -499,7 +759,196 @@ SCENARIOS['login-invidious-password'] = {
 		await T(400);
 	}
 };
-SCENARIOS['login-internal'] = { url: '/login/internal', settle: 1000 };
+SCENARIOS['login-internal'] = { url: '/login/internal', settle: 3000, backend: true };
+SCENARIOS['login-internal-code'] = {
+	url: '/login/internal',
+	settle: 1200,
+	backend: true,
+	after: async (page) => {
+		await page.getByRole('tab', { name: 'Code' }).click();
+		await T(600);
+	}
+};
+SCENARIOS['login-internal-code-error'] = {
+	url: '/login/internal',
+	settle: 1200,
+	backend: true,
+	after: async (page) => {
+		await page.getByRole('tab', { name: 'Code' }).click();
+		await T(500);
+		await page
+			.locator('input[data-slot=input-otp]')
+			.first()
+			.pressSequentially('WRONG123', { delay: 40 });
+		await T(900);
+	}
+};
+SCENARIOS['login-internal-adding'] = {
+	url: '/login/internal',
+	settle: 1200,
+	backend: true,
+	adding: true
+};
+SCENARIOS['login-internal-register'] = {
+	url: '/login/internal',
+	settle: 1200,
+	backend: true,
+	after: async (page) => {
+		await page
+			.getByRole('button', { name: /register|registra|account/i })
+			.first()
+			.click();
+		await T(300);
+		await page.locator('#username').fill('anna');
+		await page.locator('#password').fill('correct horse battery');
+		await T(500);
+	}
+};
+SCENARIOS['login-internal-register-taken'] = {
+	url: '/login/internal',
+	settle: 1200,
+	backend: true,
+	after: async (page) => {
+		await page
+			.getByRole('button', { name: /register|registra|account/i })
+			.first()
+			.click();
+		await T(300);
+		await page.locator('#username').fill('taken');
+		await page.locator('#password').fill('correct horse battery');
+		await page.getByRole('button', { name: /create account|crea/i }).click();
+		await T(5000);
+	}
+};
+SCENARIOS['login-internal-error'] = {
+	url: '/login/internal',
+	settle: 1200,
+	backend: true,
+	after: async (page) => {
+		await page.locator('#username').fill('wrong');
+		await page.locator('#password').fill('nope');
+		await page.getByRole('button', { name: /^login$/i }).click();
+		await T(4000);
+	}
+};
+SCENARIOS['login-internal-2fa'] = {
+	url: '/login/internal',
+	settle: 1200,
+	backend: true,
+	after: async (page) => {
+		await page.locator('#username').fill('anna');
+		await page.locator('#password').fill('correct horse');
+		await page.getByRole('button', { name: /^login$/i }).click();
+		await T(1800);
+		await page.locator('input[data-slot=input-otp]').first().pressSequentially('12', { delay: 40 });
+		await T(400);
+	}
+};
+
+// Side panels: the queue, watch party and notifications sheets, opened through the real buttons
+// (the header on a desktop, the profile menu on a phone).
+async function openTool(page, label) {
+	const direct = page.getByRole('button', { name: label, exact: true });
+	if (await direct.isVisible().catch(() => false)) await direct.click();
+	else {
+		await page.getByRole('button', { name: 'You', exact: true }).click();
+		await T(300);
+		await page.getByRole('menuitem', { name: label }).click();
+	}
+	await T(700);
+}
+
+async function seedQueue(page, count) {
+	await page.evaluate(
+		async ([n, mock]) => {
+			const { addVideoToQueue } = await import('/src/lib/stores/videoQueue.ts');
+			const titles = [
+				'How to cook a perfect risotto in twenty minutes',
+				'The tiny computer that runs a whole house',
+				'A very long title that keeps going on and on to test how the queue row clamps two lines of text in a narrow column',
+				'Lofi beats to study and relax to'
+			];
+			for (let i = 0; i < n; i++)
+				addVideoToQueue({
+					videoId: `vid${String(i).padStart(8, '0')}`,
+					title: titles[i % titles.length],
+					author: ['Anna Rossi Cooking', 'Tech Bytes', 'Wild Planet Films'][i % 3],
+					thumbnail: `${mock}/vi/vid${String(i).padStart(8, '0')}/mqdefault.jpg`,
+					viewCountText: '1.2K views'
+				});
+		},
+		[count, MOCK]
+	);
+	await T(300);
+}
+
+SCENARIOS['tools-menu'] = {
+	url: '/subscriptions',
+	after: async (page) => {
+		await waitPage(page);
+		await seedQueue(page, 3);
+		await page.getByRole('button', { name: 'You', exact: true }).click();
+		await T(500);
+	}
+};
+SCENARIOS['dialog-notifications'] = {
+	url: '/subscriptions',
+	after: async (page) => {
+		await waitPage(page);
+		await openTool(page, 'Notifications');
+	}
+};
+SCENARIOS['dialog-queue'] = {
+	url: '/subscriptions',
+	after: async (page) => {
+		await waitPage(page);
+		await seedQueue(page, 4);
+		await openTool(page, 'Up next');
+	}
+};
+SCENARIOS['dialog-queue-empty'] = {
+	url: '/subscriptions',
+	after: async (page) => {
+		await waitPage(page);
+		await openTool(page, 'Up next');
+	}
+};
+SCENARIOS['dialog-watch-party'] = {
+	url: '/',
+	backend: true,
+	settle: 3000,
+	after: async (page) => {
+		await openTool(page, 'Watch party');
+	}
+};
+SCENARIOS['dialog-watch-party-joined'] = {
+	url: '/',
+	backend: true,
+	settle: 3000,
+	fakeEventSource: true,
+	after: async (page) => {
+		await openTool(page, 'Watch party');
+		await page.getByRole('button', { name: 'Create room' }).click();
+		await T(1500);
+	}
+};
+
+// Toasts (stock Sonner), through the app's own helper.
+SCENARIOS.toast = {
+	url: '/subscriptions',
+	settle: 1500,
+	after: async (page) => {
+		await page.evaluate(async () => {
+			const { addToast } = await import('/src/lib/components/Toast.svelte');
+			addToast({ data: { text: 'Subscription saved' } });
+			addToast({ data: { text: 'Could not subscribe, try again', icon: 'error' } });
+			addToast({
+				data: { text: 'Sponsor segment', action: { text: 'Skip', action: () => {} } }
+			});
+		});
+		await T(900);
+	}
+};
 
 async function seedHistory(page) {
 	await page.evaluate(
@@ -594,6 +1043,10 @@ async function main() {
 					const unmatched = new Set();
 					const problems = [];
 					page.on('pageerror', (error) => problems.push(`pageerror ${error.message}`));
+					page.on('response', (response) => {
+						if (response.status() >= 400)
+							problems.push(`${response.status()} ${response.url().slice(0, 90)}`);
+					});
 					page.on('console', (message) => {
 						if (message.type() === 'error')
 							problems.push(`console ${message.text().slice(0, 160)}`);
@@ -609,10 +1062,96 @@ async function main() {
 							});
 						});
 					await mockApi(page, unmatched);
+					await mockBackend(page, scenario.state);
+					if (scenario.fakeEventSource)
+						await page.addInitScript(() => {
+							window.EventSource = class {
+								constructor() {
+									setTimeout(
+										() =>
+											this.onmessage?.({
+												data: JSON.stringify({ event: 'hello', clientId: 'c1' })
+											}),
+										60
+									);
+								}
+								close() {}
+							};
+						});
+					if (scenario.admin) {
+						const users = Array.from({ length: 6 }, (_, i) => ({
+							id: `u${i}`,
+							username: [
+								'anna',
+								'luca',
+								'giulia',
+								'piero',
+								'a-user-with-a-very-long-name-indeed',
+								'marta'
+							][i],
+							created: new Date(1700000000000 + i * 8.64e7 * 31).toISOString()
+						}));
+						await page.route(/\/api\/admin\/users/, (route) =>
+							route.request().method() === 'DELETE'
+								? route.fulfill({ status: 200, body: '{}' })
+								: route.fulfill({
+										status: 200,
+										contentType: 'application/json',
+										body: JSON.stringify(users)
+									})
+						);
+					}
+					await page.addInitScript(
+						([url, serialized, adding, signedIn, authToken]) => {
+							// A visit to a backend page may switch it; every page starts on Invidious.
+							localStorage.setItem('backendInUse', JSON.stringify('ivg'));
+							if (url) {
+								localStorage.setItem('materialiousBackendUrl', serialized);
+								localStorage.removeItem('authToken');
+							} else {
+								localStorage.removeItem('materialiousBackendUrl');
+								// A backend page leaves the Invidious link signed out.
+								localStorage.setItem('authToken', authToken);
+							}
+							if (signedIn) {
+								localStorage.setItem('rawMasterKey', signedIn[0]);
+								localStorage.setItem('materialiousAuthToken', signedIn[1]);
+							} else {
+								localStorage.removeItem('rawMasterKey');
+								localStorage.removeItem('materialiousAuthToken');
+							}
+							if (adding)
+								localStorage.setItem(
+									'pendingProfile',
+									JSON.stringify({ id: 'p2', previousId: '', returnTo: '/subscriptions' })
+								);
+							else localStorage.removeItem('pendingProfile');
+						},
+						[
+							scenario.backend,
+							serialize(BACKEND),
+							scenario.adding,
+							scenario.signedIn
+								? [serialize('bW9jay1tYXN0ZXIta2V5'), serialize('mock-session')]
+								: undefined,
+							storageFor().authToken
+						]
+					);
 					await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
 					await waitPage(page, 300);
 					if (scenario.seed === 'history') await seedHistory(page);
-					await page.goto(`${base}${scenario.url}`, { waitUntil: 'domcontentloaded' });
+					if (scenario.backend) {
+						// The page's load() reads the backend's config before a reload has fetched it:
+						// go there from inside the app, once the home page has loaded it.
+						await T(800);
+						await page.evaluate((target) => {
+							const link = document.createElement('a');
+							link.href = target;
+							link.id = 'newui-shots-nav';
+							document.body.append(link);
+							link.click();
+						}, scenario.url);
+					} else await page.goto(`${base}${scenario.url}`, { waitUntil: 'domcontentloaded' });
 					await waitPage(page, scenario.settle ?? 900);
 					await scenario.after?.(page);
 					const file = path.join(

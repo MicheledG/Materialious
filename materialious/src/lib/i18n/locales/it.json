@@ -32,6 +32,8 @@
 		"guest": "Ospite",
 		"add": "Aggiungi",
 		"addProfile": "Aggiungi profilo",
+		"retry": "Riprova",
+		"connected": "Connesso",
 		"signOutName": "Esci da {{name}}",
 		"code": "Codice",
 		"password": "Password",
@@ -84,6 +86,40 @@
 		},
 		"about": "Informazioni",
 		"joined": "Iscritto dal",
-		"share": "Condividi"
+		"share": "Condividi",
+		"settingsPage": {
+			"created": "Creato",
+			"save": "Salva",
+			"note": "Nota",
+			"and": "E",
+			"or": "O",
+			"true": "Vero",
+			"false": "Falso",
+			"deleteValue": "Elimina valore",
+			"addOr": "Aggiungi O",
+			"deleteCondition": "Elimina condizione",
+			"update": {
+				"installed": "Versione {{version}} installata",
+				"checking": "Controllo aggiornamenti…",
+				"upToDate": "Materialious è aggiornato",
+				"available": "È disponibile la versione {{version}}",
+				"downloading": "Download della versione {{version}}",
+				"downloaded": "{{percent}}% scaricato",
+				"ready": "La versione {{version}} è pronta da installare",
+				"installOnClose": "Si installa alla chiusura di Materialious.",
+				"restartToFinish": "Riavvia Materialious per completare l'aggiornamento.",
+				"restarting": "Riavvio per installare l'aggiornamento…",
+				"openingInstaller": "Apertura dell'installer di Android…",
+				"installing": "Installazione della versione {{version}}",
+				"failed": "Aggiornamento non riuscito",
+				"wentWrong": "Qualcosa è andato storto.",
+				"updates": "Aggiornamenti",
+				"updateRestart": "Aggiorna e riavvia",
+				"downloadInstall": "Scarica e installa",
+				"check": "Controlla aggiornamenti",
+				"checkAutomatically": "Controlla gli aggiornamenti automaticamente",
+				"installAutomatically": "Installa gli aggiornamenti automaticamente"
+			}
+		}
 	}
 }

@@ -602,6 +602,8 @@
 		"guest": "Guest",
 		"add": "Add",
 		"addProfile": "Add profile",
+		"retry": "Retry",
+		"connected": "Connected",
 		"signOutName": "Sign out {{name}}",
 		"code": "Code",
 		"password": "Password",
@@ -654,6 +656,40 @@
 		},
 		"about": "About",
 		"joined": "Joined",
-		"share": "Share"
+		"share": "Share",
+		"settingsPage": {
+			"created": "Created",
+			"save": "Save",
+			"note": "Note",
+			"and": "AND",
+			"or": "OR",
+			"true": "True",
+			"false": "False",
+			"deleteValue": "Delete value",
+			"addOr": "Add OR",
+			"deleteCondition": "Delete condition",
+			"update": {
+				"installed": "Version {{version}} installed",
+				"checking": "Checking for updates…",
+				"upToDate": "Materialious is up to date",
+				"available": "Version {{version}} is available",
+				"downloading": "Downloading version {{version}}",
+				"downloaded": "{{percent}}% downloaded",
+				"ready": "Version {{version}} is ready to install",
+				"installOnClose": "It installs when Materialious closes.",
+				"restartToFinish": "Restart Materialious to finish updating.",
+				"restarting": "Restarting to install the update…",
+				"openingInstaller": "Opening the Android installer…",
+				"installing": "Installing version {{version}}",
+				"failed": "Update failed",
+				"wentWrong": "Something went wrong.",
+				"updates": "Updates",
+				"updateRestart": "Update and restart",
+				"downloadInstall": "Download and install",
+				"check": "Check for updates",
+				"checkAutomatically": "Check for updates automatically",
+				"installAutomatically": "Install updates automatically"
+			}
+		}
 	}
 }
