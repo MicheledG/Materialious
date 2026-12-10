@@ -12,6 +12,7 @@ import { mintPoTokenForVideo } from '#lib/api/youtubejs/video';
 import { PlaybackPoTokenSession } from './poTokenSession';
 import { fetchViaProxy } from '#lib/fetchProxy';
 import { sabrStreamingUrl } from './request';
+import { classifyPlayerResponse, rawPlayerData } from './playerResponseRetry';
 import { resetSabrPlaybackState } from './reloadState';
 import { singleFlight } from './singleFlight';
 
@@ -21,6 +22,7 @@ const PO_TOKEN_REFRESH_COOLDOWN_MS = 15_000;
 function usesManifestPlayback(video: VideoPlay): boolean {
 	const info = video.ytjs?.video;
 	return !!(
+		classifyPlayerResponse(rawPlayerData(video.ytjs?.rawApiResponse)) === 'manifest' ||
 		video.liveNow ||
 		info?.basic_info.is_live ||
 		info?.basic_info.is_post_live_dvr ||

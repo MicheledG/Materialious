@@ -21,13 +21,49 @@ export async function deleteKeyValue(key: string) {
 
 export type KeyValue = boolean | number | string[] | string | object | undefined;
 
+type KeyValueRow = { key: string; valueCipher: string; valueNonce: string };
+
+// Reads started together (every setting at startup) share one request for all
+// keys. The map is dropped once it arrives, so a later read is never stale.
+let allRowsInFlight: Promise<Map<string, KeyValueRow> | null> | undefined;
+
+async function fetchAllRows(): Promise<Map<string, KeyValueRow> | null> {
+	const resp = await backendFetch('/api/user/keyValue', { method: 'GET' });
+	// An older backend has no such route: the caller asks key by key.
+	if (resp.status === 404 || resp.status === 405) return null;
+	// Any other refusal reads as before: nothing stored.
+	if (!resp.ok) return new Map();
+
+	const rows = (await resp.json()) as KeyValueRow[];
+	return new Map(rows.map((row) => [row.key, row]));
+}
+
+function loadAllRows() {
+	if (!allRowsInFlight) {
+		const request = fetchAllRows();
+		allRowsInFlight = request;
+		const clear = () => {
+			if (allRowsInFlight === request) allRowsInFlight = undefined;
+		};
+		request.then(clear, clear);
+	}
+	return allRowsInFlight;
+}
+
+async function decryptRow(row: KeyValueRow | undefined): Promise<KeyValue | null> {
+	if (!row) return null;
+	return (await decryptWithMasterKey(row.valueNonce, row.valueCipher)) ?? null;
+}
+
 export async function getKeyValue(key: string): Promise<KeyValue | null> {
+	const rows = await loadAllRows();
+	if (rows) return decryptRow(rows.get(key));
+
 	const resp = await backendFetch(`/api/user/keyValue/${key}`, {
 		method: 'GET'
 	});
 
 	if (!resp.ok) return null;
 
-	const respJson = await resp.json();
-	return (await decryptWithMasterKey(respJson.valueNonce, respJson.valueCipher)) ?? null;
+	return decryptRow(await resp.json());
 }

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+	classifyPlayerResponse,
+	describePlayerResponse,
 	fetchPlayerResponseWithRetry,
 	isUsablePlayerResponse,
 	type RawPlayerData
@@ -103,4 +105,64 @@ test('an aborted load stops retrying', async () => {
 		})
 	);
 	assert.equal(calls, 1);
+});
+
+const premiereEnded: RawPlayerData = {
+	playabilityStatus: { status: 'OK' },
+	streamingData: { hlsManifestUrl: 'https://example/live.m3u8' },
+	videoDetails: { isLive: false, isPostLiveDvr: false, isUpcoming: false },
+	microformat: { playerMicroformatRenderer: { liveBroadcastDetails: { isLiveNow: false } } }
+};
+const upcoming: RawPlayerData = {
+	playabilityStatus: {
+		status: 'LIVE_STREAM_OFFLINE',
+		reason: 'Premieres in 5 minutes',
+		subreason: 'Wait for it'
+	},
+	videoDetails: { isUpcoming: true }
+};
+
+test('classification tells SABR, manifest-only and unusable responses apart', () => {
+	assert.equal(classifyPlayerResponse(good), 'sabr');
+	assert.equal(classifyPlayerResponse(premiereEnded), 'manifest');
+	assert.equal(classifyPlayerResponse(noFormats), 'unusable');
+	assert.equal(classifyPlayerResponse(upcoming), 'unusable');
+	assert.equal(classifyPlayerResponse(undefined), 'unusable');
+	assert.equal(
+		classifyPlayerResponse({ playabilityStatus: { status: 'OK' }, streamingData: {} }),
+		'unusable'
+	);
+});
+
+test('the description names status, reason, streams and live flags in plain text', () => {
+	const text = describePlayerResponse(upcoming);
+	assert.match(text, /status=LIVE_STREAM_OFFLINE/);
+	assert.match(text, /reason=Premieres in 5 minutes/);
+	assert.match(text, /subreason=Wait for it/);
+	assert.match(text, /streamingData=no/);
+	assert.match(text, /isUpcoming=true/);
+
+	const manifest = describePlayerResponse(premiereEnded);
+	assert.match(manifest, /kind=manifest/);
+	assert.match(manifest, /serverAbrStreamingUrl=no/);
+	assert.match(manifest, /adaptiveFormats=0/);
+	assert.match(manifest, /hlsManifest=yes/);
+	assert.match(manifest, /liveBroadcastDetails=yes/);
+
+	assert.match(describePlayerResponse(good), /serverAbrStreamingUrl=yes adaptiveFormats=1/);
+	assert.equal(describePlayerResponse(undefined), 'no response data');
+});
+
+test('the retry log line carries the description', async () => {
+	const lines: string[] = [];
+	await fetchPlayerResponseWithRetry(async () => ({ data: noFormats }), {
+		sleep: noSleep,
+		attempts: 2,
+		log: (message) => lines.push(message)
+	});
+	assert.equal(lines.length, 1);
+	assert.match(
+		lines[0],
+		/^Player response unusable, requesting it again \(attempt 1\/2\): kind=unusable status=OK/
+	);
 });

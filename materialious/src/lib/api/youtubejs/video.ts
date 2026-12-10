@@ -19,7 +19,11 @@ import { browserMintSupported, browserPoTokenMinter } from '#lib/web/youtube/bro
 import { mintOrder, mintWithFallback, parseMinterPreference } from '#lib/web/youtube/mintSelection';
 import { associateAvatar } from '#lib/thumbnail';
 import { removeUnsupportedSabrFormats } from '#lib/player/sabr/formats';
-import { fetchPlayerResponseWithRetry } from '#lib/player/sabr/playerResponseRetry';
+import {
+	classifyPlayerResponse,
+	fetchPlayerResponseWithRetry,
+	rawPlayerData
+} from '#lib/player/sabr/playerResponseRetry';
 import { badgesOf, overlaysOf, recommendationsOf } from './lockup';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
 import { evalPlayerScript } from './lowerScript';
@@ -62,7 +66,7 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 					}
 				}
 			}),
-		{ log: (message, details) => console.warn(`[YouTube.js] ${message}`, { videoId, ...details }) }
+		{ log: (message) => console.warn(`[YouTube.js] ${videoId}: ${message}`) }
 	);
 	const rawNextResponse = await watchEndpoint.call(innertube.actions, {
 		override_endpoint: '/next'
@@ -403,7 +407,11 @@ export async function continueVideoPlayerYTjs(
 		});
 	});
 
+	// A response with a manifest but no SABR stream (a premiere that has just
+	// ended, say) plays through the manifest, as a post-live video does.
+	const manifestOnly = classifyPlayerResponse(rawPlayerData(rawPlayerResponse)) === 'manifest';
 	const isPostLiveDVR =
+		manifestOnly ||
 		!!video.basic_info.is_post_live_dvr ||
 		(video.basic_info.is_live_content &&
 			!!(video.streaming_data?.dash_manifest_url || video.streaming_data?.hls_manifest_url));

@@ -55,6 +55,7 @@
 	import { seekTarget } from '#lib/player/gestures';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
+	import { describePlayerResponse, rawPlayerData } from '#lib/player/sabr/playerResponseRetry';
 	import {
 		isRefusedStream,
 		muxedFallbackApplies,
@@ -699,7 +700,11 @@
 							name: (error as Error | undefined)?.name,
 							message: (error as Error | undefined)?.message
 						};
-			console.error('[Player] SABR playback failed', detail);
+			console.error(
+				'[Player] SABR playback failed',
+				detail,
+				`last player response: ${describePlayerResponse(rawPlayerData(data.video.ytjs?.rawApiResponse))}`
+			);
 		} else {
 			console.error(`[Player] ${source} playback failed:`, error);
 		}

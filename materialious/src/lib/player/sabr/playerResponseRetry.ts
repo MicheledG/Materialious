@@ -4,14 +4,61 @@
 
 /** The parts of a raw `/player` response read to tell whether it can play. */
 export interface RawPlayerData {
-	playabilityStatus?: { status?: string };
+	playabilityStatus?: { status?: string; reason?: string; subreason?: string };
 	streamingData?: {
 		adaptiveFormats?: unknown[];
 		serverAbrStreamingUrl?: string;
 		dashManifestUrl?: string;
 		hlsManifestUrl?: string;
 	};
+	videoDetails?: { isLive?: boolean; isPostLiveDvr?: boolean; isUpcoming?: boolean };
+	microformat?: { playerMicroformatRenderer?: { liveBroadcastDetails?: unknown } };
 	responseContext?: { visitorData?: string };
+}
+
+/**
+ * How a response can be played: `sabr` (a stream address and formats),
+ * `manifest` (only a DASH or HLS manifest, as a live or just-ended premiere
+ * gives) or `unusable`.
+ */
+export type PlayerResponseKind = 'sabr' | 'manifest' | 'unusable';
+
+export function classifyPlayerResponse(data: RawPlayerData | undefined): PlayerResponseKind {
+	if (data?.playabilityStatus?.status !== 'OK') return 'unusable';
+	const streaming = data.streamingData;
+	if (!streaming) return 'unusable';
+	if (streaming.serverAbrStreamingUrl && streaming.adaptiveFormats?.length) return 'sabr';
+	if (streaming.dashManifestUrl || streaming.hlsManifestUrl) return 'manifest';
+	return 'unusable';
+}
+
+/** One plain-text line saying why a response is or is not playable. */
+export function describePlayerResponse(data: RawPlayerData | undefined): string {
+	if (!data) return 'no response data';
+	const status = data.playabilityStatus;
+	const streaming = data.streamingData;
+	const live = data.microformat?.playerMicroformatRenderer?.liveBroadcastDetails;
+	const parts = [
+		`kind=${classifyPlayerResponse(data)}`,
+		`status=${status?.status ?? 'none'}`,
+		`reason=${status?.reason ?? 'none'}`,
+		`subreason=${status?.subreason ?? 'none'}`,
+		`streamingData=${streaming ? 'yes' : 'no'}`,
+		`serverAbrStreamingUrl=${streaming?.serverAbrStreamingUrl ? 'yes' : 'no'}`,
+		`adaptiveFormats=${streaming?.adaptiveFormats?.length ?? 0}`,
+		`dashManifest=${streaming?.dashManifestUrl ? 'yes' : 'no'}`,
+		`hlsManifest=${streaming?.hlsManifestUrl ? 'yes' : 'no'}`,
+		`isLive=${data.videoDetails?.isLive ?? 'none'}`,
+		`isPostLiveDvr=${data.videoDetails?.isPostLiveDvr ?? 'none'}`,
+		`isUpcoming=${data.videoDetails?.isUpcoming ?? 'none'}`,
+		`liveBroadcastDetails=${live ? 'yes' : 'no'}`
+	];
+	return parts.join(' ');
+}
+
+/** The raw `/player` answer inside YouTube.js's response wrapper. */
+export function rawPlayerData(response: { data?: unknown } | undefined): RawPlayerData | undefined {
+	return response?.data as RawPlayerData | undefined;
 }
 
 export const PLAYER_RESPONSE_ATTEMPTS = 3;
@@ -22,18 +69,14 @@ const BACKOFF_MS = 400;
  * status and either SABR (a stream address and formats) or a live manifest.
  */
 export function isUsablePlayerResponse(data: RawPlayerData | undefined): boolean {
-	if (data?.playabilityStatus?.status !== 'OK') return false;
-	const streaming = data.streamingData;
-	if (!streaming) return false;
-	if (streaming.dashManifestUrl || streaming.hlsManifestUrl) return true;
-	return !!streaming.serverAbrStreamingUrl && !!streaming.adaptiveFormats?.length;
+	return classifyPlayerResponse(data) !== 'unusable';
 }
 
 export interface PlayerResponseRetryOptions {
 	attempts?: number;
 	sleep?: (ms: number) => Promise<void>;
 	signal?: AbortSignal;
-	log?: (message: string, details?: Record<string, unknown>) => void;
+	log?: (message: string) => void;
 }
 
 /**
@@ -66,12 +109,13 @@ export async function fetchPlayerResponseWithRetry<T extends { data?: RawPlayerD
 			if (response) return response;
 			throw failure;
 		}
-		options.log?.('Player response unusable, requesting it again', {
-			attempt,
-			attempts,
-			status: response?.data?.playabilityStatus?.status,
-			failed: failure !== undefined
-		});
+		const why =
+			failure !== undefined
+				? `request failed: ${String(failure)}`
+				: describePlayerResponse(response?.data);
+		options.log?.(
+			`Player response unusable, requesting it again (attempt ${attempt}/${attempts}): ${why}`
+		);
 		await sleep(BACKOFF_MS * attempt);
 	}
 }

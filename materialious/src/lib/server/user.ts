@@ -122,6 +122,18 @@ export class User {
 		};
 	}
 
+	async getAllKeyValues(): Promise<UserKeyStoreModel[]> {
+		const rows = await getSequelize().UserKeyValueTable.findAll({
+			where: { UserId: this.id }
+		});
+
+		return (rows as unknown as UserKeyStoreModel[]).map((row) => ({
+			key: row.key,
+			valueCipher: row.valueCipher,
+			valueNonce: row.valueNonce
+		}));
+	}
+
 	async addOrUpdateKeyValue(key: string, valueCipher: string, valueNonce: string) {
 		const keyStore = await getSequelize().UserKeyValueTable.findOne({
 			where: {
