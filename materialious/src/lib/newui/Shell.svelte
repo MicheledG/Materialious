@@ -17,6 +17,7 @@
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import { Input } from '#lib/newui/ui/input/index.js';
 	import { Separator } from '#lib/newui/ui/separator/index.js';
+	import { Toaster } from '#lib/newui/ui/sonner/index.js';
 	import * as Sidebar from '#lib/newui/ui/sidebar/index.js';
 	import MarkLogo from './MarkLogo.svelte';
 	import ChannelAvatar from './ChannelAvatar.svelte';
@@ -249,6 +250,7 @@
 {/snippet}
 
 <SearchDialog bind:open={searchOpen} />
+<Toaster position="bottom-right" mobileOffset={{ bottom: '5rem', left: '1rem', right: '1rem' }} />
 
 {#if pickerOpen}
 	<ProfilePicker onclose={() => (pickerOpen = false)} />

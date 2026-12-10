@@ -717,7 +717,7 @@
 {/if}
 
 {#snippet dialogs()}
-	{#if !isAndroidTv()}
+	{#if !isAndroidTv() && !$newInterfaceActive}
 		<Settings />
 	{/if}
 

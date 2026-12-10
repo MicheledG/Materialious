@@ -1,4 +1,8 @@
 <script lang="ts" module>
+	import { Toaster } from 'melt/builders';
+	import { get } from 'svelte/store';
+	import { newInterfaceActive } from '#lib/newui/state';
+
 	export interface ToastAction {
 		icon?: string;
 		text?: string;
@@ -11,18 +15,47 @@
 		action?: ToastAction;
 	}
 
-	export const toaster = new Toaster<ToastData>();
+	const meltToaster = new Toaster<ToastData>();
 
-	export const addToast = toaster.addToast;
+	// With the new interface on, toasts go to Sonner (src/lib/newui/toast.ts, loaded
+	// on demand and never in the Tizen build); with it off, to the BeerCSS toaster below.
+	const sonner = () =>
+		import.meta.env.TIZEN_BUILD || !get(newInterfaceActive) ? null : import('#lib/newui/toast');
+
+	export const toaster = {
+		removeToast(id: string) {
+			meltToaster.removeToast(id);
+			void sonner()?.then((module) => module.dismissSonner(id));
+		}
+	};
+
+	export function addToast(options: Parameters<typeof meltToaster.addToast>[0]): void {
+		const loading = sonner();
+		if (!loading) {
+			meltToaster.addToast(options);
+			return;
+		}
+		void loading.then((module) =>
+			module.showSonner({
+				id: options.id,
+				text: options.data.text,
+				icon: options.data.icon,
+				closeDelay: options.closeDelay,
+				action: options.data.action && {
+					text: options.data.action.text,
+					run: options.data.action.action
+				}
+			})
+		);
+	}
 </script>
 
 <script lang="ts">
-	import { Toaster } from 'melt/builders';
 	import { fly } from 'svelte/transition';
 </script>
 
-<div {...toaster.root} style:--toasts={toaster.toasts.length} popover="manual">
-	{#each toaster.toasts as toast (toast.id)}
+<div {...meltToaster.root} style:--toasts={meltToaster.toasts.length} popover="manual">
+	{#each meltToaster.toasts as toast (toast.id)}
 		<nav {...toast.content} in:fly={{ y: 60, opacity: 0.9 }} out:fly={{ y: 20 }}>
 			<p {...toast.title}>
 				{#if toast.data.icon}
