@@ -31,6 +31,8 @@ export interface VideoBase {
 	lengthSeconds: number;
 	viewCountText: string;
 	viewCount?: number;
+	/** "3 days ago", where the source gives it (watch page recommendations). */
+	publishedText?: string;
 	// Means it was given preference in rankings due to
 	// a users settings
 	promotedBy?: 'favourited';

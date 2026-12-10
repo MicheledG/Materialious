@@ -234,12 +234,14 @@
 					<TranscriptPanel {video} {playerElement} {onSeek} />
 				{/key}
 			{/if}
-			<UpNext
-				{video}
-				playlist={playlistId && playlistId in $playlistCacheStore
-					? $playlistCacheStore[playlistId]
-					: undefined}
-			/>
+			{#key video.videoId}
+				<UpNext
+					{video}
+					playlist={playlistId && playlistId in $playlistCacheStore
+						? $playlistCacheStore[playlistId]
+						: undefined}
+				/>
+			{/key}
 		</div>
 	{/if}
 </div>

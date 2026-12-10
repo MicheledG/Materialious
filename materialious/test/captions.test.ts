@@ -225,3 +225,52 @@ test('translatedUrl sets tlang on absolute and relative addresses', () => {
 		'/api/v1/captions/x?label=German&tlang=it'
 	);
 });
+
+import {
+	chapterIndexAt,
+	nextChapterTime,
+	previousChapterTime
+} from '../src/lib/player/chapters.ts';
+
+const chapters = [
+	{ title: 'Intro', time: 0 },
+	{ title: 'Setup', time: 60 },
+	{ title: 'Build', time: 180 }
+];
+
+test('chapter index and next chapter', () => {
+	assert.equal(chapterIndexAt(chapters, 0), 0);
+	assert.equal(chapterIndexAt(chapters, 59.9), 0);
+	assert.equal(chapterIndexAt(chapters, 60), 1);
+	assert.equal(chapterIndexAt(chapters, 900), 2);
+	assert.equal(chapterIndexAt([{ title: 'Late', time: 10 }], 5), -1);
+	assert.equal(nextChapterTime(chapters, 5), 60);
+	assert.equal(nextChapterTime(chapters, 61), 180);
+	assert.equal(nextChapterTime(chapters, 200), undefined);
+	assert.equal(nextChapterTime([{ title: 'Late', time: 10 }], 5), 10);
+});
+
+test('previous chapter restarts the current one after a few seconds', () => {
+	assert.equal(previousChapterTime(chapters, 100), 60);
+	assert.equal(previousChapterTime(chapters, 61), 0);
+	assert.equal(previousChapterTime(chapters, 2), 0);
+	assert.equal(previousChapterTime(chapters, 183), 60);
+	assert.equal(previousChapterTime(chapters, 190), 180);
+	assert.equal(previousChapterTime([], 5), 0);
+});
+
+import { appendNew, hasMoreRelated } from '../src/lib/related.ts';
+
+test('related list: dedupe on append and the Show more rule', () => {
+	const v = (videoId: string) => ({ videoId }) as never;
+	assert.deepEqual(
+		appendNew([v('a'), v('b')], [v('b'), v('c'), v('c')]).map(
+			(x: { videoId: string }) => x.videoId
+		),
+		['c']
+	);
+	assert.equal(hasMoreRelated(30, 20, false, false), true);
+	assert.equal(hasMoreRelated(20, 20, false, false), false);
+	assert.equal(hasMoreRelated(20, 20, true, false), true);
+	assert.equal(hasMoreRelated(20, 20, true, true), false);
+});

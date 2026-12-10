@@ -2,7 +2,6 @@
 	import { resolve } from '$app/paths';
 	import { getComments } from '#lib/api/index';
 	import type { Comments, PlaylistPage } from '#lib/api/model';
-	import Thumbnail from '#lib/components/thumbnail/VideoThumbnail.svelte';
 	import Transcript from '#lib/components/watch/Transcript.svelte';
 	import { getBestThumbnail } from '#lib/images';
 	import { letterCase } from '#lib/letterCasing';
@@ -22,7 +21,6 @@
 		playerIsInWindowFullscreen,
 		playlistCacheStore,
 		type PlayerState,
-		filterContentListStore,
 		sleepTimerStore
 	} from '#lib/store';
 	import { onDestroy, tick, untrack } from 'svelte';
@@ -42,8 +40,8 @@
 	import { page } from '$app/state';
 	import Share from '#lib/components/Share.svelte';
 	import Playlist from '#lib/components/watch/Playlist.svelte';
+	import Related from '#lib/components/watch/Related.svelte';
 	import PlaylistManager from '#lib/components/PlaylistManager.svelte';
-	import { isItemFiltered } from '#lib/filtering/index';
 	import PageLoading from '#lib/components/PageLoading.svelte';
 	import Download from '#lib/components/watch/Download.svelte';
 	import SleepTimer from '#lib/components/watch/SleepTimer.svelte';
@@ -787,16 +785,8 @@
 				{#if data.playlistId && data.playlistId in $playlistCacheStore}
 					<Playlist video={data.video} playlist={$playlistCacheStore[data.playlistId]} />
 				{:else if data.video.recommendedVideos}
-					{#key $filterContentListStore?.length}
-						{#each data.video.recommendedVideos as recommendedVideo (recommendedVideo.videoId)}
-							{#if !isItemFiltered(recommendedVideo)}
-								<article class="no-padding border">
-									{#key recommendedVideo.videoId}
-										<Thumbnail video={recommendedVideo} sideways={true} />
-									{/key}
-								</article>
-							{/if}
-						{/each}
+					{#key data.video.videoId}
+						<Related video={data.video} />
 					{/key}
 				{/if}
 			</div>

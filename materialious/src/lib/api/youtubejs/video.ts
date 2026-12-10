@@ -8,7 +8,6 @@ import type {
 	VideoBase,
 	VideoPlay
 } from '#lib/api/model';
-import { convertToSeconds } from '#lib/time';
 import { Capacitor } from '@capacitor/core';
 import type { Types } from 'youtubei.js';
 import { Innertube, Utils, YT, YTNodes, Platform } from 'youtubei.js';
@@ -24,7 +23,7 @@ import {
 	fetchPlayerResponseWithRetry,
 	rawPlayerData
 } from '#lib/player/sabr/playerResponseRetry';
-import { badgesOf, overlaysOf, recommendationsOf } from './lockup';
+import { recommendationVideosOf } from './related';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
 import { evalPlayerScript } from './lowerScript';
 
@@ -92,49 +91,7 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		authorThumbnails = [];
 	}
 
-	const recommendedVideos: VideoBase[] = [];
-	recommendationsOf(video.watch_next_feed).forEach((recommended) => {
-		if (
-			!recommended.is(YTNodes.LockupView) ||
-			recommended.content_type !== 'VIDEO' ||
-			!recommended.metadata ||
-			!recommended.content_image?.is(YTNodes.ThumbnailView) ||
-			!Array.isArray(recommended.metadata.metadata?.metadata_rows) ||
-			recommended.metadata.metadata.metadata_rows.length < 2
-		)
-			return;
-
-		let lengthSeconds: number = 0;
-		overlaysOf(recommended.content_image).forEach((overlay) => {
-			if (overlay.is(YTNodes.ThumbnailBottomOverlayView)) {
-				badgesOf(overlay).forEach((badge) => {
-					if (
-						badge.is(YTNodes.ThumbnailBadgeView) &&
-						badge.badge_style === 'THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT'
-					) {
-						lengthSeconds = convertToSeconds(badge.text);
-					}
-				});
-			}
-		});
-
-		const viewCountText = (
-			recommended.metadata.metadata.metadata_rows[1]?.metadata_parts?.[0]?.text?.text ?? ''
-		).split(' ')[0];
-
-		recommendedVideos.push({
-			videoThumbnails: (recommended?.content_image.image as Thumbnail[]) || [],
-			videoId: recommended.content_id ?? '',
-			title: recommended.metadata?.title?.toString() ?? '',
-			viewCountText,
-			author: recommended.metadata.metadata.metadata_rows[0]?.metadata_parts?.[0]?.text?.text ?? '',
-			lengthSeconds,
-			authorId:
-				recommended.metadata?.image?.renderer_context?.command_context?.on_tap?.payload?.browseId ||
-				'',
-			type: 'video'
-		});
-	});
+	const recommendedVideos = recommendationVideosOf(video.watch_next_feed);
 
 	const storyboard: StoryBoard[] = [];
 	if (video.storyboards && 'boards' in video.storyboards) {

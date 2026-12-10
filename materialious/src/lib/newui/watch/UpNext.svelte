@@ -4,14 +4,16 @@
 	import SkipBack from '@lucide/svelte/icons/skip-back';
 	import SkipForward from '@lucide/svelte/icons/skip-forward';
 	import { resolve } from '$app/paths';
-	import type { PlaylistPage, PlaylistPageVideo, VideoPlay } from '#lib/api/model';
+	import type { PlaylistPage, PlaylistPageVideo, VideoBase, VideoPlay } from '#lib/api/model';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { _ } from '#lib/i18n/index';
 	import { cleanNumber } from '#lib/numbers';
+	import { RELATED_PAGE_SIZE, appendNew, fetchMoreRelated, hasMoreRelated } from '#lib/related';
 	import { goToNextVideo, goToPreviousVideo } from '#lib/player/index';
 	import { filterContentListStore, playlistSettingsStore } from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Card from '#lib/newui/ui/card/index.js';
+	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import ActionTip from './ActionTip.svelte';
 	import SideCard from './SideCard.svelte';
 
@@ -22,6 +24,34 @@
 		video: VideoPlay;
 		playlist?: { videos: PlaylistPageVideo[]; info: PlaylistPage };
 	} = $props();
+
+	let visible = $state(RELATED_PAGE_SIZE);
+	let extra = $state.raw<VideoBase[]>([]);
+	let exhausted = $state(false);
+	let loading = $state(false);
+
+	const all = $derived.by(() => {
+		void $filterContentListStore;
+		return [...(video.recommendedVideos ?? []), ...extra].filter((item) => !isItemFiltered(item));
+	});
+	const shown = $derived(all.slice(0, visible));
+	const canFetch = $derived(!!video.ytjs);
+
+	async function showMore() {
+		visible += RELATED_PAGE_SIZE;
+		if (visible < all.length || exhausted || !canFetch || loading) return;
+		loading = true;
+		try {
+			const added = appendNew(
+				[...video.recommendedVideos, ...extra],
+				await fetchMoreRelated(video)
+			);
+			if (added.length === 0) exhausted = true;
+			else extra = [...extra, ...added];
+		} finally {
+			loading = false;
+		}
+	}
 
 	let loopPlaylist = $state(false);
 	let shufflePlaylist = $state(false);
@@ -136,11 +166,13 @@
 		{/each}
 	</div>
 {:else if video.recommendedVideos}
-	{#key $filterContentListStore?.length}
-		{#each video.recommendedVideos as recommended (recommended.videoId)}
-			{#if !isItemFiltered(recommended)}
-				<SideCard video={recommended} />
-			{/if}
-		{/each}
-	{/key}
+	{#each shown as recommended (recommended.videoId)}
+		<SideCard video={recommended} />
+	{/each}
+	{#if hasMoreRelated(all.length, visible, canFetch, exhausted)}
+		<Button variant="outline" class="w-full" disabled={loading} onclick={showMore}>
+			{#if loading}<Spinner />{/if}
+			{$_('showMore')}
+		</Button>
+	{/if}
 {/if}

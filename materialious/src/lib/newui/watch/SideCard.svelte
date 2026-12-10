@@ -25,6 +25,10 @@
 				? cleanNumber(video.viewCount)
 				: ''
 	);
+	const published = $derived(
+		'publishedText' in video && !('published' in video) ? (video.publishedText ?? '') : ''
+	);
+	const meta = $derived([views, published].filter(Boolean).join(' · '));
 </script>
 
 <a {href} class="block min-w-0" id={video.videoId}>
@@ -48,7 +52,7 @@
 		<div class="flex min-w-0 flex-1 flex-col gap-0.5 p-2">
 			<span class="line-clamp-2 text-sm leading-snug font-medium">{video.title}</span>
 			<span class="text-muted-foreground truncate text-xs">{video.author}</span>
-			{#if views}<span class="text-muted-foreground truncate text-xs">{views}</span>{/if}
+			{#if meta}<span class="text-muted-foreground truncate text-xs">{meta}</span>{/if}
 		</div>
 	</Card.Root>
 </a>

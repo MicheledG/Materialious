@@ -1,0 +1,66 @@
+import type { Thumbnail, VideoBase } from '#lib/api/model';
+import { convertToSeconds } from '#lib/time';
+import { YTNodes, type YT } from 'youtubei.js';
+import { badgesOf, overlaysOf, recommendationsOf } from './lockup';
+
+type WatchNextFeed = YT.VideoInfo['watch_next_feed'];
+
+/** The videos of a watch page's recommendation feed; other cards are skipped. */
+export function recommendationVideosOf(feed: WatchNextFeed): VideoBase[] {
+	const videos: VideoBase[] = [];
+	recommendationsOf(feed).forEach((recommended) => {
+		if (
+			!recommended.is(YTNodes.LockupView) ||
+			recommended.content_type !== 'VIDEO' ||
+			!recommended.metadata ||
+			!recommended.content_image?.is(YTNodes.ThumbnailView) ||
+			!Array.isArray(recommended.metadata.metadata?.metadata_rows) ||
+			recommended.metadata.metadata.metadata_rows.length < 2
+		)
+			return;
+
+		let lengthSeconds: number = 0;
+		overlaysOf(recommended.content_image).forEach((overlay) => {
+			if (overlay.is(YTNodes.ThumbnailBottomOverlayView)) {
+				badgesOf(overlay).forEach((badge) => {
+					if (
+						badge.is(YTNodes.ThumbnailBadgeView) &&
+						badge.badge_style === 'THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT'
+					) {
+						lengthSeconds = convertToSeconds(badge.text);
+					}
+				});
+			}
+		});
+
+		const rows = recommended.metadata.metadata.metadata_rows;
+		const viewCountText = (rows[1]?.metadata_parts?.[0]?.text?.text ?? '').split(' ')[0];
+		// The second metadata part of the views row is the age: "3 days ago".
+		const publishedText = rows[1]?.metadata_parts?.[1]?.text?.text ?? '';
+
+		videos.push({
+			...(publishedText ? { publishedText } : {}),
+			videoThumbnails: (recommended?.content_image.image as Thumbnail[]) || [],
+			videoId: recommended.content_id ?? '',
+			title: recommended.metadata?.title?.toString() ?? '',
+			viewCountText,
+			author: rows[0]?.metadata_parts?.[0]?.text?.text ?? '',
+			lengthSeconds,
+			authorId:
+				recommended.metadata?.image?.renderer_context?.command_context?.on_tap?.payload?.browseId ||
+				'',
+			type: 'video'
+		});
+	});
+	return videos;
+}
+
+/** The next page of recommendations, or none when YouTube has no more. */
+export async function loadMoreRecommended(video: YT.VideoInfo): Promise<VideoBase[]> {
+	try {
+		await video.getWatchNextContinuation();
+	} catch {
+		return [];
+	}
+	return recommendationVideosOf(video.watch_next_feed);
+}

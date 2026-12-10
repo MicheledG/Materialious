@@ -556,6 +556,15 @@
 								</span>
 							{/if}
 
+							{#if 'publishedText' in video && !('published' in video) && video.publishedText}
+								<span>
+									{video.viewCountText}
+									{$_('views')}
+									•
+									{video.publishedText}
+								</span>
+							{/if}
+
 							{#if 'published' in video}
 								{#if isAndroidTv()}
 									<span>{video.viewCountText ?? cleanNumber(video.viewCount ?? 0)}</span>
