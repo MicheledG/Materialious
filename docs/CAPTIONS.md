@@ -35,3 +35,16 @@ Synced per account like every other setting; the native app must read and write 
 - The list above is the default. An unreadable stored value reads as the default.
 - Applied once when a video loads; choosing a track in the player afterwards overrides it for that video only.
 - The older `CCByDefault` and `defaultSubtitleLanguage` keys are no longer read by the web player.
+
+## Customize dialog
+
+The dialog has no sample of its own. While it is open the player shows a sample caption drawn by the same component and styles as real captions (when no track is active), and every change applies live to the captions on the video. The dialog is anchored to the right edge, or to the bottom of a portrait screen, with a clear backdrop, so the caption area stays visible.
+
+## Chapters
+
+- Ctrl+Left / Ctrl+Right (keybinds `chapterBack`, `chapterForward`) go to the previous and next chapter. "Previous" restarts the current chapter when more than 3 s into it. Page back and forward moved to Alt+Left / Alt+Right by default.
+- The chapter chip sits on its own row above the control buttons and opens the chapter list; the same component serves both interfaces, on desktop and phone.
+
+## Related videos
+
+The first 20 cards show, then a Show more button reveals 20 more. With the YouTube.js backend, the button asks YouTube for the next page of recommendations once the loaded ones are all shown. Cards carry `publishedText` ("3 days ago") from the second metadata part of the views row; Invidious' API does not provide one, so those cards show views only.

@@ -51,7 +51,10 @@
 	}
 	/* Opens above the chip, from its left edge: it sits at the left of the controls. */
 	.chapter-button menu.player-settings {
-		inset: auto auto 100% 0 !important;
+		top: auto !important;
+		right: auto !important;
+		bottom: 100% !important;
+		left: 0 !important;
 		transform: none !important;
 	}
 	.chapter-title {

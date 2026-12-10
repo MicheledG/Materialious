@@ -421,7 +421,10 @@
 	   it changes stay visible on the video. The backdrop is clear for the same reason. */
 	.cc-dialog {
 		position: fixed;
-		inset: 0 0 0 auto;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: auto;
 		margin: 0;
 		width: min(360px, 100vw);
 		min-inline-size: 0;
@@ -441,7 +444,10 @@
 
 	@media (max-aspect-ratio: 1/1) {
 		.cc-dialog {
-			inset: auto 0 0 0 !important;
+			top: auto !important;
+			right: 0 !important;
+			bottom: 0 !important;
+			left: 0 !important;
 			width: 100vw !important;
 			max-width: 100vw !important;
 			height: auto !important;
