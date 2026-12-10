@@ -325,3 +325,17 @@ Stock Compose only: `PlayerSurface` from `media3-ui-compose`, `OutlinedTextField
 - Pump and ExoPlayer start a throwaway epoch at 0 before the first seek or the resume position; harmless but wasteful, fix by passing the start position to the sources.
 - Test a video longer than the 6 h address validity (reloader), a token refresh under Media3, and Opus/VP9 (needs a Matroska extractor wrapper).
 - Argon2id 1 GiB on real phones; Quick Connect receiving side.
+
+## M1 result: shell, sign-in, multi-user, feed (2026-12-10)
+
+Code under `android-native/app` (UI, profiles, data) and `android-native/core/network` (account and Invidious clients, libsodium formats on BouncyCastle).
+
+**Sign-in.** Quick Connect receive is the only sign-in in M1: the app asks the backend for a code, the user types it under Settings, Account, Quick connect on a signed-in device, and the app opens the sealed `{token, masterKey, username}` it polls for. Password sign-in is hidden. Argon2id measured on the emulator with BouncyCastle (192 MiB heap): 2 passes / 64 MiB takes 5.5 s; 3 passes / 256 MiB and 4 passes / 1 GiB (the web client's sensitive profile) both fail with OutOfMemoryError. Password sign-in therefore waits for native libsodium (Lazysodium) and a spike in M2; there is no 2FA path until then.
+
+**Multi-user.** A profile is server URL + username. The registry is a JSON file; the token and master key live in Keystore-backed AES-GCM blobs, one alias per profile. Each profile has its own OkHttp client, Room database and feed controller, built as a `ProfileScope` and swapped in-process by `AppContainer`, so switching needs no restart and no credentials. A picker shows at launch when there is more than one profile. An optional per-profile PIN (PBKDF2-SHA256, 120k iterations, salt; device-only; three wrong tries add a 30 s wait) gates the switch. Removing a profile erases its secrets and database. Adding the same server and username again refreshes the existing profile.
+
+**Settings sync.** Read from keyValue per key (no batched endpoint on main; 404 = unset): authToken (the Invidious link), invidiousInstance, darkMode, hideShorts, region, displayThumbnailAvatars.
+
+**Feed.** `GET /api/v1/auth/feed` with `X-Invidious-SID` only: the gate passes `Authorization` on to Invidious on that path, which rejects a Materialious bearer. The household instance returns the unwatched videos under `notifications` and `videos` empty, and labels every item `shortVideo`, so the client merges both lists and treats an item as a short only when it is labelled so and lasts at most 180 s.
+
+**Known gaps.** Navigation labels truncate at font scale 2.0; the avatar menu popup ignores the font-scale override in Roborazzi shots; Expressive motion is internal in Material3 1.4.0, so the stock theme is used; the feed pages by number rather than Paging 3 and has no Room cache; tab switching resets scroll.
