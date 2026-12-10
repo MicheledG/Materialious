@@ -434,3 +434,17 @@ Branch `feat-native-m2b` = `feat-native-app` + a merge of `feat-native-m2` (the 
 **Tests.** `./gradlew :core:network:test :core:data:test :core:ui:testDebugUnitTest :feature:search:testDebugUnitTest :feature:channel:testDebugUnitTest :feature:history:testDebugUnitTest :feature:watch:testDebugUnitTest :feature:playlists:testDebugUnitTest :app:testDebugUnitTest --max-workers=2`, all green. View model tests run on the fixtures with fake APIs. Shots: `recordRoborazziDebug` per module writes `shots/` (phone and tablet, light, dark, font 1.3 and 2.0); the contact sheets are in each module's `build/sheets/`.
 
 **Open.** The feed still has its own list client in `core/network` (`InvidiousClient`) next to `core/data`; merging them is a refactor. History resume position is not applied when reopening a video. Replies of a comment are counted, not expanded.
+
+## Sign-in, retry and fullscreen fixes (2026-12-10)
+
+### Password sign-in
+- Lazysodium (libsodium `crypto_pwhash`, Argon2id 1.3) with the web parameters: login hash 4 passes / 1 GiB, decryption key 2 passes / 64 MiB. The master key is opened with `secretbox_open`. Keys are derived once, kept for the two-factor step and wiped.
+- Measured on the 4-cpu, 2.5 GB emulator: 64 MiB 1.0 s, 256 MiB 2.9 s, 1 GiB 11.6 s, peak RSS 1.23 GB. 1 GiB runs. Under heavy host contention (load 12, another app running) the same sign-in took 24 s for the keys plus 140 s for the captcha proof of work, so the proof-of-work timeout is 240 s. A phone is much faster.
+- Flow: public user lookup, captcha (altcha, solved natively), `POST /api/user/login`; 401 `two_factor_required` opens the six-digit prompt, 404 means wrong credentials, 400 means captcha refused.
+- The sign-in screen has a stock segmented Code/Password switch, only when both methods exist. The quick-connect code is one monospace line with a Share action (code only: the web has no approval URL that prefills it). The web copy says "another device" (branch `fix-qc-copy`).
+
+### Player
+- Load retry: up to 3 tries with 1.5 s and 4 s backoff, each retry with a fresh PO token and new visitor data, progress shown, position kept.
+- Playback errors: network errors resume after 1/2/4 s; a dead SABR session or repeated failure reloads, at most once per 120 s. A default-network callback evicts the connection pool and cancels in-flight proxy calls on a network change.
+- Portrait: 16:9 video on top, details slot below. Landscape or the fullscreen button gives immersive fullscreen with fit; pinch toggles fill. Back or rotation exits (`FullscreenPolicy`).
+- Emulator check: wifi off and data on mid-playback keeps buffering with no player error, and a seek afterwards works.
