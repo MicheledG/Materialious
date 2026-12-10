@@ -37,6 +37,8 @@ export {
 	subtitleSettings,
 	defaultSubtitleSettings,
 	activeCaptionTrack,
+	captionRules,
+	captionPreview,
 	darkModeStore,
 	themeColorStore,
 	showWarningStore,

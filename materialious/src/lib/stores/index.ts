@@ -38,7 +38,9 @@ export {
 	playlistSettingsStore,
 	subtitleSettings,
 	defaultSubtitleSettings,
-	activeCaptionTrack
+	activeCaptionTrack,
+	captionRules,
+	captionPreview
 } from './player';
 export type { PlayerState, SleepTimerState, SubtitleSettings, ActiveCaptionTrack } from './player';
 export {

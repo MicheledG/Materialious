@@ -1,6 +1,7 @@
 import { writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
 import { createStorage } from './storage';
+import { defaultCaptionRules, type CaptionRules } from '../player/captionRules';
 import type { VideoPlay } from '../api/model';
 import type { ParsedDescription } from '../description';
 
@@ -158,6 +159,15 @@ export const subtitleSettings = persist(
 	createStorage(),
 	'subtitleSettings'
 );
+
+export const captionRules = persist(
+	writable<CaptionRules>(structuredClone(defaultCaptionRules)),
+	createStorage(),
+	'captionRules'
+);
+
+/** True while the caption customize dialog is open: the player shows a sample caption. */
+export const captionPreview = writable(false);
 
 export type ActiveCaptionTrack = string | null;
 export const activeCaptionTrack = writable<ActiveCaptionTrack>(null);

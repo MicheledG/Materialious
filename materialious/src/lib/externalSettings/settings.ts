@@ -66,7 +66,8 @@ import {
 	interfaceBorderRadiusStore,
 	interfacePreserveTranslation,
 	interfaceMobileBackButtonStore,
-	subtitleSettings
+	subtitleSettings,
+	captionRules
 } from '#lib/store';
 import { isOwnBackend } from '#lib/shared/index';
 import { SUPPORTED_THEME_KEYS } from '#lib/shared/theme';
@@ -109,6 +110,19 @@ export const zSubtitles = z.object({
 	fontFamily: z.string().optional().default('inherit'),
 	alignment: z.enum(['start', 'center', 'end']).optional().default('center'),
 	backgroundOpacity: z.number().min(0).max(1).optional().default(0.8)
+});
+
+export const zCaptionRules = z.object({
+	v: z.literal(1),
+	rules: z
+		.array(
+			z.object({
+				match: z.string().min(1).max(16),
+				action: z.enum(['off', 'uploaded', 'auto', 'translate']),
+				lang: z.string().min(1).max(16).optional()
+			})
+		)
+		.max(32)
 });
 
 export const persistedStores: PersistedStore<any>[] = [
@@ -350,6 +364,12 @@ export const persistedStores: PersistedStore<any>[] = [
 		name: 'subtitleSettings',
 		store: subtitleSettings,
 		schema: zSubtitles,
+		serialize: JSON.stringify
+	},
+	{
+		name: 'captionRules',
+		store: captionRules,
+		schema: zCaptionRules,
 		serialize: JSON.stringify
 	}
 ];

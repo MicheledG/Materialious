@@ -15,9 +15,7 @@
 		playerAndroidAutoPip,
 		playerAutoPlayStore,
 		playerAutoplayNextByDefaultStore,
-		playerCCByDefault,
 		playerDefaultLanguage,
-		playerDefaultSubtitleLanguage,
 		playerDefaultPlaybackSpeed,
 		playerDefaultQualityStore,
 		playerMiniplayerEnabled,
@@ -33,6 +31,7 @@
 	import { playbackRates } from '#lib/player/index';
 	import { isUnrestrictedPlatform } from '#lib/backend';
 	import ComboBox from '../ComboBox.svelte';
+	import CaptionRules from './CaptionRules.svelte';
 
 	const canChooseLocal = $derived($backendInUseStore === 'ivg' && isUnrestrictedPlatform());
 	const playbackFallback = $derived.by(() => {
@@ -74,17 +73,7 @@
 	onChange={(value) => playerDefaultLanguage.set(value)}
 />
 
-<ComboBox
-	label={$_('player.defaultSubtitleLanguage')}
-	defaultValue={$playerDefaultSubtitleLanguage}
-	options={languageNames.map((language) => {
-		return {
-			label: titleCase(language),
-			value: language
-		};
-	})}
-	onChange={(value) => playerDefaultSubtitleLanguage.set(value)}
-/>
+<CaptionRules />
 
 <ComboBox
 	label={$_('player.preferredQuality')}
@@ -145,23 +134,6 @@
 				aria-label={$_('player.audioOnly')}
 			/><span></span></label
 		>
-	</nav>
-</div>
-
-<div class="field no-margin">
-	<nav class="no-padding">
-		<div class="max">
-			<div>{$_('layout.player.ccByDefault')}</div>
-		</div>
-		<label class="switch">
-			<input
-				type="checkbox"
-				bind:checked={$playerCCByDefault}
-				onclick={() => playerCCByDefault.set(!$playerCCByDefault)}
-				role="switch"
-			/>
-			<span></span>
-		</label>
 	</nav>
 </div>
 

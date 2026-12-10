@@ -275,6 +275,7 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'sleepTimerShakeToReset',
 	'sleepTimerVibrateBeforeEnd',
 	'subtitleSettings',
+	'captionRules',
 	'watchHistoryEnabled',
 	'engineCullYT',
 	'engineCooldownYT',

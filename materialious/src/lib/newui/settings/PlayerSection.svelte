@@ -16,9 +16,7 @@
 		playerAndroidAutoPip,
 		playerAutoPlayStore,
 		playerAutoplayNextByDefaultStore,
-		playerCCByDefault,
 		playerDefaultLanguage,
-		playerDefaultSubtitleLanguage,
 		playerDefaultPlaybackSpeed,
 		playerDefaultQualityStore,
 		playerMiniplayerEnabled,
@@ -36,6 +34,7 @@
 	import { Switch } from '#lib/newui/ui/switch/index.js';
 	import * as Field from '#lib/newui/ui/field/index.js';
 	import * as Select from '#lib/newui/ui/select/index.js';
+	import CaptionRules from './CaptionRules.svelte';
 
 	const canChooseLocal = $derived($backendInUseStore === 'ivg' && isUnrestrictedPlatform());
 	const playbackFallback = $derived.by(() => {
@@ -98,7 +97,6 @@
 
 	const toggles = [
 		{ id: 'audio-only', label: 'player.audioOnly', state: fromStore(playerAudioOnlyByDefault) },
-		{ id: 'cc', label: 'layout.player.ccByDefault', state: fromStore(playerCCByDefault) },
 		{ id: 'mini', label: 'layout.player.miniPlayer', state: fromStore(playerMiniplayerEnabled) },
 		{ id: 'autoplay', label: 'layout.player.autoPlay', state: fromStore(playerAutoPlayStore) },
 		{ id: 'loop', label: 'layout.player.alwaysLoopVideo', state: fromStore(playerAlwaysLoopStore) },
@@ -208,13 +206,6 @@
 			(value) => playerDefaultLanguage.set(value)
 		)}
 		{@render choice(
-			'player-subtitle-language',
-			$_('player.defaultSubtitleLanguage'),
-			$playerDefaultSubtitleLanguage,
-			languages,
-			(value) => playerDefaultSubtitleLanguage.set(value)
-		)}
-		{@render choice(
 			'player-quality',
 			$_('player.preferredQuality'),
 			$playerDefaultQualityStore,
@@ -236,6 +227,10 @@
 			setPlaybackFallback
 		)}
 	</Field.Group>
+
+	<Field.Separator />
+
+	<CaptionRules />
 
 	<Field.Separator />
 
