@@ -37,10 +37,13 @@
 	// the Samsung app (file://) shows its own.
 	// The new interface adds a profile the way the TV does: this device shows a
 	// code and a signed-in device approves it.
-	const newUiAdding = isAddingAccount() && get(newInterfaceActive);
+	// Every sign-in on the new interface draws the same card: adding a profile shows
+	// this device's own code, a plain sign-in takes a code from a signed-in device.
+	const newUi = get(newInterfaceActive) && !import.meta.env.TIZEN_BUILD;
+	const newUiAdding = isAddingAccount() && newUi;
 	let AddProfile = $state<typeof import('#lib/newui/AddProfile.svelte').default | null>(null);
 	$effect(() => {
-		if (newUiAdding && !import.meta.env.TIZEN_BUILD && !AddProfile) {
+		if (newUi && !import.meta.env.TIZEN_BUILD && !AddProfile) {
 			void import('#lib/newui/AddProfile.svelte').then((module) => (AddProfile = module.default));
 		}
 	});
@@ -218,11 +221,16 @@
 	}
 </script>
 
-{#if isLoading}
-	<PageLoading />
-{:else if newUiAdding}
+{#if newUi}
 	{#if AddProfile}
 		<AddProfile
+			title={addingAccount ? $_('newUi.addProfile') : $_('newUi.signIn')}
+			loading={isLoading}
+			codeMode={showsOwnCode ? 'display' : 'receive'}
+			getCaptcha={getQuickConnectCaptcha}
+			oncaptchaused={() => void solveCaptchaChallenge()}
+			captchaFailed={captchaState === 'error' && !captchaDisabled}
+			onretryCaptcha={() => void solveCaptchaChallenge()}
 			tab={quickConnectMode ? 'code' : 'password'}
 			codeAvailable={!!isOwnBackend()?.quickConnect}
 			ontab={(tab) => {
@@ -258,6 +266,8 @@
 			onconnected={onQuickConnected}
 		/>
 	{/if}
+{:else if isLoading}
+	<PageLoading />
 {:else}
 	<nav class="center-align">
 		<article class="padding left-align login-card">

@@ -24,6 +24,7 @@
 	import { addOrUpdateKeyValue } from '#lib/api/backend/keyvalue';
 	import { isMaterialiousAccountActive } from '#lib/backend';
 	import type { InvidiousLoginError } from '@materialious/shared/invidious';
+	import { newInterfaceActive } from '#lib/newui/state';
 
 	let username = $state('');
 	let password = $state('');
@@ -100,6 +101,18 @@
 		}
 	}
 
+	// The new interface draws the same sign-in as a stock card; it loads on demand.
+	let InvidiousLogin = $state<typeof import('#lib/newui/InvidiousLogin.svelte').default | null>(
+		null
+	);
+	$effect(() => {
+		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !InvidiousLogin) {
+			void import('#lib/newui/InvidiousLogin.svelte').then(
+				(module) => (InvidiousLogin = module.default)
+			);
+		}
+	});
+
 	async function tokenLogin() {
 		if (pending || !tokenSupported || !$invidiousInstanceStore) return;
 		pending = true;
@@ -114,7 +127,24 @@
 	}
 </script>
 
-{#if pending}
+{#if $newInterfaceActive && !import.meta.env.TIZEN_BUILD}
+	{#if InvidiousLogin}
+		<InvidiousLogin
+			{method}
+			{tokenSupported}
+			{passwordSupported}
+			onmethod={selectMethod}
+			instance={$invidiousInstanceStore}
+			bind:username
+			bind:password
+			{loginError}
+			{pending}
+			oncancel={cancel}
+			ontoken={tokenLogin}
+			onsubmit={passwordLogin}
+		/>
+	{/if}
+{:else if pending}
 	<PageLoading />
 {:else}
 	<nav class="center-align">

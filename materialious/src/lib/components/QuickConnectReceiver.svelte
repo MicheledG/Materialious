@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
 	import { PinInput } from 'melt/builders';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, type Snippet } from 'svelte';
 	import { backendFetch } from '#lib/api/backend/request';
 	import { isOwnBackend } from '#lib/shared/index';
 	import { solveChallenge } from 'altcha-lib';
@@ -26,13 +26,24 @@
 		captchaPayload?: CaptchaPayload | null;
 		getCaptcha?: () => Promise<{ verified: boolean; payload: CaptchaPayload | null }>;
 		onCaptchaUsed?: () => void;
+		/** Draws the code entry instead of the default markup; the pairing logic stays here. */
+		view?: Snippet<
+			[
+				{
+					phase: 'entering' | 'connecting' | 'waiting' | 'success' | 'error';
+					errorMessage: string;
+					submit: (code: string) => void;
+				}
+			]
+		>;
 	}
 
 	let {
 		onConnected = () => {},
 		captchaPayload: providedCaptcha = null,
 		getCaptcha,
-		onCaptchaUsed = () => {}
+		onCaptchaUsed = () => {},
+		view
 	}: Props = $props();
 
 	const captchaDisabled = $derived(!!isOwnBackend()?.captchaDisabled);
@@ -238,57 +249,65 @@
 	});
 </script>
 
-<div class="space"></div>
+{#if view}
+	{@render view({
+		phase,
+		errorMessage,
+		submit: (enteredCode) => void submit(normalizeQuickConnectCode(enteredCode))
+	})}
+{:else}
+	<div class="space"></div>
 
-<div class="center-align">
-	{#if phase === 'entering' || phase === 'error'}
-		<div class="pin-container">
-			{#if isAndroidTv()}
-				<input
-					bind:this={tvInputEl}
-					class="tv-code-input"
-					type="text"
-					inputmode="text"
-					autocomplete="off"
-					autocapitalize="characters"
-					spellcheck="false"
-					maxlength="8"
-					readonly
-					placeholder={$_('quickConnect.tvPlaceholder')}
-					onkeydown={onTvKeydown}
-					oninput={onTvInput}
-					onclick={onTvClick}
-					onblur={lockTvInput}
-				/>
-			{:else}
-				<div {...pinInput.root} class="pin-input">
-					{#each pinInput.inputs as input, index (index)}
-						<input {...input} />
-					{/each}
-				</div>
-			{/if}
+	<div class="center-align">
+		{#if phase === 'entering' || phase === 'error'}
+			<div class="pin-container">
+				{#if isAndroidTv()}
+					<input
+						bind:this={tvInputEl}
+						class="tv-code-input"
+						type="text"
+						inputmode="text"
+						autocomplete="off"
+						autocapitalize="characters"
+						spellcheck="false"
+						maxlength="8"
+						readonly
+						placeholder={$_('quickConnect.tvPlaceholder')}
+						onkeydown={onTvKeydown}
+						oninput={onTvInput}
+						onclick={onTvClick}
+						onblur={lockTvInput}
+					/>
+				{:else}
+					<div {...pinInput.root} class="pin-input">
+						{#each pinInput.inputs as input, index (index)}
+							<input {...input} />
+						{/each}
+					</div>
+				{/if}
 
-			{#if phase === 'error'}
-				<p class="error-text">{errorMessage}</p>
-			{/if}
-		</div>
-	{:else if phase === 'connecting'}
-		<div class="status">
-			<progress class="circle indeterminate small"></progress>
-			<span>{$_('quickConnect.connecting')}</span>
-		</div>
-	{:else if phase === 'waiting'}
-		<div class="status">
-			<progress class="circle indeterminate small"></progress>
-			<span>{$_('quickConnect.waiting')}</span>
-		</div>
-	{:else if phase === 'success'}
-		<div class="status">
-			<i class="primary-text">check_circle</i>
-			<span>{$_('quickConnect.success')}</span>
-		</div>
-	{/if}
-</div>
+				{#if phase === 'error'}
+					<p class="error-text">{errorMessage}</p>
+				{/if}
+			</div>
+		{:else if phase === 'connecting'}
+			<div class="status">
+				<progress class="circle indeterminate small"></progress>
+				<span>{$_('quickConnect.connecting')}</span>
+			</div>
+		{:else if phase === 'waiting'}
+			<div class="status">
+				<progress class="circle indeterminate small"></progress>
+				<span>{$_('quickConnect.waiting')}</span>
+			</div>
+		{:else if phase === 'success'}
+			<div class="status">
+				<i class="primary-text">check_circle</i>
+				<span>{$_('quickConnect.success')}</span>
+			</div>
+		{/if}
+	</div>
+{/if}
 
 <style>
 	.pin-container {
