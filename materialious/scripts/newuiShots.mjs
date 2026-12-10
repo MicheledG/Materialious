@@ -7,7 +7,7 @@
 // `playwright-core` resolvable from NODE_PATH or this directory. The chromium binary
 // is read from PLAYWRIGHT_CHROMIUM or the playwright cache.
 import { createRequire } from 'node:module';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -33,6 +33,7 @@ const MOCK = 'http://mock.invidious';
 const VIEWPORTS = {
 	phone: { width: 412, height: 915 },
 	w1280: { width: 1280, height: 800 },
+	w1440: { width: 1440, height: 900 },
 	w1600: { width: 1600, height: 900 }
 };
 
@@ -176,7 +177,11 @@ function videoPage(id) {
 		description:
 			'Step by step, with every ingredient listed.\n\n0:00 Intro\n1:10 Soffritto\n4:30 Rice\n\nMusic: Studio Library.',
 		descriptionHtml:
-			'Step by step, with every ingredient listed.<br><br>0:00 Intro<br>1:10 Soffritto<br>4:30 Rice<br><br>Music: Studio Library.',
+			'Step by step, with every ingredient listed.<br>\n' +
+			'<a href="#" data-onclick="jump_to_time" data-jump-time="0">0:00</a> Intro\n' +
+			'<a href="#" data-onclick="jump_to_time" data-jump-time="25">0:25</a> Soffritto and toasting the rice\n' +
+			'<a href="#" data-onclick="jump_to_time" data-jump-time="60">1:00</a> Stock, patience, resting\n' +
+			'Music: Studio Library.',
 		keywords: ['cooking', 'risotto'],
 		likeCount: 52000,
 		dislikeCount: 0,
@@ -190,20 +195,31 @@ function videoPage(id) {
 		genreUrl: '',
 		adaptiveFormats: [],
 		formatStreams: [],
-		captions: [],
+		captions: [
+			{
+				label: 'English (auto-generated)',
+				language_code: 'en',
+				url: `/api/v1/captions/${id}?label=English+%28auto-generated%29`
+			},
+			{ label: 'Italian', language_code: 'it', url: `/api/v1/captions/${id}?label=Italian` }
+		],
 		storyboards: [],
-		recommendedVideos: videos(14, 3).map(
-			({
-				type,
-				videoId,
-				title,
-				videoThumbnails,
-				author,
-				authorId,
-				lengthSeconds,
-				viewCountText,
-				viewCount
-			}) => ({
+		recommendedVideos: videos(34, 3).map(
+			(
+				{
+					type,
+					videoId,
+					title,
+					videoThumbnails,
+					author,
+					authorId,
+					lengthSeconds,
+					viewCountText,
+					viewCount
+				},
+				index
+			) => ({
+				publishedText: ['3 days ago', '2 weeks ago', '5 months ago', '1 year ago'][index % 4],
 				type,
 				videoId,
 				title,
@@ -366,6 +382,13 @@ async function mockApi(page, unmatched) {
 				body: avatarSvg(p.split('/')[2])
 			});
 		}
+		if (/\/api\/v1\/captions\//.test(p)) {
+			return route.fulfill({
+				contentType: 'text/vtt',
+				headers: { 'access-control-allow-origin': '*' },
+				body: 'WEBVTT\n\n00:00:00.000 --> 00:10:00.000\nSo today we are going to make\na really simple risotto\n'
+			});
+		}
 		const api = p.replace(/^\/api\/v1\//, '');
 		if (api === 'popular') return json(route, videos(24));
 		if (api === 'auth/feed') {
@@ -438,6 +461,14 @@ async function mockApi(page, unmatched) {
 
 // ---------------------------------------------------------------- scenarios
 
+// Moves the mouse over the player (its error overlay would fail an actionability hover).
+async function hoverPlayer(page) {
+	const box = await page.locator('video').first().boundingBox();
+	if (box) {
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.move(box.x + box.width / 2 + 5, box.y + box.height / 2 + 5);
+	}
+}
 const T = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function waitPage(page, extra = 600) {
@@ -533,6 +564,60 @@ const SCENARIOS = {
 			await T(400);
 		}
 	},
+	'watch-captions-dialog': {
+		url: '/watch/vid00000000',
+		settle: 3000,
+		after: async (page) => {
+			await hoverPlayer(page);
+			await T(400);
+			await page.getByRole('button', { name: /subtitles/i }).evaluate((el) => el.click());
+			await T(300);
+			await page
+				.locator('#cc-menu li')
+				.first()
+				.evaluate((el) => el.click());
+			await T(700);
+		}
+	},
+	'watch-chapters': {
+		url: '/watch/vid00000000',
+		settle: 3000,
+		after: async (page) => {
+			await hoverPlayer(page);
+			await T(400);
+			await page
+				.getByRole('button', { name: 'Chapters' })
+				.first()
+				.evaluate((el) => {
+					el.focus();
+					el.click();
+				});
+			await T(500);
+		}
+	},
+	'watch-related': {
+		url: '/watch/vid00000000',
+		settle: 2500,
+		after: async (page) => {
+			await page.getByRole('button', { name: 'Show more' }).scrollIntoViewIfNeeded();
+			await T(400);
+		}
+	},
+	'watch-related-more': {
+		url: '/watch/vid00000000',
+		settle: 2500,
+		after: async (page) => {
+			const more = page.getByRole('button', { name: 'Show more' });
+			await more.scrollIntoViewIfNeeded();
+			await more.click();
+			await T(500);
+			await page.evaluate(() => {
+				const target = [...document.querySelectorAll('a[href^="/watch/vid"]')].at(24);
+				target?.scrollIntoView({ block: 'center' });
+			});
+			await T(400);
+		}
+	},
 	bulk: {
 		url: '/subscriptions',
 		after: async (page) => {
@@ -550,6 +635,52 @@ const SCENARIOS = {
 				await T(300);
 			}
 		}
+	}
+};
+
+// Vite only serves src/ and .svelte-kit/ to the page: the harness is copied into the latter.
+mkdirSync(new URL('../.svelte-kit/shots', import.meta.url), { recursive: true });
+copyFileSync(
+	new URL('./shots/captionHarness.ts', import.meta.url),
+	new URL('../.svelte-kit/shots/captionHarness.ts', import.meta.url)
+);
+// Rolling captions: the real ClosedCaptions over a stand-in video, one frame per time.
+const ASR_FIXTURE = readFileSync(
+	new URL('../test/fixtures/asr-en.json3.json', import.meta.url),
+	'utf8'
+);
+for (const [index, time] of [4.0, 6.2, 9.0, 14.5, 36.0].entries()) {
+	SCENARIOS[`captions-roll-${index + 1}`] = {
+		url: '/playlists',
+		settle: 600,
+		after: async (page) => {
+			await page.route(/timedtext/, (route) =>
+				route.fulfill({
+					contentType: 'application/json',
+					headers: { 'access-control-allow-origin': '*' },
+					body: ASR_FIXTURE
+				})
+			);
+			await page.evaluate(async (t) => {
+				const harness = await import('/.svelte-kit/shots/captionHarness.ts');
+				await harness.show({ time: t, controls: t > 30 });
+			}, time);
+			await T(200);
+		}
+	};
+}
+SCENARIOS['captions-roll-fullscreen'] = {
+	...SCENARIOS['captions-roll-2'],
+	after: async (page) => {
+		await SCENARIOS['captions-roll-2'].after(page);
+		await page.evaluate(() => document.getElementById('caption-shell')?.requestFullscreen());
+		await T(700);
+		console.log(
+			'fullscreen',
+			await page.evaluate(() => !!document.fullscreenElement),
+			'roll rows',
+			await page.evaluate(() => document.querySelectorAll('#captions-roll .roll-line').length)
+		);
 	}
 };
 
@@ -695,7 +826,7 @@ SCENARIOS['old-settings'] = {
 		await T(900);
 	}
 };
-for (const tab of ['profiles', 'account', 'about']) {
+for (const tab of ['profiles', 'account', 'about', 'player']) {
 	SCENARIOS[`old-settings-${tab}`] = {
 		...SCENARIOS['old-settings'],
 		after: async (page) => {
@@ -1090,6 +1221,8 @@ async function main() {
 							problems.push(`${response.status()} ${response.url().slice(0, 90)}`);
 					});
 					page.on('console', (message) => {
+						if (args.verbose !== undefined)
+							console.log('  [page]', message.type(), message.text().slice(0, 300));
 						if (message.type() === 'error')
 							problems.push(`console ${message.text().slice(0, 160)}`);
 					});
