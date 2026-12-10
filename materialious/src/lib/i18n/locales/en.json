@@ -273,9 +273,9 @@
 	},
 	"quickConnect": {
 		"title": "Quick connect",
-		"tvCodePlaceholder": "Code shown on the TV",
+		"deviceCodePlaceholder": "Code shown on the other device",
 		"tvConnect": "Connect",
-		"tvUnknownCode": "No TV is waiting for that code.",
+		"deviceUnknownCode": "No device is waiting for that code.",
 		"useQuickConnect": "Use quick connect",
 		"connecting": "Connecting…",
 		"waiting": "Waiting for the other device to send sign-in details…",

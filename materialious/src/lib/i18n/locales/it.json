@@ -121,5 +121,29 @@
 				"installAutomatically": "Installa gli aggiornamenti automaticamente"
 			}
 		}
+	},
+	"quickConnect": {
+		"title": "Quick connect",
+		"deviceCodePlaceholder": "Codice mostrato sull'altro dispositivo",
+		"tvConnect": "Collega",
+		"deviceUnknownCode": "Nessun dispositivo è in attesa di questo codice.",
+		"useQuickConnect": "Usa Quick connect",
+		"connecting": "Connessione…",
+		"waiting": "In attesa che l'altro dispositivo invii i dati di accesso…",
+		"success": "Accesso eseguito!",
+		"invalidCode": "Il codice non è valido. Controllalo e riprova.",
+		"alreadyUsed": "Questo codice è già stato usato.",
+		"expired": "Il codice è scaduto. Chiedine uno nuovo.",
+		"tvPlaceholder": "Premi OK, poi inserisci il codice",
+		"senderTitle": "Quick connect",
+		"generate": "Mostra codice",
+		"generateFailed": "Impossibile creare un codice. Riprova.",
+		"waitingForDevice": "In attesa che un dispositivo inserisca questo codice…",
+		"deviceConnected": "Un dispositivo si è collegato. Inviare i dati di accesso?",
+		"send": "Invia i dati di accesso",
+		"sendFailed": "Impossibile inviare i dati di accesso. Riprova.",
+		"sent": "Dati di accesso inviati.",
+		"expiresIn": "Scade tra {{seconds}} secondi",
+		"done": "Fatto"
 	}
 }

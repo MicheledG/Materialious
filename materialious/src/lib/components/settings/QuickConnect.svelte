@@ -178,15 +178,15 @@
 				spellcheck="false"
 				oninput={() => (tvStatus = 'idle')}
 			/>
-			<label for="quick-connect-tv-code">{$_('quickConnect.tvCodePlaceholder')}</label>
+			<label for="quick-connect-tv-code">{$_('quickConnect.deviceCodePlaceholder')}</label>
 		</div>
 		<button type="submit" class="secondary" disabled={tvStatus === 'sending'}>
-			<i>tv</i>
+			<i>link</i>
 			<span>{$_('quickConnect.tvConnect')}</span>
 		</button>
 	</form>
 	{#if tvStatus === 'unknown'}
-		<p class="error-text small-text">{$_('quickConnect.tvUnknownCode')}</p>
+		<p class="error-text small-text">{$_('quickConnect.deviceUnknownCode')}</p>
 	{:else if tvStatus === 'failed'}
 		<p class="error-text small-text">{$_('quickConnect.sendFailed')}</p>
 	{/if}

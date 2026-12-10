@@ -3,7 +3,7 @@
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
 	import Send from '@lucide/svelte/icons/send';
-	import Tv from '@lucide/svelte/icons/tv';
+	import Link from '@lucide/svelte/icons/link';
 	import { _ } from '#lib/i18n/index';
 	import {
 		cancelQuickConnectSession,
@@ -175,7 +175,7 @@
 			<form class="flex flex-col gap-2" onsubmit={connectTv}>
 				<Field.Field>
 					<Field.Label for="quick-connect-tv-code"
-						>{$_('quickConnect.tvCodePlaceholder')}</Field.Label
+						>{$_('quickConnect.deviceCodePlaceholder')}</Field.Label
 					>
 					<div
 						class="flex flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-9 [&>button]:max-w-full [&>button]:py-1.5 [&>button]:whitespace-normal"
@@ -192,13 +192,13 @@
 							oninput={() => (tvStatus = 'idle')}
 						/>
 						<Button type="submit" variant="outline" disabled={tvStatus === 'sending'}>
-							{#if tvStatus === 'sending'}<Spinner />{:else}<Tv />{/if}
+							{#if tvStatus === 'sending'}<Spinner />{:else}<Link />{/if}
 							{$_('quickConnect.tvConnect')}
 						</Button>
 					</div>
 				</Field.Field>
 				{#if tvStatus === 'unknown'}
-					<Field.Error>{$_('quickConnect.tvUnknownCode')}</Field.Error>
+					<Field.Error>{$_('quickConnect.deviceUnknownCode')}</Field.Error>
 				{:else if tvStatus === 'failed'}
 					<Field.Error>{$_('quickConnect.sendFailed')}</Field.Error>
 				{/if}
