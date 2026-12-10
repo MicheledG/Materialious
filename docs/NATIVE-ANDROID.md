@@ -266,3 +266,62 @@ Probe, for a manual re-run (uses live loads; budget file `~/.materialious/sabr-p
 - M3: the `n` solver (backend endpoint or embedded), then verify the proxy path for `/player` and a SABR run that stays on one egress.
 - M3: wrap `playback:sabr` in a Media3 `MediaSource` (two tracks fed from `SegmentSink`, seek via a new request at the target time) and check mid-session seek, quality switch and token refresh on a video longer than 6 hours of address validity.
 - M1: `core:network` is ready for sign-in, config and PO token; measure Argon2id 1 GiB on a low-end phone before fixing the sign-in UX.
+
+## Media3 integration and backend `n` solver (2026-12-10)
+
+### `n` challenge: `POST /api/nsig`
+
+The backend solves it, so the phone needs no JavaScript engine. `materialious/shared/src/nsig.ts` (route `src/routes/api/nsig/+server.ts`) takes `{playerId, n: string[]}` and answers `{solved: {<n>: <solved>}, signatureTimestamp}`.
+
+- It fetches `https://www.youtube.com/s/player/<id>/player_es6.vflset/en_US/base.js` (the id must be 8 hex characters, so the host and path are fixed), extracts the `n` function with YouTube.js's own `JsAnalyzer`/`JsExtractor` and `nsigMatcher` (the code the web client runs), and keeps up to three extracted scripts in memory.
+- The extracted script is YouTube's code, so it runs in a fresh `node:vm` context with a 5 s limit and no `process`. The existing download path evaluates it with `new Function`; this endpoint does not.
+- Authenticated like `/api/poToken` (a session when `requireAuth`). `n` may be empty: the answer then only carries `signatureTimestamp`, which saves the phone the 2.7 MB script download.
+- Tests (`shared/test/nsig.test.mjs`, 7): extraction and solving on a small fixture shaped like the real script, no-function error, a spinning loop is cut off and `process` is unreachable, one fetch per player id and only from youtube.com, a failed fetch is not cached, request validation, and (with `NSIG_REAL_PLAYER=<base.js>`) the real script. On the saved real script the endpoint's value equals the node crutch's.
+- **Needs a server deploy** (not done). Until then the debug app and the probe use a loopback stand-in with the same handler: `tools/sabr-probe/support/nsig-server.mjs`, pointed at with `MATERIALIOUS_NSIG_URL` (probe) or `-PnsigUrl=` (app build).
+- The node path stays in the probe only (`--nsig-node`).
+
+### Proxy path and egress: decided, everything through `/api/proxy`
+
+One probe run with `/player`, the SABR POSTs and the PO token all through the backend proxy, with the YouTube.js-like session (`/sw.js_data`, `/youtubei/v1/config`, signature timestamp), `n` from `/api/nsig`: `/player` OK on the first call (1 load), status 1 on all 10 answers, audio 139.8 s and video 113.6 s contiguous in a 90 s paced run, no gaps. The earlier `LOGIN_REQUIRED` came from the incomplete session, not from the proxy. Since the signed address is bound to `ip=` and the answers were 200 (a different egress is a 403), `/player`, the address, SABR and the token share the NAS egress.
+
+Decision: **the app never talks to YouTube or googlevideo directly; only to the Materialious backend.** One egress, no phone-side bot signals, and the app needs no YouTube TLS or header handling. Cost: all media bytes cross the NAS (measured bursts of 3 to 4 MB per answer, fine on the LAN, to be checked over a mobile link). The direct path stays in the probe (`--direct`) as the comparison.
+
+### Media3 design (module `app`, package `it.micheledg.materialious.app.playback`)
+
+SABR answers one request with audio and video interleaved and wants to be told what the player holds, so it does not fit a per-track byte pull. Pieces:
+
+- `SabrSession`: one thread (the pump) runs `SabrClient.step()` and files segments per track. Readers take them in order and block when empty. The pump asks for more only while less than 30 s are buffered ahead of the playhead, which the player reports every 500 ms, and stops above 64 MB queued. A seek outside what the player holds, or a quality switch, starts a new epoch: the queue is dropped, the request in flight is cut short (`SabrClient.abortRequested`), and `SabrClient.seekTo` / `switchVideo` make the next request ask from the new time (session state, cookie and initialized formats are kept, like a player's own seek). Readers of an older epoch fail with `EpochSupersededException`.
+- `SabrDataSource`: one track as a fragmented MP4 stream of unknown length: the container header once per media source, then the segments. Its positions encode a time (`time_ms << 36 | byte offset`), because segments are fetched by time.
+- `SabrMp4Extractor`: stock `FragmentedMp4Extractor` with a seek map that names those positions and the player's duration. Without it the stream is unseekable and Media3 restarts at 0 on every seek.
+- `SabrMediaSource`: audio and video as two `ProgressiveMediaSource`s in a `MergingMediaSource`. `setContinueLoadingCheckIntervalBytes(Int.MAX_VALUE)` is required: with the default 1 MiB, Media3 parks the video loader mid-segment and the merged load control never resumes it while the audio loader waits for the pump (a deadlock seen on the emulator at 10.8 s).
+- `VideoLoader`: session, `/api/nsig`, `/player` (retries only "OK without streams"), format choice (H.264 and AAC in MP4 only: the extractor is the MP4 one), `n`, PO token, reloader for server-requested reloads (not exercised live). Quality switch: `SabrSession.switchVideo` then a new source from `SabrMediaSource.create(..., generation)` resumed at the playhead.
+- PO token refresh is `PoTokenSession` from `playback:sabr` (status 2/3 handling, cooldown); the glue only supplies the minter, so refresh is covered by that module's tests, not by a Media3 run.
+
+Stock Compose only: `PlayerSurface` from `media3-ui-compose`, `OutlinedTextField`, `Button`, `Slider`, `FilterChip`. Material 3 Expressive is not applied: `MotionScheme.expressive()` is internal in the Material 3 1.4.0 the BOM resolves; it comes with 1.5 (needs compileSdk 37 and AGP 9.1).
+
+### Tests
+
+    cd android-native
+    ./gradlew :playback:sabr:test :core:network:test :app:testDebugUnitTest --max-workers=1
+    cd ../materialious/shared && npm test        # 43 tests, with NSIG_REAL_PLAYER also the real script
+
+`app` tests (13): the session against a fake googlevideo that serves real fMP4 (ffmpeg test pattern and sine, 10 s, five 2 s segments per track, in `app/src/test/resources/fixtures/fmp4`) framed as UMP and split into parts: order, readahead pause and resume, seek epoch and kept headers, repeated seek, quality switch, failure to IOException, close frees a blocked reader; the data source; and (Robolectric) the extractor with a real seek, which yields 100 more samples starting at exactly 6 s and no second header. The recorded SABR fixtures of `playback:sabr` carry cut media (33 bytes), so they cannot feed a decoder; the fMP4 fixtures are generated instead.
+
+### Emulator run (Windows AVD `medium_phone`, API 36, 2 GB, software GL)
+
+- Debug APK: `android-native/app/build/outputs/apk/debug/app-debug.apk` (41 MB). Screenshots (private artifact): `http://thinky:6768/materialious/native-sabr-emulator/`.
+- Playback through the backend proxy and `/api/nsig` stand-in: 720p H.264 and AAC played from 0:00 to 1:49 continuously, a slider seek far outside the buffer to 8:15 landed on the right scene (credits), a switch from 720p to 480p at 8:20 resumed at the same position with the lower resolution, 8:45 reached. Stream protection status 1 on every answer (about 20 SABR requests), no player error.
+- **Not a live `/player` load.** The emulator's own `/player` call answered `LOGIN_REQUIRED` once (the NAS egress had just served the probe load; four loads were already in the hourly budget), after which the run replayed the `/player` response saved by the probe's proxy load (debug builds only, `player-<id>.json` in the app files; the PO token, `n` and every SABR request were live). The in-app `/player` path therefore still needs one successful run.
+- **Sign-in on the device was not exercised**: typing the password through `adb input` breaks on shell characters, so the run used a session token. The 1 GiB Argon2id will not fit the emulator's 576 MB heap; this stays the M1 risk (Quick Connect avoids it).
+
+### Loads used in this run
+
+2 live video loads: the proxy probe (succeeded) and the emulator's own (`LOGIN_REQUIRED`). The emulator playback used none.
+
+### Next steps
+
+- Deploy the server with `/api/nsig`; drop the stand-in and the `nsigUrl` build property.
+- One in-app `/player` run when the budget allows; then compare `LOGIN_REQUIRED` rates between probe and app (they send the same requests).
+- Pump and ExoPlayer start a throwaway epoch at 0 before the first seek or the resume position; harmless but wasteful, fix by passing the start position to the sources.
+- Test a video longer than the 6 h address validity (reloader), a token refresh under Media3, and Opus/VP9 (needs a Matroska extractor wrapper).
+- Argon2id 1 GiB on real phones; Quick Connect receiving side.
