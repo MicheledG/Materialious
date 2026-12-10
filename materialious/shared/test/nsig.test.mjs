@@ -57,11 +57,14 @@ test('a failed player fetch is not cached', async () => {
 test('the request body is validated and answered', async () => {
 	const service = new NsigService({ fetch: fakeFetch([]) });
 	assert.equal((await answerNsigRequest(null, service)).status, 400);
-	assert.equal((await answerNsigRequest({ playerId: PLAYER_ID, n: [] }, service)).status, 400);
+	assert.equal((await answerNsigRequest({ playerId: PLAYER_ID, n: 'abc' }, service)).status, 400);
+	assert.equal((await answerNsigRequest({ playerId: PLAYER_ID, n: Array(17).fill('a') }, service)).status, 400);
 	assert.equal((await answerNsigRequest({ playerId: PLAYER_ID, n: ['a b'] }, service)).status, 400);
 	assert.equal((await answerNsigRequest({ playerId: 'nope', n: ['abc'] }, service)).status, 400);
 	const ok = await answerNsigRequest({ playerId: PLAYER_ID, n: ['abc'] }, service);
-	assert.deepEqual(ok, { status: 200, body: { solved: { abc: 'cba_x' } } });
+	assert.deepEqual(ok, { status: 200, body: { solved: { abc: 'cba_x' }, signatureTimestamp: 20431 } });
+	const stampOnly = await answerNsigRequest({ playerId: PLAYER_ID, n: [] }, service);
+	assert.deepEqual(stampOnly, { status: 200, body: { solved: {}, signatureTimestamp: 20431 } });
 	const down = new NsigService({ fetch: async () => new Response('', { status: 500 }) });
 	assert.equal((await answerNsigRequest({ playerId: PLAYER_ID, n: ['abc'] }, down)).status, 502);
 });

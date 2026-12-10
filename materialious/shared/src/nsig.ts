@@ -25,7 +25,7 @@ export class NsigError extends Error {
 	}
 }
 
-export type NsigScript = { output: string };
+export type NsigScript = { output: string; signatureTimestamp: number | null };
 
 export function isPlayerId(value: unknown): value is string {
 	return typeof value === 'string' && PLAYER_ID.test(value);
@@ -48,7 +48,9 @@ export function buildNsigScript(playerJs: string): NsigScript {
 		if (!built.exported.includes(NSIG_FUNCTION)) {
 			throw new Error('n function not found in the player script');
 		}
-		return { output: built.output };
+		// The timestamp the player request needs; the native client then never downloads the script.
+		const timestamp = /signatureTimestamp:(\d+)/.exec(playerJs)?.[1];
+		return { output: built.output, signatureTimestamp: timestamp ? Number(timestamp) : null };
 	} catch (cause) {
 		throw new NsigError('extract', 'Could not extract the n function', { cause });
 	}
@@ -141,22 +143,28 @@ export class NsigService {
 export const MAX_NSIG_VALUES = 16;
 const N_VALUE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export type NsigAnswer = { status: number; body: { solved: Record<string, string> } | { error: string } };
+export type NsigAnswer = { status: number; body: { solved: Record<string, string>; signatureTimestamp: number | null } | { error: string } };
 
-/** Validates a `{playerId, n: string[]}` body and answers it; no HTTP framework needed. */
+/** Validates a `{playerId, n: string[]}` body (n may be empty: only the timestamp is wanted) and answers it; no HTTP framework needed. */
 export async function answerNsigRequest(body: unknown, service: NsigService): Promise<NsigAnswer> {
 	const { playerId, n } = (body ?? {}) as { playerId?: unknown; n?: unknown };
 	if (!isPlayerId(playerId)) return { status: 400, body: { error: 'Invalid player id' } };
 	if (
 		!Array.isArray(n) ||
-		n.length === 0 ||
 		n.length > MAX_NSIG_VALUES ||
 		!n.every((value) => typeof value === 'string' && N_VALUE.test(value))
 	) {
 		return { status: 400, body: { error: 'Invalid n values' } };
 	}
 	try {
-		return { status: 200, body: { solved: await service.solve(playerId, n as string[]) } };
+		const script = await service.script(playerId);
+		return {
+			status: 200,
+			body: {
+				solved: solveWithScript(script, n as string[]),
+				signatureTimestamp: script.signatureTimestamp
+			}
+		};
 	} catch (err) {
 		const code = err instanceof NsigError ? err.code : 'evaluate';
 		console.error('Failed to solve n:', code, err instanceof Error ? err.message : String(err));
