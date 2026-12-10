@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { get } from 'svelte/store';
 	import { _ } from '#lib/i18n/index';
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import { keyCodeMap, isAndroidTv } from '#lib/utils';
 	import { materialiousBackendStore, rawMasterKeyStore } from '#lib/store';
 	import { goto } from '$app/navigation';
+	import { newInterfaceActive } from '#lib/newui/state';
+	import Lazy from '#lib/newui/Lazy.svelte';
 	import { resolve } from '$app/paths';
 	import {
 		getSettingsTabs,
@@ -13,6 +16,10 @@
 		type SettingsTab,
 		type SettingsTabCategories
 	} from '#lib/components/settings/tabs';
+
+	const loadNew = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/pages/Settings.svelte');
 
 	let tabs: SettingsTab[] = $state(updateAccountTabs(getSettingsTabs()));
 
@@ -162,7 +169,8 @@
 
 	onMount(() => {
 		if (!isAndroidTv()) {
-			void goto(resolve('/(app)'), { replace: true });
+			// The new interface shows settings as a page; the old one as a dialog.
+			if (!get(newInterfaceActive)) void goto(resolve('/(app)'), { replace: true });
 			return;
 		}
 
@@ -176,54 +184,58 @@
 	});
 </script>
 
-<div class="tv-settings grid" bind:this={settingsContainer} onkeydown={handleKeyDown}>
-	<nav class="s12 no-space small-padding">
-		<h4>{$_('layout.settings')}</h4>
-		<div class="max"></div>
-		<button
-			class="circle surface-container-highest"
-			tabindex="0"
-			onclick={() => window.history.back()}
-		>
-			<i>close</i>
-		</button>
-	</nav>
-
-	<nav
-		class="categories s12 m3 vertical small-space scroll padding"
-		role="tablist"
-		aria-orientation="vertical"
-	>
-		{#each tabs as tab (tab.id)}
+{#if $newInterfaceActive && !isAndroidTv()}
+	<Lazy load={loadNew} />
+{:else}
+	<div class="tv-settings grid" bind:this={settingsContainer} onkeydown={handleKeyDown}>
+		<nav class="s12 no-space small-padding">
+			<h4>{$_('layout.settings')}</h4>
+			<div class="max"></div>
 			<button
-				id="tv-settings-tab-{tab.id}"
-				class:active={isActive(tab.id)}
-				class:surface-container-lowest={isActive(tab.id)}
-				class:surface-container-highest={!isActive(tab.id)}
-				role="tab"
-				aria-selected={isActive(tab.id)}
+				class="circle surface-container-highest"
 				tabindex="0"
-				onclick={() => (activeTab = tab.id)}
+				onclick={() => window.history.back()}
 			>
-				<i>{tab.icon}</i>
-				<span>{getTabLabel(tab, $_)}</span>
+				<i>close</i>
 			</button>
-		{/each}
-	</nav>
+		</nav>
 
-	<section class="s12 m9 scroll padding">
-		{#each tabs as tab (tab.id)}
-			<div
-				role="tabpanel"
-				aria-labelledby="tv-settings-tab-{tab.id}"
-				hidden={!isActive(tab.id)}
-				class:lrud-ignore={!isActive(tab.id)}
-			>
-				{#if visitedTabs.includes(tab.id)}<tab.component />{/if}
-			</div>
-		{/each}
-	</section>
-</div>
+		<nav
+			class="categories s12 m3 vertical small-space scroll padding"
+			role="tablist"
+			aria-orientation="vertical"
+		>
+			{#each tabs as tab (tab.id)}
+				<button
+					id="tv-settings-tab-{tab.id}"
+					class:active={isActive(tab.id)}
+					class:surface-container-lowest={isActive(tab.id)}
+					class:surface-container-highest={!isActive(tab.id)}
+					role="tab"
+					aria-selected={isActive(tab.id)}
+					tabindex="0"
+					onclick={() => (activeTab = tab.id)}
+				>
+					<i>{tab.icon}</i>
+					<span>{getTabLabel(tab, $_)}</span>
+				</button>
+			{/each}
+		</nav>
+
+		<section class="s12 m9 scroll padding">
+			{#each tabs as tab (tab.id)}
+				<div
+					role="tabpanel"
+					aria-labelledby="tv-settings-tab-{tab.id}"
+					hidden={!isActive(tab.id)}
+					class:lrud-ignore={!isActive(tab.id)}
+				>
+					{#if visitedTabs.includes(tab.id)}<tab.component />{/if}
+				</div>
+			{/each}
+		</section>
+	</div>
+{/if}
 
 <style>
 	.tv-settings {

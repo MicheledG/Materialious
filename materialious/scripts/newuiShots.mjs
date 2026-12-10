@@ -466,6 +466,41 @@ const SCENARIOS = {
 	}
 };
 
+// Settings: the page (list on a phone, first section on a desktop) and each section.
+SCENARIOS.settings = { url: '/settings', settle: 1200 };
+for (const id of [
+	'interface',
+	'theme',
+	'player',
+	'filters',
+	'ryd',
+	'sponsorblock',
+	'dearrow',
+	'about',
+	'update',
+	'engine',
+	'binds',
+	'export',
+	'account',
+	'admin'
+])
+	SCENARIOS[`settings-${id}`] = { url: `/settings?section=${id}`, settle: 1200 };
+
+// Sign-in pages.
+SCENARIOS['login-invidious'] = { url: '/login/invidious', settle: 1000 };
+SCENARIOS['login-invidious-password'] = {
+	url: '/login/invidious',
+	settle: 1000,
+	after: async (page) => {
+		await page
+			.getByRole('tab', { name: /password|password/i })
+			.click({ timeout: 4000 })
+			.catch(() => {});
+		await T(400);
+	}
+};
+SCENARIOS['login-internal'] = { url: '/login/internal', settle: 1000 };
+
 async function seedHistory(page) {
 	await page.evaluate(
 		async ([count, mock]) => {

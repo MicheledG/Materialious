@@ -856,7 +856,7 @@
 			{@render children?.()}
 		{/await}
 
-		<Toast />
+		{#if !$newInterfaceActive}<Toast />{/if}
 	{/if}
 {/snippet}
 

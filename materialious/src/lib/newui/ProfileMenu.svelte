@@ -1,5 +1,6 @@
 <script lang="ts">
-	import ui from 'beercss';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import Check from '@lucide/svelte/icons/check';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LockIcon from '@lucide/svelte/icons/lock';
@@ -134,7 +135,7 @@
 		</DropdownMenu.Group>
 		<DropdownMenu.Separator />
 		<DropdownMenu.Group>
-			<DropdownMenu.Item onSelect={() => ui('#dialog-settings')}>
+			<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/settings'))}>
 				<Settings />{$_('newUi.settings')}
 			</DropdownMenu.Item>
 			{#if accountLoggedIn && !guestActive}
