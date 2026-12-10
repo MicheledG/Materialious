@@ -43,7 +43,6 @@
 	import { newInterfaceStore } from '#lib/newui/state';
 	import ComboBox from '../ComboBox.svelte';
 	import AllowInsecureRequests from '../AllowInsecureRequests.svelte';
-	import LogoutButton from './LogoutButton.svelte';
 
 	let invidiousInstance = $derived($invidiousInstanceStore ?? '');
 
@@ -143,7 +142,6 @@
 			</nav>
 		</form>
 		<nav class="wrap">
-			<LogoutButton class={isMobile() ? '' : 's'} />
 			{#if (isOwnBackend()?.internalAuth || $materialiousBackendStore) && $invidiousInstanceStore}
 				{#if !$invidiousAuthStore}
 					<a
@@ -170,14 +168,11 @@
 		</nav>
 		<div class="space"></div>
 	{:else}
-		<LogoutButton class={isMobile() ? '' : 's'} />
 		<div class="space"></div>
 	{/if}
 
 	<AllowInsecureRequests show={invalidInstance || invalidMaterialiousBackend} />
-{:else}
-	<LogoutButton class={isMobile() ? '' : 's'} />
-{/if}
+{:else}{/if}
 
 {#if remoteMaterialiousSupported()}
 	<div class="settings">

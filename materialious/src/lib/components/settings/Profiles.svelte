@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
-	import { addAccount, signOut, switchProfile } from '#lib/auth';
+	import { addAccount, switchProfile } from '#lib/auth';
 	import { removeSavedProfile } from '#lib/profiles/remove';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
 	import { LEGACY_PROFILE_ID } from '#lib/profiles/credentialKeys';
@@ -74,9 +74,7 @@
 	}
 </script>
 
-<h5 class="no-margin">{$_('layout.profiles.title')}</h5>
-
-<nav class="wrap profiles">
+<div class="profiles">
 	{#each rows as profile (profile.id)}
 		<div class="profile surface-container-highest" class:active={profile.id === activeId}>
 			<button
@@ -124,14 +122,7 @@
 		<i>person_add</i>
 		<span>{$_('layout.profiles.add')}</span>
 	</button>
-
-	{#if rows.length > 1}
-		<button class="surface-container-highest add-account" disabled={busy} onclick={signOut}>
-			<i>logout</i>
-			<span>{$_('layout.profiles.signOut')}</span>
-		</button>
-	{/if}
-</nav>
+</div>
 
 {#if error}
 	<p class="error-text" role="alert">{error}</p>
@@ -154,6 +145,7 @@
 
 	.identity {
 		display: flex;
+		color: var(--on-surface);
 		align-items: center;
 		gap: 0.75rem;
 		flex: 1;
@@ -161,6 +153,12 @@
 		padding: 0.5rem;
 		text-align: left;
 		background: none;
+		justify-content: flex-start;
+	}
+
+	.profile.active .identity:disabled {
+		opacity: 1;
+		cursor: default;
 	}
 
 	.avatar {
@@ -216,6 +214,9 @@
 		gap: 0.75rem;
 		padding: 0.75rem;
 		border-radius: var(--border-radius);
+		justify-content: flex-start;
+		inline-size: 100%;
+		box-sizing: border-box;
 		text-align: left;
 	}
 </style>

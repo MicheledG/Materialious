@@ -93,6 +93,11 @@ export type UpsertResult = {
 	id: string;
 	/** True when an existing profile already held the account. */
 	replaced: boolean;
+	/**
+	 * Profiles removed because they held the same account as `id`. The caller
+	 * owns what they left on the device (credentials, settings, database).
+	 */
+	dropped: string[];
 };
 
 /**
@@ -129,10 +134,26 @@ export function upsertProfile(
 
 	const existing = profiles.find((profile) => profile.id === id);
 	if (existing) {
+		// A sign-in that finishes under a reserved id can be an account saved
+		// under another one: the id in use stays, the older copy goes.
+		const copies = profiles.filter((profile) => sameAccount(profile, next));
+		if (copies.length === 0) {
+			return {
+				profiles: profiles.map((profile) => (profile.id === id ? next : profile)),
+				id,
+				replaced: false,
+				dropped: []
+			};
+		}
+
+		const merged = mergedProfile({ ...next, addedAt: existing.addedAt }, copies);
 		return {
-			profiles: profiles.map((profile) => (profile.id === id ? next : profile)),
+			profiles: profiles
+				.filter((profile) => !copies.includes(profile))
+				.map((profile) => (profile.id === id ? merged : profile)),
 			id,
-			replaced: false
+			replaced: true,
+			dropped: copies.map((copy) => copy.id)
 		};
 	}
 
@@ -140,15 +161,82 @@ export function upsertProfile(
 	if (duplicate) {
 		// Keep the saved id (credentials and per-profile data are keyed on it)
 		// and the original addedAt, which orders the list.
-		const replacement: Profile = { ...next, id: duplicate.id, addedAt: duplicate.addedAt };
+		const replacement: Profile = {
+			...next,
+			id: duplicate.id,
+			addedAt: duplicate.addedAt,
+			label: duplicate.label
+		};
 		return {
 			profiles: profiles.map((profile) => (profile.id === duplicate.id ? replacement : profile)),
 			id: duplicate.id,
-			replaced: true
+			replaced: true,
+			dropped: []
 		};
 	}
 
-	return { profiles: [...profiles, next], id, replaced: false };
+	return { profiles: [...profiles, next], id, replaced: false, dropped: [] };
+}
+
+/** The profile that stays when `copies` are folded into it: oldest position, plain label. */
+function mergedProfile(kept: Profile, copies: readonly Profile[]): Profile {
+	const addedAt = Math.min(kept.addedAt, ...copies.map((copy) => copy.addedAt));
+	const suffixed = /^(.*) \(\d+\)$/.exec(kept.label);
+	const base = suffixed?.[1];
+	const label =
+		base && (base === (kept.username ?? '') || copies.some((copy) => copy.label === base))
+			? base
+			: kept.label;
+
+	return { ...kept, addedAt, label };
+}
+
+/**
+ * Folds saved profiles that hold the same account into one. The survivor is
+ * the one in use, else the one `hasCredentials` says can still sign in, else
+ * the most recently added; the others are returned as `dropped`.
+ */
+export function mergeDuplicateProfiles(
+	profiles: readonly Profile[],
+	activeId: string | null | undefined,
+	hasCredentials: (id: string) => boolean = () => false
+): { profiles: Profile[]; dropped: string[] } {
+	const rank = (profile: Profile) =>
+		(profile.id === activeId ? 4 : 0) + (hasCredentials(profile.id) ? 2 : 0);
+
+	const dropped = new Set<string>();
+	const survivors = new Map<string, Profile>();
+
+	for (const profile of profiles) {
+		if (dropped.has(profile.id)) continue;
+
+		const copies = profiles.filter(
+			(other) => other !== profile && !dropped.has(other.id) && sameAccount(profile, other)
+		);
+		if (copies.length === 0) continue;
+
+		const group = [profile, ...copies];
+		let best = group[0];
+		for (const candidate of group) {
+			const better =
+				rank(candidate) > rank(best) ||
+				(rank(candidate) === rank(best) && candidate.addedAt > best.addedAt);
+			if (better) best = candidate;
+		}
+
+		const others = group.filter((member) => member !== best);
+		for (const other of others) dropped.add(other.id);
+		survivors.set(best.id, mergedProfile(best, others));
+	}
+
+	if (dropped.size === 0) return { profiles: [...profiles], dropped: [] };
+
+	return {
+		profiles: profiles
+			.filter((profile) => !dropped.has(profile.id))
+			.map((profile) => survivors.get(profile.id) ?? profile),
+		dropped: [...dropped]
+	};
 }
 
 export function sameAccount(a: Profile, b: Profile): boolean {
@@ -157,10 +245,15 @@ export function sameAccount(a: Profile, b: Profile): boolean {
 	if (!a.username || !b.username) return false;
 
 	const usernameMatches = a.username.toLowerCase() === b.username.toLowerCase();
-	const origin = a.kind === 'materialious' ? a.backendUrl : a.instance;
-	const otherOrigin = b.kind === 'materialious' ? b.backendUrl : b.instance;
+	const origin = normalizeOrigin(a.kind === 'materialious' ? a.backendUrl : a.instance);
+	const otherOrigin = normalizeOrigin(b.kind === 'materialious' ? b.backendUrl : b.instance);
 
 	return usernameMatches && !!origin && !!otherOrigin && origin === otherOrigin;
+}
+
+/** A server address compared without case or trailing slashes. */
+function normalizeOrigin(url: string | undefined): string {
+	return (url ?? '').trim().replace(/\/+$/, '').toLowerCase();
 }
 
 /**

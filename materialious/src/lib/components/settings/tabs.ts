@@ -17,6 +17,7 @@ import Binds from './Binds.svelte';
 import ExportImport from './ExportImport.svelte';
 import InternalAccount from './InternalAccount.svelte';
 import Admin from './Admin.svelte';
+import ProfilesTab from './ProfilesTab.svelte';
 import Update from './Update.svelte';
 import { isSelfUpdateAvailable } from '#lib/updater';
 
@@ -30,6 +31,7 @@ export type SettingsTabCategories =
 	| 'about'
 	| 'engine'
 	| 'account'
+	| 'profiles'
 	| 'admin'
 	| 'filters'
 	| 'export'
@@ -126,6 +128,24 @@ export function getSettingsTabs(): SettingsTab[] {
 			label: translated('layout.export.title'),
 			icon: 'file_export',
 			component: ExportImport
+		});
+	}
+
+	return tabs;
+}
+
+/**
+ * The saved profiles as a settings tab of the BeerCSS dialog. The new
+ * interface lists them inside its Account section, so `getSettingsTabs()`
+ * does not include it.
+ */
+export function withProfilesTab(tabs: SettingsTab[]): SettingsTab[] {
+	if (!tabs.some((tab) => tab.id === 'profiles')) {
+		tabs.splice(tabs.length - 1, 0, {
+			id: 'profiles',
+			label: translated('layout.profiles.title'),
+			icon: 'group',
+			component: ProfilesTab
 		});
 	}
 

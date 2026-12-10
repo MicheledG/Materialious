@@ -9,6 +9,7 @@ import {
 	resolveActiveProfileId,
 	sameAccount,
 	uniqueProfileLabel,
+	mergeDuplicateProfiles,
 	upsertProfile
 } from '../src/lib/profiles/registry.js';
 
@@ -240,4 +241,79 @@ test('uniqueProfileLabel suffixes a label already in use', () => {
 	const profiles = [materialious('a', 'Profile'), materialious('b', 'Profile (2)')];
 	assert.equal(uniqueProfileLabel(profiles, 'Profile'), 'Profile (3)');
 	assert.equal(uniqueProfileLabel(profiles, 'Work'), 'Work');
+});
+
+test('signing in again under a declared id drops the older copy of the account', () => {
+	// "Add account" declared 'b'; the account that signs in is already saved as 'a'.
+	const before = [
+		materialious('a', 'alice', 10),
+		{ id: 'b', label: 'Profile', kind: 'materialious', addedAt: 20 }
+	];
+	const result = upsertProfile(
+		before,
+		'b',
+		'materialious',
+		{ label: 'alice (2)', username: 'alice', backendUrl: BACKEND },
+		30
+	);
+
+	assert.equal(result.id, 'b');
+	assert.deepEqual(result.dropped, ['a']);
+	assert.deepEqual(
+		result.profiles.map((profile) => [profile.id, profile.label, profile.addedAt]),
+		[['b', 'alice', 10]]
+	);
+});
+
+test('the same server written with a trailing slash or other case is the same account', () => {
+	const result = upsertProfile(
+		[materialious('a', 'alice', 10)],
+		'b',
+		'materialious',
+		{ label: 'alice', username: 'alice', backendUrl: `${BACKEND.toUpperCase()}/` },
+		30
+	);
+
+	assert.equal(result.replaced, true);
+	assert.equal(result.profiles.length, 1);
+});
+
+test('mergeDuplicateProfiles keeps the profile in use and reports the rest', () => {
+	const duplicate = { ...materialious('p2', 'alice', 2), label: 'alice (2)' };
+	const merged = mergeDuplicateProfiles(
+		[materialious('1', 'alice', 1), duplicate, materialious('c', 'carol', 3)],
+		'p2'
+	);
+
+	assert.deepEqual(merged.dropped, ['1']);
+	assert.deepEqual(
+		merged.profiles.map((profile) => [profile.id, profile.label]),
+		[
+			['p2', 'alice'],
+			['c', 'carol']
+		]
+	);
+});
+
+test('mergeDuplicateProfiles prefers a profile that can still sign in over a newer one', () => {
+	const merged = mergeDuplicateProfiles(
+		[materialious('a', 'alice', 1), materialious('b', 'alice', 2)],
+		'c',
+		(id) => id === 'a'
+	);
+
+	assert.deepEqual(merged.dropped, ['b']);
+	assert.equal(merged.profiles[0].id, 'a');
+});
+
+test('mergeDuplicateProfiles leaves distinct accounts and a clean list alone', () => {
+	const list = [
+		materialious('a', 'alice'),
+		materialious('b', 'bob'),
+		{ id: 'c', label: 'alice', kind: 'invidious', username: 'alice', instance: BACKEND, addedAt: 1 }
+	];
+	const merged = mergeDuplicateProfiles(list, 'a');
+
+	assert.deepEqual(merged.dropped, []);
+	assert.deepEqual(merged.profiles, list);
 });

@@ -20,7 +20,7 @@
 		onclick={logout}
 	>
 		<i>logout</i>
-		<span>{$_('layout.logout')}</span>
+		<span>{$_('layout.profiles.signOut')}</span>
 	</button>
 {/if}
 

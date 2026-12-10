@@ -9,6 +9,7 @@ import {
 import { allocateProfileId, makeProfileId } from './pending.js';
 import {
 	defaultProfileLabel,
+	mergeDuplicateProfiles,
 	parseProfiles,
 	refreshProfileById,
 	removeProfileById,
@@ -89,6 +90,7 @@ export function addProfile(
 	const id = allocateProfileId(profiles, makeProfileId);
 	const result = upsertProfile(profiles, id, kind, { ...details, label }, now);
 	profilesStore.set(result.profiles);
+	forgetDroppedProfiles(result.dropped);
 
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;
 }
@@ -119,6 +121,7 @@ export function upsertActiveProfile(
 
 	const result = upsertProfile(profiles, id, kind, { ...details, label }, now);
 	profilesStore.set(result.profiles);
+	forgetDroppedProfiles(result.dropped);
 	if (result.id !== get(activeProfileIdStore)) setActiveProfile(result.id);
 
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;
@@ -134,7 +137,43 @@ export function saveProfileDetails(
 	details: ProfileDetails,
 	now = Date.now()
 ): void {
-	profilesStore.set(refreshProfileById(get(profilesStore), profileId, details, now));
+	const next = refreshProfileById(get(profilesStore), profileId, details, now);
+	const kept = new Set(next.map((profile) => profile.id));
+	const dropped = get(profilesStore)
+		.map((profile) => profile.id)
+		.filter((id) => !kept.has(id));
+	profilesStore.set(next);
+	forgetDroppedProfiles(dropped);
+}
+
+/**
+ * What a profile folded into another one left on the device: its saved
+ * credentials and its copy of the settings. Profile #1's settings are the ones
+ * a single-account install has always had, so they are kept.
+ */
+function forgetDroppedProfiles(ids: readonly string[]): void {
+	for (const id of ids) {
+		if (id === getActiveProfileId()) continue;
+		eraseProfileCredentials(id);
+		eraseProfileStorage(id);
+	}
+}
+
+/**
+ * Folds profiles that hold the same account into one, keeping the one in use
+ * or the one that can still sign in. Runs when the app loads, which also
+ * repairs a list written before sign-in learned to avoid duplicates.
+ */
+export function mergeSavedDuplicates(): void {
+	const merged = mergeDuplicateProfiles(
+		get(profilesStore),
+		getActiveProfileId(),
+		hasSavedCredentials
+	);
+	if (merged.dropped.length === 0) return;
+
+	profilesStore.set(merged.profiles);
+	forgetDroppedProfiles(merged.dropped);
 }
 
 /**
@@ -298,6 +337,7 @@ export function declareProfile(
 
 	const result = upsertProfile(profiles, profileId, kind, { ...details, label }, now);
 	profilesStore.set(result.profiles);
+	forgetDroppedProfiles(result.dropped);
 
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;
 }
@@ -313,3 +353,5 @@ export function discardPendingProfile(profileId: string): void {
 	eraseProfileStorage(profileId);
 	profilesStore.set(removeProfileById(get(profilesStore), profileId));
 }
+
+mergeSavedDuplicates();

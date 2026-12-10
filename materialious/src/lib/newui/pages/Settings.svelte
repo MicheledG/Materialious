@@ -48,7 +48,8 @@
 		binds: Keyboard,
 		export: FileDown,
 		account: User,
-		admin: ShieldCheck
+		admin: ShieldCheck,
+		profiles: User
 	};
 
 	let tabs: SettingsTab[] = $state(updateAccountTabs(getSettingsTabs()));

@@ -22,5 +22,7 @@ export const sectionViews: Record<SettingsTabCategories, Loader> = {
 	binds: () => import('./BindsSection.svelte'),
 	export: () => import('./ExportImportSection.svelte'),
 	account: () => import('./AccountSection.svelte'),
-	admin: () => import('./AdminSection.svelte')
+	admin: () => import('./AdminSection.svelte'),
+	// Listed inside Account; the section list never includes it.
+	profiles: () => import('./AccountSection.svelte')
 };

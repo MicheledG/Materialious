@@ -672,6 +672,48 @@ SCENARIOS['settings-account-profiles'] = {
 		await T(300);
 	}
 };
+const DUPLICATE_PROFILES = [
+	{ id: '1', label: 'anna', kind: 'invidious', username: 'anna', instance: MOCK, addedAt: 1 },
+	{
+		id: 'p2',
+		label: 'anna (2)',
+		kind: 'invidious',
+		username: 'anna',
+		instance: `${MOCK}/`,
+		addedAt: 2
+	},
+	{ id: 'p3', label: 'luca', kind: 'invidious', username: 'luca', instance: MOCK, addedAt: 3 }
+];
+// The old settings dialog (--oldui) over the watch page, with two saved profiles
+// that are the same account (the duplicate this scenario exists to show).
+SCENARIOS['old-settings'] = {
+	url: '/watch/vid00000000',
+	settle: 2500,
+	oldDialog: true,
+	after: async (page) => {
+		await page.evaluate(() => globalThis.ui?.('#dialog-settings'));
+		await T(900);
+	}
+};
+for (const tab of ['profiles', 'account', 'about']) {
+	SCENARIOS[`old-settings-${tab}`] = {
+		...SCENARIOS['old-settings'],
+		after: async (page) => {
+			await page.evaluate(() => globalThis.ui?.('#dialog-settings'));
+			await T(600);
+			await page
+				.locator(`#dialog-settings [id="tab-trigger-${tab}"]:visible`)
+				.first()
+				.click({ timeout: 4000 })
+				.catch(async () => {
+					await page.locator('#dialog-settings button.max').first().click();
+					await T(300);
+					await page.locator(`#tab-menu [id="tab-trigger-${tab}"]`).click();
+				});
+			await T(600);
+		}
+	};
+}
 SCENARIOS['settings-account-delete'] = {
 	...account,
 	after: async (page) => {
@@ -1102,7 +1144,7 @@ async function main() {
 						);
 					}
 					await page.addInitScript(
-						([url, serialized, adding, signedIn, authToken]) => {
+						([url, serialized, adding, signedIn, authToken, oldDialog]) => {
 							// A visit to a backend page may switch it; every page starts on Invidious.
 							localStorage.setItem('backendInUse', JSON.stringify('ivg'));
 							if (url) {
@@ -1120,6 +1162,10 @@ async function main() {
 								localStorage.removeItem('rawMasterKey');
 								localStorage.removeItem('materialiousAuthToken');
 							}
+							if (oldDialog) {
+								localStorage.setItem('profiles', oldDialog[0]);
+								localStorage.setItem('activeProfile', oldDialog[1]);
+							}
 							if (adding)
 								localStorage.setItem(
 									'pendingProfile',
@@ -1134,7 +1180,8 @@ async function main() {
 							scenario.signedIn
 								? [serialize('bW9jay1tYXN0ZXIta2V5'), serialize('mock-session')]
 								: undefined,
-							storageFor().authToken
+							storageFor().authToken,
+							scenario.oldDialog ? [serialize(DUPLICATE_PROFILES), serialize('p2')] : undefined
 						]
 					);
 					await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });

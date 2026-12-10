@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import LogoutButton from './LogoutButton.svelte';
-	import Profiles from './Profiles.svelte';
 	import { _ } from '#lib/i18n/index';
 	import { materialiousBackendStore, rawMasterKeyStore } from '#lib/store';
-	import { isMobile, keyCodeMap } from '#lib/utils';
+	import { keyCodeMap } from '#lib/utils';
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import {
 		getSettingsTabs,
 		getTabLabel,
 		updateAccountTabs,
+		withProfilesTab,
 		type SettingsTab,
 		type SettingsTabCategories
 	} from './tabs';
@@ -47,7 +46,7 @@
 
 	let mobileCategoriesButton: HTMLElement | undefined = $state();
 
-	let tabs: SettingsTab[] = $state(updateAccountTabs(getSettingsTabs()));
+	let tabs: SettingsTab[] = $state(withProfilesTab(updateAccountTabs(getSettingsTabs())));
 
 	rawMasterKeyStore.subscribe(() => {
 		tabs = updateAccountTabs(tabs);
@@ -153,11 +152,6 @@
 							<div class="space"></div>
 						{/each}
 					</div>
-					<Profiles />
-					<div class="space"></div>
-					{#if !isMobile()}
-						<LogoutButton fullWidth closeSettings />
-					{/if}
 				</div>
 			</div>
 			<div class="s12 m8 l8">
@@ -176,10 +170,24 @@
 <style>
 	#dialog-settings {
 		width: 800px;
-		height: 80vh;
-		max-height: 80vh;
+		/* BeerCSS places a centred dialog 10% from the top: take the height it leaves, symmetrically. */
+		inset-block-start: 5vh;
+		inset-block-start: 5dvh;
+		height: 90vh;
+		height: 90dvh;
+		max-height: 90vh;
+		max-height: 90dvh;
 		display: flex;
 		flex-direction: column;
+	}
+
+	/* The side sheet runs the full height of the window. */
+	#dialog-settings.right {
+		inset-block-start: 0;
+		height: 100vh;
+		height: 100dvh;
+		max-height: 100vh;
+		max-height: 100dvh;
 	}
 
 	.settings-body {
@@ -231,6 +239,7 @@
 	.categories button {
 		width: 100%;
 		box-sizing: border-box !important;
+		justify-content: flex-start;
 	}
 
 	@media screen and (max-width: 800px) {
