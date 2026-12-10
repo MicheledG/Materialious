@@ -1,17 +1,21 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import Bell from '@lucide/svelte/icons/bell';
 	import Check from '@lucide/svelte/icons/check';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import LockOpen from '@lucide/svelte/icons/lock-open';
 	import LogIn from '@lucide/svelte/icons/log-in';
+	import ListMusic from '@lucide/svelte/icons/list-music';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Settings from '@lucide/svelte/icons/settings';
+	import Users from '@lucide/svelte/icons/users';
 	import { _ } from '#lib/i18n/index';
 	import { addAccount, signOut, switchProfile } from '#lib/auth';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
+	import { Badge } from '#lib/newui/ui/badge/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 	import PinDialog from './PinDialog.svelte';
 	import ProfileAvatar from './ProfileAvatar.svelte';
@@ -32,16 +36,19 @@
 		unlockedProfiles,
 		waitSeconds
 	} from './state';
+	import { countLabel, type ShellTools } from './tools';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
 		accountLoggedIn: boolean;
 		onLogin: () => void;
+		/** Offered here on a phone, where the header has no room for them. */
+		tools?: ShellTools;
 		/** The avatar button that opens the menu. */
 		trigger: Snippet<[{ props: Record<string, unknown> }]>;
 	}
 
-	let { accountLoggedIn, onLogin, trigger }: Props = $props();
+	let { accountLoggedIn, onLogin, tools, trigger }: Props = $props();
 
 	const book = $derived<Book>({
 		profiles: $profilesStore,
@@ -134,6 +141,30 @@
 			{/if}
 		</DropdownMenu.Group>
 		<DropdownMenu.Separator />
+		{#if tools}
+			<DropdownMenu.Group>
+				<DropdownMenu.Item onSelect={tools.onQueue}>
+					<ListMusic />{$_('queue.header')}
+					{#if tools.queueCount}
+						<Badge class="ms-auto">{countLabel(tools.queueCount)}</Badge>
+					{/if}
+				</DropdownMenu.Item>
+				{#if tools.watchParty}
+					<DropdownMenu.Item onSelect={tools.watchParty.onOpen}>
+						<Users />{$_('watchParty.header')}
+					</DropdownMenu.Item>
+				{/if}
+				{#if tools.notifications}
+					<DropdownMenu.Item onSelect={tools.notifications.onOpen}>
+						<Bell />{$_('layout.notifications')}
+						{#if tools.notifications.count}
+							<Badge class="ms-auto">{countLabel(tools.notifications.count)}</Badge>
+						{/if}
+					</DropdownMenu.Item>
+				{/if}
+			</DropdownMenu.Group>
+			<DropdownMenu.Separator />
+		{/if}
 		<DropdownMenu.Group>
 			<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/settings'))}>
 				<Settings />{$_('newUi.settings')}

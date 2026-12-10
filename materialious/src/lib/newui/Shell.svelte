@@ -23,11 +23,13 @@
 	import ChannelAvatar from './ChannelAvatar.svelte';
 	import ProfileAvatar from './ProfileAvatar.svelte';
 	import ProfileMenu from './ProfileMenu.svelte';
+	import HeaderTools from './HeaderTools.svelte';
 	import ProfilePicker from './ProfilePicker.svelte';
 	import SearchDialog from './SearchDialog.svelte';
 	import { currentId, GUEST_PROFILE_ID, pickerRows, type Book } from './book';
 	import { loadSubscribedChannels, subscribedChannels } from './channels';
 	import { pickerWanted, pinsStore } from './state';
+	import type { ShellTools } from './tools';
 	import './tailwind.css';
 
 	interface Props {
@@ -39,6 +41,7 @@
 		/** The player takes the whole window: no chrome. */
 		chromeHidden?: boolean;
 		homeHref: string;
+		tools?: ShellTools;
 	}
 
 	let {
@@ -48,7 +51,8 @@
 		accountLoggedIn,
 		onLogin,
 		chromeHidden = false,
-		homeHref
+		homeHref,
+		tools
 	}: Props = $props();
 
 	let pickerOpen = $state(false);
@@ -203,8 +207,9 @@
 						/>
 					</div>
 				{/if}
-				<div class="ms-auto">
+				<div class="ms-auto flex items-center gap-1">
 					{#if !compact.current}
+						{#if tools}<HeaderTools {tools} />{/if}
 						<ProfileMenu {accountLoggedIn} {onLogin} trigger={avatarTrigger} />
 					{/if}
 				</div>
@@ -236,7 +241,7 @@
 						<span class="sr-only min-[22rem]:not-sr-only">{item.label}</span>
 					</Button>
 				{/each}
-				<ProfileMenu {accountLoggedIn} {onLogin} trigger={youTrigger} />
+				<ProfileMenu {accountLoggedIn} {onLogin} {tools} trigger={youTrigger} />
 			</div>
 		{/if}
 	</Sidebar.Inset>

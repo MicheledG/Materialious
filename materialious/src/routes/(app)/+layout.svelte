@@ -53,6 +53,8 @@
 	import WatchParty from '#lib/components/WatchParty.svelte';
 	import VideoQueue from '#lib/components/VideoQueue.svelte';
 	import { newInterfaceActive } from '#lib/newui/state';
+	import Lazy from '#lib/newui/Lazy.svelte';
+	import type { ShellTools } from '#lib/newui/tools';
 
 	let { children } = $props();
 
@@ -109,6 +111,49 @@
 	});
 	configBackendCache.subscribe(() => {
 		watchPartySupported = isOwnBackend() !== null;
+	});
+	// The new interface shows the same three panels as side sheets. This layout keeps
+	// owning their state; each sheet loads the first time it opens.
+	let queueOpen = $state(false);
+	let queueOpened = $state(false);
+	let notificationsOpen = $state(false);
+	let notificationsOpened = $state(false);
+	let watchPartyOpen = $state(page.url.searchParams.get('room') !== null);
+	const loadQueueSheet = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/QueueSheet.svelte');
+	const loadNotificationsSheet = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/NotificationsSheet.svelte');
+	const loadWatchPartySheet = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/WatchPartySheet.svelte');
+	const shellTools = $derived<ShellTools>({
+		queueCount: $videoQueueStore.length,
+		onQueue: () => {
+			queueOpened = true;
+			queueOpen = true;
+		},
+		watchParty: watchPartySupported
+			? {
+					active: showWatchParty,
+					onOpen: () => {
+						showWatchParty = true;
+						watchPartyOpen = true;
+					}
+				}
+			: undefined,
+		notifications:
+			$invidiousAuthStore && !isYTBackend()
+				? {
+						count: newNotifications.length,
+						onOpen: () => {
+							notificationsOpened = true;
+							notificationsOpen = true;
+							notificationsMarkAsRead();
+						}
+					}
+				: undefined
 	});
 	let leftNavElement: HTMLElement | undefined = $state();
 	let lastMainFocus: HTMLElement | undefined;
@@ -434,7 +479,8 @@
 	{#if Shell && ContentArea}
 		<Shell
 			content={mainContent}
-			{dialogs}
+			dialogs={newDialogs}
+			tools={shellTools}
 			{pages}
 			{accountLoggedIn}
 			onLogin={login}
@@ -753,6 +799,33 @@
 
 	{#if showVideoQueue}
 		<VideoQueue />
+	{/if}
+{/snippet}
+
+{#snippet newDialogs()}
+	{#if queueOpened}
+		<Lazy
+			load={loadQueueSheet}
+			open={queueOpen}
+			onOpenChange={(value: boolean) => (queueOpen = value)}
+		/>
+	{/if}
+	{#if notificationsOpened}
+		<Lazy
+			load={loadNotificationsSheet}
+			open={notificationsOpen}
+			onOpenChange={(value: boolean) => (notificationsOpen = value)}
+			notifications={newNotifications}
+			onclear={clearNotifications}
+		/>
+	{/if}
+	{#if showWatchParty && watchPartySupported}
+		<Lazy
+			load={loadWatchPartySheet}
+			open={watchPartyOpen}
+			onOpenChange={(value: boolean) => (watchPartyOpen = value)}
+			onLeave={() => (showWatchParty = false)}
+		/>
 	{/if}
 {/snippet}
 
