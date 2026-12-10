@@ -413,3 +413,17 @@ Branch `feat-native-app` = `feat-native-m3` + a merge of `feat-native-m1`. One i
 **Live check on the emulator (release APK, 2026-12-10).** Quick Connect sign-in (approved from the web app), live subscriptions feed, a second profile added the same way with its own feed, switch between the two without credentials, PIN on one profile (wrong PIN reports the tries left, the right one unlocks), scroll kept across tabs, opening a video shows the player with a live `/player` request, back returns to the feed. Both `/player` loads were answered with "YouTube is checking this connection" (bot check from the NAS egress, the same answer M3 saw on its emulator run), so **live playback, PiP and background audio were not verified in this build**; they were verified by M3 on a debug build replaying a saved response. Next step for whoever has load budget: one load from a phone on the household network.
 
 **For M2 (rebase).** M2 branched from M3, so it already has `feature/player` and no `app` shell. Rebase onto `feat-native-app`: new feature modules go in `settings.gradle.kts` and `app/build.gradle.kts` (one line each); screens plug into `ui/AppRoot.kt` (`TabKey` tabs, `entry<...>` for channel, playlist and so on) and `ui/Shell.kt` (`TabScreen`); the watch screen is `WatchHost` and its `below` slot is where video details and comments go; history progress goes into `PlayerEnvironment.onProgress` in `playerEnvironment()`. Expect conflicts only in `settings.gradle.kts`, `libs.versions.toml` and `app/build.gradle.kts`.
+
+## Sign-in, retry and fullscreen fixes (2026-12-10)
+
+### Password sign-in
+- Lazysodium (libsodium `crypto_pwhash`, Argon2id 1.3) with the web parameters: login hash 4 passes / 1 GiB, decryption key 2 passes / 64 MiB. The master key is opened with `secretbox_open`. Keys are derived once, kept for the two-factor step and wiped.
+- Measured on the 4-cpu, 2.5 GB emulator: 64 MiB 1.0 s, 256 MiB 2.9 s, 1 GiB 11.6 s, peak RSS 1.23 GB. 1 GiB runs. Under heavy host contention (load 12, another app running) the same sign-in took 24 s for the keys plus 140 s for the captcha proof of work, so the proof-of-work timeout is 240 s. A phone is much faster.
+- Flow: public user lookup, captcha (altcha, solved natively), `POST /api/user/login`; 401 `two_factor_required` opens the six-digit prompt, 404 means wrong credentials, 400 means captcha refused.
+- The sign-in screen has a stock segmented Code/Password switch, only when both methods exist. The quick-connect code is one monospace line with a Share action (code only: the web has no approval URL that prefills it). The web copy says "another device" (branch `fix-qc-copy`).
+
+### Player
+- Load retry: up to 3 tries with 1.5 s and 4 s backoff, each retry with a fresh PO token and new visitor data, progress shown, position kept.
+- Playback errors: network errors resume after 1/2/4 s; a dead SABR session or repeated failure reloads, at most once per 120 s. A default-network callback evicts the connection pool and cancels in-flight proxy calls on a network change.
+- Portrait: 16:9 video on top, details slot below. Landscape or the fullscreen button gives immersive fullscreen with fit; pinch toggles fill. Back or rotation exits (`FullscreenPolicy`).
+- Emulator check: wifi off and data on mid-playback keeps buffering with no player error, and a seek afterwards works.
