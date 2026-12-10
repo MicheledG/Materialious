@@ -293,3 +293,21 @@ test('fixture: a whole automatic track rolls in two rows of at most 40 character
 	assert.equal(mid.length, 2);
 	assert.ok(mid[1].text.endsWith(words[12].text));
 });
+
+test('recorded YouTube track: word offsets, rolling rows at the times seen live', () => {
+	const source = readFileSync(
+		new URL('./fixtures/asr-en-real.json3.json', import.meta.url),
+		'utf8'
+	);
+	const { words, wordTimed } = parseJson3(source);
+	assert.equal(wordTimed, true);
+	assert.ok(words.length > 40);
+	const lines = buildLines(words, { maxChars: 42 });
+	for (let t = 0; t < 45; t += 0.2) {
+		const rows = rollAt(lines, t);
+		assert.ok(rows.length <= 2);
+		for (const row of rows) assert.ok(row.text.length <= 42, `row length at ${t}`);
+	}
+	const at10 = rollAt(lines, 10.2).map((row) => row.text);
+	assert.ok(at10.join(' ').includes('this program is brought to you by'));
+});
