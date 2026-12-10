@@ -159,7 +159,7 @@
 	"loginRequired": "Login required",
 	"player": {
 		"captionRules": "Caption rules",
-		"captionRuleAny": "Any language",
+		"captionRuleAny": "Any",
 		"captionRuleOff": "Off",
 		"captionRuleUploaded": "Uploaded",
 		"captionRuleAuto": "Automatic",

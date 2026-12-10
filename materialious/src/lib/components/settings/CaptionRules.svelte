@@ -25,7 +25,7 @@
 	<h6 class="small">{$_('player.captionRules')}</h6>
 	{#each rules.rules as rule, index (index)}
 		<div class="caption-rule">
-			<div class="field border">
+			<div class="field suffix border">
 				<select
 					aria-label={$_('player.captionRuleSpoken')}
 					value={rule.match}
@@ -37,8 +37,9 @@
 						<option value={language.code}>{language.name}</option>
 					{/each}
 				</select>
+				<i aria-hidden="true">arrow_drop_down</i>
 			</div>
-			<div class="field border">
+			<div class="field suffix border">
 				<select
 					aria-label={$_('player.captionRuleAction')}
 					value={rule.action}
@@ -51,9 +52,10 @@
 						<option value={action}>{actionLabel[action]}</option>
 					{/each}
 				</select>
+				<i aria-hidden="true">arrow_drop_down</i>
 			</div>
 			{#if rule.action !== 'off'}
-				<div class="field border">
+				<div class="field suffix border">
 					<select
 						aria-label={$_('player.captionRuleLanguage')}
 						value={rule.lang}
@@ -64,6 +66,7 @@
 							<option value={language.code}>{language.name}</option>
 						{/each}
 					</select>
+					<i aria-hidden="true">arrow_drop_down</i>
 				</div>
 			{/if}
 			<nav class="no-wrap no-padding">
@@ -100,24 +103,16 @@
 	}
 	.caption-rule {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
-		align-items: center;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+		align-items: start;
 		width: 100%;
 		margin-bottom: 0.25rem;
 	}
 	.caption-rule > :global(.field) {
-		margin: 0 0.5rem 0 0;
+		margin: 0 0.5rem 0.5rem 0 !important;
 	}
 	.caption-rule > nav {
-		grid-column: 4;
-	}
-	@media (max-width: 600px) {
-		.caption-rule {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-		}
-		.caption-rule > nav {
-			grid-column: 3;
-			grid-row: 1;
-		}
+		grid-column: 3;
+		grid-row: 1;
 	}
 </style>
