@@ -9,7 +9,7 @@
 	let { channel, horizontal = false }: { channel: Channel; horizontal?: boolean } = $props();
 </script>
 
-<a href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })} class="block h-full min-w-0">
+<a href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })} class="block h-full min-w-0 rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none">
 	<Card.Root
 		class={[
 			'h-full items-center py-6 text-center',

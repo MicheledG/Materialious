@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { queueGetWatchHistory } from '#lib/api/historyPool';
+	import { authTokenStore } from '#lib/store';
 	import { resolveWatchHref } from '#lib/paths';
 	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
 	import { cleanNumber, videoLength } from '#lib/numbers';
@@ -53,17 +55,31 @@
 		'description' in video && typeof video.description === 'string' ? video.description : ''
 	);
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
-	const watched = $derived(
-		'progress' in video && video.lengthSeconds
-			? Math.min(100, Math.round((video.progress / video.lengthSeconds) * 100))
-			: 0
-	);
+	// Where this video was left, from the watch history (feed items carry none).
+	let savedProgress = $state(0);
+	$effect(() => {
+		const id = video.videoId;
+		void $authTokenStore;
+		let current = true;
+		savedProgress = 0;
+		queueGetWatchHistory(id).then((entry) => {
+			if (current) savedProgress = entry?.progress ?? 0;
+		});
+		return () => {
+			current = false;
+		};
+	});
+	const watched = $derived.by(() => {
+		const length = 'lengthSeconds' in video ? video.lengthSeconds : 0;
+		const seconds = 'progress' in video ? video.progress : savedProgress;
+		return length && seconds > 0 ? Math.min(100, Math.round((seconds / length) * 100)) : 0;
+	});
 </script>
 
 <div class="relative h-full min-w-0">
 	<a
 		{href}
-		class="block h-full"
+		class="block h-full rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none"
 		onclick={(event) => {
 			if (!selecting) return;
 			event.preventDefault();

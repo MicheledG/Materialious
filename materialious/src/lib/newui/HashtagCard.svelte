@@ -8,7 +8,7 @@
 	let { hashtag }: { hashtag: HashTag } = $props();
 </script>
 
-<a href={resolvePath(hashtag.url)} class="block h-full min-w-0">
+<a href={resolvePath(hashtag.url)} class="block h-full min-w-0 rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none">
 	<Card.Root class="h-full">
 		<Card.Header class="gap-1">
 			<Card.Title class="truncate">{hashtag.title}</Card.Title>

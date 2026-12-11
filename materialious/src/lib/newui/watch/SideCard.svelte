@@ -31,7 +31,7 @@
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
 </script>
 
-<a {href} class="block min-w-0" id={video.videoId}>
+<a {href} class="block min-w-0 rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none" id={video.videoId}>
 	<Card.Root class={['flex-row gap-0 py-0', current && 'ring-primary ring-2']}>
 		<div class="relative aspect-video w-2/5 shrink-0">
 			{#await imageHandleCors(cover) then source}

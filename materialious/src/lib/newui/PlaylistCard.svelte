@@ -18,7 +18,7 @@
 
 <a
 	href={resolve('/(app)/playlist/[slug]', { slug: playlist.playlistId })}
-	class="block h-full min-w-0"
+	class="block h-full min-w-0 rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none"
 >
 	<Card.Root class={['h-full gap-0 overflow-hidden py-0', horizontal && 'sm:flex-row']}>
 		<div class={['bg-muted relative aspect-video w-full', horizontal && 'sm:w-72 sm:shrink-0']}>

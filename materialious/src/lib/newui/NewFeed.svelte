@@ -34,7 +34,7 @@
 		<div class="flex gap-4 overflow-x-auto p-1 md:hidden">
 			{#each $subscribedChannels as channel (channel.authorId)}
 				<a
-					class="flex w-16 shrink-0 flex-col items-center gap-1"
+					class="flex w-16 shrink-0 flex-col items-center gap-1 rounded-md focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none"
 					href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
 				>
 					<ChannelAvatar
