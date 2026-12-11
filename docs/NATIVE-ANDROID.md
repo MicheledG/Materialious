@@ -434,3 +434,21 @@ Branch `feat-native-m2b` = `feat-native-app` + a merge of `feat-native-m2` (the 
 **Tests.** `./gradlew :core:network:test :core:data:test :core:ui:testDebugUnitTest :feature:search:testDebugUnitTest :feature:channel:testDebugUnitTest :feature:history:testDebugUnitTest :feature:watch:testDebugUnitTest :feature:playlists:testDebugUnitTest :app:testDebugUnitTest --max-workers=2`, all green. View model tests run on the fixtures with fake APIs. Shots: `recordRoborazziDebug` per module writes `shots/` (phone and tablet, light, dark, font 1.3 and 2.0); the contact sheets are in each module's `build/sheets/`.
 
 **Open.** The feed still has its own list client in `core/network` (`InvidiousClient`) next to `core/data`; merging them is a refactor. History resume position is not applied when reopening a video. Replies of a comment are counted, not expanded.
+
+## M4: settings (2026-12-11)
+
+`feature/settings` is reached from the avatar menu (Settings). Pages: Account (profiles, switch, add, sign out, PIN set/change/remove), Playback, Captions, Appearance, Content, About (version, licences, copy diagnostics). Phones show the page list then one page; windows of 720 dp or more keep the list on the left.
+
+### Storage
+- Values the web also syncs use the same keyValue keys and text forms and travel through `POST /api/user/keyValue/<key>` sealed with the master key (`SyncedSettings.encrypt`): `defaultQuality`, `autoplayNextByDefault`, `defaultPlaybackSpeed`, `savePlaybackPosition`, `captionRules`, `subtitleSettings` (size and background merged into the object the web wrote, other fields kept), `sponsorBlock`, `sponsorBlockDisplayToast`, `deArrowEnabled`, `deArrowTitlesOnly`, `darkMode` (written when Light or Dark is picked). They are cached in the per-profile Room `setting` table and written there first; a failed push keeps the local value, like the web. Refresh now reads all keys with `GET /api/user/keyValue` and falls back to per-key reads on 404/405.
+- Device-only values (theme choice incl. System, dynamic colour, start tab, background play, picture in picture) live in a Preferences DataStore per profile (`files/local-settings/<id>.preferences_pb`, deleted with the profile).
+- `captionRules` is the web shape `{"v":1,"rules":[{match,action,lang}]}` (docs/CAPTIONS.md in the web repo). The native player used to read a different shape, so web rules were ignored; `CaptionRules.fromJson/toJson` now map to the web shape through `CaptionRulesDocument` (core:network), and the default no longer machine-translates, as on the web.
+
+### Applied today
+Theme and dynamic colour (live), start tab, default quality, caption rules, resume from history and recording of progress (`savePlaybackPosition`; Watch.kt waits up to 2.5 s for the history entry).
+
+### Stored but not yet applied (needs a player change)
+Default speed, autoplay next, caption size and background (`subtitleSettings`), background play, picture in picture toggle, SponsorBlock and DeArrow. `PlayerEnvironment` has no knob for them.
+
+### Tests
+Unit: `CaptionRulesDocumentTest` (web vectors, encrypted round trip, keyValue routes), `SettingsStoreTest` (save, sealed push, batch refresh, per-profile isolation), `SettingsMappingTest` via the store test, `ResumeTest`. Compose: `SettingsScreensTest`. Roborazzi: `phone-settings-*` and `tablet-settings-*` in `feature/settings/shots`, four looks each (light, dark, font 1.3, font 2.0). Dialogs with a text field cannot be driven in Robolectric (the cursor blink never idles), so the PIN and rule dialogs are covered by pure checks and the add/delete paths.
