@@ -96,6 +96,13 @@ export default defineConfig({
 						}
 					],
 					display: 'standalone',
+					// Lets the installed app take a link from the system share sheet;
+					// /share finds the YouTube link and opens its page.
+					share_target: {
+						action: '/share',
+						method: 'GET',
+						params: { title: 'title', text: 'text', url: 'url' }
+					},
 					name: 'Materialious',
 					short_name: 'Materialious'
 				}
