@@ -23,6 +23,7 @@
 export const CORS_ROUTE_PREFIXES = [
 	'/api/proxy',
 	'/api/poToken',
+	'/api/plainPlayer',
 	'/api/config',
 	'/api/captcha',
 	'/api/user'

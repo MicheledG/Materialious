@@ -130,6 +130,8 @@ export interface VideoPlay extends Video {
 	ytjs?: Ytjs;
 	fallbackPatch?: FallbackPatches;
 	playbackUnavailable?: true;
+	/** Set when the video plays over plain streams (docs/PLAYBACK-CLIENTS.md) instead of SABR. */
+	plain?: { client: string };
 }
 
 export interface StoryBoard {

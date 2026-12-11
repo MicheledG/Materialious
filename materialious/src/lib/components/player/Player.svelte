@@ -71,6 +71,7 @@
 	} from '#lib/player/shortcuts';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
+	import { plainRefusalAction, reportPlain } from '#lib/player/plain';
 	import { describePlayerResponse, rawPlayerData } from '#lib/player/sabr/playerResponseRetry';
 	import {
 		isRefusedStream,
@@ -880,6 +881,11 @@
 		if (sabrAdapter) console.warn('[Player] SABR streaming request failed', { code: error.code });
 		else console.error('Streaming failure:', error);
 
+		if (data.video.plain && isRefusedStream(error)) {
+			void fallBackFromPlain();
+			return;
+		}
+
 		// A refused DASH stream is not a transient failure: play the muxed
 		// stream instead of retrying URLs that answer 403 for ever.
 		if ($playerPreferMuxedStore && !sabrAdapter && isRefusedStream(error)) {
@@ -949,6 +955,35 @@
 		}, delay);
 	}
 
+	// A plain stream YouTube refuses is not retried: a refusal after playback
+	// began is a cut-off, so this video goes to SABR (the backend remembers it
+	// for six hours); one at the start gets a fresh player response first.
+	let plainRefusals = 0;
+	let plainRefusalVideo = '';
+	let plainFallbackInProgress = false;
+
+	async function fallBackFromPlain() {
+		const videoId = data.video.videoId;
+		if (plainFallbackInProgress || isDestroyed) return;
+		if (plainRefusalVideo !== videoId) {
+			plainRefusalVideo = videoId;
+			plainRefusals = 0;
+		}
+		const position = playbackPosition();
+		const action = plainRefusalAction({ playbackSeconds: position, refusalsSoFar: plainRefusals });
+		plainRefusals++;
+		plainFallbackInProgress = true;
+		console.warn('[Player] Plain stream refused', { videoId, action, position });
+		try {
+			if (action === 'sabr') await reportPlain(videoId, 'cutoff');
+			await reloadVideo(position);
+		} catch (error) {
+			reportPlaybackError(currentPlaybackErrorSource(), error);
+		} finally {
+			plainFallbackInProgress = false;
+		}
+	}
+
 	function handlePlayerError(event: Event) {
 		const error = (event as CustomEvent).detail as shaka.util.Error;
 		if (
@@ -960,6 +995,12 @@
 			return;
 		if (sabrAdapter) console.warn('[Player] SABR error', { code: error.code });
 		else console.error('Player error:', error);
+
+		if (data.video.plain && isRefusedStream(error)) {
+			event.preventDefault();
+			void fallBackFromPlain();
+			return;
+		}
 
 		if ($playerPreferMuxedStore && !sabrAdapter && isRefusedStream(error)) {
 			void switchToMuxed(playbackPosition());

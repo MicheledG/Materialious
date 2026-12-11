@@ -25,6 +25,8 @@ import {
 } from '#lib/player/sabr/playerResponseRetry';
 import { recommendationVideosOf } from './related';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
+import { plainPlayback, reportPlain } from '#lib/player/plain';
+import { isBotWall } from '#lib/youtube/botWall';
 import { evalPlayerScript } from './lowerScript';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => evalPlayerScript(data.output);
@@ -67,6 +69,9 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 			}),
 		{ log: (message) => console.warn(`[YouTube.js] ${videoId}: ${message}`) }
 	);
+	// The page met the bot wall on its own request: the backend stops its
+	// plain lookups and prefetching for a while too.
+	if (isBotWall(rawPlayerData(rawPlayerResponse))) void reportPlain(videoId, 'wall');
 	const rawNextResponse = await watchEndpoint.call(innertube.actions, {
 		override_endpoint: '/next'
 	});
@@ -255,6 +260,65 @@ export async function mintPoTokenForVideo(
 	}
 }
 
+/**
+ * What the player gets for a video that plays over plain streams: the
+ * backend's manifest in place of SABR's, with the captions the page's own
+ * response lists. The caption addresses still want a playback token, which is
+ * the only thing minted here, and a failed mint costs the captions, not the
+ * video.
+ */
+async function plainPlaybackResult(
+	videoId: string,
+	intermediate: VideoIntermediate,
+	plain: { dashUri: string; client: string }
+): Promise<Awaited<ReturnType<typeof continueVideoPlayerYTjs>>> {
+	const { innertube, clientPlaybackNonce, video, rawPlayerResponse } = intermediate;
+
+	const tracks = video.captions?.caption_tracks ?? [];
+	let poToken: string | undefined;
+	let poTokenMintedAt: number | undefined;
+	if (tracks.length > 0) {
+		try {
+			poToken = await mintPoTokenForVideo(videoId, false);
+			poTokenMintedAt = Date.now();
+		} catch {
+			console.warn('[Plain] No playback token for the captions', { videoId });
+		}
+	}
+
+	const captions: Captions[] = tracks.map((caption) => {
+		const url = new URL(caption.base_url);
+		if (poToken) {
+			url.searchParams.set('potc', '1');
+			url.searchParams.set('pot', poToken);
+		}
+		url.searchParams.set('c', innertube.session.context.client.clientName);
+		url.searchParams.set('fmt', 'vtt');
+		url.searchParams.delete('xosf');
+		return {
+			label: caption.name?.toString() || '',
+			language_code: caption.language_code,
+			url: url.toString()
+		};
+	});
+
+	return {
+		dashUrl: plain.dashUri,
+		adaptiveFormats: [],
+		captions,
+		hlsUrl: undefined,
+		plain: { client: plain.client },
+		ytjs: {
+			innertube,
+			video,
+			clientPlaybackNonce,
+			rawApiResponse: rawPlayerResponse,
+			playbackPoToken: poToken,
+			playbackPoTokenMintedAt: poTokenMintedAt
+		}
+	};
+}
+
 export async function continueVideoPlayerYTjs(
 	videoId: string,
 	refreshPoToken = false
@@ -263,6 +327,7 @@ export async function continueVideoPlayerYTjs(
 	adaptiveFormats: AdaptiveFormats[];
 	captions: Captions[];
 	hlsUrl?: string;
+	plain?: { client: string };
 	ytjs: import('#lib/api/model.js').Ytjs;
 }> {
 	const intermediate = videoIntermediateCache.get(videoId);
@@ -273,6 +338,7 @@ export async function continueVideoPlayerYTjs(
 			adaptiveFormats: full.adaptiveFormats,
 			captions: full.captions,
 			hlsUrl: full.hlsUrl,
+			plain: full.plain,
 			ytjs: full.ytjs!
 		};
 	}
@@ -326,6 +392,19 @@ export async function continueVideoPlayerYTjs(
 		!video.streaming_data?.hls_manifest_url
 	) {
 		throw new Error('YouTube returned no playable streams for this video');
+	}
+
+	// Plain streams first: no SABR session and no playback token. Live
+	// streams and manifest-only responses keep their own path.
+	if (
+		isUnrestrictedPlatform() &&
+		video.playability_status?.status === 'OK' &&
+		!video.basic_info.is_live &&
+		!video.basic_info.is_post_live_dvr &&
+		classifyPlayerResponse(rawPlayerData(rawPlayerResponse)) === 'sabr'
+	) {
+		const plain = await plainPlayback(videoId, video.basic_info.duration || 0);
+		if (plain) return plainPlaybackResult(videoId, intermediate, plain);
 	}
 
 	const { clientName, clientVersion } = innertube.session.context.client;
@@ -463,6 +542,7 @@ export async function getVideoYTjs(videoId: string, refreshPoToken = false): Pro
 		adaptiveFormats: playerData.adaptiveFormats,
 		captions: playerData.captions,
 		hlsUrl: playerData.hlsUrl,
+		plain: playerData.plain,
 		ytjs: playerData.ytjs
 	};
 }

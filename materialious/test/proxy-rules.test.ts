@@ -194,12 +194,14 @@ test('the allowed headers include the ones a TV playback needs', () => {
 	assert.deepEqual(CORS_ROUTE_PREFIXES, [
 		'/api/proxy',
 		'/api/poToken',
+		'/api/plainPlayer',
 		'/api/config',
 		'/api/captcha',
 		'/api/user'
 	]);
 	assert.equal(isCorsRoute('/api/poToken'), true);
 	assert.equal(isCorsRoute('/api/poToken/sub'), true);
+	assert.equal(isCorsRoute('/api/plainPlayer/report'), true);
 	assert.equal(isCorsRoute('/api/user/session'), true);
 	assert.equal(isCorsRoute('/api/admin/users'), false);
 });

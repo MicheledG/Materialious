@@ -50,6 +50,9 @@ export async function injectSabr(
 ): Promise<SabrSession | null> {
 	// Live and post-live DVR manifests go straight through Shaka. Do not
 	// rewrite their media GETs into SABR/UMP POSTs or start SABR recovery.
+	// A video playing over plain streams (src/lib/player/plain) has no SABR
+	// session to start.
+	if (video.plain) return null;
 	if (signal.aborted || !video.ytjs || !isUnrestrictedPlatform() || usesManifestPlayback(video))
 		return null;
 

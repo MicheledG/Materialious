@@ -68,7 +68,7 @@ export function proxiedTargetUrl(target: string, route: ProxyRoute = proxyRoute(
 }
 
 /** The app's own routes: they are answered by this origin, never proxied. */
-const OWN_API_PATH = /^\/api\/(?:proxy\/|poToken|user\/|invidious\/|config|download|captcha)/;
+const OWN_API_PATH = /^\/api\/(?:proxy\/|poToken|plainPlayer|user\/|invidious\/|config|download|captcha)/;
 
 /** Whether a request is to the backend itself, whatever origin the page has. */
 export function isOwnRequestUrl(target: string, route: ProxyRoute = proxyRoute()): boolean {
