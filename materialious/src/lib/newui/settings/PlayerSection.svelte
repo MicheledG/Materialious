@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { titleCase } from '#lib/letterCasing';
+	import { effectivePlaybackSpeed } from '#lib/player/playbackSpeed';
 	import { Capacitor } from '@capacitor/core';
 	import ISO6391 from 'iso-639-1';
 	import { fromStore } from 'svelte/store';
@@ -184,7 +185,7 @@
 		>
 			<Select.Trigger {id} class="w-full min-w-0">
 				<span class="truncate">
-					{options.find((option) => option.value === value)?.label ?? ''}
+					{options.find((option) => option.value === value)?.label ?? value ?? ''}
 				</span>
 			</Select.Trigger>
 			<Select.Content>
@@ -215,7 +216,7 @@
 		{@render choice(
 			'player-speed',
 			$_('layout.player.defaultPlaybackSpeed'),
-			$playerDefaultPlaybackSpeed.toString(),
+			effectivePlaybackSpeed($playerDefaultPlaybackSpeed).toString(),
 			speeds,
 			(value) => playerDefaultPlaybackSpeed.set(Number(value))
 		)}

@@ -1,3 +1,4 @@
+import { parsePlaybackSpeed } from '#lib/player/playbackSpeed';
 import { z } from 'zod';
 import { type Writable } from 'svelte/store';
 
@@ -83,6 +84,16 @@ export type PersistedStore<T> = {
 
 export const zBoolean = z.coerce.boolean();
 export const zNumber = z.coerce.number();
+// A speed from a number or numeric text; empty or non-numeric text is refused
+// instead of becoming 0 (zNumber would turn "" into 0).
+export const zPlaybackSpeed = z.unknown().transform((value, ctx) => {
+	const speed = parsePlaybackSpeed(value);
+	if (speed === undefined) {
+		ctx.addIssue({ code: 'custom', message: 'Not a playback speed' });
+		return z.NEVER;
+	}
+	return speed;
+});
 export const zFloat = z.coerce.number().min(0).max(1);
 export const zString = z.string();
 export const zArray = z.array(z.string());
@@ -294,7 +305,7 @@ export const persistedStores: PersistedStore<any>[] = [
 	{
 		name: 'defaultPlaybackSpeed',
 		store: playerDefaultPlaybackSpeed,
-		schema: zNumber
+		schema: zPlaybackSpeed
 	},
 	{
 		name: 'CCByDefault',

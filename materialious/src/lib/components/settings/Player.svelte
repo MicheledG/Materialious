@@ -31,6 +31,7 @@
 	import { playbackRates } from '#lib/player/index';
 	import { isUnrestrictedPlatform } from '#lib/backend';
 	import ComboBox from '../ComboBox.svelte';
+	import { effectivePlaybackSpeed } from '#lib/player/playbackSpeed';
 	import CaptionRules from './CaptionRules.svelte';
 
 	const canChooseLocal = $derived($backendInUseStore === 'ivg' && isUnrestrictedPlatform());
@@ -92,9 +93,11 @@
 	]}
 />
 
+<!-- Rebuilt when the stored speed changes (a synced value arrives after the first render), so the box never shows another speed than the one in use. -->
+{#key effectivePlaybackSpeed($playerDefaultPlaybackSpeed)}
 <ComboBox
 	label={$_('layout.player.defaultPlaybackSpeed')}
-	defaultValue={$playerDefaultPlaybackSpeed.toString()}
+	defaultValue={effectivePlaybackSpeed($playerDefaultPlaybackSpeed).toString()}
 	options={playbackRates.map((rate) => {
 		return {
 			label: `x${rate}`,
@@ -103,6 +106,7 @@
 	})}
 	onChange={(value) => playerDefaultPlaybackSpeed.set(Number(value))}
 />
+{/key}
 
 <ComboBox
 	label={$_('layout.player.playbackFallback')}

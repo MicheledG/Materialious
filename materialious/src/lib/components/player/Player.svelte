@@ -53,6 +53,7 @@
 		toggleSubtitles
 	} from '#lib/player/index';
 	import { seekTarget } from '#lib/player/gestures';
+	import { effectivePlaybackSpeed } from '#lib/player/playbackSpeed';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
 	import { describePlayerResponse, rawPlayerData } from '#lib/player/sabr/playerResponseRetry';
@@ -1344,8 +1345,8 @@
 		}
 
 		if (controller.signal.aborted) return;
-		if ($playerDefaultPlaybackSpeed && playerElement) {
-			playerElement.playbackRate = $playerDefaultPlaybackSpeed;
+		if (playerElement) {
+			playerElement.playbackRate = effectivePlaybackSpeed($playerDefaultPlaybackSpeed);
 		}
 
 		// Playback started successfully; clear any previous error and resume
