@@ -227,6 +227,87 @@ menu.player-settings li.selected i {
 	transform: translate(-50%, -50%);
 }
 
+/*
+ * New interface seek bar, as on YouTube: a thin bar that thickens when the
+ * pointer is over it, and a small round thumb that grows on hover and while
+ * dragged. The hit area stays the slider's full height.
+ */
+.player-slider.yt:not(.volume) {
+	--player-timeline-height: 3px;
+	--yt-thumb: 0.65rem;
+	height: 1.25rem;
+	display: flex;
+	align-items: center;
+	touch-action: none;
+}
+
+.player-slider.yt:not(.volume):hover,
+.player-slider.yt:not(.volume).dragging {
+	--player-timeline-height: 5px;
+	--yt-thumb: 0.95rem;
+}
+
+.player-slider.yt:not(.volume).dragging {
+	--yt-thumb: 1.15rem;
+}
+
+.player-slider.yt:not(.volume) .track {
+	width: 100%;
+	height: var(--player-timeline-height);
+	transition: height 0.12s ease;
+}
+
+.player-slider.yt:not(.volume) .range,
+.player-slider.yt:not(.volume) .buffered-bar,
+.player-slider.yt:not(.volume) .chapter-marker {
+	transition: height 0.12s ease;
+}
+
+.player-slider.yt:not(.volume) [data-melt-slider-thumb] {
+	width: var(--yt-thumb);
+	height: var(--yt-thumb);
+	border-radius: 50%;
+	transition:
+		width 0.12s ease,
+		height 0.12s ease;
+}
+
+.player-slider.yt .timeline.tooltip {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.15rem;
+	padding: 0 0 0.3rem;
+	background: rgb(0 0 0 / 0.82);
+	color: white;
+	border-radius: 0.5rem;
+	overflow: hidden;
+	font-size: 0.8rem;
+	line-height: 1.2;
+	min-width: 3.5rem;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+}
+
+.player-slider.yt .timeline.tooltip canvas {
+	height: auto;
+	max-width: 160px;
+	border-radius: 0;
+	margin: 0;
+}
+
+.player-slider.yt .timeline.tooltip .chapter-name {
+	max-width: 160px;
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	font-size: 0.75rem;
+}
+
+.player-slider.yt .timeline.tooltip .preview-time {
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
 [data-melt-combobox-content] {
 	background-color: var(--surface-container-high);
 	padding: 1rem;

@@ -14,10 +14,12 @@
 		type TimelineThumbnail
 	} from '#lib/player/thumbnails';
 	import { onDestroy, onMount } from 'svelte';
+	import { pickStoryboard } from '#lib/player/storyboard';
 	import { videoLength } from '#lib/numbers';
 	import { isAndroidTv, truncate } from '#lib/utils';
 	import { mergeAttrs } from 'melt';
 	import Mousetrap from 'mousetrap';
+	import { newInterfaceActive } from '#lib/newui/state';
 
 	let {
 		playerElement,
@@ -42,6 +44,8 @@
 	} = $props();
 
 	let playerSliderInteracted = $state(false);
+	// A finger or button is down on the bar: its preview stays up while the value rests.
+	let playerSliderHeld = $state(false);
 	let playerShowTimelineThumbnail = $state(false);
 	let playerCloestTimestamp: Timestamp | undefined = $state();
 	let playerCloestSponsor: Segment | undefined = $state();
@@ -111,12 +115,18 @@
 
 			if (playerSliderDebounce) clearTimeout(playerSliderDebounce);
 
+			if ($newInterfaceActive) {
+				// The preview above the thumb follows it while dragging.
+				playerTimelineTimeHover = timeToSet;
+				void renderTimelineTooltip(timeToSet / (playerMaxKnownTime || 1), true);
+			}
+
 			playerSliderDebounce = setTimeout(() => {
 				if (playerElement) {
 					playerElement.currentTime = currentTime;
 					userManualSeeking = false;
 					playerSliderInteracted = false;
-					playerShowTimelineThumbnail = false;
+					if (!playerSliderHeld) playerShowTimelineThumbnail = false;
 				}
 			}, 300);
 		},
@@ -137,10 +147,9 @@
 			playerBufferedTo = buffered.length > 0 ? buffered.end(0) : 0;
 		});
 
-		if (video.storyboards && video.storyboards.length > 2) {
+		const selectedStoryboard = pickStoryboard(video.storyboards ?? []);
+		if (selectedStoryboard) {
 			let thumbnailVTT: string | undefined;
-
-			const selectedStoryboard = video.storyboards[2];
 
 			if (
 				video.fallbackPatch === 'youtubejs' &&
@@ -173,6 +182,12 @@
 			}
 		}
 	});
+
+	function releaseSlider() {
+		if (!playerSliderHeld) return;
+		playerSliderHeld = false;
+		if (!playerSliderInteracted && !requestAnimationTooltip) playerShowTimelineThumbnail = false;
+	}
 
 	onDestroy(() => {
 		playerTimelineThumbnailsCache.clear();
@@ -321,7 +336,7 @@
 		}
 	}
 
-	async function renderTimelineTooltip(percent: number) {
+	async function renderTimelineTooltip(percent: number, force = false) {
 		if (!playerSliderElement) return;
 
 		setPlayerTimelineChapters(playerTimelineTimeHover);
@@ -347,7 +362,7 @@
 
 		// The cursor may have left the timeline while we were drawing; don't
 		// re-show the tooltip in that case (onmouseleave resets this to undefined).
-		if (requestAnimationTooltip === undefined) {
+		if (requestAnimationTooltip === undefined && !force) {
 			playerShowTimelineThumbnail = false;
 			return;
 		}
@@ -357,18 +372,23 @@
 	}
 </script>
 
+<svelte:window onpointerup={releaseSlider} onpointercancel={releaseSlider} />
+
 <div
 	class="player-slider full-width"
+	class:yt={$newInterfaceActive}
+	class:dragging={playerSliderHeld}
 	class:disable-tv={isAndroidTv()}
 	{...mergeAttrs(playerTimelineSlider.root, {
-		tabindex: -1
+		tabindex: -1,
+		onpointerdown: () => (playerSliderHeld = true)
 	})}
 	onmouseleave={() => {
 		if (requestAnimationTooltip) {
 			cancelAnimationFrame(requestAnimationTooltip);
 			requestAnimationTooltip = undefined;
 		}
-		playerShowTimelineThumbnail = false;
+		if (!playerSliderHeld) playerShowTimelineThumbnail = false;
 	}}
 	onmousemove={timelineMouseMove}
 	bind:this={playerSliderElement}
@@ -383,18 +403,18 @@
 			></canvas>
 		{/if}
 		{#if playerCloestSponsor}
-			<p class="no-margin" style="padding: 0 0.5rem;">
+			<p class="no-margin chapter-name" style="padding: 0 0.5rem;">
 				{sponsorSegments[playerCloestSponsor.category]}
 			</p>
 		{:else if playerCloestTimestamp}
-			<p class="no-margin" style="padding: 0 0.5rem;">
-				{truncate(playerCloestTimestamp.title, 20)}
+			<p class="no-margin chapter-name" style="padding: 0 0.5rem;">
+				{truncate(playerCloestTimestamp.title, $newInterfaceActive ? 32 : 20)}
 			</p>
 		{/if}
-		{videoLength(timeInSeconds)}
+		<span class="preview-time">{videoLength(timeInSeconds)}</span>
 	{/snippet}
 	<div class="track">
-		{#if !userManualSeeking}
+		{#if !userManualSeeking || $newInterfaceActive}
 			<div
 				bind:this={playerTimelineTooltip}
 				class="timeline tooltip"
@@ -405,7 +425,7 @@
 		{/if}
 		<div class="range"></div>
 		<div {...playerTimelineSlider.thumb}>
-			{#if playerSliderInteracted}
+			{#if playerSliderInteracted && !$newInterfaceActive}
 				<div class="tooltip thumb" class:hide={!playerShowTimelineThumbnail}>
 					{@render timelineTooltip('thumb', currentTime)}
 				</div>
