@@ -477,11 +477,34 @@ Branch `feat-native-m2b` = `feat-native-app` + a merge of `feat-native-m2` (the 
 - Device-only values (theme choice incl. System, dynamic colour, start tab, background play, picture in picture) live in a Preferences DataStore per profile (`files/local-settings/<id>.preferences_pb`, deleted with the profile).
 - `captionRules` is the web shape `{"v":1,"rules":[{match,action,lang}]}` (docs/CAPTIONS.md in the web repo). The native player used to read a different shape, so web rules were ignored; `CaptionRules.fromJson/toJson` now map to the web shape through `CaptionRulesDocument` (core:network), and the default no longer machine-translates, as on the web.
 
-### Applied today
-Theme and dynamic colour (live), start tab, default quality, caption rules, resume from history and recording of progress (`savePlaybackPosition`; Watch.kt waits up to 2.5 s for the history entry).
-
-### Stored but not yet applied (needs a player change)
-Default speed, autoplay next, caption size and background (`subtitleSettings`), background play, picture in picture toggle, SponsorBlock and DeArrow. `PlayerEnvironment` has no knob for them.
+### Applied by the player
+Everything the settings store reaches the player (see "Final batch" below): theme and dynamic colour (live), start tab, default quality, caption rules, caption size and background, default speed, autoplay next, background play, picture in picture, SponsorBlock, DeArrow, resume from history and recording of progress (`savePlaybackPosition`; Watch.kt waits up to 2.5 s for the history entry).
 
 ### Tests
 Unit: `CaptionRulesDocumentTest` (web vectors, encrypted round trip, keyValue routes), `SettingsStoreTest` (save, sealed push, batch refresh, per-profile isolation), `SettingsMappingTest` via the store test, `ResumeTest`. Compose: `SettingsScreensTest`. Roborazzi: `phone-settings-*` and `tablet-settings-*` in `feature/settings/shots`, four looks each (light, dark, font 1.3, font 2.0). Dialogs with a text field cannot be driven in Robolectric (the cursor blink never idles), so the PIN and rule dialogs are covered by pure checks and the add/delete paths.
+
+## Final batch before release (2026-12-11)
+
+`feat-native-app` = integrated M1 to M3, the fixes, deep links, and `feat-native-m4` (merged with `--no-ff`; conflicts only in `libs.versions.toml`, `Watch.kt` and this file: the watch host now takes the link's start time first, else the history position, else 0).
+
+### Settings the player honours
+`PlayerEnvironment.prefs` (`PlayerPrefs`) is built in `Watch.kt` from the synced settings and the device-only ones.
+- **Default speed**: applied to every video when it attaches (`PlaybackParameters`), so a speed picked in the previous video does not carry over, as on the web.
+- **Autoplay next**: at `STATE_ENDED` the controller calls `PlayerEnvironment.onEnded` once; the watch host opens the first related video of the Invidious details that is not the current one (the list the watch page shows), replacing the watch entry.
+- **Caption size and background**: the web's `subtitleSettings.fontSize` (3 is 16 sp, linear) and `backgroundOpacity` drive the Compose `CaptionOverlay`; the native player draws its own captions, not Media3's subtitle view, so the style is applied there.
+- **Background play off**: leaving the app (`ON_STOP`, not into picture in picture, not a rotation) pauses the video. **Picture in picture off**: no auto-enter and no PiP button.
+- **SponsorBlock**: the web calls the SponsorBlock server directly from the browser (no proxy through the backend), so the app does too: `GET <sponsorBlockUrl>/api/skipSegments?videoID=&categories=[...]&actionTypes=["skip"]` with a plain client (no session bearer), the server from the synced `sponsorBlockUrl` (default `https://sponsor.ajay.app`). Categories come from the web's `sponsorBlockCategoriesv2` (`automatic` skips, `manual` offers a Skip action, `timeline` is a seek-bar mark on the web and is ignored); when the account never chose any, `sponsor`, `selfpromo` and `interaction` skip automatically so the switch does something. The playhead is checked every 250 ms; a segment is acted on once per visit. A skip with "Show a notice when skipping" on shows a snackbar "Skipped <category>" with Undo (back to the segment start, not skipped again this visit). Note that the web's toast flag is inverted in its player code (it shows the toast when the setting is off); the native app follows the label of the setting.
+- **DeArrow**: same rule as the web (`/api/branding`: first title or thumbnail that is locked, has votes, or is not the original; `>` stripped) for card and row titles and thumbnails in every list and for the watch page title; "titles only" skips thumbnails (the web ignores that flag). Thumbnails use `<thumbnail instance>/api/v1/getThumbnail?videoID=&time=`. Direct requests, four at a time, answers cached for the session. Not done: the title inside the player's top bar still shows the player response title.
+
+### Fixes
+- **Playlists tab stale**: `PlaylistRepository.changes` counts every change; the library view model reads again when it moves. `ProfileScope.dataServices` returns the same services while their inputs are unchanged, so the screens share one repository.
+- **Resume**: reopening a watched video starts at the saved second (merged from M4; the `t=` of a link wins; the setting off means from the start).
+- **Share at current time**: the player's settings sheet has the entry; it opens the share sheet with `https://www.youtube.com/watch?v=<id>&t=<s>`.
+- **Start tab**: read synchronously from the profile's small preferences file before the first frame, so no empty frame shows first.
+- **Tests**: the history shots used the wall clock for the two newest rows ("In 3 hr." after noon), now relative to the real clock.
+
+### Lint
+`lintDebug` passes. `UnsafeOptInUsageError` (83 Media3 `@UnstableApi` uses) is disabled in `feature:player` only, which is the one module that uses those classes on purpose. Real findings fixed: `LocalContext` resource lookups in the player screen, `Uri.parse` to `toUri`. Remaining warning: the media session service is exported on purpose (controllers bind to it).
+
+### Gates (2026-12-11)
+All unit and Compose tests (`testDebugUnitTest`, `:core:data:test`, `:core:network:test`, `:playback:sabr:test`), `verifyRoborazziDebug` (re-recorded on purpose: the avatar menu with the Settings item, the history list clock), `lintDebug`, `assembleDebug`, `assembleRelease` (unsigned, `app/build/outputs/apk/release/app-release-unsigned.apk`; signing is `bin/sign-release.sh` by the owner).

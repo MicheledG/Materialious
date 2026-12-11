@@ -18,8 +18,8 @@ Owner feedback from the first install of the release APK on 2026-12-10, in prior
 
 ## Feed and shell
 8. [x] **Feed.** The top app bar should not say "Subscriptions" as a page title the way it does now. Follow YouTube: the logo (Materialious mark) plus search and avatar actions; the tab label is in the navigation bar.
-9. Rebase and finish **M2**: search, channel, playlists, history and watch page, with dates on cards and related videos paged. It was stopped mid-work in `/home/michele/projects/Materialious-wt-native-m2`; resume from its uncommitted state.
-10. **M4.** Settings, ported natively with stock Material components and per profile: everything the web settings have that applies to Android (player, captions and caption rules, SponsorBlock, DeArrow, RYD, filters, account, profiles, quick connect approve, export/import).
+9. [x] Rebase and finish **M2**: search, channel, playlists, history and watch page, with dates on cards and related videos paged. It was stopped mid-work in `/home/michele/projects/Materialious-wt-native-m2`; resume from its uncommitted state.
+10. [x] **M4.** Settings, ported natively with stock Material components and per profile: everything the web settings have that applies to Android (player, captions and caption rules, SponsorBlock, DeArrow, RYD, filters, account, profiles, quick connect approve, export/import).
 
 ## Process
 - Test everything on the Windows emulator, autonomously.
@@ -31,6 +31,8 @@ Owner feedback from the first install of the release APK on 2026-12-10, in prior
 
 1. [x] **Open YouTube links in the app** (VIEW and SEND; parser unit-tested; start position; sign-in first when no profile).
 2. [x] **Share the YouTube address** for videos, channels and playlists.
-3. [ ] **Share at current time** from the player overflow (`ShareLinks.video(id, seconds)` exists).
-4. [ ] **Playlists tab stale after delete or remove**: refresh the summaries when a playlist page changes them.
+3. [x] **Share at current time** from the player overflow (`ShareLinks.video(id, seconds)` exists).
+4. [x] **Playlists tab stale after delete or remove**: refresh the summaries when a playlist page changes them.
 5. [ ] **Pinch zoom and code sign-in approval** still need a device check (no two-finger input over adb, no browser to approve from).
+6. [x] **Settings the player ignored** (speed, autoplay next, caption style, background play, picture in picture, SponsorBlock, DeArrow), and history resume.
+7. [ ] **Still open after the final batch**: DeArrow title in the player's top bar; SponsorBlock timeline marks and the instance/category settings screens (categories are read from the account, not edited natively); autoplay inside a playlist (it follows related videos); pinch zoom and code approval device checks.
