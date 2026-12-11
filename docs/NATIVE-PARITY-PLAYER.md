@@ -36,6 +36,42 @@ Status: **same** (matches), **differs** (exists, behaves differently), **missing
 | 26 | Centre buttons: previous, play/pause, next | Previous chapter, back 10, play, forward 10, next chapter | differs (kept: accessible seek alternatives) |
 | 27 | Labels and descriptions localised | English hard-coded in `PlayerContent` | differs |
 
-## Status after the work
+## Status after the work (2026-12-11)
 
-Filled in at the end of the run; see the section below.
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Inline box per shape (16:9, 4:3 pillarboxed, 21:9, vertical 4:5) | same | `inlineAspect`, `VideoFrameTest`, Roborazzi `parity-portrait-*` |
+| 2 | Fullscreen fit | same | `parity-fullscreen-*-fit` |
+| 3 | Pinch snaps to fill / original with chip, fullscreen only, not offered when the shape already covers the screen | same | `ZoomPolicy`, `PlayerControlsTest`, `parity-fullscreen-*-fill`, instrumentation test `PinchOnDeviceTest` passed on the emulator |
+| 4 | Pinch out in portrait enters fullscreen | same | `PlayerControlsTest` |
+| 5 | Vertical video fullscreen stays upright | same | `FullscreenPolicyTest` (`VERTICAL_VIDEO`); not seen on a device |
+| 6 | Double tap, ripple, accumulating 10/20/30 s | same | `SeekAccumulatorTest`, `PlayerControlsTest`; adb cannot time a double tap, so not seen on a device |
+| 7 | Swipe up enters, swipe down leaves fullscreen | same (JVM) | `PlayerControlsTest`; on the emulator swipe down and the button were seen working, swipe up from portrait was not reproduced through `input swipe` on a secondary display (open, see below) |
+| 8 | Swipe down minimises to a mini player | missing (big) | needs the player hoisted above Navigation 3 |
+| 9 | Auto rotate with the sensor | same | unchanged |
+| 10 | Controls fade, hide after 3.5 s | same | `AnimatedVisibility` |
+| 11 | Scrub shows time and chapter | same | `PlayerControlsTest` |
+| 12 | Chapter markers | same | unchanged |
+| 13 | Thin progress line when controls hide | same | emulator screenshots |
+| 14 | Mini player | missing (big) | see 8 |
+| 15 | PiP aspect from the video | same | `pipRatio` |
+| 16 | Background audio, notification, lock screen | same | unchanged |
+| 17 | Notification title, channel, thumbnail | same | `mediaMetadata`; the thumbnail comes from the Invidious instance |
+| 18 | Settings sheet | same | unchanged |
+| 19 | Long press 2x | same | unchanged |
+| 20 | Up-next countdown with Cancel (autoplay on) | same | `PlayerControlsTest`, `PlaybackController.upNext` |
+| 21 | Resume | same | unchanged |
+| 22 | Volume and brightness swipes | n/a | not added |
+| 23 | Keep screen on while playing | same | `KeepScreenOn` |
+| 24, 25 | Audio focus, headphones unplug | same | unchanged |
+| 26 | Centre buttons | differs, kept | back and forward 10 s stay as accessible alternatives |
+| 27 | Localisation EN and IT | same | all player strings are resources |
+
+## Remaining, ranked
+1. Mini player (drag down to minimise, swipe to dismiss, tap to expand): the player must live above the navigation host.
+2. Swipe up from portrait did not enter fullscreen on the emulator's secondary display although the Compose test passes; re-check on the main display (add a log in `onDragEnd` first).
+3. While buffering the spinner draws over the play button; YouTube replaces the button.
+4. Double tap and vertical-video fullscreen need a real device or a multi-touch capable harness.
+5. Rotation on a secondary overlay display is letterboxed by the system, so fullscreen landscape was only checked on the JVM and as a portrait letterbox.
+
+Live YouTube loads used: 0 (saved replays). The e2e account was signed in on the emulator; no synced setting was changed.
