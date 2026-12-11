@@ -14,6 +14,7 @@ export type PlainAnswer =
 			videoId: string;
 			formats: PlainStreamFormat[];
 			lengthSeconds?: number;
+			captionTracks?: { baseUrl: string; name: string; languageCode: string }[];
 			expiresInSeconds: number;
 	  }
 	| { source: 'sabr'; reason: string; detail?: string };

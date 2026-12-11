@@ -166,8 +166,8 @@ export function noteCutOff(videoId: string): void {
 	reportCutOff(shared(), videoId);
 }
 
-export function noteWall(videoId: string | undefined): number {
-	return reportWall(shared(), videoId);
+export function noteWall(videoId: string | undefined): void {
+	reportWall(shared(), videoId);
 }
 
 /**

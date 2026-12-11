@@ -5,7 +5,7 @@
 import { proxiedTargetUrl } from '#lib/fetchProxy';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
 import { buildPlainManifest } from './dash';
-import { fetchPlainPlayer } from './plainApi';
+import { fetchPlainPlayer, type PlainAnswer } from './plainApi';
 
 export { reportPlain } from './plainApi';
 export { plainRefusalAction } from './recovery';
@@ -17,11 +17,23 @@ export interface PlainPlayback {
 	client: string;
 }
 
+/** The backend's plain answer for a video; asked before anything else of YouTube. */
+export const askPlain = fetchPlainPlayer;
+export type { PlainAnswer };
+
 export async function plainPlayback(
 	videoId: string,
 	lengthSeconds: number
 ): Promise<PlainPlayback | null> {
-	const answer = await fetchPlainPlayer(videoId);
+	return plainPlaybackFrom(videoId, await fetchPlainPlayer(videoId), lengthSeconds);
+}
+
+/** The manifest for an answer already in hand; null when it says SABR or no manifest can be made. */
+export function plainPlaybackFrom(
+	videoId: string,
+	answer: PlainAnswer,
+	lengthSeconds: number
+): PlainPlayback | null {
 	if (answer.source !== 'plain') {
 		console.debug('[Plain] Using SABR', { videoId, reason: answer.reason, detail: answer.detail });
 		return null;

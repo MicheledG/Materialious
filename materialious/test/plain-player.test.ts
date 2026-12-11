@@ -229,11 +229,21 @@ test('a cut-off stream sends that video to SABR for six hours', async () => {
 	assert.equal((await resolvePlainPlayer(t.deps, VIDEO)).source, 'plain');
 });
 
-test('a wall the page reports pauses the plain lookups too', async () => {
+test('a wall the page reports on its WEB client does not pause the plain lookups', async () => {
 	const t = setup(() => json(okAnswer()));
-	assert.equal(reportWall(t.deps, VIDEO), 60);
-	const result = await resolvePlainPlayer(t.deps, 'bbbbbbbbbbb');
-	assert.equal(result.source === 'sabr' && result.reason, 'cooldown');
+	reportWall(t.deps, VIDEO);
+	assert.equal(t.deps.cooldown.active(), false);
+	assert.equal(t.deps.walled.has(VIDEO), false);
+	const result = await resolvePlainPlayer(t.deps, VIDEO);
+	assert.equal(result.source, 'plain');
+});
+
+test('a wall every plain client meets still pauses the lookups', async () => {
+	const t = setup(() => json(botWall()));
+	await resolvePlainPlayer(t.deps, VIDEO);
+	assert.equal(t.deps.cooldown.active(), true);
+	const again = await resolvePlainPlayer(t.deps, 'bbbbbbbbbbb');
+	assert.equal(again.source === 'sabr' && again.reason, 'cooldown');
 });
 
 test('a network failure of everything is SABR, never an exception', async () => {

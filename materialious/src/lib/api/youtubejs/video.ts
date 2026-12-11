@@ -25,7 +25,7 @@ import {
 } from '#lib/player/sabr/playerResponseRetry';
 import { recommendationVideosOf } from './related';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
-import { plainPlayback, reportPlain } from '#lib/player/plain';
+import { askPlain, plainPlaybackFrom, reportPlain, type PlainAnswer } from '#lib/player/plain';
 import { isBotWall } from '#lib/youtube/botWall';
 import { evalPlayerScript } from './lowerScript';
 
@@ -40,6 +40,8 @@ export interface VideoIntermediate {
 	descString: string;
 	recommendedVideos: VideoBase[];
 	storyboard: StoryBoard[];
+	/** What the backend's plain clients said, asked before this page's own /player. */
+	plainAnswer?: PlainAnswer;
 }
 
 const videoIntermediateCache = new Map<string, VideoIntermediate>();
@@ -52,6 +54,12 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	const innertube = await getInnertube();
 
 	const clientPlaybackNonce = Utils.generateRandomString(16);
+
+	// The plain clients are asked first, before this page's own WEB /player
+	// and before any playback token: a walled WEB client (the home address
+	// flagged) is exactly when the plain ones are the way through. A live
+	// video or a failure answers SABR and the rest goes as it always did.
+	const plainAnswer: PlainAnswer = await askPlain(videoId);
 
 	const watchEndpoint = new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } });
 	// YouTube sometimes answers /player without formats or a stream address;
@@ -69,8 +77,8 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 			}),
 		{ log: (message) => console.warn(`[YouTube.js] ${videoId}: ${message}`) }
 	);
-	// The page met the bot wall on its own request: the backend stops its
-	// plain lookups and prefetching for a while too.
+	// Told to the backend for its log only: a wall on the WEB client does not
+	// pause the plain clients.
 	if (isBotWall(rawPlayerData(rawPlayerResponse))) void reportPlain(videoId, 'wall');
 	const rawNextResponse = await watchEndpoint.call(innertube.actions, {
 		override_endpoint: '/next'
@@ -125,7 +133,8 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		authorThumbnails,
 		descString,
 		recommendedVideos,
-		storyboard
+		storyboard,
+		plainAnswer
 	};
 
 	videoIntermediateCache.set(videoId, intermediate);
@@ -163,11 +172,13 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		liveNow: video.basic_info.is_live || false,
 		premium: (video as any)?.playability_status?.error_screen?.offer_id === 'sponsors_only_video',
 		storyboards: storyboard,
-		isUpcoming: video?.playability_status?.status !== 'OK',
+		isUpcoming: plainAnswer.source !== 'plain' && video?.playability_status?.status !== 'OK',
 		videoId: videoId,
 		videoThumbnails: (video.basic_info.thumbnail ?? []) as Thumbnail[],
 		author: video.basic_info.author || 'Unknown',
-		lengthSeconds: video.basic_info.duration || 0,
+		lengthSeconds:
+			video.basic_info.duration ||
+			(plainAnswer.source === 'plain' ? (plainAnswer.lengthSeconds ?? 0) : 0),
 		subCountText: video.secondary_info.owner?.subscriber_count.text || '',
 		keywords: video.basic_info.keywords || [],
 		allowedRegions: [],
@@ -274,7 +285,22 @@ async function plainPlaybackResult(
 ): Promise<Awaited<ReturnType<typeof continueVideoPlayerYTjs>>> {
 	const { innertube, clientPlaybackNonce, video, rawPlayerResponse } = intermediate;
 
-	const tracks = video.captions?.caption_tracks ?? [];
+	const tracks =
+		video.captions?.caption_tracks?.map((track) => ({
+			base_url: track.base_url,
+			name: track.name?.toString() || '',
+			language_code: track.language_code
+		})) ?? [];
+	if (tracks.length === 0 && intermediate.plainAnswer?.source === 'plain') {
+		// A walled WEB response lists none: the plain client's answer does.
+		for (const track of intermediate.plainAnswer.captionTracks ?? []) {
+			tracks.push({
+				base_url: track.baseUrl,
+				name: track.name,
+				language_code: track.languageCode
+			});
+		}
+	}
 	let poToken: string | undefined;
 	let poTokenMintedAt: number | undefined;
 	if (tracks.length > 0) {
@@ -296,7 +322,7 @@ async function plainPlaybackResult(
 		url.searchParams.set('fmt', 'vtt');
 		url.searchParams.delete('xosf');
 		return {
-			label: caption.name?.toString() || '',
+			label: caption.name,
 			language_code: caption.language_code,
 			url: url.toString()
 		};
@@ -348,6 +374,25 @@ export async function continueVideoPlayerYTjs(
 	const { innertube, clientPlaybackNonce } = intermediate;
 	let { video, rawPlayerResponse } = intermediate;
 
+	// The plain answer comes first: it needs nothing from this page's own
+	// /player response, which may be walled.
+	if (isUnrestrictedPlatform() && intermediate.plainAnswer) {
+		const plain = plainPlaybackFrom(
+			videoId,
+			intermediate.plainAnswer,
+			video.basic_info.duration || 0
+		);
+		if (plain) return plainPlaybackResult(videoId, intermediate, plain);
+	}
+
+	// Walled here and no plain answer either: say so now, not after a token
+	// mint and a SABR attempt that cannot have a manifest.
+	if (isBotWall(rawPlayerData(rawPlayerResponse))) {
+		throw new Error(
+			video.playability_status?.reason || "Sign in to confirm you're not a bot"
+		);
+	}
+
 	// WEB can return a playable live response with no DASH/HLS manifests.
 	// VISIONOS supplies the live manifests used by the upstream Shaka example.
 	if (
@@ -392,19 +437,6 @@ export async function continueVideoPlayerYTjs(
 		!video.streaming_data?.hls_manifest_url
 	) {
 		throw new Error('YouTube returned no playable streams for this video');
-	}
-
-	// Plain streams first: no SABR session and no playback token. Live
-	// streams and manifest-only responses keep their own path.
-	if (
-		isUnrestrictedPlatform() &&
-		video.playability_status?.status === 'OK' &&
-		!video.basic_info.is_live &&
-		!video.basic_info.is_post_live_dvr &&
-		classifyPlayerResponse(rawPlayerData(rawPlayerResponse)) === 'sabr'
-	) {
-		const plain = await plainPlayback(videoId, video.basic_info.duration || 0);
-		if (plain) return plainPlaybackResult(videoId, intermediate, plain);
 	}
 
 	const { clientName, clientVersion } = innertube.session.context.client;

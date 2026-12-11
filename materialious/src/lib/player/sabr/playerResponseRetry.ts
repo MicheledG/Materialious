@@ -2,6 +2,8 @@
 // YouTube answers one that cannot. Kept free of player and YouTube.js imports
 // so it can be unit tested in isolation (test/sabr-player-response-retry.test.ts).
 
+import { isBotWall } from '../../youtube/botWall';
+
 /** The parts of a raw `/player` response read to tell whether it can play. */
 export interface RawPlayerData {
 	playabilityStatus?: { status?: string; reason?: string; subreason?: string };
@@ -101,6 +103,8 @@ export async function fetchPlayerResponseWithRetry<T extends { data?: RawPlayerD
 		try {
 			response = await fetchResponse();
 			if (isUsablePlayerResponse(response.data)) return response;
+			// The bot wall does not lift within a retry; asking again only keeps the address flagged.
+			if (isBotWall(response.data)) return response;
 		} catch (error) {
 			failure = error;
 		}

@@ -42,6 +42,12 @@ export interface PlainFormat {
 	muxed: boolean;
 }
 
+export interface PlainCaptionTrack {
+	baseUrl: string;
+	name: string;
+	languageCode: string;
+}
+
 export type SabrReason =
 	| 'disabled'
 	| 'sabr-preferred'
@@ -58,6 +64,8 @@ export type PlainPlayerResult =
 			videoId: string;
 			formats: PlainFormat[];
 			lengthSeconds?: number;
+			/** The video's caption tracks, so the page needs no player response of its own for them. */
+			captionTracks?: PlainCaptionTrack[];
 			/** Seconds the addresses live, as YouTube says. */
 			expiresInSeconds: number;
 	  }
@@ -108,6 +116,15 @@ interface RawFormat {
 interface RawPlayer {
 	playabilityStatus?: { status?: string; reason?: string };
 	videoDetails?: { videoId?: string; lengthSeconds?: string; isLive?: boolean; isLiveContent?: boolean };
+	captions?: {
+		playerCaptionsTracklistRenderer?: {
+			captionTracks?: {
+				baseUrl?: string;
+				languageCode?: string;
+				name?: { simpleText?: string; runs?: { text?: string }[] };
+			}[];
+		};
+	};
 	streamingData?: {
 		formats?: RawFormat[];
 		adaptiveFormats?: RawFormat[];
@@ -173,6 +190,21 @@ export function plainFormatsOf(data: RawPlayer | undefined): PlainFormat[] {
 		.map((format) => toPlainFormat(format, true))
 		.filter((format): format is PlainFormat => !!format);
 	return [...adaptive, ...muxed];
+}
+
+/** The caption tracks a player answer lists. */
+export function captionTracksOf(data: RawPlayer | undefined): PlainCaptionTrack[] {
+	const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+	const out: PlainCaptionTrack[] = [];
+	for (const track of tracks) {
+		if (!track.baseUrl || !track.languageCode) continue;
+		out.push({
+			baseUrl: track.baseUrl,
+			languageCode: track.languageCode,
+			name: track.name?.simpleText ?? track.name?.runs?.map((r) => r.text ?? '').join('') ?? ''
+		});
+	}
+	return out;
 }
 
 /** Whether `videoId` is what the answer is for: YouTube now and then answers for another video. */
@@ -255,6 +287,7 @@ export async function resolvePlainPlayer(
 						videoId,
 						formats: verdict.formats,
 						lengthSeconds: num(verdict.data.videoDetails?.lengthSeconds),
+						captionTracks: captionTracksOf(verdict.data),
 						expiresInSeconds: num(sd?.expiresInSeconds) ?? 6 * 3600
 					};
 				}
@@ -294,13 +327,12 @@ export function reportCutOff(deps: Pick<PlainPlayerDeps, 'sabrPrefer' | 'log'>, 
 	}
 }
 
-/** The page saw the bot wall on its own request: the same pause as one seen here. */
-export function reportWall(
-	deps: Pick<PlainPlayerDeps, 'cooldown' | 'walled' | 'log'>,
-	videoId: string | undefined
-): number {
-	const seconds = deps.cooldown.trip();
-	if (videoId) deps.walled.add(videoId);
-	deps.log?.(`The page met the bot wall: pausing plain lookups and prefetch for ${seconds} s`);
-	return seconds;
+/**
+ * The page's own WEB /player met the bot wall. That says nothing about the
+ * plain clients (a different client identity, which is the way round the
+ * wall), so it only counts and logs: the global pause and the per-video memo
+ * are kept for walls the plain clients themselves meet.
+ */
+export function reportWall(deps: Pick<PlainPlayerDeps, 'log'>, videoId: string | undefined): void {
+	deps.log?.(`The page's WEB client met the bot wall${videoId ? ` on ${videoId}` : ''}; plain lookups go on`);
 }

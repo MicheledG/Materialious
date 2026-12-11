@@ -18,7 +18,7 @@ const noFormats: RawPlayerData = {
 	playabilityStatus: { status: 'OK' },
 	streamingData: { serverAbrStreamingUrl: 'https://example/sabr' }
 };
-const notOk: RawPlayerData = { playabilityStatus: { status: 'LOGIN_REQUIRED' } };
+const notOk: RawPlayerData = { playabilityStatus: { status: 'ERROR', reason: 'Video unavailable' } };
 
 const noSleep = async () => {};
 
@@ -165,4 +165,25 @@ test('the retry log line carries the description', async () => {
 		lines[0],
 		/^Player response unusable, requesting it again \(attempt 1\/2\): kind=unusable status=OK/
 	);
+});
+
+test('a bot wall is returned at once, not asked again', async () => {
+	let calls = 0;
+	const wall = {
+		data: {
+			playabilityStatus: {
+				status: 'LOGIN_REQUIRED',
+				reason: "Sign in to confirm you're not a bot"
+			}
+		}
+	};
+	const result = await fetchPlayerResponseWithRetry(
+		async () => {
+			calls++;
+			return wall;
+		},
+		{ sleep: noSleep }
+	);
+	assert.equal(calls, 1);
+	assert.equal(result, wall);
 });
