@@ -157,6 +157,49 @@ export function beaconScript(url, build = 'unknown') {
 		styled.push('window=' + window.innerWidth + 'x' + window.innerHeight + ' dpr=' + window.devicePixelRatio + ' sheets=' + document.styleSheets.length);
 		send('style', styled.join(' | '));
 	}
+	// The TV interface's layout as the TV's engine lays it out: the rectangles of
+	// the hero, the rows, the focused card and its text, sent whenever focus or the
+	// scroll moves (the app is driven by a remote, so a change is a key press).
+	var lastLayout = '';
+	function rect(element) {
+		if (!element) return 'none';
+		var box = element.getBoundingClientRect();
+		return Math.round(box.left) + ',' + Math.round(box.top) + ' ' + Math.round(box.width) + 'x' + Math.round(box.height);
+	}
+	function layout() {
+		var root = document.querySelector('.tv-root');
+		if (!root) return;
+		var parts = [
+			'win=' + window.innerWidth + 'x' + window.innerHeight + ' dpr=' + window.devicePixelRatio,
+			'font=' + getComputedStyle(root).fontSize
+		];
+		var home = root.querySelector('.tv-home');
+		if (home) parts.push('scrollTop=' + home.scrollTop + ' scrollH=' + home.scrollHeight);
+		parts.push('hero=' + rect(root.querySelector('.tv-hero')));
+		var titles = root.querySelectorAll('.tv-row-title');
+		var rows = root.querySelectorAll('.tv-row');
+		for (var i = 0; i < rows.length; i += 1) {
+			parts.push('title' + i + '=' + rect(titles[i]) + ' row' + i + '=' + rect(rows[i]));
+		}
+		var focused = document.activeElement;
+		var card = focused && focused.closest ? focused.closest('.tv-card') : null;
+		if (card) {
+			parts.push('card=' + rect(card));
+			parts.push('thumb=' + rect(card.querySelector('.tv-thumb')));
+			var title = card.querySelector('.tv-card-title');
+			var meta = card.querySelector('.tv-card-meta');
+			parts.push('cardTitle=' + rect(title) + ' scrollH=' + (title ? title.scrollHeight : 0));
+			parts.push('cardMeta=' + rect(meta));
+		} else {
+			parts.push('focus=' + (focused ? focused.tagName + '.' + focused.className : 'none'));
+		}
+		var text = parts.join(' | ');
+		if (text !== lastLayout) {
+			lastLayout = text;
+			send('layout', location.hash + ' | ' + text);
+		}
+	}
+	setInterval(layout, 2000);
 	setTimeout(probes, 7000);
 	setTimeout(snapshot, 6000);
 	setInterval(snapshot, 10000);
