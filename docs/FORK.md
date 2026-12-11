@@ -112,6 +112,12 @@ TIZEN_PROFILE=<signing profile> npm run package:tizen
 
 `package:tizen` copies `build-tizen/` into `materialious/tizen/package/` beside `config.xml` and the icon, then calls `tizen package -t wgt --sign "$TIZEN_PROFILE"`. It does not install to a TV (`tizen install` over `sdb`), and it has never run here: there is no signing certificate on this machine.
 
+### The TV interface
+
+On the TV the app does not show the web layout. `src/lib/tv/` is a separate, remote-only interface (`tvUiActive()` is `isTizenTv()`): the root layout redirects to the `/tvapp` route, which renders `TvApp.svelte`; `beforeNavigate` turns every `goto` of the shared player and components into a screen change. It has the profile picker (PIN included), Quick Connect and password sign-in with an on-screen keyboard, Home rows, Subscriptions, Search, Channel, Playlists, History, a small Settings, and a leanback Watch screen built on the shared `Player.svelte`. Navigation is `@bbc/tv-lrud-spatial`; Back is `XF86Back` / 10009. The stylesheet is plain CSS for Chromium 69.
+
+`node scripts/tvShots.mjs --file build-tizen/index.html --out /tmp/tv-parity` drives it with key presses at 1920 x 1080 against mocked servers and saves the screenshots; `--base <dev server>` runs it against the dev server.
+
 ### What the Tizen build does
 
 - **Runs from `file://`.** A package starts on its own `res/www/index.html`, where there is no site root and `/_app/...` would be the filesystem's. So the Tizen build sits beside the default one (`build-tizen/` next to `build/`), references its assets relative to the page (`paths.relative`), and routes on the hash, `index.html#/watch/…` (`router: { type: 'hash' }`; `scripts/tizenSite.mjs` decides both). `src/lib/route.ts` reads the route from the hash where the app's layout decides what to show from `url.pathname`.
