@@ -15,6 +15,7 @@
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import ActionTip from './ActionTip.svelte';
+	import { inview } from '#lib/newui/inview';
 	import SideCard from './SideCard.svelte';
 
 	let {
@@ -170,9 +171,8 @@
 		<SideCard video={recommended} />
 	{/each}
 	{#if hasMoreRelated(all.length, visible, canFetch, exhausted)}
-		<Button variant="outline" class="w-full" disabled={loading} onclick={showMore}>
-			{#if loading}<Spinner />{/if}
-			{$_('showMore')}
-		</Button>
+		{#key `${visible}:${extra.length}:${loading}`}
+			<div class="flex justify-center py-4" use:inview={showMore}><Spinner /></div>
+		{/key}
 	{/if}
 {/if}

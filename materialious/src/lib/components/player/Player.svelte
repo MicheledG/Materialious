@@ -31,6 +31,7 @@
 		playerSavePlaybackPositionStore,
 		playerState,
 		playerIsInWindowFullscreen,
+		playerTheatreModeIsActive,
 		playerYouTubeJsFallback,
 		playerPreferMuxedStore,
 		playerYouTubeEmbedFallback,
@@ -54,6 +55,12 @@
 	} from '#lib/player/index';
 	import { seekTarget } from '#lib/player/gestures';
 	import { effectivePlaybackSpeed } from '#lib/player/playbackSpeed';
+	import {
+		digitSeekTime,
+		frameDuration,
+		stepPlaybackSpeed,
+		toggleMuteVolume
+	} from '#lib/player/shortcuts';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
 	import { describePlayerResponse, rawPlayerData } from '#lib/player/sabr/playerResponseRetry';
@@ -390,6 +397,8 @@
 	let pendingStartTime: number | undefined;
 	let playerIsBuffering = $state(false);
 	let playerVolume = $state($playerPreferredVolumeStore);
+	// The volume the M key restores.
+	let volumeBeforeMute = 0;
 	let playerVideoEndTimePretty: string = $state('');
 	let playerIsFullscreen = $state(false);
 	let playerInitalInteract = $state(true);
@@ -1996,6 +2005,68 @@
 				showPlayerUI();
 				return false;
 			});
+
+			// YouTube desktop: K plays and pauses, M mutes, T is theatre mode, the
+			// number keys jump to tenths of the video, Home and End to its ends and
+			// < and > step the speed.
+			Mousetrap.bind('k', () => {
+				if (!playerElement) return;
+				if (playerElement.paused) playerElement.play();
+				else playerElement.pause();
+				showPlayerUI();
+				return false;
+			});
+
+			Mousetrap.bind('m', () => {
+				if (!playerElement) return;
+				const next = toggleMuteVolume(playerElement.volume, volumeBeforeMute);
+				if (playerElement.volume > 0) volumeBeforeMute = playerElement.volume;
+				playerElement.volume = next;
+				showPlayerUI();
+				return false;
+			});
+
+			Mousetrap.bind('t', () => {
+				playerTheatreModeIsActive.update((active) => !active);
+				return false;
+			});
+
+			Mousetrap.bind(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], (event) => {
+				if (!playerElement || data.video.liveNow) return;
+				const duration = playerMaxKnownTime || playerElement.duration;
+				playerElement.currentTime = digitSeekTime(Number((event as KeyboardEvent).key), duration);
+				showPlayerUI();
+				return false;
+			});
+
+			Mousetrap.bind('home', () => {
+				if (!playerElement) return;
+				playerElement.currentTime = 0;
+				showPlayerUI();
+				return false;
+			});
+
+			Mousetrap.bind('end', () => {
+				if (!playerElement || data.video.liveNow) return;
+				const duration = playerMaxKnownTime || playerElement.duration;
+				if (Number.isFinite(duration)) playerElement.currentTime = duration;
+				showPlayerUI();
+				return false;
+			});
+
+			Mousetrap.bind('<', () => {
+				if (!playerElement) return;
+				playerElement.playbackRate = stepPlaybackSpeed(playerElement.playbackRate, -1);
+				showPlayerUI();
+				return false;
+			});
+
+			Mousetrap.bind('>', () => {
+				if (!playerElement) return;
+				playerElement.playbackRate = stepPlaybackSpeed(playerElement.playbackRate, 1);
+				showPlayerUI();
+				return false;
+			});
 		}
 
 		Mousetrap.bind($keybindStore.togglePlay, () => {
@@ -2069,7 +2140,7 @@
 			if (!playerElement) return;
 
 			const currentTrack = player.getVariantTracks().find((track) => track.active);
-			const frameTime = 1 / (currentTrack?.frameRate || 30);
+			const frameTime = frameDuration(currentTrack?.frameRate);
 			playerElement.currentTime -= frameTime;
 
 			showPlayerUI();
@@ -2079,7 +2150,7 @@
 			if (!playerElement) return;
 
 			const currentTrack = player.getVariantTracks().find((track) => track.active);
-			const frameTime = 1 / (currentTrack?.frameRate || 30);
+			const frameTime = frameDuration(currentTrack?.frameRate);
 			playerElement.currentTime += frameTime;
 
 			showPlayerUI();
@@ -2228,7 +2299,8 @@
 
 		if (!isAndroidTv()) {
 			Mousetrap.unbind($keybindStore.skipSponsor);
-			Mousetrap.unbind(['j', 'l']);
+			Mousetrap.unbind(['j', 'l', 'k', 'm', 't', 'home', 'end', '<', '>']);
+			Mousetrap.unbind(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 		}
 
 		if (watchProgressInterval) clearInterval(watchProgressInterval);

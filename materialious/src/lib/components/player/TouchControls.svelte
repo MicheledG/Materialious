@@ -4,11 +4,13 @@
 	import { playerDoubleTapSeek } from '#lib/player/index';
 	import {
 		createGestureTracker,
+		pinchFill,
 		seekTarget,
 		type GesturePointer,
 		type GestureSide
 	} from '#lib/player/gestures';
 	import { onDestroy } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 
 	const HOLD_PLAYBACK_RATE = 2;
 
@@ -100,22 +102,76 @@
 		return event.pointerType === 'mouse' ? 'mouse' : 'touch';
 	}
 
+	// Pinch in full screen: spread to fill the screen (cropped), close to fit.
+	const touches = new SvelteMap<number, { x: number; y: number }>();
+	let pinchStart = 0;
+	let fillScreen = false;
+
+	function touchDistance(): number {
+		const [a, b] = [...touches.values()];
+		return Math.hypot(a.x - b.x, a.y - b.y);
+	}
+
+	function applyFill(fill: boolean) {
+		fillScreen = fill;
+		if (playerElement instanceof HTMLVideoElement) {
+			playerElement.style.objectFit = fill ? 'cover' : '';
+		}
+	}
+
+	function resetFill() {
+		if (fillScreen) applyFill(false);
+	}
+
+	$effect(() => {
+		document.addEventListener('fullscreenchange', onFullscreenChange);
+		return () => {
+			document.removeEventListener('fullscreenchange', onFullscreenChange);
+			resetFill();
+		};
+	});
+
+	function onFullscreenChange() {
+		if (!document.fullscreenElement) resetFill();
+	}
+
+	function trackPinch(event: PointerEvent) {
+		if (event.pointerType === 'mouse') return;
+		if (event.type === 'pointerdown' || event.type === 'pointermove') {
+			if (event.type === 'pointermove' && !touches.has(event.pointerId)) return;
+			touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+			if (touches.size === 2) {
+				if (event.type === 'pointerdown') pinchStart = touchDistance();
+				else if (document.fullscreenElement) {
+					const fill = pinchFill(pinchStart, touchDistance(), fillScreen);
+					if (fill !== fillScreen) applyFill(fill);
+				}
+			}
+		} else {
+			touches.delete(event.pointerId);
+		}
+	}
+
 	function onPointerDown(event: PointerEvent) {
 		if (!playerElement) return;
 		if (event.pointerType === 'mouse' && event.button !== 0) return;
+		trackPinch(event);
 		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
 		tracker.down(event.pointerId, kindOf(event), event.clientX, event.clientY, sideOf(event));
 	}
 
 	function onPointerMove(event: PointerEvent) {
+		trackPinch(event);
 		tracker.move(event.pointerId, event.clientX, event.clientY);
 	}
 
 	function onPointerUp(event: PointerEvent) {
+		trackPinch(event);
 		tracker.up(event.pointerId, event.clientX, event.clientY);
 	}
 
 	function onPointerCancel(event: PointerEvent) {
+		trackPinch(event);
 		tracker.cancel(event.pointerId);
 	}
 

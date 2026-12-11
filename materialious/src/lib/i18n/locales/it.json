@@ -13,6 +13,8 @@
 		}
 	},
 	"newUi": {
+		"more": "Altro",
+		"less": "Mostra meno",
 		"setting": "Nuova interfaccia (sperimentale)",
 		"subscriptions": "Iscrizioni",
 		"search": "Cerca",

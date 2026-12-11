@@ -223,3 +223,20 @@ export function seekTarget(
 	const upper = maxKnown > 0 ? maxKnown : Number.POSITIVE_INFINITY;
 	return Math.min(upper, Math.max(0, raw));
 }
+
+/** How far two fingers must spread (or close) before the picture switches. */
+export const PINCH_RATIO = 1.15;
+
+/**
+ * Whether the video fills the screen (cropped) after a pinch, from the distance
+ * between the two fingers when they went down and now. Spreading past the
+ * ratio fills, closing past it fits again, anything between keeps the current
+ * mode, so a small wobble never flips it.
+ */
+export function pinchFill(startDistance: number, distance: number, fill: boolean): boolean {
+	if (!(startDistance > 0) || !(distance > 0)) return fill;
+	const ratio = distance / startDistance;
+	if (ratio >= PINCH_RATIO) return true;
+	if (ratio <= 1 / PINCH_RATIO) return false;
+	return fill;
+}

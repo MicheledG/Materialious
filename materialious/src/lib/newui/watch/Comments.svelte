@@ -9,6 +9,8 @@
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import * as Collapsible from '#lib/newui/ui/collapsible/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
+	import { Spinner } from '#lib/newui/ui/spinner/index.js';
+	import { inview } from '#lib/newui/inview';
 	import CommentRow from './CommentRow.svelte';
 
 	let {
@@ -23,11 +25,21 @@
 		videoId: string;
 		sort: 'top' | 'new';
 		onSort: (sort: 'top' | 'new') => void;
-		onLoadMore: () => void;
+		onLoadMore: () => void | Promise<void>;
 		onSeek: (time: number) => void;
 	} = $props();
 
 	let open = $state($interfaceAutoExpandComments);
+	let loadingMore = false;
+	async function loadMore() {
+		if (loadingMore) return;
+		loadingMore = true;
+		try {
+			await onLoadMore();
+		} finally {
+			loadingMore = false;
+		}
+	}
 	const empty = $derived(comments.comments.length === 0);
 </script>
 
@@ -72,15 +84,15 @@
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					</div>
-					<div class="flex max-h-[40rem] flex-col gap-4 overflow-y-auto">
+					<div class="flex flex-col gap-4">
 						{#each comments.comments as comment (comment)}
 							<CommentRow {comment} {videoId} onTimestampClick={onSeek} />
 						{/each}
 					</div>
 					{#if comments.continuation}
-						<div>
-							<Button variant="outline" onclick={onLoadMore}>{$_('loadMore')}</Button>
-						</div>
+						{#key comments.comments.length}
+							<div class="flex justify-center py-4" use:inview={loadMore}><Spinner /></div>
+						{/key}
 					{/if}
 				</div>
 			</Collapsible.Content>

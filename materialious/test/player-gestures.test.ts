@@ -7,6 +7,7 @@ import {
 	HOLD_MS,
 	SEEK_IDLE_MS,
 	createGestureTracker,
+	pinchFill,
 	seekTarget,
 	type GestureTimers
 } from '../src/lib/player/gestures.ts';
@@ -244,4 +245,15 @@ test('seekTarget clamps to zero and to the known end', () => {
 	assert.equal(seekTarget(50, 'right', 10, 100), 60);
 	assert.equal(seekTarget(95, 'right', 10, 100), 100);
 	assert.equal(seekTarget(95, 'right', 10, 0), 105);
+});
+
+test('a pinch out fills the screen and a pinch in fits it again', () => {
+	assert.equal(pinchFill(100, 140, false), true);
+	assert.equal(pinchFill(100, 60, true), false);
+});
+
+test('a small pinch keeps the current mode', () => {
+	assert.equal(pinchFill(100, 110, false), false);
+	assert.equal(pinchFill(100, 95, true), true);
+	assert.equal(pinchFill(0, 50, true), true);
 });

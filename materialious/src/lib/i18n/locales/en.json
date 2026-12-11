@@ -599,6 +599,8 @@
 		"finished": "Playlist exported."
 	},
 	"newUi": {
+		"more": "More",
+		"less": "Show less",
 		"setting": "New interface (experimental)",
 		"subscriptions": "Subscriptions",
 		"search": "Search",

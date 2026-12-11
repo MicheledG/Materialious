@@ -12,6 +12,13 @@
 	let { video, description }: { video: VideoPlay; description: string } = $props();
 
 	let open = $state($interfaceAutoExpandDesc);
+
+	// The first lines, as plain text, for the collapsed card.
+	const preview = $derived(
+		typeof DOMParser === 'undefined'
+			? ''
+			: (new DOMParser().parseFromString(description, 'text/html').body.textContent ?? '').trim()
+	);
 </script>
 
 <Collapsible.Root bind:open>
@@ -25,6 +32,16 @@
 			</span>
 			<ChevronDown class={['size-4 shrink-0 transition-transform', open && 'rotate-180']} />
 		</Collapsible.Trigger>
+		{#if !open && preview}
+			<button
+				type="button"
+				class="text-muted-foreground px-4 pb-3 text-start text-sm"
+				onclick={() => (open = true)}
+			>
+				<span class="line-clamp-2 break-words">{preview}</span>
+				<span class="text-foreground font-medium">{$_('newUi.more')}</span>
+			</button>
+		{/if}
 		<Collapsible.Content>
 			<div class="flex flex-col gap-3 px-4 pb-4">
 				<div
@@ -46,6 +63,9 @@
 						{/each}
 					</div>
 				{/if}
+				<Collapsible.Trigger class="self-start text-sm font-medium">
+					{$_('newUi.less')}
+				</Collapsible.Trigger>
 			</div>
 		</Collapsible.Content>
 	</Card.Root>
