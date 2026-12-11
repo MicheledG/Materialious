@@ -7,6 +7,9 @@
 // `playwright-core` resolvable from NODE_PATH or this directory. The chromium binary
 // is read from PLAYWRIGHT_CHROMIUM or the playwright cache.
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -32,6 +35,7 @@ const MOCK = 'http://mock.invidious';
 
 const VIEWPORTS = {
 	phone: { width: 412, height: 915 },
+	phone390: { width: 390, height: 844 },
 	w1280: { width: 1280, height: 800 },
 	w1440: { width: 1440, height: 900 },
 	w1600: { width: 1600, height: 900 }
@@ -170,6 +174,45 @@ function comments() {
 	};
 }
 
+// A short real video the mocked watch page plays: a VP9 and Opus DASH set from
+// ffmpeg's test sources (the Playwright Chromium has no H.264). Made once.
+const MEDIA = path.join(tmpdir(), 'materialious-shots-media');
+function ensureMedia() {
+	if (existsSync(path.join(MEDIA, 'manifest.mpd'))) return;
+	mkdirSync(MEDIA, { recursive: true });
+	execFileSync(
+		'ffmpeg',
+		[
+			...['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=120'],
+			...['-f', 'lavfi', '-i', 'sine=frequency=330:duration=120', '-c:v', 'libvpx-vp9', '-b:v', '300k'],
+			...['-g', '48', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus', '-b:a', '48k'],
+			...['-f', 'dash', '-single_file', '1', '-dash_segment_type', 'webm', '-seg_duration', '4'],
+			...['-adaptation_sets', 'id=0,streams=v id=1,streams=a', 'manifest.mpd']
+		],
+		{ cwd: MEDIA }
+	);
+}
+
+// Storyboard sheet: a 5 x 5 grid of 160 x 90 tiles, each numbered.
+const storyboardSheet = () =>
+	svg(
+	Array.from({ length: 25 }, (_, i) => {
+		const x = (i % 5) * 160;
+		const y = Math.floor(i / 5) * 90;
+		return `<rect x="${x}" y="${y}" width="160" height="90" fill="hsl(${i * 14},50%,${35 + (i % 3) * 8}%)"/><text x="${x + 80}" y="${y + 56}" font-size="40" font-family="sans-serif" fill="white" text-anchor="middle">${i}</text>`;
+	}).join(''),
+	800,
+	450
+);
+function storyboardVtt() {
+	const stamp = (t) =>
+		`00:${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}.000`;
+	let body = 'WEBVTT\n\n';
+	for (let i = 0; i < 25; i++)
+		body += `${stamp(i * 5)} --> ${stamp(i * 5 + 5)}\n${MOCK}/sb/sheet.svg#xywh=${(i % 5) * 160},${Math.floor(i / 5) * 90},160,90\n\n`;
+	return body;
+}
+
 function videoPage(id) {
 	const index = Number(id.replace(/\D/g, '')) || 0;
 	return {
@@ -193,6 +236,8 @@ function videoPage(id) {
 		allowedRegions: [],
 		genre: 'Howto',
 		genreUrl: '',
+		dashUrl: `${MOCK}/media/manifest.mpd`,
+		lengthSeconds: 120,
 		adaptiveFormats: [],
 		formatStreams: [],
 		captions: [
@@ -203,7 +248,17 @@ function videoPage(id) {
 			},
 			{ label: 'Italian', language_code: 'it', url: `/api/v1/captions/${id}?label=Italian` }
 		],
-		storyboards: [],
+		storyboards: [0, 1, 2].map((n) => ({
+			url: `/api/v1/storyboards/${id}?height=${90 + n}`,
+			templateUrl: '',
+			width: 160,
+			height: 90,
+			count: 25,
+			interval: 5000,
+			storyboardWidth: 5,
+			storyboardHeight: 5,
+			storyboardCount: 1
+		})),
 		recommendedVideos: videos(34, 3).map(
 			(
 				{
@@ -382,6 +437,69 @@ async function mockApi(page, unmatched) {
 				body: avatarSvg(p.split('/')[2])
 			});
 		}
+		if (p.startsWith('/sb/')) {
+			return route.fulfill({
+				contentType: 'image/svg+xml',
+				headers: { 'access-control-allow-origin': '*' },
+				body: storyboardSheet()
+			});
+		}
+		if (p.startsWith('/api/v1/storyboards/')) {
+			return route.fulfill({
+				contentType: 'text/vtt',
+				headers: { 'access-control-allow-origin': '*' },
+				body: storyboardVtt()
+			});
+		}
+		if (p.startsWith('/media/')) {
+			ensureMedia();
+			const file = path.join(MEDIA, path.basename(p));
+			if (!existsSync(file)) return route.fulfill({ status: 404 });
+			const headers = {
+				'access-control-allow-origin': '*',
+				'access-control-allow-headers': '*',
+				'access-control-expose-headers': '*',
+				'accept-ranges': 'bytes'
+			};
+			const size = statSync(file).size;
+			const range = /bytes=(\d+)-(\d*)/.exec(request.headers().range ?? '');
+			if (!range) {
+				// Absolute stream addresses: the player's proxy resolves a relative one against its own path.
+				const body = file.endsWith('.mpd')
+					? readFileSync(file, 'utf8').replace(
+							/<BaseURL>([^<]+)<\/BaseURL>/g,
+							`<BaseURL>${MOCK}/media/$1</BaseURL>`
+						)
+					: readFileSync(file);
+				return route.fulfill({
+					status: 200,
+					contentType: file.endsWith('.mpd') ? 'application/dash+xml' : 'video/webm',
+					headers,
+					body
+				});
+			}
+			const start = Number(range[1]);
+			const end = Math.min(range[2] ? Number(range[2]) : size - 1, size - 1);
+			const buffer = Buffer.alloc(end - start + 1);
+			const fd = openSync(file, 'r');
+			readSync(fd, buffer, 0, buffer.length, start);
+			closeSync(fd);
+			return route.fulfill({
+				status: 206,
+				contentType: 'video/webm',
+				headers: { ...headers, 'content-range': `bytes ${start}-${end}/${size}` },
+				body: buffer
+			});
+		}
+		if (/\/api\/v1\/captions\//.test(p) && url.searchParams.has('tlang')) {
+			return route.fulfill({
+				contentType: 'text/vtt',
+				headers: { 'access-control-allow-origin': '*' },
+				body:
+					'WEBVTT\n\n00:00:01.000 --> 00:00:09.000\nDas ist ein langer übersetzter Satz , der nicht als Block stehen darf , sondern Wort für Wort erscheinen muss .\n\n' +
+					'00:00:09.000 --> 00:00:15.000\n&gt;&gt; Ein anderer Sprecher sagt hier etwas ganz anderes .\n'
+			});
+		}
 		if (/\/api\/v1\/captions\//.test(p)) {
 			return route.fulfill({
 				contentType: 'text/vtt',
@@ -471,6 +589,38 @@ async function hoverPlayer(page) {
 }
 const T = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The viewport/theme/text part of the file name being written, for scenarios that take extra shots.
+let tag = '';
+const extraShot = (page, name) => page.screenshot({ path: path.join(out, `${name}-${tag}.png`) });
+
+// Real touch input (pointer events of type touch) through the DevTools protocol.
+async function touchSession(page) {
+	const cdp = await page.context().newCDPSession(page);
+	const send = (type, x, y) =>
+		cdp.send('Input.dispatchTouchEvent', {
+			type,
+			touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }]
+		});
+	return {
+		down: (x, y) => send('touchStart', x, y),
+		move: (x, y) => send('touchMove', x, y),
+		up: () => send('touchEnd', 0, 0),
+		async drag(from, to, steps = 8, pause = 16) {
+			await send('touchStart', from[0], from[1]);
+			for (let i = 1; i <= steps; i++) {
+				await send(
+					'touchMove',
+					from[0] + ((to[0] - from[0]) * i) / steps,
+					from[1] + ((to[1] - from[1]) * i) / steps
+				);
+				await T(pause);
+			}
+		}
+	};
+}
+const sliderBox = (page) => page.locator('.player-slider.full-width').first().boundingBox();
+
+
 async function waitPage(page, extra = 600) {
 	await page.waitForLoadState('networkidle').catch(() => {});
 	await T(extra);
@@ -523,6 +673,125 @@ const SCENARIOS = {
 	history: { url: '/history', seed: 'history' },
 	watch: { url: '/watch/vid00000000', settle: 2500 },
 	// The same page scrolled past the player, to see the chrome under it.
+	// The seek bar: preview above the thumb on hover (desktop) and while dragged (phone).
+	'watch-playing': { url: '/watch/vid00000000', settle: 5000 },
+	'watch-seek-hover': {
+		url: '/watch/vid00000000',
+		settle: 5000,
+		after: async (page) => {
+			await hoverPlayer(page);
+			await T(600);
+			const box = await sliderBox(page);
+			if (!box) return;
+			await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2, { steps: 5 });
+			await T(900);
+		}
+	},
+	'watch-seek-drag': {
+		url: '/watch/vid00000000',
+		settle: 5000,
+		after: async (page) => {
+			const video = await page.locator('video').first().boundingBox();
+			// Synthetic taps do not reliably toggle the bar under test: show it directly.
+			await page.evaluate(() => {
+				document.querySelector('#player-controls')?.classList.add('show');
+				const element = document.querySelector('video');
+				element.currentTime = 20;
+				void element.play();
+			});
+			await T(700);
+			await extraShot(page, 'watch-seek-tapped');
+			const box = await sliderBox(page);
+			if (!box) return;
+			const touch = await touchSession(page);
+			const y = box.y + box.height / 2;
+			await touch.drag([box.x + box.width * 0.15, y], [box.x + box.width * 0.62, y], 10);
+			await T(150);
+			await extraShot(page, 'watch-seek-dragging');
+			await touch.up();
+			await T(900);
+		}
+	},
+	// The end of a playing video: the autoplay countdown over the player.
+	'watch-countdown': {
+		url: '/watch/vid00000000',
+		settle: 5000,
+		after: async (page) => {
+			await page.evaluate(() => {
+				const element = document.querySelector('video');
+				element.currentTime = element.duration - 1.5;
+				void element.play();
+			});
+			await T(4500);
+		}
+	},
+	// The phone player follows the finger down to the miniplayer and back up.
+	'watch-mini-drag': {
+		url: '/subscriptions',
+		settle: 1500,
+		after: async (page) => {
+			await page.waitForSelector('a[href*="/watch/"]', { timeout: 20000 });
+			await page.evaluate(() => document.querySelector('a[href*="/watch/"]').click());
+			await page.waitForSelector('video', { timeout: 20000 });
+			await T(5000);
+			const video = await page.locator('video').first().boundingBox();
+			const touch = await touchSession(page);
+			const x = video.x + video.width / 2;
+			// The same <video> element must come back, still playing where it was.
+			await page.evaluate(() => {
+				const element = document.querySelector('video');
+				element.dataset.mark = 'same-element';
+				void element.play();
+			});
+			await T(600);
+			await touch.drag([x, video.y + 30], [x, video.y + 30 + 70], 7);
+			await extraShot(page, 'watch-mini-following');
+			await touch.drag([x, video.y + 100], [x, video.y + 150], 5);
+			await touch.up();
+			await T(1500);
+			await extraShot(page, 'watch-mini-minimised');
+			const card = await page.locator('.pip').first().boundingBox();
+			if (!card) return;
+			const cx = card.x + 40;
+			await touch.drag([cx, card.y + 30], [cx, card.y - 120], 8);
+			await extraShot(page, 'watch-mini-expanding');
+			await touch.up();
+			await T(1500);
+			console.log(
+				'  video after the round trip:',
+				JSON.stringify(
+					await page.evaluate(() => {
+						const element = document.querySelector('video');
+						return {
+							sameElement: element?.dataset.mark === 'same-element',
+							time: Math.round(element?.currentTime * 10) / 10,
+							paused: element?.paused,
+							videos: document.querySelectorAll('video').length
+						};
+					})
+				)
+			);
+		}
+	},
+	// A machine-translated track rolls word by word, two lines at most (rule: translate to German).
+	'watch-captions-roll': {
+		url: '/watch/vid00000000',
+		settle: 5000,
+		storage: { captionRules: { v: 1, rules: [{ match: '*', action: 'translate', lang: 'de' }] } },
+		after: async (page) => {
+			await page.evaluate(() => {
+				const element = document.querySelector('video');
+				element.currentTime = 2;
+				void element.play();
+			});
+			await T(3200);
+			await extraShot(page, 'watch-captions-roll-a');
+			await page.evaluate(() => {
+				document.querySelector('video').currentTime = 10;
+			});
+			await T(2600);
+		}
+	},
 	'watch-share': {
 		url: '/watch/vid00000000',
 		settle: 2500,
@@ -1163,7 +1432,8 @@ function storageFor() {
 		defaultPage: serialize('/subscriptions'),
 		searchSuggestions: serialize(true),
 		// Mock Invidious only: the default would send the watch page to live YouTube.
-		youTubeJsAlways: serialize(false)
+		youTubeJsAlways: serialize(false),
+		autoplayNextByDefault: serialize(true)
 	};
 	return entries;
 }
@@ -1198,8 +1468,8 @@ async function main() {
 				const context = await browser.newContext({
 					viewport: VIEWPORTS[viewportName],
 					colorScheme: theme,
-					isMobile: viewportName === 'phone',
-					hasTouch: viewportName === 'phone',
+					isMobile: viewportName.startsWith('phone'),
+					hasTouch: viewportName.startsWith('phone'),
 					locale: args.locale ?? 'en-US'
 				});
 				const entries = storageFor();
@@ -1276,6 +1546,15 @@ async function main() {
 									})
 						);
 					}
+					if (scenario.storage)
+						await page.addInitScript(
+							(entries) => {
+								for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+							},
+							Object.fromEntries(
+								Object.entries(scenario.storage).map(([key, value]) => [key, serialize(value)])
+							)
+						);
 					await page.addInitScript(
 						([url, serialized, adding, signedIn, authToken, oldDialog]) => {
 							// A visit to a backend page may switch it; every page starts on Invidious.
@@ -1333,6 +1612,7 @@ async function main() {
 						}, scenario.url);
 					} else await page.goto(`${base}${scenario.url}`, { waitUntil: 'domcontentloaded' });
 					await waitPage(page, scenario.settle ?? 900);
+					tag = `${viewportName}-${theme}${text === '200' ? '-200' : ''}`;
 					await scenario.after?.(page);
 					const file = path.join(
 						out,

@@ -128,7 +128,11 @@ export function restoreQualityPreference(player: shaka.Player) {
 
 export function restoreDefaultLanguage(player: shaka.Player) {
 	if (!get(playerDefaultLanguage) || get(playerDefaultLanguage) === 'original') {
-		const audioTrack = player.getAudioTracks().find(({ roles }) => roles.includes('main'));
+		const audioTracks = player.getAudioTracks();
+		// A dubbed video names its own track "... original"; which one YouTube flags default follows the viewer's locale.
+		const audioTrack =
+			audioTracks.find(({ label }) => /original/i.test(label ?? '')) ??
+			audioTracks.find(({ roles }) => roles.includes('main'));
 		if (audioTrack !== undefined) {
 			player.selectAudioTrack(audioTrack);
 			return;

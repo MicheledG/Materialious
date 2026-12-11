@@ -155,7 +155,7 @@ export function isOriginalAudio(raw: {
 	xtags?: string;
 	audioTrack?: { displayName?: string };
 }): boolean {
-	if (/\boriginal\b/i.test(raw.audioTrack?.displayName ?? '')) return true;
+	if (/original/i.test(raw.audioTrack?.displayName ?? '')) return true;
 	if (!raw.xtags) return false;
 	try {
 		const decoded = Buffer.from(raw.xtags.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(

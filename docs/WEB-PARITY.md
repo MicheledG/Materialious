@@ -15,8 +15,11 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 | Double-tap seek, hold for 2x, double-click fullscreen | same | `gestures.ts` |
 | Pinch in fullscreen: fill the screen / fit | fixed | `pinchFill` in `gestures.ts`, cropped with `object-fit: cover`, reset on leaving fullscreen |
 | Chapters on the seek bar with hover preview | same | storyboard preview, chapter title |
+| Seek bar: thin bar, small round thumb that grows on hover and while dragged | fixed | new interface only (`.player-slider.yt`, `global.css`); the bar thickens 3 to 5 px under the pointer |
+| Preview above the thumb: storyboard frame, chapter name, time; also while dragging on a phone | fixed | the same tooltip follows the thumb while dragged and stays up while the finger is down; time only when the video has no storyboard; storyboard = smallest one at least 160 px wide (`storyboard.ts`) |
 | Speed / quality / captions menus | same | |
 | Miniplayer when navigating | same | chrome is stock shadcn in the new interface (`MiniPlayerDetails.svelte`) |
+| Phone: drag the pinned player down to minimise, drag the miniplayer up to expand | fixed | `miniDrag.ts` (action) and `miniDragLogic.ts` (pure): follows the finger, settles with the flick speed (flick over 0.45 px/ms or 30 % of the height down; 40 % up), the video is never reloaded because the layout keeps the same `Player`; tap on the miniplayer still opens the video |
 | I opens the miniplayer | fixed | on the watch page it goes back (or home) so the player shrinks; in the miniplayer it reopens the video; needs the Mini player setting on |
 | Autoplay countdown with Cancel and Play now | fixed | 5 s overlay in the player (`autoplayCountdown.ts`); seeking cancels; only when something would play next; Android TV keeps the instant start |
 
@@ -68,7 +71,7 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 | Focus rings on cards and story avatars | fixed | BeerCSS removes the box-shadow, so the ring is `!important` |
 | PWA standalone, share target | same | `display: standalone`, `/share` |
 | Pull to refresh off the content scroller | fixed | `overscroll-y-contain` |
-| PWA theme colour follows the neutral theme | differs | manifest colour is the old purple |
+| PWA theme colour follows the neutral theme | fixed, partly | the `theme-color` meta follows light and dark while the new interface is on (`Shell.svelte`); the manifest colour (install splash) is still the old purple, one static value for both interfaces |
 
 ## Round 3 (decisions)
 
@@ -76,6 +79,41 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 - Card overflow menu: stock DropdownMenu on every video card (Add to playlist as a submenu of the account's playlists, Copy YouTube link, Open channel). Hidden while selecting. `VideoMenu.svelte`.
 - Avatars for feed cards: not done. Invidious has no cheap channel lookup (the channel endpoint returns the whole channel), so up to 20 extra requests per feed view would be needed. Avatars show only when already known.
 - Hover preview: skipped (bandwidth, rate limit).
+
+## Round 4 (decisions)
+
+- Captions: the language of a video is its original audio's first, so the caption rules (Italian: off) hold on dubbed videos; the original track also plays by default there. Text is joined as YouTube does (no space before punctuation, `>>` starts a line, punctuation-only cues dropped), a roll shows at most two lines each in its own tight box, and machine-translated cues roll word by word. Same behaviour as the native app (commit 3a3af2a in the native repo); details in `docs/CAPTIONS.md`.
+- Seek bar: the visual change is for the new interface only; the legacy BeerCSS bar is untouched. The preview is one tooltip for hover and drag, drawn from the storyboard the page already loads (no new request); without a storyboard it shows time (and chapter) only.
+- Miniplayer drag: phone width only (below 56 rem, as the pinned player), and only with the "Mini player" setting on. Minimising is the same step as the `I` key (back, or home when there is no history). Controls inside the player keep their own touches: the seek bar and buttons never start a drag. Touch only; the mouse keeps the click on the miniplayer.
+- Startup: see "Startup speed" below. Metadata, stream lookup and the caption token are asked together; comments, related videos and the channel page are not in the way of the first frame.
+- Avatars on feed cards stay undone (no cheap lookup). Frame step while playing stays as it is (YouTube steps only when paused; harmless).
+
+## Startup speed
+
+Measured with `scripts/liveStartup.mjs` on the dev server, plain-clients path, one live load per run; the stages are the `[Startup]` debug marks (`src/lib/startupTiming.ts`, also in `window.__startup`).
+
+Dev server with the backend (`PUBLIC_BUILD_WITH_BACKEND=true`), video `jNQXAC9IVRw`, headless Chromium, two live loads in total (one before the change, one after). Times are milliseconds from opening the watch page.
+
+| Stage | Before (sequential) | After (together) |
+| --- | --- | --- |
+| backend plain lookup answered | 2982 | 2127 |
+| page's own `/player` answered | 3110 | 2121 |
+| page's own `/next` answered | 3794 | 2606 |
+| channel avatar | 3937 | 2623 (read from the page's own answer, no request) |
+| page ready (title, description, related) | 3938 | 2624 |
+| stream ready to hand to the player | 15076 | 2640 |
+| first frame | not recorded (the run was interrupted by a hot reload) | 4946 |
+
+What changed, in `getVideoPageYTjs` and `getWatchPlayer`:
+
+- The plain lookup, `/player` and `/next` are asked together (they used to be asked one after the other: 2982 + 128 + 684 ms of round trips before the page was ready, now the slowest one, about 2.1 s plus its share).
+- The channel page request for the avatar is gone: the avatar is in the page's own `/next` answer (a request is made only when it is not).
+- The caption token (a BotGuard run, 11 s on the cold backend of the first load, 0.45 s on the warm one of the second) starts as soon as the plain lookup lists captions and no longer holds the stream: the video is handed over without captions and `captionsReady` fills them in when the token is in. This is the biggest item on a cold backend; the before/after figures are not comparable for it, because the second load found the backend warm.
+- The playlist is loaded while the video is looked up, not before it; DeArrow waits at most 0.8 s for its title; comments and related videos were already off the path (comments stream, related come with `/next`).
+- The session for the page's own requests (`getInnertube`) no longer sits in front of the plain lookup. Not measured separately (the live-load budget was used up); on a warm session it costs nothing.
+
+After the stream is handed over, the rest is the player itself: 0.4 s to mount it and start `player.load`, 1.7 s to load the manifest and the first segments through the proxy, 0.2 s to the first frame.
+
 
 ## Live checks on the deployed build
 
@@ -87,5 +125,5 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 ## Remaining, ranked
 
 1. Avatars on feed cards need a cheap channel lookup from the API.
-2. Visual check of the countdown and the miniplayer chrome on a playing video.
+2. Visual check of the countdown and the miniplayer chrome on a playing video: done in round 4 on a mocked playing video (`watch-countdown`, `watch-mini-drag` in `scripts/newuiShots.mjs`); the live player still fails to start in headless Chromium.
 3. Player controls themselves are BeerCSS inside the new shell (a rewrite, not a delta).
