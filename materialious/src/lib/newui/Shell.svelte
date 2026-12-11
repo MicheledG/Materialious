@@ -48,6 +48,22 @@
 		tools?: ShellTools;
 	}
 
+	// The browser chrome (installed app title bar, phone status bar) takes the neutral
+	// theme's background instead of the old interface's purple-grey.
+	onMount(() => {
+		const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+		if (!meta) return;
+		const original = meta.content;
+		const apply = () => (meta.content = document.body.classList.contains('dark') ? '#0a0a0a' : '#ffffff');
+		apply();
+		const observer = new MutationObserver(apply);
+		observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+		return () => {
+			observer.disconnect();
+			meta.content = original;
+		};
+	});
+
 	let {
 		content,
 		dialogs,

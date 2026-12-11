@@ -3,6 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { resolvePath, resolveWatchPath } from '#lib/paths';
 	import { goto } from '$app/navigation';
+	import { miniDrag } from '#lib/newui/miniDrag';
+	import type { MiniDragMode } from '#lib/newui/miniDragLogic';
 
 	import { navigating, page } from '$app/state';
 	import { getFeed, notificationsMarkAsRead } from '#lib/api/index';
@@ -21,6 +23,7 @@
 		interfaceDefaultPage,
 		interfaceCustomTitleBar,
 		playerLoadingStore,
+		playerMiniplayerEnabled,
 		playerState,
 		playerTheatreModeIsActive,
 		playerIsInWindowFullscreen,
@@ -102,6 +105,39 @@
 		notificationsClearedAtStore.set(Math.max(...newNotifications.map((video) => video.published)));
 	}
 	let playerIsPip = $state(false);
+
+	// Phone width, the one the pinned player and the miniplayer card are laid out for.
+	let phoneWidth = $state(false);
+	$effect(() => {
+		const query = matchMedia('(max-width: 55.99rem)');
+		const update = () => (phoneWidth = query.matches);
+		update();
+		query.addEventListener('change', update);
+		return () => query.removeEventListener('change', update);
+	});
+	// Drag the player down to the miniplayer and up out of it (new interface, phone width).
+	const playerDragMode: MiniDragMode | null = $derived(
+		!import.meta.env.TIZEN_BUILD &&
+			$newInterfaceActive &&
+			phoneWidth &&
+			!isAndroidPictureInPicture &&
+			!$playerIsInWindowFullscreen
+			? playerIsPip
+				? 'mini'
+				: $playerMiniplayerEnabled
+					? 'full'
+					: null
+			: null
+	);
+	function minimisePlayer() {
+		if (history.length > 1) history.back();
+		else void goto(resolve('/(app)'));
+	}
+	function expandPlayer() {
+		const active = $playerState;
+		if (active?.data)
+			void goto(resolveWatchPath(active.data.video.videoId, active.data.playlistId ?? undefined));
+	}
 	let isAndroidPictureInPicture = $state(false);
 	let showWatchParty = $state(page.url.searchParams.get('room') !== null);
 	let showVideoQueue = $state(false);
@@ -896,6 +932,13 @@
 					!$playerIsInWindowFullscreen &&
 					!playerIsPip &&
 					!$newInterfaceActive}
+				data-drag={playerDragMode}
+				use:miniDrag={{
+					mode: playerDragMode,
+					blocked: () => !!document.fullscreenElement,
+					onMinimise: minimisePlayer,
+					onExpand: expandPlayer
+				}}
 			>
 				<div class="pip-info">
 					<div class="player" bind:this={playerActiveArea}>
@@ -1051,6 +1094,10 @@
 		display: flex;
 		justify-content: center;
 		position: relative;
+	}
+
+	[data-drag] {
+		touch-action: none;
 	}
 
 	.pip-video-link {
