@@ -26,7 +26,7 @@ export function digitSeekTime(digit: number, duration: number): number {
 }
 
 /** The step a frame key takes, from the frame rate of the playing variant. */
-export function frameDuration(frameRate: number | undefined): number {
+export function frameDuration(frameRate: number | null | undefined): number {
 	return 1 / (frameRate && frameRate > 0 ? frameRate : 30);
 }
 

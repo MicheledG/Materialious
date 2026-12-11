@@ -1,6 +1,7 @@
 <script lang="ts">
 	import History from '@lucide/svelte/icons/history';
 	import Search from '@lucide/svelte/icons/search';
+	import X from '@lucide/svelte/icons/x';
 	import { getSearchSuggestions } from '#lib/api/index';
 	import { _ } from '#lib/i18n/index';
 	import { goToSearch } from '#lib/search';
@@ -9,6 +10,7 @@
 		interfaceSearchSuggestionsStore,
 		searchHistoryStore
 	} from '#lib/store';
+	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Command from '#lib/newui/ui/command/index.js';
 
 	let { onpick, class: className }: { onpick?: () => void; class?: string } = $props();
@@ -65,6 +67,19 @@
 					<Command.Item value={`h:${past}`} onSelect={() => submit(past)}>
 						<History />
 						<span class="truncate">{past}</span>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="ms-auto"
+							aria-label={$_('newUi.remove')}
+							onpointerdown={(event) => event.preventDefault()}
+							onclick={(event) => {
+								event.stopPropagation();
+								searchHistoryStore.update((items) => items.filter((item) => item !== past));
+							}}
+						>
+							<X />
+						</Button>
 					</Command.Item>
 				{/each}
 			</Command.Group>

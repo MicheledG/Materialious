@@ -25,6 +25,8 @@
 		playlistId?: string;
 		/** Adds a Select toggle that turns the cards into a checklist with bulk actions. */
 		selectable?: boolean;
+		/** A single column of wide rows, as search results are in YouTube. */
+		layout?: 'grid' | 'list';
 		/** Bulk action removing the selected items from where they are listed (history). */
 		onRemove?: (items: FeedItem[]) => void | Promise<void>;
 		toolbar?: Snippet;
@@ -32,7 +34,16 @@
 		actions?: Snippet;
 	}
 
-	let { items, playlistId = '', selectable = true, onRemove, toolbar, actions }: Props = $props();
+	let {
+		items,
+		playlistId = '',
+		selectable = true,
+		layout = 'grid',
+		onRemove,
+		toolbar,
+		actions
+	}: Props = $props();
+	const list = $derived(layout === 'list');
 
 	let selecting = $state(false);
 	const selectedIds = new SvelteSet<string>();
@@ -135,7 +146,11 @@
 		<p class="text-muted-foreground text-sm">{$_('noResult')}</p>
 	{/if}
 
-	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
+	<div
+		class={list
+			? 'mx-auto flex w-full max-w-5xl flex-col gap-4'
+			: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6'}
+	>
 		{#each visible as item, index (index)}
 			{@const id = extractUniqueId(item)}
 			{#if 'videoId' in item}
@@ -143,13 +158,14 @@
 					video={item as ThumbnailVideo}
 					{playlistId}
 					{selecting}
+					horizontal={list}
 					selected={selectedIds.has(id)}
 					onselect={() => toggle(id)}
 				/>
 			{:else if 'playlistId' in item}
-				<PlaylistCard playlist={item as Playlist | PlaylistPage} />
+				<PlaylistCard playlist={item as Playlist | PlaylistPage} horizontal={list} />
 			{:else if 'subCount' in item}
-				<ChannelCard channel={item as Channel} />
+				<ChannelCard channel={item as Channel} horizontal={list} />
 			{:else if 'channelCount' in item}
 				<HashtagCard hashtag={item as HashTag} />
 			{/if}

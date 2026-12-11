@@ -15,12 +15,15 @@
 		playlistId = '',
 		selecting = false,
 		selected = false,
+		horizontal = false,
 		onselect
 	}: {
 		video: ThumbnailVideo;
 		playlistId?: string;
 		selecting?: boolean;
 		selected?: boolean;
+		/** Thumbnail beside the text from 40rem up, as in YouTube's result list. */
+		horizontal?: boolean;
 		onselect?: () => void;
 	} = $props();
 
@@ -46,6 +49,9 @@
 				)
 			: ''
 	);
+	const description = $derived(
+		'description' in video && typeof video.description === 'string' ? video.description : ''
+	);
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
 	const watched = $derived(
 		'progress' in video && video.lengthSeconds
@@ -64,8 +70,14 @@
 			onselect?.();
 		}}
 	>
-		<Card.Root class={['h-full gap-0 overflow-hidden py-0', selected && 'ring-primary ring-2']}>
-			<div class="relative aspect-video w-full">
+		<Card.Root
+			class={[
+				'h-full gap-0 overflow-hidden py-0',
+				horizontal && 'sm:flex-row',
+				selected && 'ring-primary ring-2'
+			]}
+		>
+			<div class={['relative aspect-video w-full', horizontal && 'sm:w-72 sm:shrink-0']}>
 				{#await imageHandleCors(cover) then source}
 					{#if source}
 						<img src={source} alt="" loading="lazy" class="size-full object-cover" />
@@ -84,10 +96,15 @@
 					<Progress value={watched} class="absolute inset-x-0 bottom-0" />
 				{/if}
 			</div>
-			<Card.Header class="gap-1 px-3 py-3">
+			<Card.Header class={['gap-1 px-3 py-3', horizontal && 'sm:flex-1']}>
 				<Card.Title class="line-clamp-2 text-sm leading-snug">{video.title}</Card.Title>
 				<Card.Description class="truncate text-xs">{video.author}</Card.Description>
 				{#if meta}<Card.Description class="truncate text-xs">{meta}</Card.Description>{/if}
+				{#if horizontal && description}
+					<Card.Description class="mt-1 line-clamp-2 hidden text-xs sm:block"
+						>{description}</Card.Description
+					>
+				{/if}
 			</Card.Header>
 		</Card.Root>
 	</a>

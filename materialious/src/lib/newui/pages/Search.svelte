@@ -101,7 +101,7 @@
 </script>
 
 <div data-slot="search" class="flex flex-col gap-4 p-4">
-	<ItemGrid items={results ?? []}>
+	<ItemGrid items={results ?? []} layout="list">
 		{#snippet toolbar()}
 			<ToggleGroup.Root
 				type="single"
@@ -144,11 +144,9 @@
 	</ItemGrid>
 
 	{#if !results}
-		<div
-			class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6"
-		>
+		<div class="mx-auto flex w-full max-w-5xl flex-col gap-4">
 			{#each placeholders as placeholder (placeholder)}
-				<Skeleton class="aspect-video w-full" />
+				<Skeleton class="aspect-video w-full sm:h-40 sm:w-72" />
 			{/each}
 		</div>
 	{/if}

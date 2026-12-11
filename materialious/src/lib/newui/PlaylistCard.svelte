@@ -6,7 +6,8 @@
 	import { Badge } from '#lib/newui/ui/badge/index.js';
 	import * as Card from '#lib/newui/ui/card/index.js';
 
-	let { playlist }: { playlist: Playlist | PlaylistPage } = $props();
+	let { playlist, horizontal = false }: { playlist: Playlist | PlaylistPage; horizontal?: boolean } =
+		$props();
 
 	const cover = $derived(
 		playlist.videos?.length
@@ -19,8 +20,8 @@
 	href={resolve('/(app)/playlist/[slug]', { slug: playlist.playlistId })}
 	class="block h-full min-w-0"
 >
-	<Card.Root class="h-full gap-0 overflow-hidden py-0">
-		<div class="bg-muted relative aspect-video w-full">
+	<Card.Root class={['h-full gap-0 overflow-hidden py-0', horizontal && 'sm:flex-row']}>
+		<div class={['bg-muted relative aspect-video w-full', horizontal && 'sm:w-72 sm:shrink-0']}>
 			{#await imageHandleCors(cover) then source}
 				{#if source}
 					<img src={source} alt="" loading="lazy" class="size-full object-cover" />

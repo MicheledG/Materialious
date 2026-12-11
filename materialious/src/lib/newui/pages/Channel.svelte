@@ -26,7 +26,7 @@
 
 	let tab = $state<Tab>('videos');
 	let sortBy = $state<ChannelSortBy>('newest');
-	const sortOptions: ChannelSortBy[] = ['newest', 'oldest', 'popular'];
+	const sortOptions: ChannelSortBy[] = ['newest', 'popular', 'oldest'];
 
 	let showSearch = $state(false);
 	let searchText = $state('');
