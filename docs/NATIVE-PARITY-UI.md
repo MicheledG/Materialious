@@ -1,0 +1,88 @@
+# Native Android: UI parity with the YouTube app
+
+Scope: everything except the player (the player has its own note, `NATIVE-PARITY-PLAYER.md`). The rules are the owner's: Kotlin, Compose, Material 3 stock components only, no custom components, no explanatory copy, English and Italian, checked at font scale 2.0.
+
+Method: each behaviour of the official YouTube Android app is compared with ours, from knowledge of the YouTube app and from using ours (code reading plus the emulator with the e2e account). Status: **same**, **differs**, **missing**, or **n/a** (the server or Invidious cannot offer it). A **fixed** mark says which commit batch closed it.
+
+## Feed (Subscriptions)
+
+| Behaviour in YouTube | Ours | Status |
+|---|---|---|
+| Pull to refresh | `PullToRefreshBox` | same |
+| Scroll position kept when leaving for another tab and coming back | feed grid state hoisted; Search and History now hoisted too, their view models live as long as the profile | fixed (batch 1) |
+| Top bar slides away on the way down, returns on the first move up | plain pinned bar | fixed (batch 1: `enterAlwaysScrollBehavior`) |
+| Tap on the open tab scrolls to top (and shows the bar) | tab reselect did nothing | fixed (batch 1) |
+| Chips above the feed (All, Today, Videos, Shorts, Live) | none | fixed (batch 2, client-side filter on the loaded pages, stops paging at 150 videos) |
+| Channel strip (avatars of subscriptions) above the feed | none | missing (needs a subscriptions list call; see Remaining) |
+| Live, upcoming and Short badges, duration badge | present | same |
+| Red progress bar on watched thumbnails | present (from history) | same |
+| "views · date" line, channel avatar on cards | present | same |
+| Long press on a card opens the options sheet | no long press | fixed (batch 1) |
+| Options as a bottom sheet: save to playlist, share, go to channel | dropdown menu | fixed (batch 1: `ModalBottomSheet`) |
+| Not interested / Do not recommend channel | no server concept | n/a |
+| Save to Watch later | Add to playlist covers it; no dedicated list | differs (accepted) |
+
+## Search
+
+| Behaviour | Ours | Status |
+|---|---|---|
+| Earlier searches listed on the empty page, each removable | none | fixed (batch 1, per profile, on the device, 20 entries) |
+| Suggestions while typing, earlier matches first, arrow to edit without searching | suggestions only | fixed (batch 1) |
+| Voice search | none | fixed (batch 1, `RecognizerIntent`, hidden when no recogniser is installed) |
+| Filters | four filter chips with menus | same in function; YouTube opens one sheet (accepted) |
+| Results mix videos, channels and playlists | present | same |
+| Search kept when leaving the tab | lost on tab change | fixed (batch 1) |
+
+## Channel
+
+| Behaviour | Ours | Status |
+|---|---|---|
+| Banner, avatar, name, verified mark, subscriber count | present | same |
+| Handle and video count under the name | handle not shown on the page | differs |
+| Subscribe, unsubscribe asks for confirmation | unsubscribed at once | fixed (batch 1) |
+| Tabs Videos, Shorts, Live, Playlists, About | present | same |
+| Sort Latest, Popular, Oldest | chips | same |
+| Share | present | same |
+
+## Watch page, below the player
+
+| Behaviour | Ours | Status |
+|---|---|---|
+| Title with "views · date …more"; tap opens the description | inline expand of a description paragraph | fixed (batch 2: the title block opens a sheet with numbers, chapters, description) |
+| Chapters list, tap to seek | none | fixed in the sheet (batch 2); seeking needs the player hook: `WatchRoute(onSeek)` exists, wiring it is in `ui/Watch.kt`, owned by the player lane |
+| Action row as chips (like count, share, save) | text buttons | fixed (batch 2, `AssistChip`) |
+| Subscribe beside the channel, confirm on unsubscribe | present, confirm now added | fixed (batch 1) |
+| Comments teaser, sheet with Top and Newest | present | same |
+| Replies to a comment | counted, not openable | fixed (batch 2: tap opens replies in the sheet, back returns to the list) |
+| Related list, paged, ends | chunks of 12 until the list ends | same |
+| Like / dislike buttons | no account like on the server side | n/a |
+
+## Library
+
+| Behaviour | Ours | Status |
+|---|---|---|
+| History grouped by day (Today, Yesterday, date) | one flat list | fixed (batch 2) |
+| Remove one entry, clear all with confirmation | present | same |
+| Pause history | the setting exists in Settings (watch history) | same |
+| Search inside history | none | missing (small, see Remaining) |
+| Playlists list with Watch later first, collage thumbnails | list of playlists with their first thumbnail | differs (Invidious has no Watch later; no collage) |
+| Reorder videos in a playlist | none | missing (needs a move call on both providers) |
+
+## Shell
+
+| Behaviour | Ours | Status |
+|---|---|---|
+| Bottom bar on phones, rail on wide windows | `NavigationSuiteScaffold` | same |
+| Predictive back | `enableOnBackInvokedCallback` was off | fixed (batch 1) |
+| Edge to edge | on | same |
+| Dark and light, dynamic colour | present | same |
+| Empty, error and loading states | `Problem`, `Placeholder`, `Loading`, one spinner | same |
+| Large text | grid falls back to cards at 1.5x, labels drop to icons | same (to re-verify at 2.0 in the shots) |
+
+## Remaining (large)
+
+1. Channel strip in the feed (subscriptions list over the Invidious or backend source).
+2. Reorder inside a playlist.
+3. History search.
+4. Chapter seek wiring (player lane).
+5. Dedicated Watch later and Liked lists (no server counterpart today).
