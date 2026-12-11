@@ -99,6 +99,7 @@
 {:else}
 	<div class="tv-page tv-settings">
 		<div class="tv-page-title">{$_('newUi.settings')}</div>
+		<div class="tv-vframe"><div class="tv-vbody tv-settings-body">
 
 		<button class="tv-setting" onclick={() => overlay.set('profiles')}>
 			<span class="tv-setting-label">{$_('newUi.profiles')}</span>
@@ -158,5 +159,6 @@
 			</button>
 		{/if}
 		<div class="tv-setting tv-setting-plain tv-muted">{forkBuildLine(import.meta.env.FORK_BUILD) ?? ''}</div>
+		</div></div>
 	</div>
 {/if}

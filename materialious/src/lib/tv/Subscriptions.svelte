@@ -24,6 +24,7 @@
 					id: channel.authorId,
 					title: channel.author,
 					meta: '',
+					stats: '',
 					thumb: ((await avatarFromChannelId(channel.authorId).catch(() => '')) || '') as string,
 					duration: '',
 					live: false,

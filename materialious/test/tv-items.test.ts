@@ -108,3 +108,35 @@ test('something that is not an item is none', () => {
 	assert.equal(toItem(null), undefined);
 	assert.equal(toItem({ type: 'hashtag', title: '#x' }), undefined);
 });
+
+test('the meta line is worded by the format it is given, not by the server', () => {
+	const format = {
+		views: (count: string) => `${count} visualizzazioni`,
+		videos: (count: number) => `${count} video`,
+		ago: (_seconds: number, _now: number) => '3 ore fa'
+	};
+	const item = toItem(
+		{
+			type: 'video',
+			videoId: 'v',
+			title: 't',
+			author: 'Marta',
+			viewCount: 69000,
+			viewCountText: '69K views',
+			published: NOW / 1000 - 3 * 3600,
+			publishedText: '3 hours ago'
+		},
+		NOW,
+		0,
+		format
+	);
+	assert.equal(item?.meta, 'Marta · 69K visualizzazioni · 3 ore fa');
+	assert.equal(item?.stats, '69K visualizzazioni · 3 ore fa');
+	const playlist = toItem({ type: 'playlist', title: 'Mix', playlistId: 'PL1', author: 'Anna', videoCount: 12 }, NOW, 0, format);
+	assert.equal(playlist?.meta, 'Anna · 12 video');
+});
+
+test('a server text is kept only when there is no timestamp to word', () => {
+	const item = toItem({ type: 'video', videoId: 'v', title: 't', author: 'A', publishedText: '4 ore fa' }, NOW);
+	assert.equal(item?.meta, 'A · 4 ore fa');
+});

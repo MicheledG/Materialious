@@ -116,6 +116,8 @@ TIZEN_PROFILE=<signing profile> npm run package:tizen
 
 On the TV the app does not show the web layout. `src/lib/tv/` is a separate, remote-only interface (`tvUiActive()` is `isTizenTv()`): the root layout redirects to the `/tvapp` route, which renders `TvApp.svelte`; `beforeNavigate` turns every `goto` of the shared player and components into a screen change. It has the profile picker (PIN included), Quick Connect and password sign-in with an on-screen keyboard, Home rows, Subscriptions, Search, Channel, Playlists, History, a small Settings, and a leanback Watch screen built on the shared `Player.svelte`. Navigation is `@bbc/tv-lrud-spatial`; Back is `XF86Back` / 10009. The stylesheet is plain CSS for Chromium 69.
 
+Layout on the 1920 x 1080 screen: a row block is 421 px (heading 44, row 357, 16 below) and the card text has fixed heights (title 2 lines of 34 px clamped with `-webkit-line-clamp`, one 30 px meta line) so a longer title or a wider font cannot reach the next row. The hero is 380 px (35%); focus on a lower row slides the page up (`translateY`, in `Home.svelte`) so that row's heading sits at y = 90 and the next row peeks below. Nothing scrolls natively: `scroll.ts` moves a `.tv-vbody` inside a `.tv-vframe` (grids, settings) and a `.tv-row-track` inside a `.tv-row` by `transform`, by the least distance that shows the focused element, and `TvApp.svelte` calls it on every `focusin`. A card's meta line is worded by `format.ts` from the UI locale (`tv.viewCount`, dayjs for the age); the server's own text is used only for an item that has no timestamp.
+
 `node scripts/tvShots.mjs --file build-tizen/index.html --out /tmp/tv-parity` drives it with key presses at 1920 x 1080 against mocked servers and saves the screenshots; `--base <dev server>` runs it against the dev server.
 
 ### What the Tizen build does
@@ -158,6 +160,20 @@ A Chromium 69.0.3497.0 snapshot (revision 576753, from the Chromium snapshot buc
 - **Screen.** The outer 5% is kept clear (27 px at the top and bottom, 48 px at the sides) and the root font is 20 px for reading at 3 m.
 - **Player script.** YouTube.js builds a script for the signature functions that uses `?.` and `??`; `src/lib/api/youtubejs/lowerScript.ts` rewrites those to ES2017 when the TV fails to parse it.
 - **Inline `gap`.** Flex `gap` in a stylesheet is lowered by the build; in a `style=""` attribute it is not, so components put it in their own stylesheet.
+
+#### Running the build in Chromium 69
+
+`node scripts/tizenSim.mjs [--only home,search,channel,library,settings] [--out /tmp/tizen-sim] [--lang it-IT]` loads `build-tizen/index.html` from `file://` in the Chromium 69.0.3497.0 snapshot at `~/.cache/tizen-sim/chromium-69/chrome-linux/chrome` (override with `TIZEN_SIM_CHROMIUM`), headless, 1920 x 1080, device pixel ratio 1, the Tizen 5.5 user agent, and the UI language of `--lang` (Italian by default, as the TV is). It drives the page over the DevTools protocol with remote-style keys (arrows, Enter, Back as `XF86Back` / keyCode 10009), saves a screenshot after every key press (`<scenario>-NNN-<step>.png`) and asserts after each one that the focused element lies whole inside the screen and inside the frame that clips it, and that no two text boxes overlap.
+
+- **Scenarios.** `home` walks the first row right past the edge, down to the second row and back; `search` opens Search, types, submits and walks the results; `channel` opens Subscriptions and a channel and walks its grid; `library` opens Playlists, a playlist and History; `settings` walks the settings list down and up. All five pass with the build in this branch (151 checks).
+- **Data.** `scripts/tvMock.mjs` (shared with `tvShots.mjs`) answers the API. The page's own backend address (`https://yt.miro.micheledg.it`) is answered by request interception, any other mock host by a local server mapped with `--host-resolver-rules`. A local Dexie database is seeded so that "Continue watching" has a row. No request leaves the machine.
+- **Fonts.** SamsungOne is not available here, so every family the stylesheet names (Roboto, Noto Sans, Segoe UI, Arial, sans-serif) is mapped to DejaVu Sans, which is about 10% wider than Roboto: text that fits in the simulator has slack on the TV. The widths on the TV itself are what the beacon's `layout` probe reports.
+- **Getting the browser.** The snapshot is `chromium-browser-snapshots/Linux_x64/576753/chrome-linux.zip`; unzip it into `~/.cache/tizen-sim/chromium-69/`.
+- **What it does not show.** Video (the snapshot has no H.264), the TV's font and its GPU compositing.
+
+#### Seeing the real TV
+
+`TIZEN_DEBUG_BEACON=1 npm run build:tizen` adds, among its reports, a `layout` line: the rectangles of the hero, each row and heading, the focused card, its thumbnail, title and meta, `window.innerWidth/innerHeight`, the device pixel ratio and the root font size, sent whenever focus or scroll moves. Package, install and launch it through Windows (`tizen.bat package -t wgt -s <profile> -- C:\Users\<you>\wgt-stage-tv`, `install -n Materialious.wgt -s <tv>:26101`, `run -p <app id> -s <tv>:26101`; `sdb install` from WSL silently does nothing), with `node scripts/tizenBeaconListener.mjs` running, and read `/tmp/tizen-console.log`. The sdb connection needs the TV on and its developer-mode host address set to this machine.
 
 ### What was verified, and what was not
 

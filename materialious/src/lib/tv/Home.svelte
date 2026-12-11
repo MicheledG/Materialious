@@ -13,13 +13,15 @@
 	import Thumb from './Thumb.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
+	import { setOffset } from './scroll';
 
 	type Row = { id: string; title: string; items: TvItem[] };
 
 	let rows = $state<Row[]>([]);
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
 	let hero = $state<TvItem | undefined>();
-	let content: HTMLElement | undefined = $state();
+	let body: HTMLElement | undefined = $state();
+	let scrolled = $state(false);
 	let heroTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const guest = $derived($activeProfileIdStore === GUEST_PROFILE_ID);
@@ -69,16 +71,20 @@
 
 	onMount(() => void load());
 
+	// Where the focused row's heading sits once focus is below the first row: the
+	// first row keeps the hero above it, every other row is held at this height.
+	const ANCHOR = 90;
+
 	// The hero follows focus, but only once focus has rested: repainting a
 	// full-screen picture at key-repeat speed is more than the TV's engine does.
-	function follow(item: TvItem, rowIndex: number, element: HTMLElement) {
+	function follow(item: TvItem, rowIndex: number) {
 		clearTimeout(heroTimer);
 		heroTimer = setTimeout(() => (hero = item), 400);
-		if (!content) return;
-		const row = element.closest('.tv-row') as HTMLElement | null;
-		content.scrollTop = rowIndex === 0 || !row ? 0 : Math.max(0, row.offsetTop - 150);
-		const track = element.closest('.tv-row') as HTMLElement | null;
-		if (track) track.scrollLeft = Math.max(0, element.offsetLeft - 368);
+		if (!body) return;
+		const heading = body.querySelectorAll<HTMLElement>('.tv-row-title')[rowIndex];
+		const offset = rowIndex === 0 || !heading ? 0 : Math.max(0, heading.offsetTop - ANCHOR);
+		setOffset(body, 'y', offset);
+		scrolled = offset > 0;
 	}
 
 	function onfocusin(event: FocusEvent) {
@@ -90,12 +96,13 @@
 		const rowIndex = Number(rowElement.dataset.row);
 		const itemIndex = Number((card.closest('.tv-row-cell') as HTMLElement | null)?.dataset.index);
 		const item = rows[rowIndex]?.items[itemIndex];
-		if (item) follow(item, rowIndex, card);
+		if (item) follow(item, rowIndex);
 	}
 </script>
 
-<div class="tv-home" bind:this={content} {onfocusin}>
+<div class="tv-home" class:tv-home-scrolled={scrolled} {onfocusin}>
 	{#if status === 'ready'}
+		<div class="tv-home-body" bind:this={body}>
 		<div class="tv-hero">
 			{#if hero?.thumb}<Thumb src={hero.thumb} className="tv-hero-art" />{/if}
 			<div class="tv-hero-shade"></div>
@@ -106,7 +113,7 @@
 						<Avatar label={hero.channel} size={48} />
 						<span>{hero.channel}</span>
 					</div>
-					<div class="tv-hero-meta">{hero.meta.split(' · ').slice(1).concat(hero.duration).filter(Boolean).join(' · ')}</div>
+					<div class="tv-hero-meta">{[hero.stats, hero.duration].filter(Boolean).join(' · ')}</div>
 				</div>
 			{/if}
 		</div>
@@ -123,6 +130,7 @@
 			</div>
 		{/each}
 		<div class="tv-row-end"></div>
+		</div>
 	{:else}
 		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} />
 	{/if}

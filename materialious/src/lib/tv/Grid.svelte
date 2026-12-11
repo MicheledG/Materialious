@@ -22,8 +22,10 @@
 	}
 </script>
 
-<div class="tv-grid tv-grid-{columns}">
+<div class="tv-vframe">
+<div class="tv-vbody tv-grid tv-grid-{columns}">
 	{#each items as item, index (item.kind + item.id + index)}
 		<Card {item} {onselect} onfocusitem={(entry) => focused(entry, index)} />
 	{/each}
+</div>
 </div>

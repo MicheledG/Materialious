@@ -9,6 +9,8 @@ export type TvItem = {
 	title: string;
 	/** The line under the title: channel, views, age. */
 	meta: string;
+	/** The same line without the channel: views, age. */
+	stats: string;
 	thumb: string;
 	/** "12:41", or empty for a live stream or a channel. */
 	duration: string;
@@ -38,13 +40,29 @@ export function pickThumbnail(images: Img[] | null | undefined, wanted = 480): s
 	return sized.sort((a, b) => b.width - a.width)[0].url;
 }
 
+/** The words a card's meta line is made of; the app's locale supplies them (format.ts). */
+export type TvFormat = {
+	views: (count: string) => string;
+	videos: (count: number) => string;
+	/** How long before `now` the epoch (seconds) lies. */
+	ago: (epochSeconds: number, now: number) => string;
+};
+
+const englishFormat: TvFormat = {
+	views: (count) => `${count} views`,
+	videos: (count) => `${count} videos`,
+	ago: (epochSeconds, now) => englishAge(epochSeconds, now)
+};
+
+let activeFormat: TvFormat = englishFormat;
+
+export function setTvFormat(format: TvFormat | undefined) {
+	activeFormat = format ?? englishFormat;
+}
+
 type Loose = Record<string, unknown>;
 
-function ageText(published: unknown, publishedText: unknown, now: number): string {
-	if (typeof publishedText === 'string' && publishedText) return publishedText;
-	const seconds =
-		typeof published === 'number' ? published : typeof published === 'string' ? Date.parse(published) / 1000 : 0;
-	if (!seconds || !Number.isFinite(seconds)) return '';
+function englishAge(seconds: number, now: number): string {
 	const ago = Math.max(0, Math.floor(now / 1000 - seconds));
 	const units: [number, string][] = [
 		[31536000, 'year'],
@@ -61,6 +79,15 @@ function ageText(published: unknown, publishedText: unknown, now: number): strin
 	return 'just now';
 }
 
+// A timestamp is worded by the UI locale; the server's own text is the fallback,
+// because it is in whatever language that server was asked in.
+function ageText(published: unknown, publishedText: unknown, now: number, format: TvFormat): string {
+	const seconds =
+		typeof published === 'number' ? published : typeof published === 'string' ? Date.parse(published) / 1000 : 0;
+	if (seconds && Number.isFinite(seconds)) return format.ago(seconds, now);
+	return typeof publishedText === 'string' ? publishedText : '';
+}
+
 export function compactCount(value: number): string {
 	if (value >= 1e9) return `${(value / 1e9).toFixed(1).replace('.0', '')}B`;
 	if (value >= 1e6) return `${(value / 1e6).toFixed(1).replace('.0', '')}M`;
@@ -69,7 +96,12 @@ export function compactCount(value: number): string {
 }
 
 /** A video, a history entry, a playlist entry, a playlist or a channel as one card. */
-export function toItem(raw: unknown, now = Date.now(), progressSeconds = 0): TvItem | undefined {
+export function toItem(
+	raw: unknown,
+	now = Date.now(),
+	progressSeconds = 0,
+	format: TvFormat = activeFormat
+): TvItem | undefined {
 	const item = raw as Loose;
 	if (!item || typeof item !== 'object') return undefined;
 
@@ -79,6 +111,7 @@ export function toItem(raw: unknown, now = Date.now(), progressSeconds = 0): TvI
 			id: String(item.authorId ?? ''),
 			title: String(item.author ?? ''),
 			meta: typeof item.subCount === 'number' ? compactCount(item.subCount) : '',
+			stats: '',
 			thumb: pickThumbnail(item.authorThumbnails as Img[], 240),
 			duration: '',
 			live: false,
@@ -89,12 +122,13 @@ export function toItem(raw: unknown, now = Date.now(), progressSeconds = 0): TvI
 	}
 
 	if (item.type === 'playlist') {
-		const videos = typeof item.videoCount === 'number' ? `${item.videoCount} videos` : '';
+		const videos = typeof item.videoCount === 'number' ? format.videos(item.videoCount) : '';
 		return {
 			kind: 'playlist',
 			id: String(item.playlistId ?? ''),
 			title: String(item.title ?? ''),
 			meta: [item.author, videos].filter(Boolean).join(' · '),
+			stats: videos,
 			thumb:
 				typeof item.playlistThumbnail === 'string' && item.playlistThumbnail
 					? item.playlistThumbnail
@@ -113,24 +147,29 @@ export function toItem(raw: unknown, now = Date.now(), progressSeconds = 0): TvI
 	const live = item.liveNow === true || item.type === 'stream';
 	const history = item.type === 'historyVideo';
 	const watched = history && typeof item.progress === 'number' ? item.progress : progressSeconds;
+	// The number, not the server's text: that is worded in the server's language.
 	const views =
-		typeof item.viewCountText === 'string' && item.viewCountText
-			? item.viewCountText
-			: typeof item.viewCount === 'number' && item.viewCount > 0
-				? `${compactCount(item.viewCount)} views`
+		typeof item.viewCount === 'number' && item.viewCount > 0
+			? compactCount(item.viewCount)
+			: typeof item.viewCountText === 'string'
+				? item.viewCountText
 				: '';
+	const viewsLine = views && !/[^\d.,\sKMBkmb]/.test(views) ? format.views(views) : views;
 	const published = history ? item.watched : item.published;
 	const age = ageText(
 		published instanceof Date ? published.getTime() / 1000 : published,
 		item.publishedText,
-		now
+		now,
+		format
 	);
+	const stats = [history ? '' : viewsLine, age].filter(Boolean).join(' · ');
 
 	return {
 		kind: 'video',
 		id: item.videoId,
 		title: String(item.title ?? ''),
-		meta: [item.author, history ? '' : views, age].filter(Boolean).join(' · '),
+		meta: [item.author, stats].filter(Boolean).join(' · '),
+		stats,
 		thumb: history
 			? String(item.thumbnail ?? '')
 			: pickThumbnail(item.videoThumbnails as Img[]),

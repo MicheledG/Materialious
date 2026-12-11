@@ -176,13 +176,39 @@
 	height: 100%;
 	overflow: hidden;
 	padding: 54px 96px 54px 336px;
+	display: -webkit-flex;
+	display: flex;
+	-webkit-flex-direction: column;
+	flex-direction: column;
+}
+
+.tv-root .tv-page > * {
+	-webkit-flex: none;
+	flex: none;
+}
+
+/* A frame shows part of a taller body; scroll.ts moves the body by transform. */
+.tv-root .tv-vframe {
+	-webkit-flex: 1 1 auto;
+	flex: 1 1 auto;
+	min-height: 0;
+	position: relative;
+	overflow: hidden;
+	margin-left: -24px;
+}
+
+.tv-root .tv-vbody {
+	position: relative;
+	-webkit-transition: -webkit-transform 180ms ease-out;
+	transition: transform 180ms ease-out;
 }
 
 .tv-root .tv-page-title {
 	font-size: 48px;
 	font-weight: 700;
-	line-height: 1.15;
-	margin: 12px 0 32px;
+	line-height: 60px;
+	height: 60px;
+	margin: 0 0 8px;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
@@ -197,7 +223,6 @@
 	grid-column-gap: 28px;
 	grid-row-gap: 40px;
 	padding: 24px 24px 120px;
-	margin: -24px 0 0 -24px;
 }
 
 .tv-root .tv-grid-4 {
@@ -296,16 +321,18 @@
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	overflow: hidden;
-	margin-top: 14px;
+	margin-top: 12px;
 	font-size: 28px;
-	line-height: 1.15;
-	height: 64px;
+	line-height: 34px;
+	height: 72px;
 }
 
 .tv-root .tv-card-meta {
 	display: block;
-	margin-top: 6px;
+	height: 30px;
+	margin-top: 4px;
 	font-size: 22px;
+	line-height: 30px;
 	color: #b8b8b8;
 	white-space: nowrap;
 	overflow: hidden;
@@ -348,7 +375,8 @@
 }
 
 .tv-root .tv-card-round .tv-card-title {
-	height: 34px;
+	height: 40px;
+	line-height: 40px;
 	-webkit-line-clamp: 1;
 }
 
@@ -371,9 +399,30 @@
 	overflow: hidden;
 }
 
+.tv-root .tv-home-scrolled::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 84px;
+	z-index: 3;
+	pointer-events: none;
+	background: -webkit-linear-gradient(top, #0f0f0f 70%, rgba(15, 15, 15, 0));
+	background: linear-gradient(to bottom, #0f0f0f 70%, rgba(15, 15, 15, 0));
+}
+
+.tv-root .tv-home-body {
+	position: relative;
+	-webkit-transition: -webkit-transform 220ms ease-out;
+	transition: transform 220ms ease-out;
+}
+
+/* About 35% of the screen: the hero leaves room for a whole row and the next
+   row's heading and thumbnails below it. */
 .tv-root .tv-hero {
 	position: relative;
-	height: 500px;
+	height: 380px;
 	overflow: hidden;
 }
 
@@ -382,7 +431,7 @@
 	left: 0;
 	top: 0;
 	width: 100%;
-	height: 560px;
+	height: 100%;
 	object-fit: cover;
 	opacity: 0.5;
 }
@@ -394,15 +443,15 @@
 	width: 100%;
 	height: 100%;
 	background: -webkit-linear-gradient(left, #0f0f0f 22%, rgba(15, 15, 15, 0) 85%),
-		-webkit-linear-gradient(bottom, #0f0f0f 0%, rgba(15, 15, 15, 0) 55%);
+		-webkit-linear-gradient(bottom, #0f0f0f 0%, rgba(15, 15, 15, 0) 45%);
 	background: linear-gradient(to right, #0f0f0f 22%, rgba(15, 15, 15, 0) 85%),
-		linear-gradient(to top, #0f0f0f 0%, rgba(15, 15, 15, 0) 55%);
+		linear-gradient(to top, #0f0f0f 0%, rgba(15, 15, 15, 0) 45%);
 }
 
 .tv-root .tv-hero-text {
 	position: absolute;
 	left: 336px;
-	top: 100px;
+	top: 64px;
 	width: 1250px;
 }
 
@@ -411,17 +460,18 @@
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	overflow: hidden;
-	font-size: 64px;
+	font-size: 54px;
 	font-weight: 700;
-	line-height: 1.1;
-	height: 142px;
+	line-height: 62px;
+	height: 124px;
 }
 
 .tv-root .tv-hero-channel {
 	display: flex;
 	align-items: center;
-	margin-top: 22px;
-	font-size: 30px;
+	height: 48px;
+	margin-top: 16px;
+	font-size: 28px;
 }
 
 .tv-root .tv-hero-channel .tv-avatar {
@@ -429,38 +479,51 @@
 }
 
 .tv-root .tv-hero-meta {
-	margin-top: 18px;
-	font-size: 28px;
+	height: 36px;
+	line-height: 36px;
+	margin-top: 10px;
+	font-size: 26px;
 	color: #b8b8b8;
+	white-space: nowrap;
+	overflow: hidden;
 }
 
+/* A row block is 421 px: heading 44, row 357 (24 + card 309 + 24), 16 below. */
 .tv-root .tv-row-title {
 	padding-left: 336px;
-	font-size: 36px;
-	margin-bottom: 8px;
+	height: 44px;
+	line-height: 44px;
+	font-size: 34px;
+	white-space: nowrap;
+	overflow: hidden;
 }
 
 .tv-root .tv-row {
-	margin: 0 0 12px 312px;
-	padding: 28px 0 24px 24px;
+	margin: 0 0 16px 312px;
+	height: 357px;
+	padding: 24px 0 24px 24px;
 	overflow: hidden;
 	white-space: nowrap;
 }
 
 .tv-root .tv-row-track {
+	position: relative;
 	display: inline-block;
 	white-space: nowrap;
+	-webkit-transition: -webkit-transform 180ms ease-out;
+	transition: transform 180ms ease-out;
 }
 
 .tv-root .tv-row-cell {
 	display: inline-block;
 	vertical-align: top;
-	margin-right: 28px;
+	width: 340px;
+	margin-right: 32px;
 	white-space: normal;
 }
 
 .tv-root .tv-row-end {
-	height: 200px;
+	height: 40px;
 }
 
 /* ---- search */
@@ -542,13 +605,17 @@
 
 .tv-root .tv-search-right {
 	position: absolute;
-	left: 1150px;
+	left: 1100px;
 	top: 0;
-	width: 770px;
+	width: 820px;
 	height: 100%;
 	overflow: hidden;
-	padding: 72px 0 0 24px;
+	padding: 54px 0 54px 24px;
 	box-sizing: border-box;
+	display: -webkit-flex;
+	display: flex;
+	-webkit-flex-direction: column;
+	flex-direction: column;
 }
 
 /* ---- on-screen keyboard and keypad */
@@ -837,7 +904,7 @@
 }
 
 .tv-root .tv-actions-top {
-	margin: -8px 0 20px;
+	margin: 0 0 12px;
 }
 
 .tv-root .tv-button {
@@ -958,13 +1025,17 @@
 	overflow: hidden;
 }
 
+.tv-root .tv-settings-body {
+	padding: 8px 24px 24px;
+}
+
 /* ---- channel */
 
 .tv-root .tv-channel-head {
 	display: flex;
 	align-items: center;
-	height: 140px;
-	margin-bottom: 18px;
+	height: 120px;
+	margin-bottom: 8px;
 }
 
 .tv-root .tv-channel-avatar {

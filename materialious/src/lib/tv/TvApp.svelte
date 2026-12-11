@@ -9,6 +9,9 @@
 	import { currentBook, pickerWanted, pinsStore } from '#lib/newui/state';
 	import { shouldShowPicker } from '#lib/newui/book';
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
+	import { reveal } from './scroll';
+	import { loadAgeLocale, localeFormat } from './format';
+	import { setTvFormat } from './items';
 	import ChannelPage from './ChannelPage.svelte';
 	import History from './History.svelte';
 	import Home from './Home.svelte';
@@ -36,6 +39,8 @@
 	} from './nav';
 	import './tv.css';
 
+	setTvFormat(localeFormat);
+
 	let phase = $state<'boot' | 'picker' | 'signin' | 'app'>('boot');
 	let adding = $state(false);
 	let root: HTMLElement | undefined = $state();
@@ -51,7 +56,8 @@
 		phase = guest || signedIn ? 'app' : 'signin';
 	}
 
-	onMount(() => {
+	onMount(async () => {
+		await loadAgeLocale();
 		registerTizenKeys();
 		adding = isAddingAccount();
 		if (adding) phase = 'signin';
@@ -119,9 +125,9 @@
 		if (returning) void tick().then(() => entry.returnFocus?.focus({ preventScroll: true }));
 	});
 
-	function scrollInto(element: HTMLElement) {
-		if (element.closest('.tv-home') || element.closest('.tv-rail') || element.closest('.tv-kbd')) return;
-		element.scrollIntoView({ block: 'center', inline: 'nearest' });
+	function onfocusin(event: FocusEvent) {
+		const target = event.target as HTMLElement;
+		if (!target.closest('.tv-home .tv-row-title')) reveal(target);
 	}
 
 	function move(direction: 'up' | 'down' | 'left' | 'right') {
@@ -142,7 +148,6 @@
 		const next = getNextFocus(active, ARROW_CODE[direction], scope);
 		if (next instanceof HTMLElement) {
 			next.focus({ preventScroll: true });
-			scrollInto(next);
 		}
 	}
 
@@ -210,7 +215,7 @@
 
 <svelte:window onkeydown={onKeyDown} />
 
-<div class="tv-root" bind:this={root}>
+<div class="tv-root" bind:this={root} {onfocusin}>
 	{#if phase === 'picker'}
 		<ProfileChooser mode="screen" onclose={() => {}} onpicked={afterChoice} />
 	{:else if phase === 'signin'}

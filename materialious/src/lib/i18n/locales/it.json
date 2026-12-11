@@ -176,6 +176,8 @@
 		"autoplayOn": "Autoplay attivo",
 		"autoplayOff": "Autoplay spento",
 		"upNext": "Prossimo",
-		"noNext": "Nessun video successivo"
+		"noNext": "Nessun video successivo",
+		"viewCount": "{{n}} visualizzazioni",
+		"videoCount": "{{n}} video"
 	}
 }

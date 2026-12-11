@@ -738,6 +738,8 @@
 		"autoplayOn": "Autoplay on",
 		"autoplayOff": "Autoplay off",
 		"upNext": "Up next",
-		"noNext": "No next video"
+		"noNext": "No next video",
+		"viewCount": "{{n}} views",
+		"videoCount": "{{n}} videos"
 	}
 }
