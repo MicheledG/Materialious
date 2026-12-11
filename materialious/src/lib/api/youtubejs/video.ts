@@ -26,6 +26,7 @@ import {
 import { recommendationVideosOf } from './related';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
 import { askPlain, plainPlaybackFrom, reportPlain, type PlainAnswer } from '#lib/player/plain';
+import { originalAudioLanguage } from '#lib/player/plain/dash';
 import { isBotWall } from '#lib/youtube/botWall';
 import { evalPlayerScript } from './lowerScript';
 
@@ -334,6 +335,10 @@ async function plainPlaybackResult(
 		captions,
 		hlsUrl: undefined,
 		plain: { client: plain.client },
+		audioLanguage:
+			intermediate.plainAnswer?.source === 'plain'
+				? originalAudioLanguage(intermediate.plainAnswer.formats)
+				: undefined,
 		ytjs: {
 			innertube,
 			video,
@@ -354,6 +359,7 @@ export async function continueVideoPlayerYTjs(
 	captions: Captions[];
 	hlsUrl?: string;
 	plain?: { client: string };
+	audioLanguage?: string;
 	ytjs: import('#lib/api/model.js').Ytjs;
 }> {
 	const intermediate = videoIntermediateCache.get(videoId);
@@ -365,6 +371,7 @@ export async function continueVideoPlayerYTjs(
 			captions: full.captions,
 			hlsUrl: full.hlsUrl,
 			plain: full.plain,
+			audioLanguage: full.audioLanguage,
 			ytjs: full.ytjs!
 		};
 	}
@@ -575,6 +582,7 @@ export async function getVideoYTjs(videoId: string, refreshPoToken = false): Pro
 		captions: playerData.captions,
 		hlsUrl: playerData.hlsUrl,
 		plain: playerData.plain,
+		audioLanguage: playerData.audioLanguage,
 		ytjs: playerData.ytjs
 	};
 }

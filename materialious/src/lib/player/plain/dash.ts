@@ -22,7 +22,7 @@ export interface PlainStreamFormat {
 	approxDurationMs?: number;
 	audioSampleRate?: number;
 	audioChannels?: number;
-	audioTrack?: { id: string; displayName: string; isDefault: boolean };
+	audioTrack?: { id: string; displayName: string; isDefault: boolean; isOriginal?: boolean };
 	muxed: boolean;
 }
 
@@ -117,13 +117,16 @@ export function buildPlainManifest(input: PlainManifestInput): string | null {
 		const key = `${splitMimeType(format.mimeType).container}|${format.audioTrack?.id ?? ''}`;
 		tracks.set(key, [...(tracks.get(key) ?? []), format]);
 	}
+	// A dubbed video lists its original track among the dubs, and which one is
+	// flagged default follows the viewer's locale: the original plays first.
+	const hasOriginal = audio.some((format) => format.audioTrack?.isOriginal);
 	for (const [key, formats] of tracks) {
 		const container = key.split('|')[0];
 		const track = formats[0].audioTrack;
 		const lang = audioLanguage(track?.id);
 		const label = track?.displayName ? ` label="${escapeXml(track.displayName)}"` : '';
 		const role =
-			!track || track.isDefault
+			!track || (hasOriginal ? track.isOriginal : track.isDefault)
 				? '<Role schemeIdUri="urn:mpeg:dash:role:2011" value="main"/>'
 				: '<Role schemeIdUri="urn:mpeg:dash:role:2011" value="alternate"/>';
 		sets.push(
@@ -144,4 +147,17 @@ export function buildPlainManifest(input: PlainManifestInput): string | null {
 		`type="static" mediaPresentationDuration="PT${seconds}S" minBufferTime="PT2S">` +
 		`<Period id="0" start="PT0S" duration="PT${seconds}S">${sets.join('')}</Period></MPD>`
 	);
+}
+
+/**
+ * The language of the video's own audio, from the original track of a dubbed
+ * video or the only track there is; undefined when it cannot be told.
+ */
+export function originalAudioLanguage(formats: readonly PlainStreamFormat[]): string | undefined {
+	const tracks = formats.map((format) => format.audioTrack).filter((track) => !!track);
+	const original = tracks.find((track) => track.isOriginal);
+	const ids = new Set(tracks.map((track) => track.id));
+	const chosen = original ?? (ids.size === 1 ? tracks[0] : undefined);
+	const language = audioLanguage(chosen?.id);
+	return language === 'und' ? undefined : language;
 }

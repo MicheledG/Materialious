@@ -251,6 +251,8 @@
 				data.video.captions = playerResult.playerData.captions;
 				data.video.hlsUrl = playerResult.playerData.hlsUrl ?? data.video.hlsUrl;
 				data.video.ytjs = playerResult.playerData.ytjs;
+				data.video.plain = playerResult.playerData.plain;
+				data.video.audioLanguage = playerResult.playerData.audioLanguage;
 			}
 
 			if (playerResult.personalPlaylists) {

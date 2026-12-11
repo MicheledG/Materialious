@@ -37,7 +37,7 @@ export interface PlainFormat {
 	audioQuality?: string;
 	audioSampleRate?: number;
 	audioChannels?: number;
-	audioTrack?: { id: string; displayName: string; isDefault: boolean };
+	audioTrack?: { id: string; displayName: string; isDefault: boolean; isOriginal?: boolean };
 	/** One file with video and sound (plays as is, no manifest). */
 	muxed: boolean;
 }
@@ -146,6 +146,27 @@ function num(value: string | number | undefined): number | undefined {
 	return Number.isFinite(n) ? n : undefined;
 }
 
+/**
+ * Whether an audio format is the video's original track rather than an
+ * automatic dub. YouTube names it in the format's `xtags` (a base64 protobuf
+ * holding `acont` = `original`) and in the display name ("English original").
+ */
+export function isOriginalAudio(raw: {
+	xtags?: string;
+	audioTrack?: { displayName?: string };
+}): boolean {
+	if (/\boriginal\b/i.test(raw.audioTrack?.displayName ?? '')) return true;
+	if (!raw.xtags) return false;
+	try {
+		const decoded = Buffer.from(raw.xtags.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(
+			'latin1'
+		);
+		return /acont[^a-z]{0,4}original/.test(decoded) || /acont=original/.test(raw.xtags);
+	} catch {
+		return false;
+	}
+}
+
 /** A raw format as the page needs it; null when it has no address or no type. */
 export function toPlainFormat(raw: RawFormat, muxed: boolean): PlainFormat | null {
 	if (!raw.url || !raw.mimeType || typeof raw.itag !== 'number') return null;
@@ -171,7 +192,8 @@ export function toPlainFormat(raw: RawFormat, muxed: boolean): PlainFormat | nul
 			? {
 					id: raw.audioTrack.id,
 					displayName: raw.audioTrack.displayName ?? raw.audioTrack.id,
-					isDefault: !!raw.audioTrack.audioIsDefault
+					isDefault: !!raw.audioTrack.audioIsDefault,
+					isOriginal: isOriginalAudio(raw)
 				}
 			: undefined,
 		muxed

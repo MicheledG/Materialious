@@ -2,11 +2,9 @@
 // Pure so it is unit tested with `node --test`. Automatic (speech recognition)
 // tracks carry one segment per word, each with its offset inside its event.
 
-/** One spoken word (or one caption cue for an uploaded track) in seconds. */
-export interface TimedWord {
-	start: number;
-	text: string;
-}
+import { addSegment, newBuilder, type TimedWord, type WordBuilder } from './captionText';
+
+export type { TimedWord };
 
 export interface TimedText {
 	words: TimedWord[];
@@ -34,16 +32,14 @@ function finish(words: TimedWord[], wordTimed: boolean): TimedText {
 }
 
 function pushSegments(
-	words: TimedWord[],
+	builder: WordBuilder,
 	eventStartMs: number,
 	segs: { text: string; offsetMs: number | undefined }[]
 ): boolean {
 	let timed = false;
 	for (const seg of segs) {
-		const text = seg.text.replace(/\s+/g, ' ');
-		if (!text.trim()) continue;
-		if (seg.offsetMs !== undefined && seg.offsetMs > 0) timed = true;
-		words.push({ start: (eventStartMs + (seg.offsetMs ?? 0)) / 1000, text: text.trim() });
+		if (seg.offsetMs !== undefined && seg.offsetMs > 0 && seg.text.trim()) timed = true;
+		addSegment(builder, seg.text, (eventStartMs + (seg.offsetMs ?? 0)) / 1000);
 	}
 	return timed;
 }
@@ -60,15 +56,17 @@ export function parseJson3(source: string | unknown): TimedText {
 	const events = (data as { events?: Json3Event[] } | null)?.events;
 	if (!Array.isArray(events)) return { words: [], wordTimed: false };
 
-	const words: TimedWord[] = [];
+	const builder = newBuilder();
 	let wordTimed = false;
-	for (const event of events) {
-		if (!Array.isArray(event.segs) || typeof event.tStartMs !== 'number') continue;
-		const segs = event.segs.map((seg) => ({ text: seg.utf8 ?? '', offsetMs: seg.tOffsetMs }));
+	const ordered = events
+		.filter((event) => Array.isArray(event.segs) && typeof event.tStartMs === 'number')
+		.sort((a, b) => a.tStartMs! - b.tStartMs!);
+	for (const event of ordered) {
+		const segs = event.segs!.map((seg) => ({ text: seg.utf8 ?? '', offsetMs: seg.tOffsetMs }));
 		// A manual cue is one segment of whole text: it has no word timing to roll.
-		if (pushSegments(words, event.tStartMs, segs)) wordTimed = true;
+		if (pushSegments(builder, event.tStartMs!, segs)) wordTimed = true;
 	}
-	return finish(words, wordTimed);
+	return finish(builder.words, wordTimed);
 }
 
 function decodeEntities(text: string): string {
@@ -84,7 +82,7 @@ function decodeEntities(text: string): string {
 
 /** `<p t="0" d="5000"><s>hello</s><s t="400"> world</s></p>` */
 export function parseSrv3(source: string): TimedText {
-	const words: TimedWord[] = [];
+	const builder = newBuilder();
 	let wordTimed = false;
 	const paragraph = /<p\b([^>]*)>([\s\S]*?)<\/p>/g;
 	for (const match of source.matchAll(paragraph)) {
@@ -103,9 +101,9 @@ export function parseSrv3(source: string): TimedText {
 		if (segs.length === 0) {
 			segs.push({ text: decodeEntities(match[2].replace(/<[^>]+>/g, '')), offsetMs: undefined });
 		}
-		if (pushSegments(words, startMs, segs)) wordTimed = true;
+		if (pushSegments(builder, startMs, segs)) wordTimed = true;
 	}
-	return finish(words, wordTimed);
+	return finish(builder.words, wordTimed);
 }
 
 /** `fmt=json3` URL for a YouTube timed text address; none for any other URL. */

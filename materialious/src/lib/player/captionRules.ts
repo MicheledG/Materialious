@@ -80,10 +80,17 @@ export function isAutoTrack(track: RuleTrack): boolean {
 }
 
 /**
- * The language spoken in the video: the automatic track's language is the one
- * YouTube recognised in the audio. Without one, the only uploaded track.
+ * The language spoken in the video. A video with several audio tracks (automatic
+ * dubbing) also has automatic captions for each dub, so the original audio
+ * track's language comes first; then the automatic track's language (the speech
+ * YouTube recognised); then the only caption track's.
  */
-export function spokenLanguage(tracks: readonly RuleTrack[]): string | undefined {
+export function spokenLanguage(
+	tracks: readonly RuleTrack[],
+	audioLanguage?: string
+): string | undefined {
+	if (audioLanguage && audioLanguage !== 'und' && /^[a-z]{2,3}([-_]|$)/i.test(audioLanguage))
+		return languageOf(audioLanguage);
 	const auto = tracks.find(isAutoTrack);
 	if (auto) return languageOf(auto.language_code);
 	if (tracks.length === 1) return languageOf(tracks[0].language_code);
@@ -125,4 +132,31 @@ export function translatedUrl(url: string, lang: string): string {
 	const parsed = new URL(url, 'https://captions.invalid');
 	parsed.searchParams.set('tlang', lang);
 	return url.startsWith('http') ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
+}
+
+/**
+ * The track to offer when the viewer switches captions on although the rule
+ * says off: what the matching rule asks for if it shows a track, else a track
+ * in the language spoken (an uploaded one first, so an Italian video offers
+ * Italian captions, never a machine translation nobody asked for), else what
+ * another rule that is on asks for, else the first track.
+ */
+export function pickTrack(
+	rules: CaptionRules,
+	tracks: readonly RuleTrack[],
+	spoken: string | undefined = spokenLanguage(tracks)
+): RuleTrack | undefined {
+	const matching = decideCaptions(rules, tracks, spoken);
+	if (matching.kind === 'track') return matching.track;
+	if (spoken) {
+		const own = tracks.filter((track) => languageOf(track.language_code) === spoken);
+		const found = own.find((track) => !isAutoTrack(track)) ?? own[0];
+		if (found) return found;
+	}
+	for (const rule of rules.rules) {
+		if (rule.action === 'off') continue;
+		const decision = decideCaptions({ v: 1, rules: [{ ...rule, match: '*' }] }, tracks, spoken);
+		if (decision.kind === 'track') return decision.track;
+	}
+	return tracks[0];
 }

@@ -182,6 +182,7 @@ export async function getWatchDetails(videoId: string, url: SearchParamsSource) 
 		page.video.hlsUrl = player.playerData.hlsUrl ?? page.video.hlsUrl;
 		page.video.ytjs = player.playerData.ytjs;
 		page.video.plain = player.playerData.plain;
+		page.video.audioLanguage = player.playerData.audioLanguage;
 	}
 
 	return {

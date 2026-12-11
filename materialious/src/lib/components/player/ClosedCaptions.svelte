@@ -32,6 +32,8 @@
 		decideCaptions,
 		isAutoTrack,
 		normalizeCaptionRules,
+		pickTrack,
+		spokenLanguage,
 		translatedUrl
 	} from '#lib/player/captionRules';
 	import {
@@ -42,6 +44,7 @@
 		type RollRow
 	} from '#lib/player/captionRoll';
 	import { json3Url, parseJson3, type TimedWord } from '#lib/player/timedText';
+	import { wordsFromCues } from '#lib/player/captionText';
 	import { subtitleSettings, captionRules, captionPreview } from '#lib/store';
 	import 'media-captions/styles/captions.css';
 	import 'media-captions/styles/regions.css';
@@ -150,13 +153,25 @@
 		}
 		const response = await fetchCaption(track.urls);
 		if (!response) throw new Error('Caption fetch failed');
-		return { kind: 'cues', parsed: await parseResponse(response) };
+		const parsed = await parseResponse(response);
+		// A machine translation has no word timings: its cues roll like speech,
+		// so a long cue never stands as a block of text.
+		if (/[?&]tlang=/.test(track.url)) {
+			const words = wordsFromCues(parsed.cues);
+			if (words.length > 0) return { kind: 'roll', words };
+		}
+		return { kind: 'cues', parsed };
 	}
+
+	const ruleTracks = () => tracks.map(({ url, label, language_code }) => ({ url, label, language_code }));
+	// The spoken language is the original audio's first (a dubbed video also lists a caption track per dub).
+	const spoken = () => spokenLanguage(ruleTracks(), video.audioLanguage);
 
 	function applyRules() {
 		const decision = decideCaptions(
 			normalizeCaptionRules(get(captionRules)),
-			tracks.map(({ url, label, language_code }) => ({ url, label, language_code }))
+			ruleTracks(),
+			spoken()
 		);
 		if (decision.kind === 'off') return;
 		if (decision.kind === 'track') {
@@ -179,7 +194,15 @@
 		const track =
 			all.find((item) => item.url === trackId) ??
 			all.find((item) => item.language_code === trackId) ??
-			(!trackId ? (all.find((item) => item.url === lastTrack) ?? tracks[0]) : undefined);
+			(!trackId
+				? (all.find((item) => item.url === lastTrack) ??
+					tracks.find(
+						(item) =>
+							item.url ===
+							pickTrack(normalizeCaptionRules(get(captionRules)), ruleTracks(), spoken())?.url
+					) ??
+					tracks[0])
+				: undefined);
 		if (!track || !renderer) return;
 		const request = ++generation;
 		try {
@@ -408,7 +431,8 @@
 		max-width: 100%;
 		padding: 0.05em 0.4em;
 		background: var(--cue-bg-color);
-		white-space: pre-wrap;
+		white-space: nowrap;
+		overflow: hidden;
 		animation: roll-in 0.16s ease-out;
 	}
 	@keyframes roll-in {

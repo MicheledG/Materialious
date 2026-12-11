@@ -22,14 +22,14 @@ export const ROLL_PAUSE = 2.5;
 /** How long a line stays after its last word. */
 export const ROLL_HOLD = 1.6;
 
-/** Breaks timed words into lines of at most `maxChars` (a longer word gets its own). */
+/** Breaks timed words into lines of at most `maxChars` (a longer word gets its own); a word flagged `br` starts a line. */
 export function buildLines(words: readonly TimedWord[], options: RollOptions): RollLine[] {
 	const lines: RollLine[] = [];
 	let current: RollLine | undefined;
 	let length = 0;
 	for (const word of words) {
 		const added = length + (current ? 1 : 0) + word.text.length;
-		if (!current || added > options.maxChars) {
+		if (!current || word.br || added > options.maxChars) {
 			current = { start: word.start, last: word.start, words: [] };
 			lines.push(current);
 			length = 0;

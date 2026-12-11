@@ -132,6 +132,8 @@ export interface VideoPlay extends Video {
 	playbackUnavailable?: true;
 	/** Set when the video plays over plain streams (docs/PLAYBACK-CLIENTS.md) instead of SABR. */
 	plain?: { client: string };
+	/** Language of the video's own audio (the original track of a dubbed video), when known. */
+	audioLanguage?: string;
 }
 
 export interface StoryBoard {
