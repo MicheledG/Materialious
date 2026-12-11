@@ -58,7 +58,6 @@
 				spacing={2}
 				value={chip}
 				onValueChange={(value) => (chip = (value || 'all') as FeedChip)}
-				class="flex-wrap"
 			>
 				{#each feedChips as id (id)}
 					<ToggleGroup.Item value={id}>{$_(`newUi.chips.${id}`)}</ToggleGroup.Item>

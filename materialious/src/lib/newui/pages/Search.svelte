@@ -109,7 +109,6 @@
 				spacing={2}
 				value={searchOptions.type ?? 'all'}
 				onValueChange={(value) => value && setOption('type', value)}
-				class="flex-wrap"
 			>
 				{#each types as type (type)}
 					<ToggleGroup.Item value={type}>{$_(typeLabels[type])}</ToggleGroup.Item>

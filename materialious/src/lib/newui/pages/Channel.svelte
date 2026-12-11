@@ -201,7 +201,6 @@
 								spacing={2}
 								value={sortBy}
 								onValueChange={(value) => value && changeSort(value as ChannelSortBy)}
-								class="flex-wrap"
 							>
 								{#each sortOptions as option (option)}
 									<ToggleGroup.Item value={option}>{$_(option)}</ToggleGroup.Item>

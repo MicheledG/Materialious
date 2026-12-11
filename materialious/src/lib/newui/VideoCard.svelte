@@ -96,7 +96,7 @@
 					<Progress value={watched} class="absolute inset-x-0 bottom-0" />
 				{/if}
 			</div>
-			<Card.Header class={['gap-1 px-3 py-3', horizontal && 'sm:flex-1']}>
+			<Card.Header class={['gap-1 px-3 py-3', horizontal && 'content-start sm:flex-1']}>
 				<Card.Title class="line-clamp-2 text-sm leading-snug">{video.title}</Card.Title>
 				<Card.Description class="truncate text-xs">{video.author}</Card.Description>
 				{#if meta}<Card.Description class="truncate text-xs">{meta}</Card.Description>{/if}

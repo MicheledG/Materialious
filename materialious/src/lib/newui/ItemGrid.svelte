@@ -78,9 +78,13 @@
 
 <div class="flex flex-col gap-4">
 	{#if toolbar || actions || (selectable && visible.length > 0)}
-		<div class="flex flex-wrap items-center gap-2">
-			{@render toolbar?.()}
-			<div class="ms-auto flex items-center gap-2">
+		<div class="flex items-center gap-2">
+			<div
+				class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none] [&>*]:shrink-0"
+			>
+				{@render toolbar?.()}
+			</div>
+			<div class="flex shrink-0 items-center gap-2">
 				{#if selectable && visible.length > 0}
 					<Toggle variant="outline" bind:pressed={selecting} aria-label={$_('newUi.select')}>
 						<ListChecks />
