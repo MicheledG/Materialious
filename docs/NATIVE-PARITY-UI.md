@@ -64,7 +64,7 @@ Method: each behaviour of the official YouTube Android app is compared with ours
 | History grouped by day (Today, Yesterday, date) | one flat list | fixed (batch 2) |
 | Remove one entry, clear all with confirmation | present | same |
 | Pause history | the setting exists in Settings (watch history) | same |
-| Search inside history | none | missing (small, see Remaining) |
+| Search inside history | field above the list, filters the pages loaded (the server has no history search) | fixed (round 2) |
 | Playlists list with Watch later first, collage thumbnails | list of playlists with their first thumbnail | differs (Invidious has no Watch later; no collage) |
 | Reorder videos in a playlist | none | missing (needs a move call on both providers) |
 
@@ -77,13 +77,12 @@ Method: each behaviour of the official YouTube Android app is compared with ours
 | Edge to edge | on | same |
 | Dark and light, dynamic colour | present | same |
 | Empty, error and loading states | `Problem`, `Placeholder`, `Loading`, one spinner | same |
-| Large text | grid falls back to cards at 1.5x, labels drop to icons | same (to re-verify at 2.0 in the shots) |
+| Large text | grid falls back to cards at 1.5x; nav labels stay and ellipsize at 2.0 | same (shots at 1.3 and 2.0) |
 
 ## Remaining (large)
 
 1. Channel strip in the feed (subscriptions list over the Invidious or backend source).
 2. Reorder inside a playlist.
-3. History search.
 4. Chapter seek wiring (player lane).
 5. Dedicated Watch later and Liked lists (no server counterpart today).
 
@@ -108,3 +107,24 @@ Method: each behaviour of the official YouTube Android app is compared with ours
 - `app/src/main/AndroidManifest.xml` (a `queries` block and `enableOnBackInvokedCallback`).
 - `app/.../ui/AppRoot.kt` and `Shell.kt` if the player lane touches navigation; `Watch.kt` is untouched here. Wiring chapter seek is one line there: pass `onSeek = { player.seekTo(it) }` to `WatchRoute`.
 - `feature/watch/build.gradle.kts` (activity-compose dependency) and `design/shots/m1` PNGs (re-recorded).
+
+## Round 2 decisions (validator)
+
+- Phone feed cards follow YouTube: the thumbnail runs edge to edge, with no card container, fill or horizontal margin. Under it: a 40dp channel avatar (the stock initial circle when there is no picture), the title in two lines, one line "channel · views · date", and the overflow dots. Wide windows use a grid of the same item with rounded thumbnails and no container. Duration badge and watched bar stay.
+- The navigation bar and the rail always show labels: Home (the subscriptions feed), Subscriptions (the channels followed, a tap opens the channel), You (profile, history preview row, playlists, settings, other profiles). Labels ellipsize at large text instead of dropping.
+- There is no Search tab. Search is the top bar icon and opens a page; History and Playlists are pages reached from You. Tab state and reselect (back to top, bar returns) are kept.
+- The start tab setting is Home, Subscriptions or You; values stored under the old names fall back to Home.
+- Search filters live in one bottom sheet opened by one chip that shows how many are on.
+- The channel handle under the name is shown where the server returns it (search results); the channel page JSON has no handle, so the page cannot show it (n/a).
+- Chapter tap to seek and the mini player stay with the player lane.
+
+## Round 2 remaining
+
+1. Latest videos on the Subscriptions page (the feed is Home today).
+2. Channel handle on the channel page (needs a server field).
+3. Reorder inside a playlist; Watch later and Liked lists.
+
+## Round 2 conflicts with `feat-native-parity-player`
+
+- `AppRoot.kt` and `Shell.kt` now carry the nav restructure (new keys `SearchKey`, `HistoryKey`, `PlaylistsKey`, `Tab` is Home, Subscriptions, You, `TabStore` removed); a player host or bottom slot added there needs a manual merge of `MainContent` and `TabSuite`.
+- `design/shots` PNGs re-recorded.
