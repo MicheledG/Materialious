@@ -55,11 +55,12 @@ const SIDE_ROOM = 24;
  * `.tv-vbody` moves) and the nearest row (`.tv-row`, whose `.tv-row-track` moves).
  */
 export function reveal(element: HTMLElement) {
-	const row = element.closest('.tv-row') as HTMLElement | null;
-	const track = row?.querySelector('.tv-row-track') as HTMLElement | null;
+	const row = element.closest('.tv-row, .tv-upnext') as HTMLElement | null;
+	const track = row?.querySelector('.tv-row-track, .tv-upnext-track') as HTMLElement | null;
 	if (row && track) {
 		const spot = positionWithin(element, track);
-		const limit = row.clientWidth - 96;
+		// A home row runs under the screen's right margin; the player's strip ends at it.
+		const limit = row.clientWidth - (row.classList.contains('tv-upnext') ? 40 : 96);
 		setOffset(
 			track,
 			'x',

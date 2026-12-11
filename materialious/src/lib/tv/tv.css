@@ -1392,7 +1392,10 @@
 }
 
 .tv-root .tv-upnext-track {
+	position: relative;
 	display: inline-block;
+	-webkit-transition: -webkit-transform 180ms ease-out;
+	transition: transform 180ms ease-out;
 }
 
 .tv-root .tv-hud {

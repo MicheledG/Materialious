@@ -13,7 +13,7 @@
 // is mapped to Ubuntu, whose widths measured within 2% of the TV's (a sample line
 // 737 px against 723 at 28 px). `--font "DejaVu Sans"` is the wide stress case.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -66,6 +66,26 @@ function respond(method, url) {
 		return { status: 200, type: 'image/svg+xml', body: avatarSvg(p.split('/')[2]) };
 	if (p.startsWith('/api/user/keyValue') || p === '/api/user/history')
 		return { status: 404, type: 'application/json', body: '{}' };
+	const DASH = process.env.TIZEN_SIM_DASH ?? '/tmp/tv-parity/media/dash';
+	if (p.startsWith('/api/manifest/dash/') && existsSync(`${DASH}/manifest.mpd`)) {
+		const mpd = readFileSync(`${DASH}/manifest.mpd`, 'utf8').replace(
+			/(<Period[^>]*>)/,
+			`$1<BaseURL>${MOCK}/media/dash/</BaseURL>`
+		);
+		return { status: 200, type: 'application/dash+xml', body: mpd };
+	}
+	if (p.startsWith('/media/dash/')) {
+		const part = `${DASH}/${path.basename(p)}`;
+		return existsSync(part)
+			? { status: 200, type: 'video/webm', body: readFileSync(part) }
+			: { status: 404, type: 'text/plain', body: '' };
+	}
+	if (/\/api\/v1\/captions\//.test(p))
+		return {
+			status: 200,
+			type: 'text/vtt',
+			body: 'WEBVTT\n\n00:00:00.000 --> 00:00:20.000\nSo today we are going to make\na really simple risotto\n\n00:00:20.000 --> 00:00:40.000\nStir slowly and keep tasting\n'
+		};
 	const reply = answer(method, p, parsed, seen);
 	return { status: reply.status, type: 'application/json', body: JSON.stringify(reply.body) };
 }
@@ -174,15 +194,16 @@ socket.onmessage = (message) => {
 			'content-length': Buffer.byteLength(reply.body),
 			...CORS
 		};
-		const raw =
+		const head =
 			`HTTP/1.1 ${reply.status} X\r\n` +
 			Object.entries(headers)
 				.map(([k, v]) => `${k}: ${v}`)
 				.join('\r\n') +
-			`\r\n\r\n${reply.body}`;
+			'\r\n\r\n';
+		const raw = Buffer.concat([Buffer.from(head), Buffer.from(reply.body)]);
 		cdp('Network.continueInterceptedRequest', {
 			interceptionId,
-			rawResponse: Buffer.from(raw).toString('base64')
+			rawResponse: raw.toString('base64')
 		}).catch(() => {});
 	} else if (data.method === 'Network.requestWillBeSent') {
 		requests.set(data.params.requestId, data.params.request.url);
@@ -312,24 +333,35 @@ async function press(name) {
 // a visible text equal to one of them, under an Italian UI, is a missing translation.
 const flatten = (object, prefix = '') =>
 	Object.entries(object).flatMap(([key, value]) =>
-		typeof value === 'object' ? flatten(value, `${prefix}${key}.`) : [[`${prefix}${key}`, String(value)]]
+		typeof value === 'object'
+			? flatten(value, `${prefix}${key}.`)
+			: [[`${prefix}${key}`, String(value)]]
 	);
-const locales = (name) => Object.fromEntries(flatten(JSON.parse(readFileSync(new URL(`../src/lib/i18n/locales/${name}.json`, import.meta.url), 'utf8'))));
+const locales = (name) =>
+	Object.fromEntries(
+		flatten(
+			JSON.parse(
+				readFileSync(new URL(`../src/lib/i18n/locales/${name}.json`, import.meta.url), 'utf8')
+			)
+		)
+	);
 const ENGLISH = new Set();
 if (lang.toLowerCase().startsWith('it')) {
 	const en = locales('en');
 	const it = locales('it');
-	for (const [key, text] of Object.entries(en)) if (text.length > 2 && it[key] !== text) ENGLISH.add(text);
+	const italian = new Set(Object.values(it));
+	for (const [key, text] of Object.entries(en))
+		if (text.length > 2 && it[key] !== text && !italian.has(text)) ENGLISH.add(text);
 }
-const ENGLISH_WORDS = /\b(views|hours? ago|days? ago|Hide shorts|Playback|Quality|Subscribe|Settings|Search|Sign out|Loading)\b/;
-
+const ENGLISH_WORDS =
+	/\b(views|hours? ago|days? ago|Hide shorts|Playback|Quality|Subscribe|Settings|Search|Sign out|Loading)\b/;
 
 // Run in the page: the focused element's place and every text box on screen.
 const MEASURE = `(function () {
 	var W = window.innerWidth, H = window.innerHeight;
 	function rect(el) { var b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; }
-	function clip(el) {
-		var b = el.getBoundingClientRect(), l = b.left, t = b.top, r = b.right, bo = b.bottom;
+	function clipBox(b, el) {
+		var l = b.left, t = b.top, r = b.right, bo = b.bottom;
 		for (var p = el.parentElement; p; p = p.parentElement) {
 			var s = getComputedStyle(p);
 			if (s.overflow === 'hidden' || s.overflowX === 'hidden' || s.overflowY === 'hidden') {
@@ -340,16 +372,25 @@ const MEASURE = `(function () {
 		l = Math.max(l, 0); t = Math.max(t, 0); r = Math.min(r, W); bo = Math.min(bo, H);
 		return r > l && bo > t ? { x: l, y: t, w: r - l, h: bo - t } : null;
 	}
+	function clip(el) { return clipBox(el.getBoundingClientRect(), el); }
 	var active = document.activeElement;
 	var focus = null;
 	if (active && active !== document.body) {
 		// The scale a focused control grows by is part of what has to be visible.
-		focus = { box: rect(active), visible: clip(active), cls: String(active.className).slice(0, 40), text: (active.getAttribute('aria-label') || active.textContent || '').trim().slice(0, 40) };
+		// A card's focus ring is a 6 px shadow around its thumbnail: it has to fit as well.
+		var thumb = active.classList && active.classList.contains('tv-card') ? active.querySelector('.tv-thumb') : null;
+		var tb = thumb ? thumb.getBoundingClientRect() : null;
+		var ring = tb ? { left: tb.left - 6, top: tb.top - 6, right: tb.right + 6, bottom: tb.bottom + 6 } : null;
+		var ringBox = ring ? { x: ring.left, y: ring.top, w: ring.right - ring.left, h: ring.bottom - ring.top } : null;
+		focus = { box: ringBox || rect(active), visible: ring ? clipBox(ring, active) : clip(active), cls: String(active.className).slice(0, 40), text: (active.getAttribute('aria-label') || active.textContent || '').trim().slice(0, 40) };
 	}
 	var top = document.querySelector('.tv-watch') || document.querySelector('.tv-screen-top') || document.querySelector('.tv-root');
 	var texts = [];
 	var nodes = top.querySelectorAll('.tv-card-title,.tv-card-meta,.tv-row-title,.tv-page-title,.tv-hero-title,.tv-hero-channel,.tv-hero-meta,.tv-setting,.tv-suggest-row,.tv-watch-title,.tv-watch-channel,.tv-times,.tv-chapter-name,.tv-pill,.tv-menu-title,.tv-menu-row,.tv-hud-offset,.tv-hud-time,.tv-ending-title,.tv-ending-hint,.tv-upnext-title');
+	var menu = top.querySelector('.tv-menu') || top.querySelector('.tv-ending');
 	for (var i = 0; i < nodes.length; i++) {
+		// An open menu or the next-video card covers what is under it.
+		if (menu && !menu.contains(nodes[i])) continue;
 		var visible = clip(nodes[i]);
 		if (!visible) continue;
 		// Text that is cut off inside its own box: the clamp failed or the box is too small.
@@ -362,7 +403,7 @@ const MEASURE = `(function () {
 		var node = all[j];
 		var own = '';
 		for (var c = node.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) own += c.nodeValue;
-		own = own.replace(/\s+/g, ' ').trim();
+		own = own.replace(/\\s+/g, ' ').trim();
 		var label = node.getAttribute('aria-label');
 		if (label && clip(node)) leaves.push(label);
 		if (own && clip(node)) leaves.push(own);
@@ -419,8 +460,14 @@ async function after(label, { safeArea = true } = {}) {
 		}
 	check(`${name}: no text boxes overlap`, !clash, clash.slice(0, 300));
 	if (lang.toLowerCase().startsWith('it')) {
-		const english = [...new Set(m.leaves.filter((text) => ENGLISH.has(text) || ENGLISH_WORDS.test(text)))];
-		check(`${name}: no English text under an Italian UI`, english.length === 0, english.slice(0, 5).join(' | '));
+		const english = [
+			...new Set(m.leaves.filter((text) => ENGLISH.has(text) || ENGLISH_WORDS.test(text)))
+		];
+		check(
+			`${name}: no English text under an Italian UI`,
+			english.length === 0,
+			english.slice(0, 5).join(' | ')
+		);
 	}
 	return m;
 }
@@ -462,16 +509,21 @@ const SCENARIOS = {
 			`(function(){ var b = document.querySelector('.tv-hero').getBoundingClientRect(); return b.height; })()`
 		);
 		check('the hero is 35-40% of the screen height', hero >= 378 && hero <= 432, `${hero}px`);
-		const room = await evaluate(`(function(){ var t = document.querySelectorAll('.tv-row-title'); var th = document.querySelectorAll('.tv-row')[1].querySelector('.tv-thumb').getBoundingClientRect();
+		const room =
+			await evaluate(`(function(){ var t = document.querySelectorAll('.tv-row-title'); var th = document.querySelectorAll('.tv-row')[1].querySelector('.tv-thumb').getBoundingClientRect();
 			var first = document.querySelector('.tv-row').getBoundingClientRect();
 			return { firstRowBottom: first.bottom, heading2: t[1].getBoundingClientRect().top, thumb2Bottom: th.bottom }; })()`);
-		check('a whole row, the next heading and its thumbnails fit on the first screen', room.firstRowBottom <= 1080 && room.thumb2Bottom <= 1080, JSON.stringify(room));
+		check(
+			'a whole row, the next heading and its thumbnails fit on the first screen',
+			room.firstRowBottom <= 1080 && room.thumb2Bottom <= 1080,
+			JSON.stringify(room)
+		);
 		for (let i = 0; i < 9; i++) {
 			await press('right');
 			await after(`home-right-${i + 1}`);
 		}
 		await press('down');
-		const second = await after('home-row-2');
+		await after('home-row-2');
 		const gap =
 			await evaluate(`(function(){ var t = document.querySelectorAll('.tv-row-title'); var r = document.querySelectorAll('.tv-row');
 			return { t0: t[0].getBoundingClientRect().top, t1: t[1].getBoundingClientRect().top, r1: r[1].getBoundingClientRect().top, r1b: r[1].getBoundingClientRect().bottom }; })()`);
@@ -483,7 +535,7 @@ const SCENARIOS = {
 		await press('left');
 		await after('home-row-2-left');
 		await press('up');
-		const back = await after('home-row-1-again');
+		await after('home-row-1-again');
 		const heroTop = await evaluate(
 			`document.querySelector('.tv-hero').getBoundingClientRect().top`
 		);
@@ -494,7 +546,11 @@ const SCENARIOS = {
 		const third = await evaluate(`(function(){ var t = document.querySelectorAll('.tv-row-title');
 			return { rows: t.length, heading: t[2] ? t[2].getBoundingClientRect().top : -1, heroBottom: document.querySelector('.tv-hero').getBoundingClientRect().bottom }; })()`);
 		check('rows 1, 2 and 3 exist', third.rows === 3, JSON.stringify(third));
-		check('the third row is held near the top and the hero is gone', third.heading > 0 && third.heading < 200 && third.heroBottom <= 0, JSON.stringify(third));
+		check(
+			'the third row is held near the top and the hero is gone',
+			third.heading > 0 && third.heading < 200 && third.heroBottom <= 0,
+			JSON.stringify(third)
+		);
 		await press('up');
 		await after('home-row-2-from-3');
 		await press('up');
@@ -509,7 +565,8 @@ const SCENARIOS = {
 	// (scripts/tizenInspect.mjs, same expression): sets the sim's font scale.
 	async metrics() {
 		await load();
-		const width = await evaluate(`(function(){var c=document.createElement('canvas').getContext('2d');c.font='28px sans-serif';
+		const width =
+			await evaluate(`(function(){var c=document.createElement('canvas').getContext('2d');c.font='28px sans-serif';
 			var r=document.createRange();r.selectNodeContents(document.querySelector('.tv-row-title'));
 			return Math.round(c.measureText('Il lievito madre, un anno dopo Cucina di Marta 0123456789').width)+' rowTitle w='+Math.round(r.getBoundingClientRect().width)})()`);
 		console.log('  metrics', width);
@@ -519,9 +576,17 @@ const SCENARIOS = {
 		await load();
 		await evaluate(`document.querySelector('.tv-card').focus()`);
 		await press('ok');
-		await evaluate(`new Promise(function (resolve) { var n = 0; var t = setInterval(function () { var v = document.querySelector('video'); if ((v && v.currentTime > 1) || ++n > 40) { clearInterval(t); resolve(); } }, 250); })`);
-		const video = await evaluate(`(function(){ var v = document.querySelector('video'); return v ? { t: v.currentTime, paused: v.paused, err: v.error ? v.error.code : 0 } : null; })()`);
-		check('the mocked clip plays in Chromium 69', !!video && video.t > 0 && !video.err, JSON.stringify(video));
+		await evaluate(
+			`new Promise(function (resolve) { var n = 0; var t = setInterval(function () { var v = document.querySelector('video'); if ((v && v.currentTime > 1) || ++n > 40) { clearInterval(t); resolve(); } }, 250); })`
+		);
+		const video = await evaluate(
+			`(function(){ var v = document.querySelector('video'); return v ? { t: v.currentTime, paused: v.paused, err: v.error ? v.error.code : 0 } : null; })()`
+		);
+		check(
+			'the mocked clip plays in Chromium 69',
+			!!video && video.t > 0 && !video.err,
+			JSON.stringify(video)
+		);
 		await after('watch-playing', { safeArea: false });
 		await press('ok');
 		await after('watch-controls');
@@ -545,9 +610,19 @@ const SCENARIOS = {
 		for (let i = 0; i < 6; i++) await press('right');
 		await T(1500);
 		await after('watch-end');
-		await press('back');
-		await press('back');
-		await T(600);
+		// The clip has ended: Back cancels the next-video countdown, puts the controls away, then leaves.
+		let backs = 0;
+		while (backs < 4 && (await evaluate(`!!document.querySelector('.tv-watch')`))) {
+			await press('back');
+			await T(500);
+			backs++;
+		}
+		check(
+			'Back leaves the video within three presses',
+			backs <= 3 && !(await evaluate(`!!document.querySelector('.tv-watch')`)),
+			`${backs} presses`
+		);
+		await T(500);
 		await after('watch-left');
 	},
 

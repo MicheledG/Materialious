@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import type shaka from 'shaka-player/dist/shaka-player.ui';
 	import { _ } from '#lib/i18n/index';
 	import Player from '#lib/components/player/Player.svelte';
@@ -183,8 +183,10 @@
 
 	// A pause keeps the controls; playing again lets them go.
 	$effect(() => {
-		if (paused && data && !ending) showControls(false);
-		else armHide();
+		// Only a pause or its end is read here: showControls and armHide read the controls
+		// themselves, and tracking those would put them straight back after Back hid them.
+		const pinned = paused && data && !ending;
+		untrack(() => (pinned ? showControls(false) : armHide()));
 	});
 
 	function togglePlay() {
@@ -626,7 +628,6 @@
 							{#each upNext as item (item.id)}
 								<button
 									class="tv-card tv-card-small"
-									onfocus={(event) => ((event.currentTarget as HTMLElement).scrollIntoView({ inline: 'nearest', block: 'nearest' }))}
 									onclick={() => openVideo(item.id, playlistId)}
 								>
 									<span class="tv-thumb">
