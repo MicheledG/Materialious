@@ -25,3 +25,12 @@ Owner feedback from the first install of the release APK on 2026-12-10, in prior
 - Test everything on the Windows emulator, autonomously.
 - Budget the live video loads: at most 3 per hour, and replay the saved responses otherwise.
 - Do not publish intermediate APKs.
+
+
+## Added 2026-12-11
+
+1. [x] **Open YouTube links in the app** (VIEW and SEND; parser unit-tested; start position; sign-in first when no profile).
+2. [x] **Share the YouTube address** for videos, channels and playlists.
+3. [ ] **Share at current time** from the player overflow (`ShareLinks.video(id, seconds)` exists).
+4. [ ] **Playlists tab stale after delete or remove**: refresh the summaries when a playlist page changes them.
+5. [ ] **Pinch zoom and code sign-in approval** still need a device check (no two-finger input over adb, no browser to approve from).
