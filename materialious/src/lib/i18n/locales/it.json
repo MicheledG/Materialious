@@ -15,6 +15,7 @@
 		}
 	},
 	"newUi": {
+		"openChannel": "Apri il canale",
 		"more": "Altro",
 		"less": "Mostra meno",
 		"setting": "Nuova interfaccia (sperimentale)",

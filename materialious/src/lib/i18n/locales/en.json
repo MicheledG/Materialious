@@ -601,6 +601,7 @@
 		"finished": "Playlist exported."
 	},
 	"newUi": {
+		"openChannel": "Open channel",
 		"more": "More",
 		"less": "Show less",
 		"setting": "New interface (experimental)",

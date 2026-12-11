@@ -1,0 +1,76 @@
+<script lang="ts">
+	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import { resolve } from '$app/paths';
+	import { addPlaylistVideo, ensurePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
+	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
+	import { addToast } from '#lib/components/Toast.svelte';
+	import { shareURL } from '#lib/download';
+	import { _ } from '#lib/i18n/index';
+	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
+	import { Button } from '#lib/newui/ui/button/index.js';
+	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
+
+	let {
+		videoId,
+		authorId,
+		title,
+		class: className
+	}: { videoId: string; authorId?: string; title: string; class?: string } = $props();
+
+	const canManage = $derived(
+		($rawMasterKeyStore && isMaterialiousAccountActive()) || ($invidiousAuthStore && !isYTBackend())
+	);
+
+	async function save(playlistId: string) {
+		try {
+			await addPlaylistVideo(playlistId, videoId);
+			personalPlaylistsCacheStore.set(await getPersonalPlaylists());
+		} catch (error) {
+			addToast({ data: { text: error instanceof Error ? error.message : String(error) } });
+		}
+	}
+</script>
+
+<DropdownMenu.Root onOpenChange={(open) => open && canManage && void ensurePersonalPlaylists()}>
+	<DropdownMenu.Trigger>
+		{#snippet child({ props })}
+			<Button
+				{...props}
+				variant="ghost"
+				size="icon-sm"
+				class={className}
+				aria-label={`${$_('newUi.more')}: ${title}`}
+			>
+				<EllipsisVertical />
+			</Button>
+		{/snippet}
+	</DropdownMenu.Trigger>
+	<DropdownMenu.Content align="end" class="min-w-48">
+		{#if canManage}
+			<DropdownMenu.Sub>
+				<DropdownMenu.SubTrigger>{$_('newUi.addToPlaylist')}</DropdownMenu.SubTrigger>
+				<DropdownMenu.SubContent class="max-h-72 overflow-y-auto">
+					{#each $personalPlaylistsCacheStore ?? [] as playlist (playlist.playlistId)}
+						<DropdownMenu.Item onSelect={() => save(playlist.playlistId)}>
+							<span class="truncate">{playlist.title}</span>
+						</DropdownMenu.Item>
+					{/each}
+				</DropdownMenu.SubContent>
+			</DropdownMenu.Sub>
+		{/if}
+		<DropdownMenu.Item
+			onSelect={() => shareURL(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`)}
+		>
+			{$_('player.share.copyXLink', { linkType: 'YouTube' })}
+		</DropdownMenu.Item>
+		{#if authorId}
+			<DropdownMenu.Item>
+				{#snippet child({ props })}
+					<a {...props} href={resolve('/(app)/channel/[slug]', { slug: authorId })}>
+						{$_('newUi.openChannel')}
+					</a>
+				{/snippet}
+			</DropdownMenu.Item>
+		{/if}
+	</DropdownMenu.Content>
+</DropdownMenu.Root>

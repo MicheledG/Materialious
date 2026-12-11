@@ -70,9 +70,22 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 | Pull to refresh off the content scroller | fixed | `overscroll-y-contain` |
 | PWA theme colour follows the neutral theme | differs | manifest colour is the old purple |
 
+## Round 3 (decisions)
+
+- Miniplayer on navigating away: already how the watch page behaves while "Mini player" is on (`playerMiniplayerEnabled`, default on in the store, so on in the new interface too). A video that is playing keeps playing in the miniplayer; a paused or unstarted one is closed. No change needed.
+- Card overflow menu: stock DropdownMenu on every video card (Add to playlist as a submenu of the account's playlists, Copy YouTube link, Open channel). Hidden while selecting. `VideoMenu.svelte`.
+- Avatars for feed cards: not done. Invidious has no cheap channel lookup (the channel endpoint returns the whole channel), so up to 20 extra requests per feed view would be needed. Avatars show only when already known.
+- Hover preview: skipped (bandwidth, rate limit).
+
+## Live checks on the deployed build
+
+- Phone (390 px): the player stays pinned at the top of the scrolling content (scroller top 0, player top 0 after scrolling 600 px).
+- Desktop: K toggles play, `>` and `<` step the speed 1 to 1.25 and back.
+- Settings > Player shows x1.5 while the stored value is 1.5, as the player applies.
+- Not verifiable: the live player failed to start the video in headless Chromium on both loads (the playback-failed card), so the countdown overlay and the miniplayer chrome were not seen on a playing video.
+
 ## Remaining, ranked
 
-1. Hover preview on feed cards; three-dot menu on cards.
-2. Avatars for feed cards need the API to return them (or a batched channel lookup).
-3. Visual check of the countdown and the miniplayer chrome on a playing video (no live loads were available; logic is unit tested).
-4. Player controls themselves are BeerCSS inside the new shell (a rewrite, not a delta).
+1. Avatars on feed cards need a cheap channel lookup from the API.
+2. Visual check of the countdown and the miniplayer chrome on a playing video.
+3. Player controls themselves are BeerCSS inside the new shell (a rewrite, not a delta).

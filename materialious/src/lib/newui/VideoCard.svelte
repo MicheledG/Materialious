@@ -12,6 +12,7 @@
 	import { Progress } from '#lib/newui/ui/progress/index.js';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import ChannelAvatar from './ChannelAvatar.svelte';
+	import VideoMenu from './VideoMenu.svelte';
 	import { channelAvatarUrls } from './channels';
 
 	let {
@@ -128,7 +129,7 @@
 					/>
 				{/if}
 			</div>
-			<Card.Header class={['gap-1 px-3 py-3', horizontal && 'content-start sm:flex-1']}>
+			<Card.Header class={['gap-1 py-3 ps-3 pe-9', horizontal && 'content-start sm:flex-1']}>
 				<div class="flex min-w-0 gap-3">
 					{#if showAvatar}
 						<ChannelAvatar
@@ -153,6 +154,14 @@
 			</Card.Header>
 		</Card.Root>
 	</a>
+	{#if !selecting}
+		<VideoMenu
+			videoId={video.videoId}
+			authorId={'authorId' in video ? video.authorId : undefined}
+			title={video.title}
+			class="absolute right-1 bottom-1"
+		/>
+	{/if}
 	{#if selecting}
 		<Checkbox
 			checked={selected}
