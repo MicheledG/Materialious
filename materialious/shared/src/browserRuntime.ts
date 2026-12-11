@@ -9,6 +9,7 @@ import {
 	withBotGuardLock,
 	type PoTokenMintDiagnostics
 } from './poToken.js';
+import { mintPreferringTrusted, trustAttempts } from './integritySize.js';
 
 // BotGuard reads the process's time zone (`Date`, `Intl`), not the DOM's. A
 // server in a container runs in UTC, and tokens minted there were measured to
@@ -144,7 +145,14 @@ export function assertBrowserRuntime(dom: BrowserDom, userAgent: string): void {
  * so the whole mint holds the BotGuard lock.
  */
 export function mintPoTokenInDom(options: BrowserMintOptions): Promise<string> {
-	return withBotGuardLock(() => withMintTimeZone(() => runMint(options)));
+	return withBotGuardLock(() =>
+		withMintTimeZone(async () => {
+			// An integrity token above the trusted size is asked for again with a
+			// fresh challenge, a few times at most; the smallest one is used.
+			const best = await mintPreferringTrusted(() => runMint(options), trustAttempts());
+			return best.token;
+		})
+	);
 }
 
 async function runMint({
@@ -155,7 +163,7 @@ async function runMint({
 	contentBinding,
 	forceRefresh = false,
 	fetchFn = fetch
-}: BrowserMintOptions): Promise<string> {
+}: BrowserMintOptions): Promise<{ token: string; integrityBytes?: number }> {
 	const startedAt = Date.now();
 	const diagnostics: BrowserMintDiagnostics = { runtime, contentBinding, userAgent };
 
@@ -192,7 +200,7 @@ async function runMint({
 		);
 		diagnostics.totalMs = Date.now() - startedAt;
 		console.info('[PoToken] Minted', JSON.stringify(diagnostics));
-		return token;
+		return { token, integrityBytes: diagnostics.integrityTokenBytes };
 	} catch (error) {
 		if (!diagnostics.failedStage) {
 			diagnostics.failedStage = error instanceof PoTokenError ? error.stage : 'challenge';

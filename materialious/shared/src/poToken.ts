@@ -3,6 +3,7 @@ import { WebPoMinter } from 'bgutils-js/webpo';
 import { buildURL, getHeaders, parseLooseJSON, USER_AGENT } from 'bgutils-js/utils';
 import type { WebPoSignalOutput } from 'bgutils-js/shared-types';
 import type { IRawResponse } from 'youtubei.js';
+import { integrityTokenBytes } from './integritySize.js';
 
 export interface InnerTubeChallenge {
 	ytConfig: string;
@@ -159,6 +160,8 @@ export interface PoTokenMintDiagnostics {
 	snapshotMs?: number;
 	generateItStatus?: number;
 	integrityTokenTtlSecs?: number;
+	/** Decoded size of the integrity token: the trust band (src/integritySize.ts). */
+	integrityTokenBytes?: number;
 	mintRefreshThresholdSecs?: number;
 	mintMs?: number;
 	totalMs?: number;
@@ -242,6 +245,7 @@ export async function mintPoToken(
 			Array.isArray(integrityTokenJson) ? integrityTokenJson : [];
 		diagnostics.integrityTokenTtlSecs = estimatedTtlSecs;
 		diagnostics.mintRefreshThresholdSecs = mintRefreshThreshold;
+		diagnostics.integrityTokenBytes = integrityTokenBytes(integrityToken);
 
 		if (!integrityToken) {
 			throw new PoTokenError('integrity-token', 'GenerateIT returned no integrity token');
