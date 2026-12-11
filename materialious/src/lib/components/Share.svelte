@@ -4,6 +4,7 @@
 	import { invidiousInstanceStore } from '#lib/store';
 	import { Capacitor } from '@capacitor/core';
 	import { sentenceCase } from '#lib/letterCasing';
+	import { youtubeFirst } from '#lib/shareLinks';
 
 	type ShareLink = {
 		type: 'invidious' | 'youtube' | 'materialious' | 'invidious redirect';
@@ -77,7 +78,7 @@
 			<div class="divider"></div>
 		{/if}
 
-		{#each shares as share (share)}
+		{#each youtubeFirst(shares) as share (share)}
 			{#if shareBase[share.type]}
 				<li
 					data-ui="#share-menu"

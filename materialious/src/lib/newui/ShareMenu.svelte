@@ -4,6 +4,7 @@
 	import { shareURL } from '#lib/download';
 	import { _ } from '#lib/i18n/index';
 	import { invidiousInstanceStore } from '#lib/store';
+	import { youtubeFirst } from '#lib/shareLinks';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 
@@ -63,7 +64,7 @@
 			>
 			<DropdownMenu.Separator />
 		{/if}
-		{#each shares.filter((link) => base[link.type] !== undefined) as link (link.type)}
+		{#each youtubeFirst(shares).filter((link) => base[link.type] !== undefined) as link (link.type)}
 			<DropdownMenu.Item onSelect={() => share(link)}>{labels[link.type]}</DropdownMenu.Item>
 		{/each}
 	</DropdownMenu.Content>
