@@ -13,9 +13,14 @@
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Command from '#lib/newui/ui/command/index.js';
 
-	let { onpick, class: className }: { onpick?: () => void; class?: string } = $props();
+	let {
+		onpick,
+		initial = '',
+		class: className
+	}: { onpick?: () => void; initial?: string; class?: string } = $props();
 
-	let query = $state('');
+	// svelte-ignore state_referenced_locally
+	let query = $state(initial);
 	let suggestions = $state<string[]>([]);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -46,7 +51,15 @@
 </script>
 
 <Command.Root shouldFilter={false} class={className}>
-	<Command.Input bind:value={query} placeholder={$_('searchPlaceholder')} autofocus />
+	<Command.Input
+		bind:value={query}
+		placeholder={$_('searchPlaceholder')}
+		autofocus
+		onfocus={(event) => {
+			const input = event.currentTarget;
+			requestAnimationFrame(() => input.select());
+		}}
+	/>
 	<Command.List>
 		{#if query.trim()}
 			<Command.Group>

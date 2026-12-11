@@ -107,6 +107,16 @@
 	// On a phone the watch page is the player: no top bar, as in YouTube.
 	const onWatch = $derived(page.route.id === '/(app)/watch/[slug]');
 
+	// The query of the results page, kept in the search box as YouTube does.
+	const searchText = $derived.by(() => {
+		if (page.route.id !== '/(app)/search/[searchQuery]') return '';
+		try {
+			return decodeURIComponent(page.params.searchQuery ?? '');
+		} catch {
+			return page.params.searchQuery ?? '';
+		}
+	});
+
 	const hasSubscriptions = $derived(pages.some((entry) => entry.href === '/subscriptions'));
 	const hasPlaylists = $derived(pages.some((entry) => entry.href === '/playlists'));
 
@@ -232,6 +242,7 @@
 						<Input
 							type="search"
 							readonly
+							value={searchText}
 							placeholder={$_('searchPlaceholder')}
 							aria-label={$_('newUi.search')}
 							onfocus={() => (searchOpen = true)}
@@ -295,7 +306,7 @@
 	</Button>
 {/snippet}
 
-<SearchDialog bind:open={searchOpen} />
+<SearchDialog bind:open={searchOpen} initial={searchText} />
 <Toaster position="bottom-right" mobileOffset={{ bottom: '5rem', left: '1rem', right: '1rem' }} />
 
 {#if pickerOpen}
