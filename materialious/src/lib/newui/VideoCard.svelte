@@ -65,7 +65,7 @@
 	);
 	const showAvatar = $derived(
 		!horizontal &&
-			(!!avatarThumbnails || ('authorId' in video && !!$channelAvatarUrls[video.authorId]))
+			(!!avatarThumbnails || ('authorId' in video && !!video.authorId && !!$channelAvatarUrls[video.authorId]))
 	);
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
 	// Where this video was left, from the watch history (feed items carry none).

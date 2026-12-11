@@ -2051,7 +2051,7 @@
 					);
 				} else if ($playerMiniplayerEnabled) {
 					if (history.length > 1) history.back();
-					else void goto(resolve('/'));
+					else void goto(resolve('/(app)'));
 				}
 				return false;
 			});
