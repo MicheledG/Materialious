@@ -68,10 +68,14 @@ Status: **same** (matches), **differs** (exists, behaves differently), **missing
 | 26 | Centre buttons | differs, kept | back and forward 10 s stay as accessible alternatives |
 | 27 | Localisation EN and IT | same | all player strings are resources |
 | 28 | Buffering spinner replaces the play button, no overlap | same | `Controls`; emulator, and in the mini player bar |
+| 29 | Times in the description and comments (1:23, 1:02:03) are links that seek the shared player | same | `findTimestamps`, `TimestampsTest`; `WatchRoute(onSeek)` wired in `ui/Watch.kt` to `PlaybackController.skipTo`; chapter sheet already seeks |
+| 30 | SponsorBlock segments drawn on the seek bar, SponsorBlock category colours | same (JVM) | Roborazzi `segments-*`; fetch and skip honour the synced switch (`sponsorBlock` off gives null prefs: no fetch, no bands, no skip). No segments exist on the replays, so not seen on a device |
+| 31 | Double tap on a device | same | `DoubleTapOnDeviceTest` passed on the emulator |
+| 32 | Landscape fullscreen on the main display | same | `user_rotation 1`, accelerometer off: controls and 4:3 pillarbox fit seen; fill only on the JVM, adb cannot pinch |
 
 ## Remaining, ranked
 1. Switching profile while a video is minimised stops it (the bar belongs to the old profile); not exercised on a device.
-2. Double tap and vertical-video fullscreen need a real device or a multi-touch capable harness.
+2. Vertical-video fullscreen and fill zoom on the main display need a real device or a multi-touch harness; SponsorBlock bands need a video that has segments.
 3. Rotation on a secondary overlay display is letterboxed by the system, so fullscreen landscape was only checked on the JVM and as a portrait letterbox.
 
 ### Merge touch points
