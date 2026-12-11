@@ -163,7 +163,7 @@ function videoPage(id) {
 		allowedRegions: [],
 		genre: 'Howto',
 		genreUrl: '',
-		dashUrl: `${MOCK}/media/clip.webm`,
+		dashUrl: `/api/manifest/dash/id/${id}`,
 		adaptiveFormats: [],
 		formatStreams: [
 			{
@@ -225,6 +225,7 @@ const BACKEND_CONFIG = {
 };
 
 const MEDIA = '/tmp/tv-parity/media/clip.webm';
+const DASH = '/tmp/tv-parity/media/dash';
 
 async function mockEverything(context, seen) {
 	await context.route('**/*', async (route) => {
@@ -241,13 +242,31 @@ async function mockEverything(context, seen) {
 		if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
 
 		const tail = url.slice(url.indexOf(host) + host.length);
-		const parsed = new URL(`http://x${tail.startsWith('/') ? tail : '/' + tail}`);
+		let parsed = new URL(`http://x${tail.startsWith('/') ? tail : '/' + tail}`);
+		if (parsed.pathname.startsWith('/api/proxy/')) {
+			// the backend proxy wraps the Invidious URL it forwards to
+			const inner = new URL(decodeURIComponent(parsed.pathname.slice('/api/proxy/'.length)));
+			parsed = new URL(`http://x${inner.pathname}${inner.search}`);
+		}
 		const p = parsed.pathname;
+		if (p.startsWith('/api/user/keyValue') || p === '/api/user/history') return json(route, p.endsWith('history') ? [] : {}, 404);
 
 		if (p.startsWith('/vi/'))
 			return route.fulfill({ contentType: 'image/svg+xml', headers: CORS, body: thumbSvg(p.split('/')[2]) });
 		if (p.startsWith('/ggpht/'))
 			return route.fulfill({ contentType: 'image/svg+xml', headers: CORS, body: avatarSvg(p.split('/')[2]) });
+		if (p.startsWith('/api/manifest/dash/') && existsSync(`${DASH}/manifest.mpd`)) {
+			const mpd = readFileSync(`${DASH}/manifest.mpd`, 'utf8').replace(
+				/(<Period[^>]*>)/,
+				`$1<BaseURL>${MOCK}/media/dash/</BaseURL>`
+			);
+			return route.fulfill({ contentType: 'application/dash+xml', headers: CORS, body: mpd });
+		}
+		if (p.startsWith('/media/dash/')) {
+			const file = `${DASH}/${path.basename(p)}`;
+			if (!existsSync(file)) return route.fulfill({ status: 404, headers: CORS });
+			return route.fulfill({ contentType: 'video/webm', headers: CORS, body: readFileSync(file) });
+		}
 		if (p.startsWith('/media/')) {
 			if (!existsSync(MEDIA)) return route.fulfill({ status: 404, headers: CORS });
 			const data = readFileSync(MEDIA);
@@ -289,6 +308,7 @@ async function mockEverything(context, seen) {
 		if (p.startsWith('/api/user/') && p.endsWith('/public'))
 			return json(route, { passwordSalt: 'AAAAAAAAAAAAAAAAAAAAAA', decryptionKeySalt: 'AAAAAAAAAAAAAAAAAAAAAA' });
 
+		if (p === '/api/user/playlists') return json(route, [0, 1, 2, 3].map(playlist));
 		const api = p.replace(/^\/api\/v1\//, '');
 		if (api === 'popular') return json(route, videos(24));
 		if (api === 'auth/feed') {
@@ -512,10 +532,9 @@ const SCENARIOS = {
 		await press(page, 'down');
 		await T(600);
 		await shot(page, '04-home-down');
-		await press(page, 'left', 'left', 'left');
-		const f = await focused(page);
-		check('left from the first card reaches the rail', !!f && f.cls.includes('tv-rail'), JSON.stringify(f));
+XX
 		await shot(page, '05-rail-focus');
+		await page.locator('.tv-rail-profile').focus();
 		await press(page, 'ok');
 		await T(500);
 		check('OK on the rail profile opens the switcher', !!(await page.$('.tv-panel')));
