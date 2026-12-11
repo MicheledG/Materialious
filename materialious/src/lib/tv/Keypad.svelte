@@ -38,7 +38,7 @@
 <div class="tv-pin" data-tv-modal>
 	<div class="tv-pin-title">{title}</div>
 	<div class="tv-pin-dots" aria-live="polite">
-		{#each Array.from({ length }) as _unused, index (index)}
+		{#each Array.from({ length }, (_, position) => position) as index (index)}
 			<span class="tv-pin-dot" class:filled={index < digits.length}></span>
 		{/each}
 	</div>

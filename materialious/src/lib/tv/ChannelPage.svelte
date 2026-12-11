@@ -32,6 +32,7 @@
 	const signedIn = $derived(!!$rawMasterKeyStore || !!$invidiousAuthStore);
 
 	function add(list: ChannelContentVideos['videos']) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 		const seen = new Set(items.map((item) => item.id));
 		const fresh: TvItem[] = [];
 		for (const video of list) {
