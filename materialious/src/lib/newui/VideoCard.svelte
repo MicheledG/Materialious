@@ -11,6 +11,8 @@
 	import { Checkbox } from '#lib/newui/ui/checkbox/index.js';
 	import { Progress } from '#lib/newui/ui/progress/index.js';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
+	import ChannelAvatar from './ChannelAvatar.svelte';
+	import { channelAvatarUrls } from './channels';
 
 	let {
 		video,
@@ -53,6 +55,17 @@
 	);
 	const description = $derived(
 		'description' in video && typeof video.description === 'string' ? video.description : ''
+	);
+	// Only a channel whose avatar is known gets one: a feed item carries none, and a
+	// letter on every card would be noise.
+	const avatarThumbnails = $derived(
+		'authorThumbnails' in video && Array.isArray(video.authorThumbnails) && video.authorThumbnails.length
+			? video.authorThumbnails
+			: undefined
+	);
+	const showAvatar = $derived(
+		!horizontal &&
+			(!!avatarThumbnails || ('authorId' in video && !!$channelAvatarUrls[video.authorId]))
 	);
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
 	// Where this video was left, from the watch history (feed items carry none).
@@ -116,9 +129,22 @@
 				{/if}
 			</div>
 			<Card.Header class={['gap-1 px-3 py-3', horizontal && 'content-start sm:flex-1']}>
-				<Card.Title class="line-clamp-2 text-sm leading-snug">{video.title}</Card.Title>
-				<Card.Description class="truncate text-xs">{video.author}</Card.Description>
-				{#if meta}<Card.Description class="truncate text-xs">{meta}</Card.Description>{/if}
+				<div class="flex min-w-0 gap-3">
+					{#if showAvatar}
+						<ChannelAvatar
+							label={video.author}
+							channelId={'authorId' in video ? video.authorId : undefined}
+							thumbnails={avatarThumbnails}
+							size="sm"
+							class="mt-0.5 shrink-0"
+						/>
+					{/if}
+					<div class="flex min-w-0 flex-col gap-1">
+						<Card.Title class="line-clamp-2 text-sm leading-snug">{video.title}</Card.Title>
+						<Card.Description class="truncate text-xs">{video.author}</Card.Description>
+						{#if meta}<Card.Description class="truncate text-xs">{meta}</Card.Description>{/if}
+					</div>
+				</div>
 				{#if horizontal && description}
 					<Card.Description class="mt-1 line-clamp-2 hidden text-xs sm:block"
 						>{description}</Card.Description

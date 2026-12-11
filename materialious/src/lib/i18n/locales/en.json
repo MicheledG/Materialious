@@ -158,6 +158,8 @@
 	"unsubscribe": "Unsubscribe",
 	"loginRequired": "Login required",
 	"player": {
+		"upNextIn": "Up next in {{count}}",
+		"playNow": "Play now",
 		"captionRules": "Caption rules",
 		"captionRuleAny": "Any",
 		"captionRuleOff": "Off",

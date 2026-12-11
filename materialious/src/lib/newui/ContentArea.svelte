@@ -13,6 +13,7 @@
 
 <div class="@container">
 	<div
+		data-newui-pin={onWatch ? '' : undefined}
 		class={[
 			onWatch && 'flex flex-col gap-4 @4xl:gap-x-4 @4xl:p-4!',
 			split &&

@@ -119,6 +119,9 @@
 	let notificationsOpen = $state(false);
 	let notificationsOpened = $state(false);
 	let watchPartyOpen = $state(page.url.searchParams.get('room') !== null);
+	const loadMiniPlayerDetails = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/MiniPlayerDetails.svelte');
 	const loadQueueSheet = import.meta.env.TIZEN_BUILD
 		? undefined
 		: () => import('#lib/newui/QueueSheet.svelte');
@@ -912,7 +915,11 @@
 					</div>
 					{#if playerIsPip}
 						<div class="pip-details">
-							<PlayerPip {activePlayer} />
+							{#if $newInterfaceActive}
+								<Lazy load={loadMiniPlayerDetails} {activePlayer} />
+							{:else}
+								<PlayerPip {activePlayer} />
+							{/if}
 						</div>
 					{/if}
 				</div>

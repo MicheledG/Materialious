@@ -7,6 +7,8 @@
 		"playlists": "Playlist"
 	},
 	"player": {
+		"upNextIn": "Prossimo video tra {{count}}",
+		"playNow": "Riproduci ora",
 		"gestures": {
 			"seconds": "{{count}} secondi",
 			"speed": "Riproduzione a velocità {{rate}}x"

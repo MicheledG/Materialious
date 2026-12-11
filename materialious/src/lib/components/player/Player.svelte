@@ -40,6 +40,9 @@
 		sponsorBlockStore,
 		sponsorBlockUrlStore,
 		keybindStore,
+		playerMiniplayerEnabled,
+		playerAutoplayNextByDefaultStore,
+		videoQueueStore,
 		invidiousInstanceStore
 	} from '#lib/store';
 	import { setStatusBarColor } from '#lib/theme/index';
@@ -54,6 +57,11 @@
 		toggleSubtitles
 	} from '#lib/player/index';
 	import { seekTarget } from '#lib/player/gestures';
+	import {
+		AUTOPLAY_SECONDS,
+		shouldCountdown,
+		startCountdown
+	} from '#lib/player/autoplayCountdown';
 	import { effectivePlaybackSpeed } from '#lib/player/playbackSpeed';
 	import {
 		digitSeekTime,
@@ -116,6 +124,7 @@
 	import ClosedCaptions from './ClosedCaptions.svelte';
 	import { getVideo, getVideoWatchHistory, updateWatchHistory } from '#lib/api/index';
 	import { goto } from '$app/navigation';
+	import { resolveWatchPath } from '#lib/paths';
 	import { resolve } from '$app/paths';
 
 	interface Props {
@@ -396,6 +405,14 @@
 	// must not mistake for the playback position.
 	let pendingStartTime: number | undefined;
 	let playerIsBuffering = $state(false);
+	// Seconds left before the next video starts on its own; undefined when none runs.
+	let autoplayLeft = $state<number | undefined>(undefined);
+	let stopAutoplayCountdown: (() => void) | undefined;
+	function cancelAutoplay() {
+		stopAutoplayCountdown?.();
+		stopAutoplayCountdown = undefined;
+		autoplayLeft = undefined;
+	}
 	let playerVolume = $state($playerPreferredVolumeStore);
 	// The volume the M key restores.
 	let volumeBeforeMute = 0;
@@ -2026,6 +2043,19 @@
 				return false;
 			});
 
+			// I: into the miniplayer (leave the watch page) and back out of it.
+			Mousetrap.bind('i', () => {
+				if (playerIsPip) {
+					void goto(
+						resolveWatchPath(data.video.videoId, data.playlistId ?? undefined)
+					);
+				} else if ($playerMiniplayerEnabled) {
+					if (history.length > 1) history.back();
+					else void goto(resolve('/'));
+				}
+				return false;
+			});
+
 			Mousetrap.bind('t', () => {
 				playerTheatreModeIsActive.update((active) => !active);
 				return false;
@@ -2168,8 +2198,30 @@
 			playerCurrentPlaybackState = false;
 			playerIsBuffering = false;
 			await releaseKeepAwake();
-			await goToNextVideo(data.video, data.playlistId);
+			if (
+				isAndroidTv() ||
+				!shouldCountdown({
+					live: !!data.video.liveNow,
+					autoplayNext: $playerAutoplayNextByDefaultStore,
+					inPlaylist: !!data.playlistId,
+					queued: $videoQueueStore.length
+				})
+			) {
+				await goToNextVideo(data.video, data.playlistId);
+				return;
+			}
+			cancelAutoplay();
+			stopAutoplayCountdown = startCountdown(
+				AUTOPLAY_SECONDS,
+				(left) => (autoplayLeft = left),
+				() => {
+					autoplayLeft = undefined;
+					void goToNextVideo(data.video, data.playlistId);
+				}
+			);
 		});
+
+		playerElement?.addEventListener('seeking', cancelAutoplay);
 
 		playerElement?.addEventListener('playing', async () => {
 			playerCurrentPlaybackState = true;
@@ -2260,6 +2312,7 @@
 	onDestroy(async () => {
 		// Invalidate pending recovery before any asynchronous platform cleanup.
 		isDestroyed = true;
+		cancelAutoplay();
 		// Remove synchronously so later cleanup failures can't leave them attached.
 		document.removeEventListener('fullscreenchange', onAndroidFullscreenChange);
 		document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -2299,7 +2352,7 @@
 
 		if (!isAndroidTv()) {
 			Mousetrap.unbind($keybindStore.skipSponsor);
-			Mousetrap.unbind(['j', 'l', 'k', 'm', 't', 'home', 'end', '<', '>']);
+			Mousetrap.unbind(['j', 'l', 'k', 'm', 'i', 't', 'home', 'end', '<', '>']);
 			Mousetrap.unbind(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 		}
 
@@ -2556,6 +2609,22 @@
 					</nav>
 				</nav>
 			</svelte:element>
+		{/if}
+		{#if autoplayLeft !== undefined}
+			<div class="autoplay-countdown" role="status">
+				<div class="autoplay-countdown-content surface-container-highest">
+					<p>{$_('player.upNextIn', { count: autoplayLeft })}</p>
+					<nav class="autoplay-countdown-actions">
+						<button class="border" onclick={cancelAutoplay}>{$_('cancel')}</button>
+						<button
+							onclick={() => {
+								cancelAutoplay();
+								void goToNextVideo(data.video, data.playlistId);
+							}}>{$_('player.playNow')}</button
+						>
+					</nav>
+				</div>
+			</div>
 		{/if}
 		{#if playbackError}
 			<div class="player-error" role="alert">
@@ -2839,6 +2908,31 @@
 
 	.hide-cursor {
 		cursor: none;
+	}
+
+	.autoplay-countdown {
+		position: absolute;
+		inset: 0;
+		z-index: 19;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background-color: rgba(0, 0, 0, 0.6);
+		text-align: center;
+	}
+
+	.autoplay-countdown-content {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 12px;
+		padding: 16px 24px;
+		border-radius: 16px;
+	}
+
+	.autoplay-countdown-actions {
+		display: flex;
+		gap: 8px;
 	}
 
 	.player-error {
