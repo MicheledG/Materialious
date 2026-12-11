@@ -93,7 +93,10 @@
 					</Badge>
 				{/if}
 				{#if watched > 0}
-					<Progress value={watched} class="absolute inset-x-0 bottom-0" />
+					<Progress
+						value={watched}
+						class="absolute inset-x-0 bottom-0 h-1 rounded-none *:data-[slot=progress-indicator]:bg-destructive"
+					/>
 				{/if}
 			</div>
 			<Card.Header class={['gap-1 px-3 py-3', horizontal && 'content-start sm:flex-1']}>

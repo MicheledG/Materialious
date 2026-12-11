@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
+	import Mousetrap from 'mousetrap';
+	import { keybindStore } from '#lib/store';
 	import { MediaQuery } from 'svelte/reactivity';
 	import History from '@lucide/svelte/icons/history';
 	import House from '@lucide/svelte/icons/house';
@@ -77,6 +79,16 @@
 		cancelRestore();
 		const top = type === 'popstate' ? recalledScroll(scrollKey(to.url)) : 0;
 		cancelRestore = restoreScroll(scroller, top);
+	});
+
+	// "/" (as in YouTube) and the search keybind open the search.
+	$effect(() => {
+		const keys = ['/', $keybindStore.search];
+		Mousetrap.bind(keys, () => {
+			searchOpen = true;
+			return false;
+		});
+		return () => Mousetrap.unbind(keys);
 	});
 
 	onMount(() => {
