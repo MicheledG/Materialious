@@ -150,5 +150,32 @@
 		"sent": "Dati di accesso inviati.",
 		"expiresIn": "Scade tra {{seconds}} secondi",
 		"done": "Fatto"
+	},
+	"tv": {
+		"home": "Home",
+		"space": "spazio",
+		"delete": "Cancella",
+		"next": "Avanti",
+		"allProfiles": "Tutti i profili",
+		"codeHint": "Inserisci questo codice in Impostazioni, Connessione rapida, da un dispositivo già connesso",
+		"preparing": "Preparazione dell'accesso",
+		"loadFailed": "Impossibile caricare",
+		"nothingYet": "Ancora niente qui",
+		"noResults": "Nessun risultato",
+		"trending": "In tendenza",
+		"newFromSubscriptions": "Novità dalle tue iscrizioni",
+		"continueWatching": "Continua a guardare",
+		"playAll": "Riproduci tutto",
+		"subscribe": "Iscriviti",
+		"subscribed": "Iscritto",
+		"pressBackAgain": "Premi di nuovo Indietro per uscire",
+		"pinLock": "PIN del profilo",
+		"pinRepeat": "Ripeti il PIN",
+		"pinMismatch": "I PIN non coincidono",
+		"autoplayNext": "Riproduzione automatica del prossimo",
+		"autoplayOn": "Autoplay attivo",
+		"autoplayOff": "Autoplay spento",
+		"upNext": "Prossimo",
+		"noNext": "Nessun video successivo"
 	}
 }

@@ -1,0 +1,162 @@
+<script lang="ts">
+	import { onMount as onMountBack } from 'svelte';
+	import { registerBack } from './nav';
+	import { _ } from '#lib/i18n/index';
+	import { signOut } from '#lib/auth';
+	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
+	import { currentId, GUEST_PROFILE_ID, pickerRows } from '#lib/newui/book';
+	import {
+		clearProfilePin,
+		pinsStore,
+		profileHasPin,
+		setProfilePin
+	} from '#lib/newui/state';
+	import {
+		captionRules,
+		interfaceHideShorts,
+		playerAutoplayNextByDefaultStore,
+		playerDefaultPlaybackSpeed,
+		playerDefaultQualityStore
+	} from '#lib/store';
+	import { forkBuildLine } from '#lib/forkBuild';
+	import Keypad from './Keypad.svelte';
+	import { overlay } from './nav';
+
+	const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+	const QUALITIES = ['auto', '2160', '1440', '1080', '720', '480', '360'];
+
+	const book = $derived({
+		profiles: $profilesStore,
+		activeId: $activeProfileIdStore,
+		pins: $pinsStore
+	});
+	const id = $derived(currentId(book));
+	const guest = $derived(id === GUEST_PROFILE_ID);
+	const name = $derived(
+		guest
+			? $_('newUi.guest')
+			: (pickerRows(book, $_('newUi.account')).find((row) => row.active)?.label ?? $_('newUi.account'))
+	);
+	const locked = $derived(profileHasPin(id) && !!$pinsStore[id]);
+
+	function next<T>(list: T[], current: T): T {
+		const index = list.indexOf(current);
+		return list[(index + 1) % list.length];
+	}
+
+	const quality = $derived(
+		$playerDefaultQualityStore === 'auto' ? $_('player.controls.auto') : `${$playerDefaultQualityStore}p`
+	);
+
+	function rule(match: string, action: string, lang?: string): string {
+		const spoken = match === '*' ? $_('player.captionRuleAny') : match.toUpperCase();
+		const result =
+			action === 'off'
+				? $_('player.captionRuleOff')
+				: `${$_(`player.captionRule${action.charAt(0).toUpperCase()}${action.slice(1)}`)} ${(lang ?? '').toUpperCase()}`;
+		return `${spoken}  →  ${result}`;
+	}
+
+	let pinStage = $state<null | { first?: string }>(null);
+	let pinError = $state('');
+
+	async function pinEntered(pin: string) {
+		if (!pinStage) return;
+		if (pinStage.first === undefined) {
+			pinStage = { first: pin };
+			pinError = '';
+			return;
+		}
+		if (pinStage.first !== pin) {
+			pinStage = {};
+			pinError = $_('tv.pinMismatch');
+			return;
+		}
+		await setProfilePin(id, pin);
+		pinStage = null;
+	}
+
+	function back(): boolean {
+		if (pinStage) {
+			pinStage = null;
+			return true;
+		}
+		return false;
+	}
+
+	onMountBack(() => registerBack(back));
+</script>
+
+{#if pinStage}
+	<div class="tv-center-stage">
+		<Keypad
+			title={pinStage.first === undefined ? $_('newUi.pinNew') : $_('tv.pinRepeat')}
+			error={pinError}
+			onsubmit={pinEntered}
+			oncancel={() => (pinStage = null)}
+		/>
+	</div>
+{:else}
+	<div class="tv-page tv-settings">
+		<div class="tv-page-title">{$_('newUi.settings')}</div>
+
+		<button class="tv-setting" onclick={() => overlay.set('profiles')}>
+			<span class="tv-setting-label">{$_('newUi.profiles')}</span>
+			<span class="tv-setting-value">{name}</span>
+		</button>
+		{#if !guest}
+			<button
+				class="tv-setting"
+				onclick={() => {
+					if (locked) clearProfilePin(id);
+					else {
+						pinError = '';
+						pinStage = {};
+					}
+				}}
+			>
+				<span class="tv-setting-label">{$_('tv.pinLock')}</span>
+				<span class="tv-setting-value">{locked ? $_('player.controls.on') : $_('player.controls.off')}</span>
+			</button>
+		{/if}
+		<button class="tv-setting" onclick={() => interfaceHideShorts.set(!$interfaceHideShorts)}>
+			<span class="tv-setting-label">{$_('layout.hideShorts')}</span>
+			<span class="tv-setting-value">{$interfaceHideShorts ? $_('player.controls.on') : $_('player.controls.off')}</span>
+		</button>
+		<button
+			class="tv-setting"
+			onclick={() => playerAutoplayNextByDefaultStore.set(!$playerAutoplayNextByDefaultStore)}
+		>
+			<span class="tv-setting-label">{$_('tv.autoplayNext')}</span>
+			<span class="tv-setting-value">{$playerAutoplayNextByDefaultStore ? $_('player.controls.on') : $_('player.controls.off')}</span>
+		</button>
+		<button
+			class="tv-setting"
+			onclick={() => playerDefaultPlaybackSpeed.set(next(SPEEDS, $playerDefaultPlaybackSpeed))}
+		>
+			<span class="tv-setting-label">{$_('player.controls.playbackSpeed')}</span>
+			<span class="tv-setting-value">{$playerDefaultPlaybackSpeed}x</span>
+		</button>
+		<button
+			class="tv-setting"
+			onclick={() => playerDefaultQualityStore.set(next(QUALITIES, $playerDefaultQualityStore))}
+		>
+			<span class="tv-setting-label">{$_('player.controls.quality')}</span>
+			<span class="tv-setting-value">{quality}</span>
+		</button>
+
+		<div class="tv-setting-group">{$_('player.captionRules')}</div>
+		{#each $captionRules.rules as entry, index (index)}
+			<div class="tv-setting tv-setting-plain">
+				<span class="tv-setting-label">{rule(entry.match, entry.action, entry.lang)}</span>
+			</div>
+		{/each}
+
+		{#if !guest}
+			<button class="tv-setting" onclick={() => void signOut()}>
+				<span class="tv-setting-label">{$_('newUi.signOutName', { name })}</span>
+			</button>
+		{/if}
+		<div class="tv-setting tv-setting-plain tv-muted">{forkBuildLine(import.meta.env.FORK_BUILD) ?? ''}</div>
+	</div>
+{/if}

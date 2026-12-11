@@ -24,6 +24,8 @@ import { rememberActiveProfile } from '#lib/auth';
 import { isOwnBackend } from '#lib/shared/index';
 import '#lib/fetchProxy.js';
 import { installHasMain } from '#lib/tizen/hasMain';
+import { tvUiActive, TV_ROUTE } from '#lib/tv/active';
+import { bootTarget } from '#lib/tv/nav';
 import { loadContentFilterFromURL } from '#lib/filtering/index';
 import { configBackend } from '#lib/api/backend/index';
 import { configBackendCache } from '#lib/stores/backend';
@@ -73,6 +75,23 @@ export async function load({ url }) {
 	// hash rather than in the location (src/lib/route.ts).
 	const pathname = routePathname(url);
 	const resolvedRoot = resolve('/(app)');
+
+	// The TV interface decides for itself what to show (sign-in, profiles, home):
+	// every address opens its one route, so no routed page loads behind it.
+	if (tvUiActive()) {
+		const watch = pathname.match(/^\/(?:watch|tv)\/([^/]+)/);
+		if (watch) {
+			let playlist: string | null = null;
+			try {
+				playlist = url.searchParams.get('playlist');
+			} catch {
+				// The hash router's address carries it after the `?`.
+			}
+			bootTarget.video = { videoId: watch[1], playlistId: playlist };
+		}
+		if (pathname !== TV_ROUTE) throw redirect(302, resolve('/(no-layout)/tvapp'));
+		return {};
+	}
 
 	if (pathname.startsWith(resolvedRoot + '@')) {
 		const username = pathname.substring(resolvedRoot.length).split('/')[0];

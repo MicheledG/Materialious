@@ -65,7 +65,11 @@ export function unavailablePlaybackVideo(videoId: string): VideoPlay | undefined
 	};
 }
 
-export async function getWatchPage(videoId: string, url: SearchParamsSource) {
+export async function getWatchPage(
+	videoId: string,
+	url: SearchParamsSource,
+	options: { comments?: boolean } = {}
+) {
 	const playerStateRetrieved = get(playerState);
 
 	let video: VideoPlay;
@@ -108,7 +112,10 @@ export async function getWatchPage(videoId: string, url: SearchParamsSource) {
 
 	let comments;
 	try {
-		comments = video.liveNow ? null : getComments(videoId, { sort_by: 'top' }, { priority: 'low' });
+		comments =
+			video.liveNow || options.comments === false
+				? null
+				: getComments(videoId, { sort_by: 'top' }, { priority: 'low' });
 	} catch {
 		comments = null;
 	}
@@ -167,8 +174,12 @@ export async function getWatchPlayer(
 	};
 }
 
-export async function getWatchDetails(videoId: string, url: SearchParamsSource) {
-	const watchPage = getWatchPage(videoId, url);
+export async function getWatchDetails(
+	videoId: string,
+	url: SearchParamsSource,
+	options: { comments?: boolean } = {}
+) {
+	const watchPage = getWatchPage(videoId, url, options);
 	const page = await watchPage;
 	const player = await getWatchPlayer(videoId, url, watchPage).catch((error: unknown) => {
 		if (!get(playerYouTubeEmbedFallback)) throw error;
