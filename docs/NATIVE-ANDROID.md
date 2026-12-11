@@ -1,5 +1,7 @@
 # Native Android app: architecture plan
 
+> **Moved.** The native Android app now lives in its own private repository, `MicheledG/MaterialiousNative` (AGPL-3.0). Work continues there; the `feat-native-*` branches in this fork are kept for history only. This document is the design record up to the move.
+
 Status: proposal, 2026-12-10. No application code exists yet. The owner has already decided the shape; this note decides how it is built and in what order.
 
 ## Decided (not reopened here)

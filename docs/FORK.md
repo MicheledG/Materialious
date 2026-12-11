@@ -309,3 +309,7 @@ Failures seen on the live site after the first deploy, with what was found of ea
 - A page that is held at status 2 plays about 65 s and then sits at `readyState` 4 with nothing buffered ahead; refreshing the token every 15 s and rebuilding the session do not change it.
 
 Not verified here: playback on the TV itself (Chromium 69 is checked only for syntax and APIs by `npm run build:tizen` and `scripts/tizenCompatibility.mjs`, and Shaka's media path on a Tizen 5.5 stack cannot be run here), on the phone, on the NAS backend's egress, or behind the real nginx gate (the local run has no gate and no session).
+
+## Native Android app
+
+The native Android client moved out of this fork to the private repository `MicheledG/MaterialiousNative`, with its history. This fork keeps the server and the web app; see `docs/NATIVE-ANDROID.md` for the design record.
