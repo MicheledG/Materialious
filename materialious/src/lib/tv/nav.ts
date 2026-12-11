@@ -1,0 +1,142 @@
+// Where the TV interface is: a stack of screens, with one root per rail entry.
+import { get, writable } from 'svelte/store';
+
+export type Screen =
+	| { kind: 'home' }
+	| { kind: 'subs' }
+	| { kind: 'search'; query?: string }
+	| { kind: 'channel'; id: string; name?: string }
+	| { kind: 'playlists' }
+	| { kind: 'playlist'; id: string; title?: string }
+	| { kind: 'history' }
+	| { kind: 'settings' }
+	| { kind: 'watch'; videoId: string; playlistId?: string | null; time?: number };
+
+export type Entry = Screen & { uid: number; returnFocus?: HTMLElement | null };
+
+let counter = 0;
+
+export const stack = writable<Entry[]>([{ kind: 'home', uid: ++counter }]);
+export const overlay = writable<null | 'profiles'>(null);
+export const toast = writable<string | null>(null);
+
+/** Set by the root layout when the app is opened on a watch address. */
+export const bootTarget = { video: null as null | { videoId: string; playlistId?: string | null } };
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function showToast(message: string, milliseconds = 2600): void {
+	toast.set(message);
+	clearTimeout(toastTimer);
+	toastTimer = setTimeout(() => toast.set(null), milliseconds);
+}
+
+function top(list: Entry[]): Entry | undefined {
+	return list[list.length - 1];
+}
+
+export function currentScreen(): Entry | undefined {
+	return top(get(stack));
+}
+
+/** A rail destination: the stack restarts from it. */
+export function setRoot(screen: Screen): void {
+	stack.set([{ ...screen, uid: ++counter }]);
+}
+
+export function push(screen: Screen): void {
+	const list = get(stack);
+	const current = top(list);
+	if (current) current.returnFocus = document.activeElement as HTMLElement | null;
+	stack.set([...list, { ...screen, uid: ++counter }]);
+}
+
+export function replaceTop(screen: Screen): void {
+	const list = get(stack);
+	stack.set([...list.slice(0, -1), { ...screen, uid: ++counter }]);
+}
+
+/** Leaves the top screen. False when it was the only one. */
+export function pop(): boolean {
+	const list = get(stack);
+	if (list.length < 2) return false;
+	stack.set(list.slice(0, -1));
+	return true;
+}
+
+/** Opens a video; from a video it replaces, so Back does not walk through every autoplay. */
+export function openVideo(videoId: string, playlistId?: string | null, time?: number): void {
+	const screen: Screen = { kind: 'watch', videoId, playlistId, time };
+	if (currentScreen()?.kind === 'watch') replaceTop(screen);
+	else push(screen);
+}
+
+/**
+ * Maps an address of the routed app (a link, a `goto`) onto a screen. The
+ * player and the shared components still navigate by address; this is where it
+ * lands.
+ */
+export function openAddress(pathname: string, search: URLSearchParams): boolean {
+	const watch = pathname.match(/^\/(?:watch|tv)\/([^/]+)/);
+	if (watch) {
+		const time = Number(search.get('time') ?? search.get('t'));
+		openVideo(watch[1], search.get('playlist'), Number.isFinite(time) && time > 0 ? time : undefined);
+		return true;
+	}
+	const channel = pathname.match(/^\/channel\/([^/]+)/);
+	if (channel) {
+		push({ kind: 'channel', id: channel[1] });
+		return true;
+	}
+	const playlist = pathname.match(/^\/playlist\/([^/]+)/);
+	if (playlist) {
+		push({ kind: 'playlist', id: playlist[1] });
+		return true;
+	}
+	const query = pathname.match(/^\/search\/([^/]+)/);
+	if (query) {
+		setRoot({ kind: 'search', query: decodeURIComponent(query[1]) });
+		return true;
+	}
+	if (pathname === '/' || pathname === '') {
+		setRoot({ kind: 'home' });
+		return true;
+	}
+	return false;
+}
+
+// Back and key handlers, last registered first. A component that takes a key
+// from the app (a menu that Back closes, the player) registers while it is there.
+const backHandlers: (() => boolean)[] = [];
+const keyHandlers: ((event: KeyboardEvent, key: import('./keys').TvKey) => boolean)[] = [];
+
+export function registerBack(handler: () => boolean): () => void {
+	backHandlers.push(handler);
+	return () => {
+		const index = backHandlers.indexOf(handler);
+		if (index !== -1) backHandlers.splice(index, 1);
+	};
+}
+
+export function runBack(): boolean {
+	for (let index = backHandlers.length - 1; index >= 0; index--) {
+		if (backHandlers[index]()) return true;
+	}
+	return false;
+}
+
+export function registerKeys(
+	handler: (event: KeyboardEvent, key: import('./keys').TvKey) => boolean
+): () => void {
+	keyHandlers.push(handler);
+	return () => {
+		const index = keyHandlers.indexOf(handler);
+		if (index !== -1) keyHandlers.splice(index, 1);
+	};
+}
+
+export function offerKey(event: KeyboardEvent, key: import('./keys').TvKey): boolean {
+	for (let index = keyHandlers.length - 1; index >= 0; index--) {
+		if (keyHandlers[index](event, key)) return true;
+	}
+	return false;
+}

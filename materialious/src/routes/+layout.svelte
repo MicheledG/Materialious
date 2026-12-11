@@ -13,10 +13,14 @@
 	import { exitTizenApp, isTizenBackKey, registerTizenKeys } from '#lib/tizen/keys';
 	import { isTizenTv } from '#lib/platform';
 	import { installTizenSpatialNavigation } from '#lib/tizen/spatial';
+	import { tvUiActive, TV_ROUTE } from '#lib/tv/active';
+	import { openAddress } from '#lib/tv/nav';
+	import { routePathname } from '#lib/route';
+	import TvApp from '#lib/tv/TvApp.svelte';
 	import ui from 'beercss';
 	import { closeTopmostDialog } from '#lib/android/backButton';
 	import { App } from '@capacitor/app';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import '#lib/css/global.css';
 	import 'beercss';
@@ -48,6 +52,21 @@
 	import BrowserCompanionRequired from '#lib/components/access/BrowserCompanionRequired.svelte';
 
 	let { children } = $props();
+
+	// On a Samsung TV the routed pages are replaced by the TV interface, which
+	// keeps its own stack of screens. What still navigates by address (the player,
+	// the shared components) lands on a screen of it.
+	const tvUi = tvUiActive();
+	beforeNavigate((navigation) => {
+		if (!tvUi || navigation.willUnload || !navigation.to) return;
+		const pathname = routePathname(navigation.to.url);
+		if (pathname === TV_ROUTE) return;
+		navigation.cancel();
+		let search = navigation.to.url.searchParams;
+		const hash = navigation.to.url.hash;
+		if (hash.includes('?')) search = new URLSearchParams(hash.slice(hash.indexOf('?') + 1));
+		openAddress(pathname, search);
+	});
 
 	materialiousBackendStore.subscribe(async () => {
 		let config;
@@ -151,7 +170,7 @@
 	onMount(async () => {
 		await ui();
 
-		if (isTizenTv()) {
+		if (isTizenTv() && !tvUi) {
 			installTizenSpatialNavigation();
 			registerTizenKeys();
 			// The remote's Back key is a key event, not the Android back button.
@@ -256,7 +275,9 @@
 	{/if}
 </svelte:head>
 
-{#if browserCompanionRequired}
+{#if tvUi}
+	<TvApp />
+{:else if browserCompanionRequired}
 	<BrowserCompanionRequired />
 {:else}
 	{@render children?.()}

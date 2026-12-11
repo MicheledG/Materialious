@@ -1,0 +1,58 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { _ } from '#lib/i18n/index';
+	import { getWatchHistory } from '#lib/api/index';
+	import Grid from './Grid.svelte';
+	import Status from './Status.svelte';
+	import { toItem, type TvItem } from './items';
+	import { openItem } from './open';
+
+	let items = $state<TvItem[]>([]);
+	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
+	let page = 1;
+	let done = false;
+	let loadingMore = false;
+
+	async function load() {
+		status = 'loading';
+		page = 1;
+		done = false;
+		try {
+			const history = await getWatchHistory({ page });
+			items = history.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry);
+			done = history.length < 100;
+			status = items.length ? 'ready' : 'empty';
+		} catch {
+			status = 'error';
+		}
+	}
+
+	async function more() {
+		if (done || loadingMore) return;
+		loadingMore = true;
+		try {
+			page++;
+			const history = await getWatchHistory({ page });
+			if (history.length === 0) done = true;
+			items = [
+				...items,
+				...history.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry)
+			];
+		} catch {
+			done = true;
+		} finally {
+			loadingMore = false;
+		}
+	}
+
+	onMount(() => void load());
+</script>
+
+<div class="tv-page">
+	<div class="tv-page-title">{$_('newUi.history')}</div>
+	{#if status === 'ready'}
+		<Grid {items} onselect={(item) => openItem(item)} onmore={more} />
+	{:else}
+		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} />
+	{/if}
+</div>

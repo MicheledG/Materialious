@@ -1,0 +1,110 @@
+// What a card on the TV shows (src/lib/tv/items.ts).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { clockText, compactCount, pickThumbnail, toItem } from '../src/lib/tv/items.js';
+
+const NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
+
+test('a duration as the player writes it', () => {
+	assert.equal(clockText(0), '');
+	assert.equal(clockText(65), '1:05');
+	assert.equal(clockText(3600 + 7 * 60 + 9), '1:07:09');
+});
+
+test('counts are compact', () => {
+	assert.equal(compactCount(950), '950');
+	assert.equal(compactCount(48000), '48K');
+	assert.equal(compactCount(1250000), '1.3M');
+	assert.equal(compactCount(2000000000), '2B');
+});
+
+test('the thumbnail nearest to a card, a little larger rather than smaller', () => {
+	const images = [
+		{ url: 'a', width: 120, height: 90 },
+		{ url: 'b', width: 320, height: 180 },
+		{ url: 'c', width: 640, height: 360 },
+		{ url: 'd', width: 1280, height: 720 }
+	];
+	assert.equal(pickThumbnail(images, 480), 'c');
+	assert.equal(pickThumbnail(images, 2000), 'd');
+	assert.equal(pickThumbnail([], 480), '');
+	assert.equal(pickThumbnail(null), '');
+});
+
+test('a video becomes a card with its length, age and channel', () => {
+	const item = toItem(
+		{
+			type: 'video',
+			videoId: 'abc',
+			title: 'Pasta',
+			author: 'Marta',
+			authorId: 'UC1',
+			lengthSeconds: 761,
+			viewCount: 48000,
+			published: NOW / 1000 - 3 * 3600,
+			videoThumbnails: [{ url: 'u', width: 640, height: 360 }]
+		},
+		NOW
+	);
+	assert.equal(item?.kind, 'video');
+	assert.equal(item?.duration, '12:41');
+	assert.equal(item?.meta, 'Marta · 48K views · 3 hours ago');
+	assert.equal(item?.thumb, 'u');
+	assert.equal(item?.progress, 0);
+});
+
+test('a live stream has no duration and is marked live', () => {
+	const item = toItem({ type: 'video', videoId: 'x', title: 't', liveNow: true, lengthSeconds: 0 });
+	assert.equal(item?.live, true);
+	assert.equal(item?.duration, '');
+});
+
+test('a history entry carries how far it was watched', () => {
+	const item = toItem(
+		{
+			type: 'historyVideo',
+			videoId: 'h1',
+			title: 'Seen',
+			author: 'A',
+			lengthSeconds: 600,
+			progress: 150,
+			watched: new Date(NOW - 2 * 86400_000),
+			thumbnail: 'thumb'
+		},
+		NOW
+	);
+	assert.equal(item?.progress, 0.25);
+	assert.equal(item?.thumb, 'thumb');
+	assert.equal(item?.meta, 'A · 2 days ago');
+});
+
+test('a channel and a playlist', () => {
+	const channel = toItem({
+		type: 'channel',
+		author: 'Tech',
+		authorId: 'UC2',
+		subCount: 1250000,
+		authorThumbnails: [{ url: 'p', width: 176, height: 176 }]
+	});
+	assert.equal(channel?.kind, 'channel');
+	assert.equal(channel?.id, 'UC2');
+	assert.equal(channel?.meta, '1.3M');
+
+	const playlist = toItem({
+		type: 'playlist',
+		title: 'Mix',
+		playlistId: 'PL1',
+		playlistThumbnail: 'cover',
+		author: 'Anna',
+		videoCount: 12
+	});
+	assert.equal(playlist?.kind, 'playlist');
+	assert.equal(playlist?.thumb, 'cover');
+	assert.equal(playlist?.meta, 'Anna · 12 videos');
+});
+
+test('something that is not an item is none', () => {
+	assert.equal(toItem(null), undefined);
+	assert.equal(toItem({ type: 'hashtag', title: '#x' }), undefined);
+});

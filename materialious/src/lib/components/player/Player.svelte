@@ -147,6 +147,8 @@
 		onYouTubeEmbedChange?: (active: boolean) => void;
 		// Android TV: SponsorBlock segments, shared with the TV controls overlay.
 		segments?: Segment[];
+		// The TV interface runs the end of a video itself (its countdown and next video).
+		onEnded?: () => void;
 		// TV gets its own control overlay (TvControls) instead of the inline bar.
 	}
 
@@ -162,7 +164,8 @@
 		holdControls = false,
 		onShakaPlayer = undefined,
 		onYouTubeEmbedChange = undefined,
-		segments = $bindable([])
+		segments = $bindable([]),
+		onEnded = undefined
 	}: Props = $props();
 
 	// Keep a snapshot for the final save after the parent clears its player state.
@@ -2276,6 +2279,10 @@
 			playerCurrentPlaybackState = false;
 			playerIsBuffering = false;
 			await releaseKeepAwake();
+			if (onEnded) {
+				onEnded();
+				return;
+			}
 			if (
 				isAndroidTv() ||
 				!shouldCountdown({

@@ -712,5 +712,32 @@
 				"installAutomatically": "Install updates automatically"
 			}
 		}
+	},
+	"tv": {
+		"home": "Home",
+		"space": "space",
+		"delete": "Delete",
+		"next": "Next",
+		"allProfiles": "All profiles",
+		"codeHint": "Enter this code in Settings, Quick connect, on a signed-in device",
+		"preparing": "Preparing the sign-in",
+		"loadFailed": "Could not load this",
+		"nothingYet": "Nothing here yet",
+		"noResults": "No results",
+		"trending": "Trending",
+		"newFromSubscriptions": "New from your subscriptions",
+		"continueWatching": "Continue watching",
+		"playAll": "Play all",
+		"subscribe": "Subscribe",
+		"subscribed": "Subscribed",
+		"pressBackAgain": "Press Back again to exit",
+		"pinLock": "Profile PIN",
+		"pinRepeat": "Repeat the PIN",
+		"pinMismatch": "The PINs did not match",
+		"autoplayNext": "Autoplay next video",
+		"autoplayOn": "Autoplay on",
+		"autoplayOff": "Autoplay off",
+		"upNext": "Up next",
+		"noNext": "No next video"
 	}
 }
