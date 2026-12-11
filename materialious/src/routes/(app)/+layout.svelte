@@ -116,6 +116,7 @@
 		return () => query.removeEventListener('change', update);
 	});
 	// Drag the player down to the miniplayer and up out of it (new interface, phone width).
+	let isAndroidPictureInPicture = $state(false);
 	const playerDragMode: MiniDragMode | null = $derived(
 		!import.meta.env.TIZEN_BUILD &&
 			$newInterfaceActive &&
@@ -138,7 +139,6 @@
 		if (active?.data)
 			void goto(resolveWatchPath(active.data.video.videoId, active.data.playlistId ?? undefined));
 	}
-	let isAndroidPictureInPicture = $state(false);
 	let showWatchParty = $state(page.url.searchParams.get('room') !== null);
 	let showVideoQueue = $state(false);
 	let watchPartySupported = $state(isOwnBackend() !== null);

@@ -351,7 +351,9 @@ async function plainPlaybackResult(
 	const tokenRequest: Promise<{ token?: string; mintedAt?: number }> =
 		tracks.length === 0
 			? Promise.resolve({})
-			: (intermediate.captionToken ?? Promise.resolve({})).then(async (early) => {
+			: (
+					intermediate.captionToken ?? Promise.resolve<{ token?: string; mintedAt?: number }>({})
+				).then(async (early): Promise<{ token?: string; mintedAt?: number }> => {
 					if (early.token) return early;
 					try {
 						return { token: await mintPoTokenForVideo(videoId, false), mintedAt: Date.now() };
@@ -452,9 +454,7 @@ export async function continueVideoPlayerYTjs(
 	// Walled here and no plain answer either: say so now, not after a token
 	// mint and a SABR attempt that cannot have a manifest.
 	if (isBotWall(rawPlayerData(rawPlayerResponse))) {
-		throw new Error(
-			video.playability_status?.reason || "Sign in to confirm you're not a bot"
-		);
+		throw new Error(video.playability_status?.reason || "Sign in to confirm you're not a bot");
 	}
 
 	// WEB can return a playable live response with no DASH/HLS manifests.

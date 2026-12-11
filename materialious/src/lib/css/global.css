@@ -303,6 +303,20 @@ menu.player-settings li.selected i {
 	font-size: 0.75rem;
 }
 
+@media (max-width: 55.99rem) {
+	.player-slider.yt .timeline.tooltip canvas {
+		max-width: 96px;
+	}
+
+	.player-slider.yt .timeline.tooltip .chapter-name {
+		max-width: 96px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: 0.7rem;
+	}
+}
+
 .player-slider.yt .timeline.tooltip .preview-time {
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;

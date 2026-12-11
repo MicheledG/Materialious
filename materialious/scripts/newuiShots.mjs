@@ -750,7 +750,7 @@ const SCENARIOS = {
 			await touch.up();
 			await T(1500);
 			await extraShot(page, 'watch-mini-minimised');
-			const card = await page.locator('.pip').first().boundingBox();
+			const card = (await page.locator('.pip').count()) ? await page.locator('.pip').first().boundingBox() : null;
 			if (!card) return;
 			const cx = card.x + 40;
 			await touch.drag([cx, card.y + 30], [cx, card.y - 120], 8);
