@@ -18,7 +18,10 @@ let id = 0;
 const waiting = new Map();
 socket.onmessage = (m) => {
 	const d = JSON.parse(m.data);
-	if (d.id && waiting.has(d.id)) (waiting.get(d.id)(d), waiting.delete(d.id));
+	if (d.id && waiting.has(d.id)) {
+		waiting.get(d.id)(d);
+		waiting.delete(d.id);
+	}
 };
 const cdp = (method, params = {}) =>
 	new Promise((resolve, reject) => {
@@ -27,7 +30,8 @@ const cdp = (method, params = {}) =>
 		socket.send(JSON.stringify({ id: n, method, params }));
 	});
 const evaluate = async (expression) =>
-	(await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+	(await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result
+		.value;
 const T = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = {
 	up: ['ArrowUp', 38],
@@ -79,11 +83,20 @@ for (const step of steps.split(';;')) {
 		const file = path.join(outDir, `${String(++n).padStart(2, '0')}-${arg || 'wire'}`);
 		writeFileSync(`${file}.html`, html);
 		const { createRequire } = await import('node:module');
-		const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE ?? '/tmp/pw/node_modules/playwright-core');
+		const { chromium } = createRequire(import.meta.url)(
+			process.env.PLAYWRIGHT_CORE ?? '/tmp/pw/node_modules/playwright-core'
+		);
 		const { homedir } = await import('node:os');
 		const { readdirSync } = await import('node:fs');
 		const root = path.join(homedir(), '.cache/ms-playwright');
-		const exe = path.join(root, readdirSync(root).filter((x) => x.startsWith('chromium-')).sort().at(-1), 'chrome-linux64/chrome');
+		const exe = path.join(
+			root,
+			readdirSync(root)
+				.filter((x) => x.startsWith('chromium-'))
+				.sort()
+				.at(-1),
+			'chrome-linux64/chrome'
+		);
 		const browser = await chromium.launch({ executablePath: exe });
 		const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 		await page.setContent(html);

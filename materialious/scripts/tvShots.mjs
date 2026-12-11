@@ -476,8 +476,8 @@ await press(page, 'left', 'left', 'left');
 		await T(1500);
 		await press(page, 'back');
 		await T(800);
-		// The clip has ended by now and its controls are up: the first Back puts them away.
-		if (await page.$('.tv-watch')) {
+		// The clip has ended by now: Back cancels the next-video countdown, puts the controls away, then leaves.
+		for (let i = 0; i < 2 && (await page.$('.tv-watch')); i++) {
 			await press(page, 'back');
 			await T(800);
 		}
