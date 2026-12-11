@@ -8,9 +8,11 @@
 	import Search from '@lucide/svelte/icons/search';
 	import SquarePlay from '@lucide/svelte/icons/square-play';
 	import User from '@lucide/svelte/icons/user';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { resolvePath } from '#lib/paths';
+	import { recalledScroll, rememberScroll, restoreScroll, scrollKey } from './scrollMemory';
 	import { _ } from '#lib/i18n/index';
 	import type { Pages } from '#lib/navPages';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
@@ -62,6 +64,21 @@
 	// Open at 80rem (1280 px at default text size) and wider, icons only below.
 	let sidebarOpen = $state(window.matchMedia('(min-width: 80rem)').matches);
 
+	let scroller: HTMLDivElement | undefined = $state();
+	let cancelRestore = () => {};
+
+	// Back puts the page where it was; any other navigation starts at the top.
+	beforeNavigate(({ from }) => {
+		cancelRestore();
+		if (from && scroller) rememberScroll(scrollKey(from.url), scroller.scrollTop);
+	});
+	afterNavigate(({ type, to }) => {
+		if (!scroller || !to) return;
+		cancelRestore();
+		const top = type === 'popstate' ? recalledScroll(scrollKey(to.url)) : 0;
+		cancelRestore = restoreScroll(scroller, top);
+	});
+
 	onMount(() => {
 		pickerOpen = pickerWanted();
 	});
@@ -74,6 +91,9 @@
 	const active = $derived(pickerRows(book, $_('newUi.account')).find((row) => row.active));
 	const guestActive = $derived(currentId(book) === GUEST_PROFILE_ID);
 	const avatarLabel = $derived(guestActive ? $_('newUi.guest') : (active?.label ?? ''));
+
+	// On a phone the watch page is the player: no top bar, as in YouTube.
+	const onWatch = $derived(page.route.id === '/(app)/watch/[slug]');
 
 	const hasSubscriptions = $derived(pages.some((entry) => entry.href === '/subscriptions'));
 	const hasPlaylists = $derived(pages.some((entry) => entry.href === '/playlists'));
@@ -184,7 +204,7 @@
 	{/if}
 
 	<Sidebar.Inset class="min-w-0">
-		{#if !chromeHidden}
+		{#if !chromeHidden && !(compact.current && onWatch)}
 			<div class="flex h-14 shrink-0 items-center gap-2 border-b px-3">
 				{#if compact.current}
 					<a href={resolvePath(homeHref)} aria-label="Materialious">
@@ -208,7 +228,16 @@
 					</div>
 				{/if}
 				<div class="ms-auto flex items-center gap-1">
-					{#if !compact.current}
+					{#if compact.current}
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={$_('newUi.search')}
+							onclick={() => (searchOpen = true)}
+						>
+							<Search />
+						</Button>
+					{:else}
 						{#if tools}<HeaderTools {tools} />{/if}
 						<ProfileMenu {accountLoggedIn} {onLogin} trigger={avatarTrigger} />
 					{/if}
@@ -216,7 +245,7 @@
 			</div>
 		{/if}
 
-		<div class="h-0 flex-1 overflow-y-auto">
+		<div class="h-0 flex-1 overflow-y-auto" bind:this={scroller}>
 			<div class="beer-content text-foreground bg-transparent! min-h-0! p-0!">
 				{@render content()}
 			</div>

@@ -14,7 +14,8 @@
 <div class="@container">
 	<div
 		class={[
-			onWatch && 'flex flex-col gap-4 @4xl:gap-x-4 @4xl:p-4!',
+			onWatch &&
+				'flex flex-col gap-4 @4xl:gap-x-4 @4xl:p-4! [&>[data-newui-player]]:bg-background [&>[data-newui-player]]:sticky [&>[data-newui-player]]:top-0 [&>[data-newui-player]]:z-20 @4xl:[&>[data-newui-player]]:static',
 			split &&
 				'@4xl:grid @4xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] @4xl:grid-rows-[auto_1fr] @4xl:[&>[data-newui-player]]:col-start-1 @4xl:[&>[data-newui-player]]:row-start-1'
 		]}
