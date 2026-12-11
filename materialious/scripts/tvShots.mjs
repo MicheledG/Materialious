@@ -476,7 +476,12 @@ await press(page, 'left', 'left', 'left');
 		await T(1500);
 		await press(page, 'back');
 		await T(800);
-		if (args.verbose !== undefined) console.log(await page.evaluate(() => [...document.querySelectorAll('.tv-screen, .tv-watch, .tv-home')].map((e) => e.className).join(' | ')));
+		// The clip has ended by now and its controls are up: the first Back puts them away.
+		if (await page.$('.tv-watch')) {
+			await press(page, 'back');
+			await T(800);
+		}
+		if (args.verbose !== undefined) console.log(await page.evaluate(() => [...document.querySelectorAll('.tv-screen, .tv-watch, .tv-home, .tv-ending, .tv-hud, .tv-menu, .tv-controls-on')].map((e) => e.className).join(' | ') + ' t=' + document.querySelector('video')?.currentTime + '/' + document.querySelector('video')?.duration));
 		check('Back leaves the video for the screen it came from', !!(await page.$('.tv-home')) && !(await page.$('.tv-watch')));
 	},
 

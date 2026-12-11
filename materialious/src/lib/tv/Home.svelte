@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getFeed, getPopular, getWatchHistory } from '#lib/api/index';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { extractUniqueId, type FeedItems } from '#lib/feed';
 	import { activeProfileIdStore } from '#lib/profiles/store';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
-	import { interfaceHideShorts } from '#lib/store';
 	import Avatar from './Avatar.svelte';
 	import Card from './Card.svelte';
 	import Status from './Status.svelte';
@@ -27,6 +26,7 @@
 	const guest = $derived($activeProfileIdStore === GUEST_PROFILE_ID);
 
 	function unique(list: FeedItems): TvItem[] {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 		const seen = new Set<string>();
 		const result: TvItem[] = [];
 		for (const entry of list) {
@@ -46,9 +46,10 @@
 			if (guest) {
 				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(await getPopular()) });
 			} else {
-				const [feed, history] = await Promise.all([
+				const [feed, history, popular] = await Promise.all([
 					getFeed(100, 1),
-					getWatchHistory().catch(() => [])
+					getWatchHistory().catch(() => []),
+					getPopular().catch(() => [])
 				]);
 				next.push({
 					id: 'subs',
@@ -60,6 +61,7 @@
 					.map((entry) => toItem(entry))
 					.filter((entry): entry is TvItem => !!entry);
 				next.push({ id: 'continue', title: $_('tv.continueWatching'), items: resume });
+				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(popular) });
 			}
 			rows = next.filter((row) => row.items.length > 0);
 			hero = rows[0]?.items[0];

@@ -12,6 +12,25 @@
 		"gestures": {
 			"seconds": "{{count}} secondi",
 			"speed": "Riproduzione a velocità {{rate}}x"
+		},
+		"captionRules": "Regole dei sottotitoli",
+		"captionRuleAny": "Qualsiasi",
+		"captionRuleOff": "Spenti",
+		"captionRuleUploaded": "Caricati",
+		"captionRuleAuto": "Automatici",
+		"captionRuleTranslate": "Traduci",
+		"chapters": "Capitoli",
+		"controls": {
+			"auto": "Auto",
+			"back": "Indietro",
+			"off": "Spento",
+			"on": "Attivo",
+			"pause": "Pausa",
+			"play": "Riproduci",
+			"playbackSpeed": "Velocità di riproduzione",
+			"quality": "Qualità",
+			"subtitles": "Sottotitoli",
+			"timeline": "Barra temporale"
 		}
 	},
 	"newUi": {
@@ -179,5 +198,21 @@
 		"noNext": "Nessun video successivo",
 		"viewCount": "{{n}} visualizzazioni",
 		"videoCount": "{{n}} video"
+	},
+	"cancel": "Annulla",
+	"invalidPassword": "Password non valida",
+	"login": "Accedi",
+	"loginWithPassword": "Accedi con la password",
+	"password": "Password",
+	"username": "Nome utente",
+	"layout": {
+		"hideShorts": "Nascondi Shorts"
+	},
+	"thumbnail": {
+		"live": "LIVE"
+	},
+	"twoFactor": {
+		"loginFailed": "Accesso non riuscito. Controlla le credenziali e usa un nuovo codice di autenticazione.",
+		"title": "Autenticazione a due fattori"
 	}
 }

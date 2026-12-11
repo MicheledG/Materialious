@@ -25,7 +25,7 @@
 	import Icon from './Icon.svelte';
 	import Status from './Status.svelte';
 	import Thumb from './Thumb.svelte';
-	import { clockText, pickThumbnail, toItem, type TvItem } from './items';
+	import { clockText, toItem, type TvItem } from './items';
 	import { openVideo, registerBack, registerKeys, showToast } from './nav';
 	import type { TvKey } from './keys';
 
@@ -90,6 +90,7 @@
 		const mine = ++loadId;
 		status = 'loading';
 		try {
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 			const search = new URLSearchParams();
 			if (playlistId) search.set('playlist', playlistId);
 			const details = await getWatchDetails(videoId, { searchParams: search }, { comments: false });
@@ -329,6 +330,7 @@
 
 	function openMenu(kind: 'captions' | 'speed' | 'quality' | 'chapters') {
 		if (kind === 'quality' && shakaPlayer) {
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 			const best = new Map<number, shaka.extern.VideoTrack>();
 			for (const track of shakaPlayer.getVideoTracks()) {
 				const label = trackLabel(track);

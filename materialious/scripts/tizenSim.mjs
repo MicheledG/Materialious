@@ -9,12 +9,13 @@
 // Chromium 69 (snapshot revision 576753) lives in ~/.cache/tizen-sim/chromium-69
 // (docs/FORK.md, "Simulating the TV"). The API is answered by tvMock.mjs on a local
 // port that the browser reaches as mock.invidious; nothing else leaves the machine.
-// The TV's own font (SamsungOne) is not available: every sans-serif family the
-// stylesheet names is mapped to DejaVu Sans, which is wider than Roboto, so text
-// that fits here has slack on the TV.
+// The TV's own font is not available: every sans-serif family the stylesheet names
+// is mapped to Ubuntu, whose widths measured within 2% of the TV's (a sample line
+// 737 px against 723 at 28 px). `--font "DejaVu Sans"` is the wide stress case.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { serialize } from '@macfja/serializer';
@@ -69,7 +70,23 @@ function respond(method, url) {
 	return { status: reply.status, type: 'application/json', body: JSON.stringify(reply.body) };
 }
 
+const MEDIA = process.env.TIZEN_SIM_MEDIA ?? '/tmp/tv-parity/media/clip.webm';
 const server = createServer((request, response) => {
+	if (request.url.startsWith('/media/') && existsSync(MEDIA)) {
+		// A short VP9 clip, answered with byte ranges as a media element asks.
+		const data = readFileSync(MEDIA);
+		const range = String(request.headers.range ?? '').match(/bytes=(\d+)-(\d*)/);
+		const start = range ? Number(range[1]) : 0;
+		const end = range && range[2] ? Number(range[2]) : data.length - 1;
+		response.writeHead(range ? 206 : 200, {
+			'content-type': 'video/webm',
+			'accept-ranges': 'bytes',
+			'content-length': end - start + 1,
+			...(range ? { 'content-range': `bytes ${start}-${end}/${data.length}` } : {}),
+			...CORS
+		});
+		return response.end(data.subarray(start, end + 1));
+	}
 	const reply = respond(request.method, `http://mock.invidious${request.url}`);
 	response.writeHead(reply.status, { 'content-type': reply.type, ...CORS });
 	response.end(reply.body);
@@ -90,7 +107,7 @@ writeFileSync(
 	`<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><include ignore_missing="yes">/etc/fonts/fonts.conf</include>${families
 		.map(
 			(name) =>
-				`<match target="pattern"><test name="family" qual="any"><string>${name}</string></test><edit name="family" mode="assign" binding="strong"><string>DejaVu Sans</string></edit></match>`
+				`<match target="pattern"><test name="family" qual="any"><string>${name}</string></test><edit name="family" mode="assign" binding="strong"><string>${args.font ?? 'Ubuntu'}</string></edit></match>`
 		)
 		.join('')}</fontconfig>`
 );
@@ -291,6 +308,22 @@ async function press(name) {
 
 // ---------------------------------------------------------------- the checks
 
+// The English strings that have an Italian version, from the app's own locale files:
+// a visible text equal to one of them, under an Italian UI, is a missing translation.
+const flatten = (object, prefix = '') =>
+	Object.entries(object).flatMap(([key, value]) =>
+		typeof value === 'object' ? flatten(value, `${prefix}${key}.`) : [[`${prefix}${key}`, String(value)]]
+	);
+const locales = (name) => Object.fromEntries(flatten(JSON.parse(readFileSync(new URL(`../src/lib/i18n/locales/${name}.json`, import.meta.url), 'utf8'))));
+const ENGLISH = new Set();
+if (lang.toLowerCase().startsWith('it')) {
+	const en = locales('en');
+	const it = locales('it');
+	for (const [key, text] of Object.entries(en)) if (text.length > 2 && it[key] !== text) ENGLISH.add(text);
+}
+const ENGLISH_WORDS = /\b(views|hours? ago|days? ago|Hide shorts|Playback|Quality|Subscribe|Settings|Search|Sign out|Loading)\b/;
+
+
 // Run in the page: the focused element's place and every text box on screen.
 const MEASURE = `(function () {
 	var W = window.innerWidth, H = window.innerHeight;
@@ -313,9 +346,9 @@ const MEASURE = `(function () {
 		// The scale a focused control grows by is part of what has to be visible.
 		focus = { box: rect(active), visible: clip(active), cls: String(active.className).slice(0, 40), text: (active.getAttribute('aria-label') || active.textContent || '').trim().slice(0, 40) };
 	}
-	var top = document.querySelector('.tv-screen-top') || document.querySelector('.tv-root');
+	var top = document.querySelector('.tv-watch') || document.querySelector('.tv-screen-top') || document.querySelector('.tv-root');
 	var texts = [];
-	var nodes = top.querySelectorAll('.tv-card-title,.tv-card-meta,.tv-row-title,.tv-page-title,.tv-hero-title,.tv-hero-channel,.tv-hero-meta,.tv-setting,.tv-suggest-row');
+	var nodes = top.querySelectorAll('.tv-card-title,.tv-card-meta,.tv-row-title,.tv-page-title,.tv-hero-title,.tv-hero-channel,.tv-hero-meta,.tv-setting,.tv-suggest-row,.tv-watch-title,.tv-watch-channel,.tv-times,.tv-chapter-name,.tv-pill,.tv-menu-title,.tv-menu-row,.tv-hud-offset,.tv-hud-time,.tv-ending-title,.tv-ending-hint,.tv-upnext-title');
 	for (var i = 0; i < nodes.length; i++) {
 		var visible = clip(nodes[i]);
 		if (!visible) continue;
@@ -323,8 +356,18 @@ const MEASURE = `(function () {
 		var cut = nodes[i].scrollHeight - nodes[i].clientHeight > 2 && !/line-clamp/.test(getComputedStyle(nodes[i]).webkitLineClamp) ? nodes[i].scrollHeight - nodes[i].clientHeight : 0;
 		texts.push({ cls: String(nodes[i].className).slice(0, 30), text: nodes[i].textContent.trim().slice(0, 30), visible: visible, cut: cut });
 	}
-	var home = document.querySelector('.tv-home-body');
-	return { W: W, H: H, focus: focus, texts: texts, ratio: window.devicePixelRatio, family: getComputedStyle(document.querySelector('.tv-root')).fontFamily };
+	var leaves = [];
+	var all = top.querySelectorAll('*');
+	for (var j = 0; j < all.length; j++) {
+		var node = all[j];
+		var own = '';
+		for (var c = node.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) own += c.nodeValue;
+		own = own.replace(/\s+/g, ' ').trim();
+		var label = node.getAttribute('aria-label');
+		if (label && clip(node)) leaves.push(label);
+		if (own && clip(node)) leaves.push(own);
+	}
+	return { W: W, H: H, focus: focus, texts: texts, leaves: leaves, ratio: window.devicePixelRatio, family: getComputedStyle(document.querySelector('.tv-root')).fontFamily };
 })()`;
 
 const checks = [];
@@ -375,6 +418,10 @@ async function after(label, { safeArea = true } = {}) {
 				clash += ` [${m.texts[i].cls}:"${m.texts[i].text}" x ${m.texts[j].cls}:"${m.texts[j].text}" ${area}px2]`;
 		}
 	check(`${name}: no text boxes overlap`, !clash, clash.slice(0, 300));
+	if (lang.toLowerCase().startsWith('it')) {
+		const english = [...new Set(m.leaves.filter((text) => ENGLISH.has(text) || ENGLISH_WORDS.test(text)))];
+		check(`${name}: no English text under an Italian UI`, english.length === 0, english.slice(0, 5).join(' | '));
+	}
 	return m;
 }
 
@@ -441,8 +488,67 @@ const SCENARIOS = {
 			`document.querySelector('.tv-hero').getBoundingClientRect().top`
 		);
 		check('the hero is back once focus is on the first row', Math.abs(heroTop) < 2, `${heroTop}`);
+		await press('down');
+		await press('down');
+		await after('home-row-3');
+		const third = await evaluate(`(function(){ var t = document.querySelectorAll('.tv-row-title');
+			return { rows: t.length, heading: t[2] ? t[2].getBoundingClientRect().top : -1, heroBottom: document.querySelector('.tv-hero').getBoundingClientRect().bottom }; })()`);
+		check('rows 1, 2 and 3 exist', third.rows === 3, JSON.stringify(third));
+		check('the third row is held near the top and the hero is gone', third.heading > 0 && third.heading < 200 && third.heroBottom <= 0, JSON.stringify(third));
+		await press('up');
+		await after('home-row-2-from-3');
+		await press('up');
+		const again = await evaluate(`document.querySelector('.tv-hero').getBoundingClientRect().top`);
+		check('the hero is back after returning to row 1', Math.abs(again) < 2, `${again}`);
+		await after('home-row-1-from-3');
 		for (let i = 0; i < 4; i++) await press('left');
 		await after('home-left-edge');
+	},
+
+	// The width of a sample string in the sim's font, to compare with the TV's
+	// (scripts/tizenInspect.mjs, same expression): sets the sim's font scale.
+	async metrics() {
+		await load();
+		const width = await evaluate(`(function(){var c=document.createElement('canvas').getContext('2d');c.font='28px sans-serif';
+			var r=document.createRange();r.selectNodeContents(document.querySelector('.tv-row-title'));
+			return Math.round(c.measureText('Il lievito madre, un anno dopo Cucina di Marta 0123456789').width)+' rowTitle w='+Math.round(r.getBoundingClientRect().width)})()`);
+		console.log('  metrics', width);
+	},
+
+	async watch() {
+		await load();
+		await evaluate(`document.querySelector('.tv-card').focus()`);
+		await press('ok');
+		await evaluate(`new Promise(function (resolve) { var n = 0; var t = setInterval(function () { var v = document.querySelector('video'); if ((v && v.currentTime > 1) || ++n > 40) { clearInterval(t); resolve(); } }, 250); })`);
+		const video = await evaluate(`(function(){ var v = document.querySelector('video'); return v ? { t: v.currentTime, paused: v.paused, err: v.error ? v.error.code : 0 } : null; })()`);
+		check('the mocked clip plays in Chromium 69', !!video && video.t > 0 && !video.err, JSON.stringify(video));
+		await after('watch-playing', { safeArea: false });
+		await press('ok');
+		await after('watch-controls');
+		await press('up');
+		await after('watch-timeline');
+		await press('right');
+		await after('watch-seek');
+		await press('down');
+		await evaluate(`document.querySelector('.tv-pill').focus()`);
+		await after('watch-pill');
+		await press('ok');
+		await T(500);
+		await after('watch-menu');
+		await press('down');
+		await after('watch-menu-down');
+		await press('back');
+		await press('back');
+		await T(500);
+		for (let i = 0; i < 3; i++) await press('right');
+		await after('watch-hud', { safeArea: false });
+		for (let i = 0; i < 6; i++) await press('right');
+		await T(1500);
+		await after('watch-end');
+		await press('back');
+		await press('back');
+		await T(600);
+		await after('watch-left');
 	},
 
 	async search() {

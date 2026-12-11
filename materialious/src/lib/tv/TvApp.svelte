@@ -6,7 +6,7 @@
 	import { isAddingAccount } from '#lib/auth';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
-	import { currentBook, pickerWanted, pinsStore } from '#lib/newui/state';
+	import { currentBook, pickerWanted } from '#lib/newui/state';
 	import { shouldShowPicker } from '#lib/newui/book';
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
 	import { reveal } from './scroll';
@@ -146,7 +146,13 @@
 			return;
 		}
 		const next = getNextFocus(active, ARROW_CODE[direction], scope);
-		if (next instanceof HTMLElement) {
+		// Up or Down past the end of a list stays there; only Left reaches the rail.
+		const verticalIntoRail =
+			(direction === 'up' || direction === 'down') &&
+			next instanceof HTMLElement &&
+			!!next.closest('.tv-rail') &&
+			!active.closest('.tv-rail');
+		if (next instanceof HTMLElement && !verticalIntoRail) {
 			next.focus({ preventScroll: true });
 		}
 	}
