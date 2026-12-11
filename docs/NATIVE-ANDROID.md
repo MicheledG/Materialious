@@ -508,3 +508,8 @@ Unit: `CaptionRulesDocumentTest` (web vectors, encrypted round trip, keyValue ro
 
 ### Gates (2026-12-11)
 All unit and Compose tests (`testDebugUnitTest`, `:core:data:test`, `:core:network:test`, `:playback:sabr:test`), `verifyRoborazziDebug` (re-recorded on purpose: the avatar menu with the Settings item, the history list clock), `lintDebug`, `assembleDebug`, `assembleRelease` (unsigned, `app/build/outputs/apk/release/app-release-unsigned.apk`; signing is `bin/sign-release.sh` by the owner).
+
+### Emulator smoke (2026-12-11, debug build, screenshots outside the repo)
+Checked on the emulator: password sign-in, every settings page opens, theme switch applies live, caption size and background visible on a replayed video, default speed 1.5x applied (speed chip and settings sheet), history resume (playback started at the saved second), and "Share at current time" opening the share sheet with `https://www.youtube.com/watch?v=<id>&t=150`. Live YouTube loads used: 0 (replay only).
+Not verified on the device: autoplay at the end (the replay has no data near the end; covered by `PlayerPrefsTest`), the SponsorBlock snackbar (needs a video with segments; covered by `SponsorBlockTest`), the Playlists tab refresh (covered by the view model test).
+The smoke caught a crash: `DeArrowClient` stored a null in a `ConcurrentHashMap` when a video had no branding. The cache now stores an empty `DeArrowBranding`, with a test.
