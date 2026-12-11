@@ -29,6 +29,7 @@ import { askPlain, plainPlaybackFrom, reportPlain, type PlainAnswer } from '#lib
 import { originalAudioLanguage } from '#lib/player/plain/dash';
 import { isBotWall } from '#lib/youtube/botWall';
 import { evalPlayerScript } from './lowerScript';
+import { startupMark } from '#lib/startupTiming';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => evalPlayerScript(data.output);
 
@@ -43,6 +44,8 @@ export interface VideoIntermediate {
 	storyboard: StoryBoard[];
 	/** What the backend's plain clients said, asked before this page's own /player. */
 	plainAnswer?: PlainAnswer;
+	/** The playback token for a plain video's captions, minted while the page loaded. */
+	captionToken?: Promise<{ token?: string; mintedAt?: number }>;
 }
 
 const videoIntermediateCache = new Map<string, VideoIntermediate>();
@@ -52,20 +55,43 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		throw new Error('Platform not supported');
 	}
 
-	const innertube = await getInnertube();
-
 	const clientPlaybackNonce = Utils.generateRandomString(16);
 
-	// The plain clients are asked first, before this page's own WEB /player
-	// and before any playback token: a walled WEB client (the home address
-	// flagged) is exactly when the plain ones are the way through. A live
-	// video or a failure answers SABR and the rest goes as it always did.
-	const plainAnswer: PlainAnswer = await askPlain(videoId);
+	// The plain clients, this page's own WEB /player and /next are independent
+	// of one another, so they are asked together; waiting for each in turn put
+	// the sum of their round trips before the first frame. A walled WEB client
+	// (the home address flagged) is exactly when the plain ones are the way
+	// through; a live video or a failure answers SABR and the rest goes as it
+	// always did.
+	const plainRequest = askPlain(videoId).then((answer) => {
+		startupMark(videoId, 'plain-answer');
+		return answer;
+	});
+	// The captions of a plain video want a playback token, which takes a
+	// BotGuard run: it starts as soon as the answer lists captions, while the
+	// page's own responses are still on their way.
+	const captionToken: Promise<{ token?: string; mintedAt?: number }> = plainRequest.then(
+		async (answer) => {
+			if (answer.source !== 'plain' || !answer.captionTracks?.length) return {};
+			try {
+				const token = await mintPoTokenForVideo(videoId, false);
+				startupMark(videoId, 'caption-token');
+				return { token, mintedAt: Date.now() };
+			} catch {
+				console.warn('[Plain] No playback token for the captions', { videoId });
+				return {};
+			}
+		}
+	);
+
+	// The backend's lookup does not need this page's session, so it is already
+	// on its way while the session is made (a cold start fetches visitor data).
+	const innertube = await getInnertube();
 
 	const watchEndpoint = new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } });
 	// YouTube sometimes answers /player without formats or a stream address;
 	// asking again, with a fresh request each time, usually gets a real one.
-	const rawPlayerResponse = await fetchPlayerResponseWithRetry(
+	const playerRequest = fetchPlayerResponseWithRetry(
 		() =>
 			watchEndpoint.call(innertube.actions, {
 				contentCheckOk: true,
@@ -77,13 +103,24 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 				}
 			}),
 		{ log: (message) => console.warn(`[YouTube.js] ${videoId}: ${message}`) }
-	);
-	// Told to the backend for its log only: a wall on the WEB client does not
-	// pause the plain clients.
-	if (isBotWall(rawPlayerData(rawPlayerResponse))) void reportPlain(videoId, 'wall');
-	const rawNextResponse = await watchEndpoint.call(innertube.actions, {
-		override_endpoint: '/next'
+	).then((response) => {
+		startupMark(videoId, 'player-response');
+		// Told to the backend for its log only: a wall on the WEB client does
+		// not pause the plain clients.
+		if (isBotWall(rawPlayerData(response))) void reportPlain(videoId, 'wall');
+		return response;
 	});
+	const nextRequest = watchEndpoint
+		.call(innertube.actions, { override_endpoint: '/next' })
+		.then((response) => {
+			startupMark(videoId, 'next-response');
+			return response;
+		});
+	const [plainAnswer, rawPlayerResponse, rawNextResponse]: [
+		PlainAnswer,
+		Awaited<typeof playerRequest>,
+		Awaited<typeof nextRequest>
+	] = await Promise.all([plainRequest, playerRequest, nextRequest]);
 	const video = new YT.VideoInfo(
 		[rawPlayerResponse, rawNextResponse],
 		innertube.actions,
@@ -96,15 +133,19 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 
 	const descString = video.secondary_info.description?.toString() || '';
 
-	let authorThumbnails: Image[];
+	// The channel's avatar is in the page's own response: a request for the
+	// whole channel page is made only when it is not.
+	let authorThumbnails: Image[] = [];
 	if (video.basic_info.channel_id) {
-		const channel = await innertube.getChannel(video.basic_info.channel_id);
-		authorThumbnails = channel.metadata.avatar as Image[];
-		await associateAvatar(video.basic_info.channel_id, authorThumbnails);
-	} else {
-		authorThumbnails = [];
+		authorThumbnails = (video.secondary_info.owner?.author?.thumbnails ?? []) as Image[];
+		if (authorThumbnails.length === 0) {
+			const channel = await innertube.getChannel(video.basic_info.channel_id);
+			authorThumbnails = channel.metadata.avatar as Image[];
+		}
+		void associateAvatar(video.basic_info.channel_id, authorThumbnails);
 	}
 
+	startupMark(videoId, 'channel');
 	const recommendedVideos = recommendationVideosOf(video.watch_next_feed);
 
 	const storyboard: StoryBoard[] = [];
@@ -135,10 +176,12 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		descString,
 		recommendedVideos,
 		storyboard,
-		plainAnswer
+		plainAnswer,
+		captionToken
 	};
 
 	videoIntermediateCache.set(videoId, intermediate);
+	startupMark(videoId, 'page-ready');
 
 	return {
 		type: 'video',
@@ -302,37 +345,45 @@ async function plainPlaybackResult(
 			});
 		}
 	}
-	let poToken: string | undefined;
-	let poTokenMintedAt: number | undefined;
-	if (tracks.length > 0) {
-		try {
-			poToken = await mintPoTokenForVideo(videoId, false);
-			poTokenMintedAt = Date.now();
-		} catch {
-			console.warn('[Plain] No playback token for the captions', { videoId });
-		}
-	}
+	// The captions want a playback token, which takes a BotGuard run (about ten
+	// seconds on a cold backend): the video does not wait for it. The tracks are
+	// handed over when the token is in, through `captionsReady`.
+	const tokenRequest: Promise<{ token?: string; mintedAt?: number }> =
+		tracks.length === 0
+			? Promise.resolve({})
+			: (intermediate.captionToken ?? Promise.resolve({})).then(async (early) => {
+					if (early.token) return early;
+					try {
+						return { token: await mintPoTokenForVideo(videoId, false), mintedAt: Date.now() };
+					} catch {
+						console.warn('[Plain] No playback token for the captions', { videoId });
+						return {};
+					}
+				});
 
-	const captions: Captions[] = tracks.map((caption) => {
-		const url = new URL(caption.base_url);
-		if (poToken) {
-			url.searchParams.set('potc', '1');
-			url.searchParams.set('pot', poToken);
-		}
-		url.searchParams.set('c', innertube.session.context.client.clientName);
-		url.searchParams.set('fmt', 'vtt');
-		url.searchParams.delete('xosf');
-		return {
-			label: caption.name,
-			language_code: caption.language_code,
-			url: url.toString()
-		};
-	});
+	const captionsFor = (poToken: string | undefined): Captions[] =>
+		tracks.map((caption) => {
+			const url = new URL(caption.base_url);
+			if (poToken) {
+				url.searchParams.set('potc', '1');
+				url.searchParams.set('pot', poToken);
+			}
+			url.searchParams.set('c', innertube.session.context.client.clientName);
+			url.searchParams.set('fmt', 'vtt');
+			url.searchParams.delete('xosf');
+			return {
+				label: caption.name,
+				language_code: caption.language_code,
+				url: url.toString()
+			};
+		});
+	const captionsReady = tokenRequest.then(({ token }) => captionsFor(token));
 
 	return {
 		dashUrl: plain.dashUri,
 		adaptiveFormats: [],
-		captions,
+		captions: [],
+		captionsReady: tracks.length > 0 ? captionsReady : undefined,
 		hlsUrl: undefined,
 		plain: { client: plain.client },
 		audioLanguage:
@@ -344,8 +395,8 @@ async function plainPlaybackResult(
 			video,
 			clientPlaybackNonce,
 			rawApiResponse: rawPlayerResponse,
-			playbackPoToken: poToken,
-			playbackPoTokenMintedAt: poTokenMintedAt
+			playbackPoToken: undefined,
+			playbackPoTokenMintedAt: undefined
 		}
 	};
 }
@@ -357,6 +408,8 @@ export async function continueVideoPlayerYTjs(
 	dashUrl?: string;
 	adaptiveFormats: AdaptiveFormats[];
 	captions: Captions[];
+	/** Captions that were not ready with the stream (a plain video's wait for a playback token). */
+	captionsReady?: Promise<Captions[]>;
 	hlsUrl?: string;
 	plain?: { client: string };
 	audioLanguage?: string;
@@ -389,7 +442,11 @@ export async function continueVideoPlayerYTjs(
 			intermediate.plainAnswer,
 			video.basic_info.duration || 0
 		);
-		if (plain) return plainPlaybackResult(videoId, intermediate, plain);
+		if (plain) {
+			const result = await plainPlaybackResult(videoId, intermediate, plain);
+			startupMark(videoId, 'plain-ready');
+			return result;
+		}
 	}
 
 	// Walled here and no plain answer either: say so now, not after a token
@@ -579,7 +636,7 @@ export async function getVideoYTjs(videoId: string, refreshPoToken = false): Pro
 		...pageVideo,
 		dashUrl: playerData.dashUrl,
 		adaptiveFormats: playerData.adaptiveFormats,
-		captions: playerData.captions,
+		captions: playerData.captionsReady ? await playerData.captionsReady : playerData.captions,
 		hlsUrl: playerData.hlsUrl,
 		plain: playerData.plain,
 		audioLanguage: playerData.audioLanguage,

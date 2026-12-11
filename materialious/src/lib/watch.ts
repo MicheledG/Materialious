@@ -21,6 +21,7 @@ import { get } from 'svelte/store';
 import { getDislikesRYD } from './api/ytd';
 import { getDeArrow } from './api/dearrow';
 import type { VideoPlay } from './api/model';
+import { startupMark } from '#lib/startupTiming';
 
 type SearchParamsSource = { searchParams: Pick<URLSearchParams, 'get'> };
 
@@ -87,11 +88,17 @@ export async function getWatchPage(videoId: string, url: SearchParamsSource) {
 		}
 	}
 
+	startupMark(videoId, 'video-page');
 	saveWatchHistory(video);
 
 	if (get(deArrowEnabledStore)) {
 		try {
-			const deArrow = await getDeArrow(videoId, { priority: 'low' });
+			// The title is an extra: the page (and the player behind it) waits a
+			// moment for it, never for a slow DeArrow server.
+			const deArrow = await Promise.race([
+				getDeArrow(videoId, { priority: 'low' }),
+				new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 800))
+			]);
 			for (const title of deArrow.titles) {
 				if (title.locked || title.votes > 0 || !title.original) {
 					video = {
@@ -106,6 +113,7 @@ export async function getWatchPage(videoId: string, url: SearchParamsSource) {
 		}
 	}
 
+	startupMark(videoId, 'watch-page-ready');
 	let comments;
 	try {
 		comments = video.liveNow ? null : getComments(videoId, { sort_by: 'top' }, { priority: 'low' });
@@ -130,9 +138,9 @@ export async function getWatchPlayer(
 ) {
 	const playlistId = url.searchParams.get('playlist');
 
-	if (playlistId) {
-		await loadEntirePlaylist(playlistId);
-	}
+	// The playlist loads while the video is looked up; the player waits for both.
+	const playlistLoaded = playlistId ? loadEntirePlaylist(playlistId) : undefined;
+	playlistLoaded?.catch(() => {});
 
 	let personalPlaylists;
 	if (get(invidiousAuthStore)) {
@@ -159,6 +167,8 @@ export async function getWatchPlayer(
 	const playerData =
 		video.ytjs || video.playbackUnavailable ? null : await continueVideoPlayer(videoId);
 
+	await playlistLoaded;
+
 	return {
 		playerData,
 		personalPlaylists,
@@ -183,6 +193,9 @@ export async function getWatchDetails(videoId: string, url: SearchParamsSource) 
 		page.video.ytjs = player.playerData.ytjs;
 		page.video.plain = player.playerData.plain;
 		page.video.audioLanguage = player.playerData.audioLanguage;
+		void player.playerData.captionsReady?.then((captions) => {
+			page.video.captions = captions;
+		});
 	}
 
 	return {

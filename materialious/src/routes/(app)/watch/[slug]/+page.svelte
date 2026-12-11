@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { getComments } from '#lib/api/index';
-	import type { Comments, PlaylistPage } from '#lib/api/model';
+	import type { Captions, Comments, PlaylistPage } from '#lib/api/model';
 	import Transcript from '#lib/components/watch/Transcript.svelte';
 	import { getBestThumbnail } from '#lib/images';
 	import { letterCase } from '#lib/letterCasing';
@@ -253,6 +253,11 @@
 				data.video.ytjs = playerResult.playerData.ytjs;
 				data.video.plain = playerResult.playerData.plain;
 				data.video.audioLanguage = playerResult.playerData.audioLanguage;
+				// A plain video's captions follow the stream (they wait for a playback token).
+				const lateFor = data.video.videoId;
+				void playerResult.playerData.captionsReady?.then((captions: Captions[]) => {
+					if (data.video?.videoId === lateFor) data.video.captions = captions;
+				});
 			}
 
 			if (playerResult.personalPlaylists) {

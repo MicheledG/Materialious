@@ -117,6 +117,7 @@
 	import Pip from './settings/Pip.svelte';
 	import FullscreenToggle from './settings/FullscreenToggle.svelte';
 	import Timeline from './Timeline.svelte';
+	import { startupMark, startupMarkOnce } from '#lib/startupTiming';
 	import TouchControls from './TouchControls.svelte';
 	import YouTubeEmbed from './YouTubeEmbed.svelte';
 	import { Network, type ConnectionStatus } from '@capacitor/network';
@@ -1363,7 +1364,12 @@
 				const startTime = resumeTime ?? (await getPlaybackHistory());
 				if (controller.signal.aborted) return;
 				pendingStartTime = startTime;
+				startupMark(data.video.videoId, 'player-load');
+				(playerElement as HTMLVideoElement | undefined)?.requestVideoFrameCallback?.(() =>
+					startupMarkOnce(data.video.videoId, 'first-frame')
+				);
 				await player.load(dashUrl, startTime);
+				startupMark(data.video.videoId, 'manifest-loaded');
 				if (!controller.signal.aborted) {
 					pendingStartTime = undefined;
 					loadedSource = dashUrl;
