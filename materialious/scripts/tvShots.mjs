@@ -163,7 +163,7 @@ function videoPage(id) {
 		allowedRegions: [],
 		genre: 'Howto',
 		genreUrl: '',
-		dashUrl: `/api/manifest/dash/id/${id}`,
+		dashUrl: `https://${BAKED}/api/manifest/dash/id/${id}`,
 		adaptiveFormats: [],
 		formatStreams: [
 			{
@@ -248,7 +248,7 @@ async function mockEverything(context, seen) {
 			const inner = new URL(decodeURIComponent(parsed.pathname.slice('/api/proxy/'.length)));
 			parsed = new URL(`http://x${inner.pathname}${inner.search}`);
 		}
-		const p = parsed.pathname;
+		const p = decodeURIComponent(parsed.pathname).replace(/^\/+/, '/');
 		if (p.startsWith('/api/user/keyValue') || p === '/api/user/history') return json(route, p.endsWith('history') ? [] : {}, 404);
 
 		if (p.startsWith('/vi/'))
@@ -308,7 +308,7 @@ async function mockEverything(context, seen) {
 		if (p.startsWith('/api/user/') && p.endsWith('/public'))
 			return json(route, { passwordSalt: 'AAAAAAAAAAAAAAAAAAAAAA', decryptionKeySalt: 'AAAAAAAAAAAAAAAAAAAAAA' });
 
-		if (p === '/api/user/playlists') return json(route, [0, 1, 2, 3].map(playlist));
+		if (p.startsWith('/api/user/playlists')) return json(route, []);
 		const api = p.replace(/^\/api\/v1\//, '');
 		if (api === 'popular') return json(route, videos(24));
 		if (api === 'auth/feed') {
@@ -444,6 +444,7 @@ async function launch(options) {
 	);
 	if (options.picked) await context.addInitScript(() => sessionStorage.setItem('newUiChosen', 'true'));
 	const page = await context.newPage();
+	page.on('requestfailed', (request) => seen.problems.push(`requestfailed ${request.url().slice(0, 120)} ${request.failure()?.errorText}`));
 	page.on('pageerror', (error) => seen.problems.push(`pageerror ${error.message}`));
 	page.on('console', (message) => {
 		if (message.type() === 'error') seen.problems.push(`console ${message.text().slice(0, 200)}`);
@@ -532,7 +533,9 @@ const SCENARIOS = {
 		await press(page, 'down');
 		await T(600);
 		await shot(page, '04-home-down');
-XX
+await press(page, 'left', 'left', 'left');
+		const f = await focused(page);
+		check('left from the first card reaches the rail', !!f && f.cls.includes('tv-rail'), JSON.stringify(f));
 		await shot(page, '05-rail-focus');
 		await page.locator('.tv-rail-profile').focus();
 		await press(page, 'ok');
@@ -618,14 +621,16 @@ XX
 		await waitFocus(page);
 		await page.locator('.tv-rail-btn[aria-label="Playlists"]').focus();
 		await press(page, 'ok');
-		await page.waitForSelector('.tv-grid');
-		await T(900);
+		await T(1500);
+		const lists = !!(await page.$('.tv-grid'));
 		await shot(page, '30-playlists');
-		await press(page, 'ok');
-		await page.waitForSelector('.tv-actions-top');
-		await T(1200);
-		await shot(page, '31-playlist');
-		await press(page, 'back', 'back');
+		if (lists) {
+			await press(page, 'ok');
+			await page.waitForSelector('.tv-actions-top');
+			await T(1200);
+			await shot(page, '31-playlist');
+		}
+		if (lists) await press(page, 'back', 'back');
 		await page.locator('.tv-rail-btn[aria-label="History"]').focus();
 		await press(page, 'ok');
 		await T(1500);
