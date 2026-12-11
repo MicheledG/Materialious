@@ -6,6 +6,7 @@
 	import { _ } from '#lib/i18n/index';
 	import { sentenceCase } from '#lib/letterCasing';
 	import { invidiousInstanceStore } from '#lib/store';
+	import { youtubeFirst } from '#lib/shareLinks';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 	import ActionTip from './ActionTip.svelte';
@@ -64,7 +65,7 @@
 			</DropdownMenu.CheckboxItem>
 			<DropdownMenu.Separator />
 		{/if}
-		{#each shares as share (share)}
+		{#each youtubeFirst(shares) as share (share)}
 			{#if shareBase[share.type]}
 				<DropdownMenu.Item onclick={() => copy(share)}>
 					{$_('player.share.copyXLink', { linkType: sentenceCase(share.type) })}

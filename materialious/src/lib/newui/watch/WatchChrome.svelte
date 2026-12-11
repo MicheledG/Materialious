@@ -173,7 +173,7 @@
 						</Button>
 					{/snippet}
 				</ActionTip>
-				<ShareMenu {shares} includePromptText={$_('player.share.includeTimestamp')} />
+				<ShareMenu {shares} withTimestamp />
 				<DownloadDialog {video} />
 				<SaveMenu videoId={video.videoId} />
 				{#if $interfaceWatchOnYouTubeButton}
