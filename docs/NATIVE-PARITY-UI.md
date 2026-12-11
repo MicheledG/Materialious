@@ -86,3 +86,25 @@ Method: each behaviour of the official YouTube Android app is compared with ours
 3. History search.
 4. Chapter seek wiring (player lane).
 5. Dedicated Watch later and Liked lists (no server counterpart today).
+
+## Decisions (tiebreaker: the YouTube app, then stock Material 3)
+
+- The options of a video are a `ModalBottomSheet`, opened by long press or the dots (YouTube), not a dropdown.
+- The Search tab has no title in its bar and shows the filter chips only once a search has run; a search closes the keyboard.
+- Earlier searches are kept per profile on the device (DataStore), 20 entries, newest first, no repeats; the web setting for search history is not read.
+- Feed chips filter the pages already loaded; a narrow chip stops paging at 150 videos so it cannot walk the whole feed. Shorts chip is hidden when the profile hides shorts.
+- Description, chapters and numbers live in one sheet opened from the title block ("…more"); chapters come from the description with the player's own parser.
+- Like count is shown as a disabled assist chip: the server has no like call.
+- Detail pages (channel, playlist) hide their bar on scroll like the tabs.
+
+## Evidence
+
+- Emulator (debug build, app id suffix `.ui`, e2e account, no live video load, no setting changed): feed with chips and a bar that hides and returns, search suggestions with edit arrows, a live search, long press sheet, channel page, history grouped by day. Screenshots in `/tmp/native-parity-ui/` (outside the repo).
+- Not checked on the emulator: description sheet and replies (they sit under the player, which needs a video load), voice result, tab reselect, unsubscribe dialog. Compose tests cover them.
+- Gates: unit tests, Compose tests, `verifyRoborazziDebug` (shots re-recorded on purpose: feed chips, history by day, watch chips and the new description and search history shots), `lintDebug`, `assembleDebug` all green.
+
+## Expected conflicts with `feat-native-parity-player`
+
+- `app/src/main/AndroidManifest.xml` (a `queries` block and `enableOnBackInvokedCallback`).
+- `app/.../ui/AppRoot.kt` and `Shell.kt` if the player lane touches navigation; `Watch.kt` is untouched here. Wiring chapter seek is one line there: pass `onSeek = { player.seekTo(it) }` to `WatchRoute`.
+- `feature/watch/build.gradle.kts` (activity-compose dependency) and `design/shots/m1` PNGs (re-recorded).
