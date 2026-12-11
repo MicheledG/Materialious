@@ -245,7 +245,7 @@
 			</div>
 		{/if}
 
-		<div class="h-0 flex-1 overflow-y-auto" bind:this={scroller}>
+		<div class="h-0 flex-1 overflow-y-auto overscroll-y-contain" bind:this={scroller}>
 			<div class="beer-content text-foreground bg-transparent! min-h-0! p-0!">
 				{@render content()}
 			</div>
