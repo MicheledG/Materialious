@@ -1,4 +1,5 @@
 // The chips above the feed. Pure, so it runs under `node --test`.
+import { isShortItem } from '../filtering/shorts.js';
 
 export type FeedChip = 'all' | 'today' | 'live' | 'videos';
 
@@ -6,6 +7,10 @@ export const feedChips: readonly FeedChip[] = ['all', 'today', 'live', 'videos']
 
 type FeedVideo = {
 	type?: string;
+	title?: string;
+	lengthSeconds?: number;
+	isUpcoming?: boolean;
+	premiereTimestamp?: number;
 	published?: number;
 	liveNow?: boolean;
 	author?: string;
@@ -27,7 +32,7 @@ export function filterFeed<T extends FeedVideo>(
 		case 'live':
 			return items.filter((item) => item.liveNow === true || item.type === 'stream');
 		case 'videos':
-			return items.filter((item) => item.type !== 'shortVideo');
+			return items.filter((item) => !isShortItem(item));
 		default:
 			return [...items];
 	}

@@ -5,6 +5,7 @@
 	import { _ } from '#lib/i18n/index';
 	import { extractUniqueId, type FeedItems } from '#lib/feed';
 	import { isItemFiltered } from '#lib/filtering/index';
+	import { interfaceHideShorts } from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as ToggleGroup from '#lib/newui/ui/toggle-group/index.js';
 	import ChannelAvatar from './ChannelAvatar.svelte';
@@ -15,6 +16,11 @@
 	let { videos }: { videos: FeedItems } = $props();
 
 	let chip = $state<FeedChip>('all');
+	// With Shorts hidden the Videos chip would show what All shows.
+	const chips = $derived(feedChips.filter((id) => id !== 'videos' || !$interfaceHideShorts));
+	$effect(() => {
+		if (!chips.includes(chip)) chip = 'all';
+	});
 
 	const now = Math.floor(Date.now() / 1000);
 	const fresh = $derived(channelsWithNewVideos(videos as never[], now));
@@ -59,7 +65,7 @@
 				value={chip}
 				onValueChange={(value) => (chip = (value || 'all') as FeedChip)}
 			>
-				{#each feedChips as id (id)}
+				{#each chips as id (id)}
 					<ToggleGroup.Item value={id}>{$_(`newUi.chips.${id}`)}</ToggleGroup.Item>
 				{/each}
 			</ToggleGroup.Root>

@@ -164,10 +164,10 @@ test('an avatar has an initial and a stable colour', () => {
 test('the feed chips filter by day, live and shorts', () => {
 	const now = 1_000_000;
 	const items = [
-		{ type: 'video', published: now - 3600, authorId: 'a' },
-		{ type: 'video', published: now - 3 * 86400, authorId: 'b' },
-		{ type: 'shortVideo', published: now - 60, authorId: 'c' },
-		{ type: 'stream', published: now - 10, liveNow: true, authorId: 'd' }
+		{ type: 'video', lengthSeconds: 600, published: now - 3600, authorId: 'a' },
+		{ type: 'video', lengthSeconds: 600, published: now - 3 * 86400, authorId: 'b' },
+		{ type: 'shortVideo', lengthSeconds: 30, published: now - 60, authorId: 'c' },
+		{ type: 'stream', lengthSeconds: 0, published: now - 10, liveNow: true, authorId: 'd' }
 	];
 	assert.equal(filterFeed(items, 'all', now).length, 4);
 	assert.deepEqual(

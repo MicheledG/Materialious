@@ -5,6 +5,7 @@ import { backendInUseStore, filterContentListStore, interfaceHideShorts } from '
 import { get } from 'svelte/store';
 import { originalFetch } from '#lib/fetchProxy';
 import { ChannelSchema, VideoSchema } from './schemas';
+import { isShortItem } from './shorts';
 
 export const zFilterOperatorEnum = z.enum([
 	'equals', // equal to
@@ -50,16 +51,11 @@ const zFilterRootSchema = z.object({
 	filterBy: zFilterSchema
 });
 
-// Shorts have no length. Not checked by type: Invidious' auth feed tags every video 'shortVideo'.
+// The YouTube.js backend reports 0 for any length it could not read, so there only its own
+// Shorts shelf item type counts.
 function isShort(item: FeedItem): boolean {
-	if (get(backendInUseStore) === 'yt') return false;
-	return (
-		'lengthSeconds' in item &&
-		item.lengthSeconds === 0 &&
-		!('liveNow' in item && item.liveNow) &&
-		!('liveVideo' in item && item.liveVideo) &&
-		!('isUpcoming' in item && item.isUpcoming)
-	);
+	if (get(backendInUseStore) === 'yt') return item.type === 'shortVideo';
+	return isShortItem(item as never);
 }
 
 export function isItemFiltered(item: FeedItem): boolean {
