@@ -96,7 +96,7 @@ export function openEventStream(
 		close() {
 			closed = true;
 			if (retryTimer) clearTimeout(retryTimer);
-			abort?.abort();
+			if (abort) abort.abort();
 		}
 	};
 }

@@ -241,10 +241,10 @@
 		const element = playerElement;
 		switch (command.type) {
 			case 'play':
-				void element?.play().catch(() => {});
+				if (element) void element.play().catch(() => {});
 				break;
 			case 'pause':
-				element?.pause();
+				if (element) element.pause();
 				break;
 			case 'seek':
 				if (element && !live) {
@@ -268,7 +268,8 @@
 				if (element) element.muted = command.muted;
 				break;
 			case 'captions': {
-				const track = command.track === null ? undefined : data?.video.captions[Number(command.track)];
+				const track =
+					command.track === null || !data ? undefined : data.video.captions[Number(command.track)];
 				if (track) void selectTextTrack(track.url);
 				else if (command.track === null) setTextTrackVisibility(false);
 				break;
@@ -284,7 +285,7 @@
 				if (data && canPrevious) void goToPreviousVideo(playlistId);
 				break;
 			case 'stop':
-				element?.pause();
+				if (element) element.pause();
 				pop();
 				break;
 			case 'load':
