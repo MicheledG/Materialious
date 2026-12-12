@@ -54,6 +54,7 @@
 	import { isOwnBackend } from '#lib/shared/index';
 	import { configBackendCache } from '#lib/stores/backend';
 	import WatchParty from '#lib/components/WatchParty.svelte';
+	import { remoteSession, remoteSheetOpen, resumeReceiver } from '#lib/remote/controller';
 	import VideoQueue from '#lib/components/VideoQueue.svelte';
 	import { newInterfaceActive } from '#lib/newui/state';
 	import Lazy from '#lib/newui/Lazy.svelte';
@@ -167,7 +168,27 @@
 	const loadWatchPartySheet = import.meta.env.TIZEN_BUILD
 		? undefined
 		: () => import('#lib/newui/WatchPartySheet.svelte');
+	// Phone as remote: the sheet and the bar load on demand, with the new interface.
+	const loadRemoteSheet = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/remote/RemoteSheet.svelte');
+	const loadRemoteBar = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/remote/RemoteBar.svelte');
+	let remoteOpened = $state(false);
+	$effect(() => {
+		if ($remoteSheetOpen) remoteOpened = true;
+	});
+	$effect(() => {
+		if (watchPartySupported && !import.meta.env.TIZEN_BUILD) void resumeReceiver();
+	});
 	const shellTools = $derived<ShellTools>({
+		remote: watchPartySupported
+			? {
+					active: $remoteSession.receiver !== null,
+					onOpen: () => remoteSheetOpen.set(true)
+				}
+			: undefined,
 		queueCount: $videoQueueStore.length,
 		onQueue: () => {
 			queueOpened = true;
@@ -857,6 +878,14 @@
 			notifications={newNotifications}
 			onclear={clearNotifications}
 		/>
+	{/if}
+	{#if remoteOpened || $remoteSession.receiver}
+		<Lazy
+			load={loadRemoteSheet}
+			open={$remoteSheetOpen}
+			onOpenChange={(value: boolean) => remoteSheetOpen.set(value)}
+		/>
+		{#if $remoteSession.receiver}<Lazy load={loadRemoteBar} />{/if}
 	{/if}
 	{#if showWatchParty && watchPartySupported}
 		<Lazy

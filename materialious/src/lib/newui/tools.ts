@@ -4,6 +4,8 @@ export interface ShellTools {
 	onQueue: () => void;
 	/** Only where a Materialious backend can host a room. */
 	watchParty?: { active: boolean; onOpen: () => void };
+	/** Only where a Materialious backend can relay to a TV. */
+	remote?: { active: boolean; onOpen: () => void };
 	/** Only for a signed-in Invidious account. */
 	notifications?: { count: number; onOpen: () => void };
 }

@@ -11,6 +11,7 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Settings from '@lucide/svelte/icons/settings';
+	import Tv from '@lucide/svelte/icons/tv';
 	import Users from '@lucide/svelte/icons/users';
 	import { _ } from '#lib/i18n/index';
 	import { addAccount, signOut, switchProfile } from '#lib/auth';
@@ -149,6 +150,11 @@
 						<Badge class="ms-auto">{countLabel(tools.queueCount)}</Badge>
 					{/if}
 				</DropdownMenu.Item>
+				{#if tools.remote}
+					<DropdownMenu.Item onSelect={tools.remote.onOpen}>
+						<Tv />{$_('remote.header')}
+					</DropdownMenu.Item>
+				{/if}
 				{#if tools.watchParty}
 					<DropdownMenu.Item onSelect={tools.watchParty.onOpen}>
 						<Users />{$_('watchParty.header')}

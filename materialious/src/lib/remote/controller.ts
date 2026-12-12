@@ -162,3 +162,6 @@ export function playOnTv(
 	if (options.startTime && options.startTime > 0) command.startTime = Math.floor(options.startTime);
 	return sendRemoteCommand(command);
 }
+
+/** Whether the remote sheet is open; the layout renders it, anything can ask for it. */
+export const remoteSheetOpen = writable(false);

@@ -20,6 +20,8 @@
 	import ActionTip from './ActionTip.svelte';
 	import Chapters from './Chapters.svelte';
 	import ChannelRow from './ChannelRow.svelte';
+	import PlayOnTv from '#lib/newui/remote/PlayOnTv.svelte';
+	import { isOwnBackend } from '#lib/shared/index';
 	import CommentsSection from './Comments.svelte';
 	import Description from './Description.svelte';
 	import DownloadDialog from './DownloadDialog.svelte';
@@ -176,6 +178,9 @@
 				<ShareMenu {shares} withTimestamp />
 				<DownloadDialog {video} />
 				<SaveMenu videoId={video.videoId} />
+				{#if isOwnBackend() !== null}
+					<PlayOnTv videoId={video.videoId} {playlistId} {playerElement} />
+				{/if}
 				{#if $interfaceWatchOnYouTubeButton}
 					<ActionTip label={$_('player.watchOnYouTube')}>
 						{#snippet trigger({ props })}
