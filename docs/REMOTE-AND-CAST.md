@@ -94,7 +94,7 @@ TV (signed in)                  server                    phone
 
 - **Same account.** `GET /receivers` returns the receivers whose `userId` equals the caller's. Nothing to type.
 - **Other account.** `POST /pair` consumes the code and adds `controller userId -> receiver id` to the receiver's links. A link lives as long as the receiver registration (a TV restart or "Unlink" in the TV settings clears it) and at most 24 h. The owner sees the linked accounts' names on the TV and can unlink.
-- **Code.** 8 characters of the Crockford-style alphabet already used by Quick Connect (no I, L, O, U), shown `ABCD-EFGH`, 40 bits, 5-minute lifetime, **single use** (consumed on a successful pair), at most one live code per receiver (a new one replaces it). Compared in constant time, stored only hashed.
+- **Code.** 8 characters of the Crockford-style alphabet already used by Quick Connect (no I, L, O, U), shown `ABCD-EFGH`, 40 bits, 5-minute lifetime, **single use** (consumed on a successful pair), at most one live code per receiver (a new one replaces it). Stored only as a SHA-256 hash and looked up by it, never compared as plain text.
 - **Brute force.** Wrong codes cost the caller: 5 failures in 10 minutes block that user and that IP for the rest of the window (`429`). With 40 bits and that budget, guessing is not a realistic path; the lock-out exists for the unrealistic one.
 
 ### Security
@@ -116,7 +116,7 @@ TV (signed in)                  server                    phone
 - **Mini bar.** While connected, a bar docked above the bottom navigation (phone) or the page bottom (desktop): thumbnail, title, TV name, play/pause. Tapping it opens the sheet. It survives navigation.
 - **Remote sheet** (shadcn `Sheet`, `Slider`, `Button`, `ToggleGroup`; native: `ModalBottomSheet`, Material 3 `Slider`, `IconButton`): TV name and a Disconnect action, thumbnail and title, the seek bar with elapsed/duration, play/pause, previous/next, -10 and +10, volume slider and mute, captions menu (Off plus the tracks the TV reports), speed, and the queue (reorder is out of scope; remove and play-this).
 - **Devices list.** When not connected, the sheet lists the account's TVs (name, "Playing: ..." when active) and a field "Link with TV code". No explanatory paragraph.
-- **Sending a video.** A "Play on TV" item in the video's menu and a button on the watch page sends `load`. The web player pauses locally, as YouTube's does. The phone keeps the page: "Add to TV queue" sends `queueAdd`.
+- **Sending a video.** A "Play on TV" button on the watch page and an item in the video's menu send `load`. The web player pauses locally, as YouTube's does. The phone keeps the page: "Add to TV queue" in the video's menu sends `queueAdd`. Both appear only on the own backend, and the menu items only while a TV is connected.
 - **State on the phone** is derived only from the session stream; the seek bar interpolates between updates (position + elapsed while `playing`).
 
 ### The receiver (TV app)
@@ -145,16 +145,18 @@ TV (signed in)                  server                    phone
 
 ## Delivery
 
-Done in this branch (`feat-remote`):
+Built in the fork (`feat-remote`):
 
-1. Design (this file).
-2. Server relay: `src/lib/server/remote/relay.ts` (pure, tested), routes under `src/routes/api/user/remote/`.
-3. Client library `src/lib/remote/`: protocol, stream, controller store, receiver controller.
-4. Web/PWA controller UI (new interface): header button, remote sheet, mini bar, "Play on TV" in the watch menu. en + it strings.
-5. TV receiver: command handler, "Link with phone" code in the TV settings, `PlayerAdapter` registered by the TV player.
-6. Tests: relay unit tests, protocol tests, and a Playwright test with two contexts (phone 390 px, TV 1920x1080) in which the phone pairs, sends a mocked video and controls it.
+1. This design.
+2. Server relay: `src/lib/server/remote/relay.ts` (pure, in memory), the plumbing in `src/lib/server/remote/index.ts`, the routes under `src/routes/api/user/remote/`. One hook in `src/hooks.server.ts`: `/api/user/remote/pair` joins the moderate rate-limit group.
+3. Client library `src/lib/remote/`: `protocol.ts` (zod messages, shared by server and clients), `sseParser.ts`, `stream.ts` (fetch-based SSE with back-off and an idle watchdog), `client.ts`, `controller.ts` (the phone's store), `receiver.ts` (the TV's side).
+4. Web/PWA controller UI, new interface only: `src/lib/newui/remote/` (sheet, mini bar, "Play on TV" button), a header/profile-menu entry, "Play on TV" and "Add to TV queue" in the video menu. en + it strings under `remote.*`. The old (beercss) interface has no entry point.
+5. TV receiver (Tizen and Android TV share it): `src/lib/tv/remote.ts`, `src/lib/tv/LinkPhone.svelte` (Settings, "Link with phone"), and the player adapter in `src/lib/tv/Watch.svelte`.
+6. Tests: `test/remote-relay.test.ts` (relay, limits, pairing, protocol), `test/remote-sse-parser.test.ts`, and `e2e/remote.e2e.mjs` (`npm run test:e2e:remote`): the real node backend with SQLite, a TV browser (1920x1080, Tizen user agent, the TV interface) and phones (390 px, new interface), Invidious fully mocked. A second account is refused until the TV shows a code and is linked once; the phone then casts a video, pauses, seeks (+10 and the bar), mutes, changes volume and captions, and plays a queued video. It needs ffmpeg and `playwright-core`; it is not part of `npm test`.
 
-Not done here: the native app (separate repo; follows the same protocol), Chromecast on native (Media3 cast), the optional Cast sender SDK on the web, DLNA.
+Not done here: the native app (separate repository; it follows the protocol above), Chromecast on native (Media3 cast), the optional Cast sender SDK on the web, DLNA. Controllers in the old interface. A phone cannot change the TV's hardware volume (only the player's).
+
+Known limits of the first version: the relay is in memory, so a server restart drops cross-account links (TVs and phones reconnect by themselves); the TV shows no per-account names of linked phones, only how many; the queue is the app's up-next queue (no reordering from the phone).
 
 ## Open (the owner decides)
 
