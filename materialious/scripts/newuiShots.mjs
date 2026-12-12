@@ -13,10 +13,11 @@ import { tmpdir } from 'node:os';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { serialize } = await import('@macfja/serializer');
-const { chromium } = require(process.env.PLAYWRIGHT_CORE ?? '/tmp/pw/node_modules/playwright-core');
+const { chromium, webkit, devices } = require(process.env.PLAYWRIGHT_CORE ?? '/tmp/pw/node_modules/playwright-core');
 
 const args = Object.fromEntries(
 	process.argv
@@ -1640,4 +1641,8 @@ async function main() {
 	}
 }
 
-await main();
+// `node scripts/newuiShots.mjs` takes the shots; importing the file (scripts/orientationCheck.mjs)
+// borrows the mocks without running them.
+export { MOCK, chromium, devices, mockApi, mockBackend, storageFor, waitPage, webkit };
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href)
+	await main();

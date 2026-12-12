@@ -71,8 +71,11 @@
 		| 'chapters'
 		| 'save'
 		| 'description'
-		| 'comments';
+		| 'comments'
+		| 'more';
 	let menu = $state<null | MenuKind>(null);
+	// The up-next drawer: a peek at the bottom edge, pulled up with Down from the buttons.
+	let drawer = $state(false);
 	let subscribed = $state<boolean | undefined>();
 	let playlists = $state<PlaylistPage[] | null>(null);
 	let comments = $state<Comment[]>([]);
@@ -376,7 +379,7 @@
 
 	function armHide() {
 		clearTimeout(hideTimer);
-		if (!controls || paused || menu || ending !== null) return;
+		if (!controls || paused || menu || drawer || ending !== null) return;
 		hideTimer = setTimeout(hideControls, HIDE_AFTER);
 	}
 
@@ -395,6 +398,7 @@
 		clearTimeout(hideTimer);
 		controls = false;
 		menu = null;
+		drawer = false;
 		(document.activeElement as HTMLElement | null)?.blur();
 		rootElement?.focus({ preventScroll: true });
 	}
@@ -405,6 +409,20 @@
 
 	function controlsHas(element: Element | null): boolean {
 		return !!element && !!rootElement?.querySelector('.tv-controls')?.contains(element);
+	}
+
+	function openDrawer() {
+		if (short || upNext.length === 0) return;
+		drawer = true;
+		clearTimeout(hideTimer);
+		void tick().then(() => {
+			rootElement?.querySelector<HTMLElement>('.tv-upnext .tv-card')?.focus({ preventScroll: true });
+		});
+	}
+
+	function closeDrawer() {
+		drawer = false;
+		showControls(true);
 	}
 
 	// ---- seeking
@@ -764,6 +782,18 @@
 		// The controls are up: any key keeps them there a while longer.
 		armHide();
 		const active = document.activeElement as HTMLElement | null;
+		if (drawer) {
+			// One row of cards: Up is the way out, Down has nowhere to go.
+			if (key === 'up') {
+				closeDrawer();
+				return true;
+			}
+			return key === 'down';
+		}
+		if (key === 'down' && active?.closest('.tv-buttons') && upNext.length > 0 && !short) {
+			openDrawer();
+			return true;
+		}
 		if (active?.dataset.tvTimeline !== undefined) {
 			if (key === 'left' || key === 'right') {
 				seekBy(key === 'right' ? 1 : -1, event.repeat);
@@ -780,6 +810,10 @@
 		}
 		if (menu) {
 			closeMenu();
+			return true;
+		}
+		if (drawer) {
+			closeDrawer();
 			return true;
 		}
 		// A short has no bar worth a press of its own: Back leaves it.
@@ -823,7 +857,7 @@
 
 		{#if buffering && !paused}<div class="tv-buffering"><span class="tv-spinner"></span></div>{/if}
 
-		<div class="tv-controls" class:tv-controls-on={controls} class:tv-controls-ending={ending !== null} class:tv-controls-seeking={!!previewTile}>
+		<div class="tv-controls" class:tv-controls-on={controls} class:tv-controls-ending={ending !== null} class:tv-controls-seeking={!!previewTile} class:tv-controls-drawer={drawer}>
 			<div class="tv-controls-top">
 				<div class="tv-watch-title">{data.video.title}</div>
 				<div class="tv-watch-channel">
@@ -918,31 +952,25 @@
 						>
 							{$playerAutoplayNextByDefaultStore ? $_('tv.autoplayOn') : $_('tv.autoplayOff')}
 						</button>
+						{#if !short}
+							<button class="tv-pill" aria-label={$_('tv.more')} onclick={() => openMenu('more')}>
+								<Icon name="more" size={40} />
+							</button>
+						{/if}
 					</div>
 				</div>
+			</div>
 
-				{#if !short}<div class="tv-actions-row">
-					{#if signedIn && subscribed !== undefined}
-						<button class="tv-pill" class:tv-pill-on={subscribed} onclick={toggleSubscribe}>
-							{subscribed ? $_('tv.subscribed') : $_('tv.subscribe')}
-						</button>
-					{/if}
-					{#if signedIn}
-						<button class="tv-pill" onclick={() => openMenu('save')}>
-							<Icon name="playlists" size={36} /><span class="tv-pill-label">{$_('tv.addToPlaylist')}</span>
-						</button>
-					{/if}
-					<button class="tv-pill" onclick={() => openMenu('description')}>{$_('tv.description')}</button>
-					<button class="tv-pill" onclick={() => openMenu('comments')}>{$_('tv.comments')}</button>
-				</div>{/if}
-
-				{#if upNext.length > 0 && !short}
+			<div class="tv-drawer-dim" class:tv-drawer-dim-on={drawer}></div>
+			{#if upNext.length > 0 && !short}
+				<div class="tv-drawer" class:tv-drawer-open={drawer}>
 					<div class="tv-upnext-title">{$_('tv.upNext')}</div>
 					<div class="tv-upnext">
 						<div class="tv-upnext-track">
 							{#each upNext as item (item.id)}
 								<button
 									class="tv-card tv-card-small"
+									disabled={!drawer}
 									onclick={() => openVideo(item.id, playlistId)}
 								>
 									<span class="tv-thumb">
@@ -955,8 +983,8 @@
 							{/each}
 						</div>
 					</div>
-				{/if}
-			</div>
+				</div>
+			{/if}
 		</div>
 
 		{#if hud && !controls}
@@ -984,6 +1012,24 @@
 							{#if $activeCaptionTrack === track.url}<Icon name="check" size={36} />{/if}
 						</button>
 					{/each}
+				{:else if menu === 'more'}
+					<div class="tv-menu-title">{$_('tv.more')}</div>
+					{#if signedIn && subscribed !== undefined}
+						<button class="tv-menu-row" onclick={() => { void toggleSubscribe(); closeMenu(); }}>
+							<span>{subscribed ? $_('tv.subscribed') : $_('tv.subscribe')}</span>
+						</button>
+					{/if}
+					{#if signedIn}
+						<button class="tv-menu-row" onclick={() => openMenu('save')}>
+							<span>{$_('tv.addToPlaylist')}</span>
+						</button>
+					{/if}
+					<button class="tv-menu-row" onclick={() => openMenu('description')}>
+						<span>{$_('tv.description')}</span>
+					</button>
+					<button class="tv-menu-row" onclick={() => openMenu('comments')}>
+						<span>{$_('tv.comments')}</span>
+					</button>
 				{:else if menu === 'speed'}
 					<div class="tv-menu-title">{$_('player.controls.playbackSpeed')}</div>
 					{#each SPEEDS as rate (rate)}

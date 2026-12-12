@@ -36,6 +36,7 @@
 
 	import { pwaInfo } from 'virtual:pwa-info';
 	import { onMount } from 'svelte';
+	import { syncViewportOnRotation } from '#lib/viewportSync';
 	import { Capacitor } from '@capacitor/core';
 	import colorTheme, { convertToHexColorCode } from '#lib/android/plugins/colorTheme';
 	import { Browser } from '@capacitor/browser';
@@ -166,6 +167,8 @@
 			}
 		}
 	});
+
+	onMount(() => syncViewportOnRotation());
 
 	onMount(async () => {
 		await ui();

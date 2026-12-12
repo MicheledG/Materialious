@@ -74,7 +74,9 @@ function respond(method, url) {
 		);
 		return { status: 200, type: 'application/dash+xml', body: mpd };
 	}
-	if (p.startsWith('/media/dash/')) {
+	// ffmpeg's single-file manifest names its streams relative to the manifest, which the
+	// proxy rewrites away from the base the sim adds: answer them at the mock's root as well.
+	if (p.startsWith('/media/dash/') || /^\/manifest-stream\d+\.webm$/.test(p)) {
 		const part = `${DASH}/${path.basename(p)}`;
 		return existsSync(part)
 			? { status: 200, type: 'video/webm', body: readFileSync(part) }
@@ -668,6 +670,99 @@ const SCENARIOS = {
 		await after('watch-left');
 	},
 
+	// The controls leave the video visible, the up-next carousel is a drawer: a peek at the
+	// bottom edge, pulled up with Down from the buttons, put away with Up or Back.
+	async drawer() {
+		await load();
+		await evaluate(`document.querySelector('.tv-card').focus()`);
+		await press('ok');
+		await evaluate(
+			`new Promise(function (resolve) { var n = 0; var t = setInterval(function () { var v = document.querySelector('video'); if ((v && v.currentTime > 0.5) || ++n > 40) { clearInterval(t); resolve(); } }, 250); })`
+		);
+		await press('ok');
+		await T(700);
+		const state = () =>
+			evaluate(`(function(){
+				var drawer = document.querySelector('.tv-drawer');
+				var d = drawer ? drawer.getBoundingClientRect() : null;
+				var a = document.activeElement;
+				return {
+					open: !!document.querySelector('.tv-drawer-open'),
+					top: d ? Math.round(d.top) : -1,
+					controls: !!document.querySelector('.tv-controls-on'),
+					onButtons: !!(a && a.closest && a.closest('.tv-buttons')),
+					onCard: !!(a && a.closest && a.closest('.tv-upnext')),
+					dim: document.querySelector('.tv-drawer-dim') ? getComputedStyle(document.querySelector('.tv-drawer-dim')).opacity : ''
+				};
+			})()`);
+		// What the controls cover, as boxes: the title and channel text, the timeline, the time
+		// labels, the whole button row and the visible part of the drawer.
+		const uncovered = () =>
+			evaluate(`(function(){
+				var v = document.querySelector('.tv-player-layer video');
+				var area = v.getBoundingClientRect();
+				var boxes = [];
+				function add(r) { boxes.push({ l: r.left, t: r.top, r: r.right, b: r.bottom }); }
+				function text(el) { if (!el) return; var g = document.createRange(); g.selectNodeContents(el); add(g.getBoundingClientRect()); }
+				text(document.querySelector('.tv-watch-title'));
+				var ch = document.querySelector('.tv-watch-channel');
+				if (ch) add(ch.getBoundingClientRect());
+				['.tv-timeline', '.tv-times', '.tv-buttons'].forEach(function (q) { var e = document.querySelector(q); if (e) add(e.getBoundingClientRect()); });
+				var dr = document.querySelector('.tv-drawer');
+				if (dr) { var r = dr.getBoundingClientRect(); add({ left: r.left, right: r.right, top: r.top, bottom: Math.min(r.bottom, 1080) }); }
+				var total = 0, free = 0;
+				for (var y = area.top + 2; y < area.bottom; y += 6)
+					for (var x = area.left + 2; x < area.right; x += 6) {
+						total++;
+						var hit = false;
+						for (var i = 0; i < boxes.length; i++) { var q = boxes[i]; if (x >= q.l && x <= q.r && y >= q.t && y <= q.b) { hit = true; break; } }
+						if (!hit) free++;
+					}
+				return { free: Math.round((free / total) * 1000) / 10, w: Math.round(area.width), h: Math.round(area.height) };
+			})()`);
+		let now = await state();
+		check('the controls are up and the drawer rests at the bottom edge', now.controls && !now.open && now.top >= 980 && now.top < 1080, JSON.stringify(now));
+		const free = await uncovered();
+		check('at least 55% of the video area is uncovered while the controls show', free.free >= 55, `${free.free}% of ${free.w}x${free.h}`);
+		const noRow = await evaluate(`!document.querySelector('.tv-actions-row')`);
+		check('no second row of buttons sits over the video', noRow);
+		await after('drawer-controls', { safeArea: false });
+		const scrim = await evaluate(`(function(){ var bg = getComputedStyle(document.querySelector('.tv-controls')).backgroundImage; return (bg.match(/linear-gradient/g) || []).length; })()`);
+		check('a gradient scrim sits at the top and the bottom', scrim >= 2, `${scrim}`);
+		// Down from the button row pulls the drawer up.
+		await evaluate(`document.querySelector('.tv-round-main').focus()`);
+		await press('down');
+		await T(500);
+		now = await state();
+		check('Down from the buttons opens the drawer', now.open && now.top < 800 && now.onCard, JSON.stringify(now));
+		check('the video dims behind the drawer', Number(now.dim) > 0.9, now.dim);
+		await after('drawer-open');
+		await press('right');
+		await after('drawer-right');
+		await press('left');
+		await press('up');
+		await T(500);
+		now = await state();
+		check('Up from the carousel closes the drawer and returns to the buttons', !now.open && now.top >= 980 && now.onButtons && now.controls, JSON.stringify(now));
+		await after('drawer-up-closed');
+		await press('down');
+		await T(500);
+		now = await state();
+		check('the drawer opens again', now.open, JSON.stringify(now));
+		await press('back');
+		await T(500);
+		now = await state();
+		check('Back closes the drawer and leaves the controls up', !now.open && now.controls && now.onButtons, JSON.stringify(now));
+		await after('drawer-back-closed');
+		await press('back');
+		await T(500);
+		now = await state();
+		check('a second Back puts the controls away', !now.controls && !now.open, JSON.stringify(now));
+		await press('back');
+		await T(500);
+		check('and a third leaves the video', await evaluate(`!document.querySelector('.tv-watch')`));
+	},
+
 	// The watch screen's own features: captions above the strip, seek previews,
 	// subscribe, save, description, comments.
 	async panels() {
@@ -700,9 +795,9 @@ const SCENARIOS = {
 		await after('watch-captions-open', { safeArea: false });
 		check('a caption is on screen', !!open, JSON.stringify(open));
 		if (open) {
-			const strip = await evaluate(`(function(){ var b = document.querySelector('.tv-upnext').getBoundingClientRect(); return b.top; })()`);
+			const strip = await evaluate(`(function(){ var b = document.querySelector('.tv-drawer').getBoundingClientRect(); return b.top; })()`);
 			check('captions sit above the controls while they are open', open.bottom <= top + 2, `caption bottom ${Math.round(open.bottom)} controls top ${Math.round(top)}`);
-			check('captions do not overlap the up-next strip', open.bottom <= strip, `${Math.round(open.bottom)} vs ${Math.round(strip)}`);
+			check('captions do not overlap the up-next peek', open.bottom <= strip, `${Math.round(open.bottom)} vs ${Math.round(strip)}`);
 		}
 		// A seek preview above the timeline.
 		await evaluate(`document.querySelector('[data-tv-timeline]').focus()`);
@@ -715,20 +810,34 @@ const SCENARIOS = {
 		if (preview) check('the preview lies inside the screen', preview.x >= 0 && preview.x + preview.w <= 1920 && preview.y >= 0, JSON.stringify(preview));
 		await after('watch-preview');
 		await T(1200);
-		// The action row.
-		const pills = await evaluate(`[].map.call(document.querySelectorAll('.tv-actions-row .tv-pill'), function (e) { return e.textContent.trim(); })`);
-		check('the action row has subscribe, save, description and comments', pills.length === 4, pills.join(' | '));
-		check('the subscribe button shows the state', /Iscritto/.test(pills[0] || ''), pills[0]);
-		await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[0].focus()`);
+		// The secondary actions live in the More menu on the button row.
+		const openMore = async (index) => {
+			await evaluate(`document.querySelector('.tv-controls .tv-pill[aria-label="Altro"]').focus()`);
+			await press('ok');
+			await T(500);
+			if (index !== undefined) {
+				await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[${index}].focus()`);
+				await press('ok');
+				await T(800);
+			}
+		};
+		check('no second row of action pills covers the video', await evaluate(`!document.querySelector('.tv-actions-row')`));
+		await openMore();
+		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
+		await after('watch-more');
+		check('More has subscribe, save, description and comments', rows.length === 4, rows.join(' | '));
+		check('the subscribe row shows the state', /Iscritto/.test(rows[0] || ''), rows[0]);
+		await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[0].focus()`);
 		await press('ok');
 		await T(800);
-		const unsub = await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[0].textContent.trim()`);
+		await openMore();
+		const unsub = await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[0].textContent.trim()`);
 		check('pressing subscribe toggles it', /Iscriviti/.test(unsub), unsub);
 		await after('watch-actions');
+		await press('back');
+		await T(300);
 		// Save to a playlist.
-		await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[1].focus()`);
-		await press('ok');
-		await T(1000);
+		await openMore(1);
 		await after('watch-save');
 		const lists = await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row').length`);
 		check('Save lists the playlists', lists === 4, `${lists}`);
@@ -736,9 +845,7 @@ const SCENARIOS = {
 		await T(600);
 		check('saving closes the list and confirms', await evaluate(`!document.querySelector('.tv-menu') && /Salvato in/.test((document.querySelector('.tv-toast') || {}).textContent || '')`));
 		// Description.
-		await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[2].focus()`);
-		await press('ok');
-		await T(700);
+		await openMore(2);
 		await after('watch-description');
 		const stats = await evaluate(`(document.querySelector('.tv-desc-stats') || {}).textContent || ''`);
 		check('the description panel states views and likes in Italian', /visualizzazioni/.test(stats) && /Mi piace/.test(stats), stats);
@@ -748,9 +855,7 @@ const SCENARIOS = {
 		await T(400);
 		check('Back closes the panel and leaves the video playing', await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`));
 		// Comments.
-		await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[3].focus()`);
-		await press('ok');
-		await T(1200);
+		await openMore(3);
 		await after('watch-comments');
 		const nComments = await evaluate(`document.querySelectorAll('.tv-comment').length`);
 		check('the comments panel lists comments', nComments === 8, `${nComments}`);

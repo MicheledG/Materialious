@@ -11,6 +11,13 @@ boxes overlap, and that no English string shows under `it-IT`. Rows marked
 `tvShots` are shown by `scripts/tvShots.mjs` (needs a signed-out or
 multi-profile state the simulator does not seed).
 
+The simulator needs two fixtures it does not make itself: `/tmp/tv-parity/media/clip.webm`
+(any short VP9 clip) and the DASH set `/tmp/tv-parity/media/dash/manifest.mpd` (ffmpeg
+`-f dash -single_file 1 -dash_segment_type webm` of a `testsrc2` plus `sine` input).
+Without the DASH set the player logs "Failed to get player id" and "Unable to make
+request to Companion", the clip never plays, and the storyboard preview, the
+subscribe toggle and the Shorts checks fail with it.
+
 ```sh
 cd materialious
 npm run build:tizen
@@ -46,13 +53,15 @@ node scripts/tvShots.mjs --file build-tizen/index.html --out /tmp/tv-shots
 | Watch: seek with storyboard thumbnails | done | Preview above the bar and in the seek HUD | `panels` |
 | Watch: chapters | done | Ticks on the bar, chapter name, chapter menu | `watch`, `panels` |
 | Watch: captions menu | done | Track list, off, on | `watch` |
-| Watch: caption position | done | Captions rise above the TV bar and its up-next strip while the controls are open | `panels` |
+| Watch: caption position | done | Captions rise above the single control block while the controls are open | `panels`, `drawer` |
+| Watch: controls leave the video visible | done | Title top-left, bar and one button row over top and bottom scrims; at least 55% of the video stays uncovered | `drawer` |
+| Watch: up-next drawer | done | Collapsed to a heading at the bottom edge; Down from the buttons pulls it up over a dimmed video, Up or Back puts it away | `drawer` |
 | Watch: quality, speed | done | Menus on the bar | `watch` |
 | Watch: like / dislike | missing | The fork's API has no rating call (web neither); the count shows in the description panel | |
-| Watch: subscribe | done | On the action row; state read from the account | `panels` |
-| Watch: save to playlist | done | Lists personal playlists, confirms with a toast | `panels` |
+| Watch: subscribe | done | In the More menu on the button row; state read from the account | `panels` |
+| Watch: save to playlist | done | More menu, lists personal playlists, confirms with a toast | `panels` |
 | Watch: autoplay | done | Toggle on the bar | `watch` |
-| Watch: up next | done | Strip of the playlist or recommendations | `watch`, `panels` |
+| Watch: up next | done | Drawer of the playlist or recommendations | `watch`, `drawer` |
 | Watch: end-screen countdown | done | Next video card, 5 s, OK plays, Back cancels | `watch` |
 | Watch: description panel | done | Views, likes, age; lines scroll; a timestamp line seeks | `panels` |
 | Watch: comments | partial | Top comments, paged; no replies, no sort, no posting | `panels` |

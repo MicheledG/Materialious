@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getWatchHistory } from '#lib/api/index';
 	import Grid from './Grid.svelte';
@@ -52,7 +52,8 @@
 
 	$effect(() => {
 		const gone = $removedHistory;
-		if (gone) items = items.filter((entry) => entry.id !== gone);
+		// Reading `items` here would make the effect depend on what it writes.
+		if (gone) untrack(() => (items = items.filter((entry) => entry.id !== gone)));
 	});
 </script>
 

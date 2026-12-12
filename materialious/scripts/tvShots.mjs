@@ -94,7 +94,7 @@ async function mockEverything(context, seen) {
 			);
 			return route.fulfill({ contentType: 'application/dash+xml', headers: CORS, body: mpd });
 		}
-		if (p.startsWith('/media/dash/')) {
+		if (p.startsWith('/media/dash/') || /^\/manifest-stream\d+\.webm$/.test(p)) {
 			const file = `${DASH}/${path.basename(p)}`;
 			if (!existsSync(file)) return route.fulfill({ status: 404, headers: CORS });
 			return route.fulfill({ contentType: 'video/webm', headers: CORS, body: readFileSync(file) });

@@ -155,3 +155,16 @@ After the stream is handed over, the rest is the player itself: 0.4 s to mount i
 3. Player controls themselves are BeerCSS inside the new shell (a rewrite, not a delta).
 
 Round 5 leaves: a Shorts shelf on the feed and a swipe Shorts player (1, needs a Shorts feed source), feed avatars, hover preview, and a visual check of the lock screen on a real phone (the Media Session cannot be photographed headless).
+
+## Rotating a tablet
+
+`scripts/orientationCheck.mjs` loads the watch page in portrait, resizes the viewport to
+landscape and back, and asserts that the top bar, the main column and the player follow, in
+WebKit (iPad Pro 11 descriptor) and Chromium, classic and new interface, on the mocks of
+`newuiShots.mjs`. Every layout decision in the app is a CSS media query or a listener on
+`resize`, so the page itself re-lays out in all four runs. What an iPad can still do is keep
+the layout viewport of the previous orientation (the page stays at the portrait width with an
+empty band beside it); `src/lib/viewportSync.ts` re-applies the viewport meta on
+`orientationchange`, `resize` and `visualViewport` changes when the layout width disagrees
+with the visual viewport. A real iPad is the only place that proves it. The headless WebKit
+build has no media pipeline, so the script removes `MediaSource` there.
