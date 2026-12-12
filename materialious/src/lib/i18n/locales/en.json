@@ -140,7 +140,13 @@
 		"queueEmpty": "The queue is empty",
 		"remove": "Remove",
 		"playThis": "Play this",
-		"open": "Open the remote"
+		"open": "Open the remote",
+		"linkPhone": "Link with phone",
+		"linkHint": "Type this code in the remote on the phone",
+		"linked": "Accounts linked: {{count}}",
+		"unlink": "Unlink all",
+		"codeFailed": "Could not get a code",
+		"newCode": "New code"
 	},
 	"watchParty": {
 		"start": "Start a watch party",

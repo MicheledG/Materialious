@@ -20,6 +20,7 @@
 	} from '#lib/store';
 	import { forkBuildLine } from '#lib/forkBuild';
 	import Keypad from './Keypad.svelte';
+	import LinkPhone from './LinkPhone.svelte';
 	import { overlay } from './nav';
 
 	const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -57,6 +58,7 @@
 		return `${spoken}  →  ${result}`;
 	}
 
+	let linking = $state(false);
 	let pinStage = $state<null | { first?: string }>(null);
 	let pinError = $state('');
 
@@ -77,6 +79,10 @@
 	}
 
 	function back(): boolean {
+		if (linking) {
+			linking = false;
+			return true;
+		}
 		if (pinStage) {
 			pinStage = null;
 			return true;
@@ -87,7 +93,9 @@
 	onMountBack(() => registerBack(back));
 </script>
 
-{#if pinStage}
+{#if linking}
+	<LinkPhone onclose={() => (linking = false)} />
+{:else if pinStage}
 	<div class="tv-center-stage">
 		<Keypad
 			title={pinStage.first === undefined ? $_('newUi.pinNew') : $_('tv.pinRepeat')}
@@ -118,6 +126,11 @@
 			>
 				<span class="tv-setting-label">{$_('tv.pinLock')}</span>
 				<span class="tv-setting-value">{locked ? $_('player.controls.on') : $_('player.controls.off')}</span>
+			</button>
+		{/if}
+		{#if !guest}
+			<button class="tv-setting" data-testid="tv-link-phone" onclick={() => (linking = true)}>
+				<span class="tv-setting-label">{$_('remote.linkPhone')}</span>
 			</button>
 		{/if}
 		<button class="tv-setting" onclick={() => interfaceHideShorts.set(!$interfaceHideShorts)}>

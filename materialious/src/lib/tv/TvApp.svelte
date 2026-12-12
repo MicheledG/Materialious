@@ -27,6 +27,7 @@
 	import SignIn from './SignIn.svelte';
 	import Subscriptions from './Subscriptions.svelte';
 	import Watch from './Watch.svelte';
+	import { tvReceiver } from './remote';
 	import { ARROW_CODE, tvKey, type TvKey } from './keys';
 	import {
 		bootTarget,
@@ -73,6 +74,14 @@
 			openVideo(bootTarget.video.videoId, bootTarget.video.playlistId);
 			bootTarget.video = null;
 		}
+	});
+
+	// The phone-as-remote relay needs a session: guests have none.
+	$effect(() => {
+		if (phase !== 'app' || guest || !signedIn) return;
+		const remote = tvReceiver();
+		remote.start();
+		return () => remote.stop();
 	});
 
 	// A sign-in that finishes without a reload (the device was already registered).

@@ -40,7 +40,9 @@
 	import { clockText, compactCount, toItem, type TvItem } from './items';
 	import { previewAt, type Previews } from './previewLookup';
 	import { loadPreviews } from './storyboard';
-	import { openVideo, registerBack, registerKeys, shorts, showToast } from './nav';
+	import { openVideo, pop, registerBack, registerKeys, shorts, showToast } from './nav';
+	import { applyLoad, applyQueueCommand, queueItems, tvReceiver } from './remote';
+	import { idleState, type Command, type RemoteState } from '#lib/remote/protocol';
 	import type { TvKey } from './keys';
 
 	let {
@@ -196,6 +198,127 @@
 		clearTimeout(seekTimer);
 		clearTimeout(hudTimer);
 		stopCountdown?.();
+	});
+
+
+	// ---- phone as remote (docs/REMOTE-AND-CAST.md)
+
+	function remoteSnapshot(): RemoteState {
+		const element = playerElement;
+		if (!data) return { ...idleState, videoId, status: 'loading', queue: queueItems() };
+		const tracks = data.video.captions.map((track, index) => ({
+			id: String(index),
+			label: String(track.label).slice(0, 80)
+		}));
+		const activeIndex = data.video.captions.findIndex((track) => track.url === $activeCaptionTrack);
+		const status: RemoteState['status'] = !element
+			? 'loading'
+			: element.ended
+				? 'ended'
+				: paused
+					? 'paused'
+					: buffering
+						? 'buffering'
+						: 'playing';
+		return {
+			videoId: data.video.videoId,
+			title: data.video.title.slice(0, 200),
+			author: data.video.author.slice(0, 120),
+			status,
+			position: Math.min(Math.max(0, currentTime), 24 * 3600),
+			duration: Math.min(Math.max(0, total), 24 * 3600),
+			volume: element ? Math.min(1, Math.max(0, element.volume)) : 1,
+			muted: element ? element.muted : false,
+			speed: element ? Math.min(2, Math.max(0.25, element.playbackRate)) : 1,
+			live,
+			captions: { tracks, active: activeIndex >= 0 ? String(activeIndex) : null },
+			queue: queueItems(),
+			index: -1
+		};
+	}
+
+	function remoteExec(command: Command) {
+		const element = playerElement;
+		switch (command.type) {
+			case 'play':
+				void element?.play().catch(() => {});
+				break;
+			case 'pause':
+				element?.pause();
+				break;
+			case 'seek':
+				if (element && !live) {
+					element.currentTime = clamp(command.to);
+					currentTime = element.currentTime;
+				}
+				break;
+			case 'seekBy':
+				if (element && !live) {
+					element.currentTime = clamp(element.currentTime + command.delta);
+					currentTime = element.currentTime;
+				}
+				break;
+			case 'volume':
+				if (element) {
+					element.volume = command.level;
+					if (command.level > 0) element.muted = false;
+				}
+				break;
+			case 'mute':
+				if (element) element.muted = command.muted;
+				break;
+			case 'captions': {
+				const track = command.track === null ? undefined : data?.video.captions[Number(command.track)];
+				if (track) void selectTextTrack(track.url);
+				else if (command.track === null) setTextTrackVisibility(false);
+				break;
+			}
+			case 'speed':
+				if (element) element.playbackRate = command.rate;
+				playerDefaultPlaybackSpeed.set(command.rate);
+				break;
+			case 'next':
+				void playNext();
+				break;
+			case 'previous':
+				if (data && canPrevious) void goToPreviousVideo(playlistId);
+				break;
+			case 'stop':
+				element?.pause();
+				pop();
+				break;
+			case 'load':
+				applyLoad(command);
+				break;
+			default:
+				applyQueueCommand(command);
+		}
+	}
+
+	$effect(() => {
+		const release = tvReceiver().setAdapter({ snapshot: remoteSnapshot, exec: remoteExec });
+		return release;
+	});
+
+	// Anything the phone shows moved: tell it soon (the one-second tick covers the clock).
+	$effect(() => {
+		void data;
+		void $activeCaptionTrack;
+		void $videoQueueStore;
+		void paused;
+		void buffering;
+		untrack(() => tvReceiver().changed());
+	});
+
+	$effect(() => {
+		const element = playerElement;
+		if (!element) return;
+		const tell = () => tvReceiver().changed();
+		const events = ['volumechange', 'ratechange', 'seeked', 'ended', 'loadedmetadata'];
+		for (const name of events) element.addEventListener(name, tell);
+		return () => {
+			for (const name of events) element.removeEventListener(name, tell);
+		};
 	});
 
 	// ---- the video element

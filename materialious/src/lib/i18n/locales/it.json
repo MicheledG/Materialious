@@ -263,6 +263,12 @@
 		"queueEmpty": "La coda è vuota",
 		"remove": "Rimuovi",
 		"playThis": "Riproduci questo",
-		"open": "Apri il telecomando"
+		"open": "Apri il telecomando",
+		"linkPhone": "Collega un telefono",
+		"linkHint": "Scrivi questo codice nel telecomando sul telefono",
+		"linked": "Account collegati: {{count}}",
+		"unlink": "Scollega tutti",
+		"codeFailed": "Impossibile ottenere un codice",
+		"newCode": "Nuovo codice"
 	}
 }
