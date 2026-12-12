@@ -62,7 +62,9 @@ const moderateRoutes = new Set([
 	'/api/download',
 	'/api/download/formats',
 	'/api/user/[userId]/public',
-	'/api/user/session'
+	'/api/user/session',
+	// Wrong codes also cost the caller inside the relay; this bounds the rest.
+	'/api/user/remote/pair'
 ]);
 
 function isRelaxedRoute(routeId: string): boolean {
