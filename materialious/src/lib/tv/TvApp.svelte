@@ -181,6 +181,17 @@
 				if (memory && memory.isConnected) next = memory;
 			}
 		}
+		// Left from a screen enters the rail at the entry of that screen, as YouTube's sidebar
+		// does, so Search, Library and the profile are a fixed few presses from anywhere.
+		if (
+			direction === 'left' &&
+			next instanceof HTMLElement &&
+			next.closest('.tv-rail') &&
+			!active.closest('.tv-rail')
+		) {
+			const current = root.querySelector<HTMLElement>('.tv-rail-active');
+			if (current) next = current;
+		}
 		// Up or Down past the end of a list stays there; only Left reaches the rail.
 		const verticalIntoRail =
 			(direction === 'up' || direction === 'down') &&

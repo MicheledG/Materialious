@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { registerBack } from './nav';
 	import MarkLogo from './MarkLogo.svelte';
@@ -16,6 +16,7 @@
 	let left = $state(0);
 	let failed = $state(false);
 	let timer: ReturnType<typeof setInterval> | undefined;
+	let panel: HTMLElement | undefined = $state();
 
 	async function mint() {
 		failed = false;
@@ -31,6 +32,8 @@
 
 	onMount(() => {
 		void mint();
+		// The row that opened this is gone: focus has to land on the panel.
+		void tick().then(() => panel?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }));
 		timer = setInterval(() => {
 			left = Math.max(0, left - 1);
 			if (code && left === 0) void mint();
@@ -48,7 +51,7 @@
 	const clock = $derived(`${Math.floor(left / 60)}:${left % 60 < 10 ? '0' : ''}${left % 60}`);
 </script>
 
-<div class="tv-signin" data-tv-modal>
+<div class="tv-signin" data-tv-modal bind:this={panel}>
 	<div class="tv-picker-logo"><MarkLogo size={72} /></div>
 	<div class="tv-signin-body">
 		<div class="tv-signin-title">{$_('remote.linkPhone')}</div>

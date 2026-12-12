@@ -1,10 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { _ } from '#lib/i18n/index';
-	import { getFeed, getPopular, getWatchHistory } from '#lib/api/index';
+	import {
+		getChannelContent,
+		getFeed,
+		getPopular,
+		getSubscriptions,
+		getWatchHistory
+	} from '#lib/api/index';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { extractUniqueId, type FeedItems } from '#lib/feed';
 	import { activeProfileIdStore } from '#lib/profiles/store';
+	import { interfaceHideShorts } from '#lib/store';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
 	import Avatar from './Avatar.svelte';
 	import Card from './Card.svelte';
@@ -71,7 +78,44 @@
 		}
 	}
 
-	onMount(() => void load());
+	// A Shorts shelf: the latest clips of the first few subscriptions, one from each in turn.
+	async function loadShorts() {
+		if (guest || $interfaceHideShorts) return;
+		try {
+			const channels = (await getSubscriptions()).slice(0, 5);
+			const lists = await Promise.all(
+				channels.map((channel) =>
+					getChannelContent(channel.authorId, { type: 'shorts' })
+						.then((content) => (content as { videos?: FeedItems }).videos ?? [])
+						.catch(() => [] as FeedItems)
+				)
+			);
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
+			const seen = new Set<string>();
+			const items: TvItem[] = [];
+			for (let index = 0; items.length < 15 && lists.some((list) => index < list.length); index++) {
+				for (const list of lists) {
+					const entry = list[index];
+					if (!entry || isItemFiltered(entry)) continue;
+					const id = extractUniqueId(entry);
+					if (seen.has(id)) continue;
+					seen.add(id);
+					const item = toItem(entry);
+					if (item) items.push({ ...item, short: true });
+				}
+			}
+			if (items.length === 0) return;
+			const next = rows.filter((row) => row.id !== 'shorts');
+			// After Continue watching, before Trending: the middle of the page, as on YouTube.
+			const at = Math.min(next.length, Math.max(1, next.findIndex((row) => row.id === 'trending')));
+			next.splice(at, 0, { id: 'shorts', title: $_('tv.shorts'), items });
+			rows = next;
+		} catch {
+			// The page is complete without the shelf.
+		}
+	}
+
+	onMount(() => void load().then(loadShorts));
 
 	// Where the focused row's heading sits once focus is below the first row: the
 	// first row keeps the hero above it, every other row is held at this height.
@@ -79,9 +123,9 @@
 
 	// The hero follows focus, but only once focus has rested: repainting a
 	// full-screen picture at key-repeat speed is more than the TV's engine does.
-	function follow(item: TvItem, rowIndex: number) {
+	function follow(item: TvItem, rowIndex: number, heroFollows = true) {
 		clearTimeout(heroTimer);
-		heroTimer = setTimeout(() => (hero = item), 400);
+		if (heroFollows) heroTimer = setTimeout(() => (hero = item), 400);
 		if (!body) return;
 		const heading = body.querySelectorAll<HTMLElement>('.tv-row-title')[rowIndex];
 		const offset = rowIndex === 0 || !heading ? 0 : Math.max(0, heading.offsetTop - ANCHOR);
@@ -98,7 +142,8 @@
 		const rowIndex = Number(rowElement.dataset.row);
 		const itemIndex = Number((card.closest('.tv-row-cell') as HTMLElement | null)?.dataset.index);
 		const item = rows[rowIndex]?.items[itemIndex];
-		if (item) follow(item, rowIndex);
+		// A vertical clip is no backdrop: the hero keeps the last video it showed.
+		if (item) follow(item, rowIndex, !item.short);
 	}
 </script>
 
@@ -121,11 +166,11 @@
 		</div>
 		{#each rows as row, rowIndex (row.id)}
 			<div class="tv-row-title">{row.title}</div>
-			<div class="tv-row" data-row={rowIndex}>
+			<div class="tv-row" class:tv-row-shorts={row.id === 'shorts'} data-row={rowIndex} data-shorts-row={row.id === 'shorts' ? '' : undefined}>
 				<div class="tv-row-track">
 					{#each row.items as item, index (item.id)}
 						<div class="tv-row-cell" data-index={index}>
-							<Card {item} onselect={(entry) => openItem(entry)} />
+							<Card {item} onselect={(entry) => openItem(entry, null, row.items)} />
 						</div>
 					{/each}
 				</div>

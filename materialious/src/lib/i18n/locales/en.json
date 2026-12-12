@@ -798,6 +798,19 @@
 		"live": "Live",
 		"actions": "Actions",
 		"addToPlaylist": "Add to playlist",
-		"comments": "Comments"
+		"comments": "Comments",
+		"watchLater": "Watch later",
+		"liked": "Liked videos",
+		"playNext": "Play next",
+		"addToQueue": "Add to queue",
+		"queuedNext": "Plays next",
+		"queued": "Added to the queue",
+		"sortTop": "Top comments",
+		"sortNew": "Newest first",
+		"replies": "{{n}} replies",
+		"oneReply": "1 reply",
+		"repliesTitle": "Replies",
+		"castFrom": "Playing from {{name}}",
+		"noReplies": "No replies"
 	}
 }

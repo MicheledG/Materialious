@@ -465,7 +465,7 @@ await press(page, 'left', 'left', 'left');
 		await T(1200);
 		await shot(page, '42-watch-seek-bar');
 		await press(page, 'down');
-		await page.locator('.tv-pill').first().focus();
+		await page.locator('.tv-pill[aria-label="Sottotitoli"], .tv-pill[aria-label="Subtitles"]').first().focus();
 		await press(page, 'ok');
 		await page.waitForSelector('.tv-menu');
 		await shot(page, '43-watch-captions-menu');
@@ -507,8 +507,34 @@ await press(page, 'left', 'left', 'left');
 			if (video && video.duration) video.currentTime = Math.max(0, video.duration - 1.2);
 		});
 		await page.waitForSelector('.tv-ending', { timeout: 12000 }).catch(() => {});
+		let natural = !!(await page.$('.tv-ending'));
+		if (!natural) {
+			// The DASH fixture stalls half a second before its end (its audio runs 20 ms past its
+			// video, and MSE never reports the end), so no `ended` arrives from the media itself.
+			// What is under test is the TV's answer to it: raise the event the media would.
+			await page.evaluate(() => document.querySelector('video')?.dispatchEvent(new Event('ended')));
+			await page.waitForSelector('.tv-ending', { timeout: 4000 }).catch(() => {});
+		}
 		const shown = !!(await page.$('.tv-ending'));
 		check('the autoplay countdown appears at the end', shown);
+		if (!shown)
+			console.log(
+				'  ending state',
+				JSON.stringify(
+					await page.evaluate(() => {
+						const v = document.querySelector('video');
+						return {
+							duration: v?.duration,
+							time: v?.currentTime,
+							ended: v?.ended,
+							paused: v?.paused,
+							err: v?.error?.code,
+							upNext: document.querySelectorAll('.tv-upnext .tv-card').length,
+							controls: document.querySelector('.tv-controls')?.className
+						};
+					})
+				)
+			);
 		await shot(page, '46-watch-ending');
 		if (shown) {
 			await press(page, 'back');

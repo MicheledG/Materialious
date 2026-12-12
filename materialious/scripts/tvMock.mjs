@@ -95,7 +95,7 @@ export function channel(authorId) {
 export function playlist(index) {
 	return {
 		type: 'playlist',
-		title: ['Weekend watch list', 'Cooking', 'Music for work', 'Watch later'][index % 4],
+		title: ['Weekend watch list', 'Cooking', 'Music for work', 'Guarda più tardi', 'Video piaciuti'][index % 5],
 		playlistId: `PLmock${index}`,
 		playlistThumbnail: thumbUrl(`vid0000000${index}`),
 		author: 'Anna',
@@ -123,8 +123,8 @@ export function videoPage(id) {
 		lengthSeconds: 40,
 		description: '0:00 Intro\n0:12 Soffritto\n0:25 Rice',
 		descriptionHtml:
-			'<a href="#" data-onclick="jump_to_time" data-jump-time="0">0:00</a> Intro<br>' +
-			'<a href="#" data-onclick="jump_to_time" data-jump-time="12">0:12</a> Soffritto<br>' +
+			'<a href="#" data-onclick="jump_to_time" data-jump-time="0">0:00</a> Intro<br>\n' +
+			'<a href="#" data-onclick="jump_to_time" data-jump-time="12">0:12</a> Soffritto<br>\n' +
 			'<a href="#" data-onclick="jump_to_time" data-jump-time="25">0:25</a> Rice',
 		keywords: [],
 		likeCount: 52000,
@@ -202,6 +202,7 @@ export const COMMENTS = Array.from({ length: 8 }, (_, i) => ({
 			? 'Ho provato la ricetta ieri sera e il risultato era incredibile, tutta la famiglia ne ha voluto ancora. Grazie per i consigli sulla cottura, il tempo indicato era perfetto e il soffritto non si e bruciato.'
 			: `Ottimo video numero ${i + 1}, grazie!`,
 	contentHtml: '',
+	replies: i === 1 || i === 2 ? { replyCount: 3, continuation: `replies-${i}` } : undefined,
 	published: 1700000000,
 	publishedText: `${i + 1} settimane fa`,
 	likeCount: 12 * i,
@@ -279,7 +280,7 @@ export function answer(method, p, parsed, seen) {
 	if (api === 'auth/subscriptions')
 		return reply(CHANNELS.map(([authorId, author]) => ({ authorId, author })));
 	if (api.startsWith('auth/subscriptions/')) return reply({}, 204);
-	if (api === 'auth/playlists') return reply([0, 1, 2, 3].map(playlist));
+	if (api === 'auth/playlists') return reply([0, 1, 2, 3, 4].map(playlist));
 	if (api.startsWith('auth/playlists/') || api.startsWith('playlists/')) return reply(playlist(1));
 	if (api === 'auth/notifications') return reply([]);
 	if (api === 'search/suggestions')
@@ -306,8 +307,26 @@ export function answer(method, p, parsed, seen) {
 		);
 	const page = api.match(/^channels\/([^/]+)$/);
 	if (page) return reply(channel(page[1]));
-	if (/^comments\//.test(api))
-		return reply({ commentCount: COMMENTS.length, videoId: api.split('/')[1], comments: COMMENTS });
+	if (/^comments\//.test(api)) {
+		const videoId = api.split('/')[1];
+		if (parsed.searchParams.get('continuation'))
+			return reply({
+				commentCount: 3,
+				videoId,
+				comments: COMMENTS.slice(4, 7).map((c, i) => ({
+					...c,
+					replies: undefined,
+					author: `Risposta ${i + 1}`,
+					content: `Una risposta numero ${i + 1}`
+				}))
+			});
+		const newest = parsed.searchParams.get('sort_by') === 'new';
+		return reply({
+			commentCount: COMMENTS.length,
+			videoId,
+			comments: newest ? [...COMMENTS].reverse() : COMMENTS
+		});
+	}
 	const vid = api.match(/^videos\/(.+)$/);
 	if (vid) {
 		seen.videos.push(vid[1]);

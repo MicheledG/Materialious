@@ -1375,7 +1375,7 @@
 	transform: scale(1.08);
 }
 
-.tv-root .tv-buttons-end .tv-pill {
+.tv-root .tv-buttons-end .tv-pill:last-child {
 	margin-right: 0;
 }
 
@@ -1951,4 +1951,52 @@
 
 .tv-root .tv-controls-seeking .tv-controls-top {
 	visibility: hidden;
+}
+
+/* The Shorts shelf on Home: vertical clips in a taller row. */
+.tv-root .tv-row.tv-row-shorts {
+	height: 504px;
+}
+
+.tv-root .tv-row-shorts .tv-row-cell {
+	width: 220px;
+}
+
+.tv-root .tv-row-shorts .tv-card {
+	width: 220px;
+}
+
+.tv-root .tv-row-shorts .tv-thumb {
+	height: 330px;
+}
+
+/* Channel Home: shelves of the channel's videos, Shorts, streams and playlists. */
+.tv-root .tv-shelves {
+	padding-bottom: 80px;
+}
+
+.tv-root .tv-shelf-title {
+	height: 44px;
+	line-height: 44px;
+	font-size: 34px;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.tv-root .tv-row.tv-shelf {
+	margin: 0 0 16px 0;
+	height: 357px;
+}
+
+.tv-root .tv-row.tv-shelf-shorts {
+	height: 504px;
+}
+
+.tv-root .tv-shelf-shorts .tv-row-cell,
+.tv-root .tv-shelf-shorts .tv-card {
+	width: 220px;
+}
+
+.tv-root .tv-shelf-shorts .tv-thumb {
+	height: 330px;
 }

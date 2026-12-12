@@ -3,10 +3,11 @@
 	import { _ } from '#lib/i18n/index';
 	import { addPlaylistVideo, deleteWatchHistoryItem, getPersonalPlaylists } from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
-	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
+	import { invidiousAuthStore, rawMasterKeyStore, videoQueueStore } from '#lib/store';
 	import { openItem } from './open';
 	import { cardMenu, push, registerBack, removedHistory, showToast } from './nav';
 	import type { TvItem } from './items';
+	import { WATCH_LATER } from './lists';
 
 	let { item }: { item: TvItem } = $props();
 
@@ -37,6 +38,19 @@
 		focusFirst();
 	}
 
+	// One press to Watch later; an account without that list gets the list of lists.
+	async function saveLater() {
+		try {
+			const list = (await getPersonalPlaylists()).find((entry) =>
+				WATCH_LATER(entry.playlistId, entry.title)
+			);
+			if (list) return void (await saveTo(list));
+		} catch {
+			// The list of lists below says what is wrong.
+		}
+		void openSave();
+	}
+
 	async function saveTo(list: PlaylistPage) {
 		try {
 			await addPlaylistVideo(list.playlistId, item.id);
@@ -44,6 +58,17 @@
 		} catch {
 			showToast($_('tv.loadFailed'));
 		}
+		close();
+	}
+
+	// The queue is what Next plays before the recommendations (Watch.svelte, playNext).
+	function queue(first: boolean) {
+		const entry = { videoId: item.id, title: item.title, author: item.channel };
+		videoQueueStore.update((list) => {
+			const rest = list.filter((queued) => queued.videoId !== entry.videoId);
+			return first ? [entry, ...rest] : [...rest, entry];
+		});
+		showToast($_(first ? 'tv.queuedNext' : 'tv.queued'));
 		close();
 	}
 
@@ -82,7 +107,18 @@
 		>
 			<span>{isVideo ? $_('player.playNow') : $_('newUi.select')}</span>
 		</button>
+		{#if isVideo}
+			<button class="tv-menu-row" onclick={() => queue(true)}>
+				<span>{$_('tv.playNext')}</span>
+			</button>
+			<button class="tv-menu-row" onclick={() => queue(false)}>
+				<span>{$_('tv.addToQueue')}</span>
+			</button>
+		{/if}
 		{#if isVideo && signedIn}
+			<button class="tv-menu-row" onclick={() => void saveLater()}>
+				<span>{$_('tv.watchLater')}</span>
+			</button>
 			<button class="tv-menu-row" onclick={() => void openSave()}>
 				<span>{$_('tv.addToPlaylist')}</span>
 			</button>

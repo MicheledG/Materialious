@@ -109,6 +109,11 @@
 		<div class="tv-page-title">{$_('newUi.settings')}</div>
 		<div class="tv-vframe"><div class="tv-vbody tv-settings-body">
 
+		{#if !guest}
+			<button class="tv-setting" data-testid="tv-link-phone" onclick={() => (linking = true)}>
+				<span class="tv-setting-label">{$_('remote.linkPhone')}</span>
+			</button>
+		{/if}
 		<button class="tv-setting" onclick={() => overlay.set('profiles')}>
 			<span class="tv-setting-label">{$_('newUi.profiles')}</span>
 			<span class="tv-setting-value">{name}</span>
@@ -126,11 +131,6 @@
 			>
 				<span class="tv-setting-label">{$_('tv.pinLock')}</span>
 				<span class="tv-setting-value">{locked ? $_('player.controls.on') : $_('player.controls.off')}</span>
-			</button>
-		{/if}
-		{#if !guest}
-			<button class="tv-setting" data-testid="tv-link-phone" onclick={() => (linking = true)}>
-				<span class="tv-setting-label">{$_('remote.linkPhone')}</span>
 			</button>
 		{/if}
 		<button class="tv-setting" onclick={() => interfaceHideShorts.set(!$interfaceHideShorts)}>

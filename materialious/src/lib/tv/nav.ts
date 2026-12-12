@@ -5,7 +5,7 @@ export type Screen =
 	| { kind: 'home' }
 	| { kind: 'subs' }
 	| { kind: 'channels' }
-	| { kind: 'library'; tab?: 'history' | 'playlists' }
+	| { kind: 'library'; tab?: 'history' | 'watchLater' | 'liked' | 'playlists' }
 	| { kind: 'search'; query?: string }
 	| { kind: 'channel'; id: string; name?: string }
 	| { kind: 'playlists' }

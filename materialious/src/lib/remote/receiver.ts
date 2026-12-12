@@ -18,6 +18,8 @@ export interface ReceiverHost {
 	idle(command: Command): void;
 	/** A controller attached; its name is for a moment's notice on screen. */
 	controllerJoined?(name: string): void;
+	/** Who sent the command about to be executed (the server sets it from the session). */
+	commandFrom?(name: string): void;
 }
 
 export interface ReceiverStatus {
@@ -112,6 +114,8 @@ export class RemoteReceiver {
 			// The server already validated it; a receiver still never trusts the wire.
 			const parsed = commandSchema.safeParse(message.command);
 			if (!parsed.success) return;
+			const sender = (message as { from?: unknown }).from;
+			if (typeof sender === 'string' && this.host.commandFrom) this.host.commandFrom(sender);
 			if (this.adapter) this.adapter.exec(parsed.data);
 			else this.host.idle(parsed.data);
 			this.changed();

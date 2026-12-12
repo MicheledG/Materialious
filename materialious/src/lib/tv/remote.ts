@@ -12,6 +12,7 @@ import { openVideo, showToast } from './nav';
 // app run. Chromium 69: no optional chaining.
 
 let receiver: RemoteReceiver | undefined;
+let lastFrom = '';
 
 function deviceId(): string {
 	const storage = createGlobalStorage();
@@ -70,12 +71,16 @@ export function applyQueueCommand(command: Command): boolean {
 export function applyLoad(command: Extract<Command, { type: 'load' }>): void {
 	if (command.queue) videoQueueStore.set(command.queue.map(toQueued));
 	openVideo(command.videoId, command.playlistId || null, command.startTime);
-	showToast(command.videoId);
+	// Name the phone, not the video id: the title is not known until the player has loaded.
+	if (lastFrom) showToast(get(_)('tv.castFrom', { name: lastFrom }));
 }
 
 export function tvReceiver(): RemoteReceiver {
 	if (!receiver) {
 		receiver = new RemoteReceiver(deviceId(), deviceName(), {
+			commandFrom(name) {
+				lastFrom = name.slice(0, 40);
+			},
 			controllerJoined(name) {
 				showToast(get(_)('remote.connected', { name }));
 			},

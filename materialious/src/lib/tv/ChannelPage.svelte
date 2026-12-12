@@ -18,6 +18,7 @@
 	import { extractUniqueId } from '#lib/feed';
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
 	import Avatar from './Avatar.svelte';
+	import Card from './Card.svelte';
 	import Grid from './Grid.svelte';
 	import Status from './Status.svelte';
 	import Tabs from './Tabs.svelte';
@@ -28,13 +29,14 @@
 
 	let { id, name = '' }: { id: string; name?: string } = $props();
 
-	type TabId = 'videos' | 'shorts' | 'live' | 'playlists';
+	type TabId = 'home' | 'videos' | 'shorts' | 'live' | 'playlists';
+	type ShelfId = Exclude<TabId, 'home'>;
 	type TabState = {
 		items: TvItem[];
 		status: 'loading' | 'ready' | 'error' | 'empty';
 		more?: () => Promise<ChannelContentVideos>;
 	};
-	const TYPE: Record<TabId, ChannelContentTypes> = {
+	const TYPE: Record<ShelfId, ChannelContentTypes> = {
 		videos: 'videos',
 		shorts: 'shorts',
 		live: 'streams',
@@ -43,8 +45,8 @@
 
 	let info = $state<ChannelPage | undefined>();
 	let infoStatus = $state<'loading' | 'ready' | 'error'>('loading');
-	let tab = $state<TabId>('videos');
-	let tabs = $state<Record<TabId, TabState>>({
+	let tab = $state<TabId>('home');
+	let tabs = $state<Record<ShelfId, TabState>>({
 		videos: { items: [], status: 'loading' },
 		shorts: { items: [], status: 'loading' },
 		live: { items: [], status: 'loading' },
@@ -52,18 +54,28 @@
 	});
 	let subscribed = $state<boolean | undefined>();
 	let loadingMore = false;
-	const loaded: Partial<Record<TabId, boolean>> = {};
+	const loaded: Partial<Record<ShelfId, boolean>> = {};
 
 	const signedIn = $derived(!!$rawMasterKeyStore || !!$invidiousAuthStore);
 	const labels = $derived<{ id: TabId; label: string }[]>([
+		{ id: 'home', label: $_('tv.home') },
 		{ id: 'videos', label: $_('tv.videos') },
 		{ id: 'shorts', label: $_('tv.shorts') },
 		{ id: 'live', label: $_('tv.live') },
 		{ id: 'playlists', label: $_('newUi.playlists') }
 	]);
-	const current = $derived(tabs[tab]);
+	const current = $derived(tab === 'home' ? undefined : tabs[tab]);
+	const SHELVES: ShelfId[] = ['videos', 'shorts', 'live', 'playlists'];
+	const shelves = $derived(SHELVES.filter((id) => tabs[id].status === 'ready'));
+	const homeStatus = $derived<'loading' | 'ready' | 'empty'>(
+		shelves.length > 0
+			? 'ready'
+			: SHELVES.some((id) => tabs[id].status === 'loading')
+				? 'loading'
+				: 'empty'
+	);
 
-	function convert(list: ChannelContentVideos['videos'], which: TabId, known: TvItem[]): TvItem[] {
+	function convert(list: ChannelContentVideos['videos'], which: ShelfId, known: TvItem[]): TvItem[] {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 		const seen = new Set(known.map((item) => item.id));
 		const fresh: TvItem[] = [];
@@ -78,7 +90,7 @@
 		return fresh;
 	}
 
-	async function loadTab(which: TabId) {
+	async function loadTab(which: ShelfId) {
 		if (loaded[which]) return;
 		loaded[which] = true;
 		tabs[which] = { items: [], status: 'loading' };
@@ -109,7 +121,7 @@
 		try {
 			info = await getChannel(id);
 			infoStatus = 'ready';
-			void loadTab('videos');
+			for (const which of SHELVES) void loadTab(which);
 			if (signedIn) subscribed = await amSubscribed(id).catch(() => undefined);
 		} catch {
 			infoStatus = 'error';
@@ -117,6 +129,7 @@
 	}
 
 	async function loadMore() {
+		if (tab === 'home') return;
 		const which = tab;
 		const next = tabs[which].more;
 		if (!next || loadingMore) return;
@@ -137,7 +150,7 @@
 
 	function pick(which: string) {
 		tab = which as TabId;
-		void loadTab(tab);
+		if (tab !== 'home') void loadTab(tab);
 	}
 
 	async function toggle() {
@@ -172,7 +185,32 @@
 	</div>
 	{#if infoStatus === 'ready'}
 		<Tabs tabs={labels} active={tab} onpick={pick} />
-		{#if current.status === 'ready'}
+		{#if tab === 'home'}
+			{#if homeStatus === 'ready'}
+				<div class="tv-vframe">
+					<div class="tv-vbody tv-shelves">
+						{#each shelves as shelf (shelf)}
+							{@const list = tabs[shelf].items.slice(0, 10)}
+							<div class="tv-shelf-title">{labels.find((entry) => entry.id === shelf)?.label}</div>
+							<div class="tv-row tv-shelf" class:tv-shelf-shorts={shelf === 'shorts'} data-shelf={shelf}>
+								<div class="tv-row-track">
+									{#each list as item (item.id)}
+										<div class="tv-row-cell">
+											<Card
+												{item}
+												onselect={(entry) => openItem(entry, null, tabs[shelf].items)}
+											/>
+										</div>
+									{/each}
+								</div>
+							</div>
+						{/each}
+					</div>
+				</div>
+			{:else}
+				<Status state={homeStatus} empty={$_('tv.nothingYet')} />
+			{/if}
+		{:else if current && current.status === 'ready'}
 			{#key tab}
 				<Grid
 					items={current.items}
@@ -181,11 +219,12 @@
 					onmore={loadMore}
 				/>
 			{/key}
-		{:else}
+		{:else if current}
 			<Status
 				state={current.status}
 				empty={$_('tv.nothingYet')}
 				onretry={() => {
+					if (tab === 'home') return;
 					loaded[tab] = false;
 					void loadTab(tab);
 				}}

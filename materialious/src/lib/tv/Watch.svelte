@@ -40,6 +40,7 @@
 	import { clockText, compactCount, toItem, type TvItem } from './items';
 	import { previewAt, type Previews } from './previewLookup';
 	import { loadPreviews } from './storyboard';
+	import { WATCH_LATER } from './lists';
 	import { openVideo, pop, registerBack, registerKeys, shorts, showToast } from './nav';
 	import { applyLoad, applyQueueCommand, queueItems, tvReceiver } from './remote';
 	import { idleState, type Command, type RemoteState } from '#lib/remote/protocol';
@@ -81,6 +82,12 @@
 	let comments = $state<Comment[]>([]);
 	let commentsStatus = $state<'idle' | 'loading' | 'ready' | 'empty' | 'error'>('idle');
 	let moreComments: (() => Promise<{ comments: Comment[]; getContinuation?: unknown }>) | undefined;
+	let commentSort = $state<'top' | 'new'>('top');
+	// A comment whose replies are open, and where it stood in the list.
+	let replyTo = $state<Comment | null>(null);
+	let replyAt = 0;
+	let replyList = $state<Comment[]>([]);
+	let repliesStatus = $state<'loading' | 'ready' | 'empty' | 'error'>('loading');
 	let previews = $state<Previews | undefined>();
 	const signedIn = $derived(!!$rawMasterKeyStore || !!$invidiousAuthStore);
 	let paused = $state(false);
@@ -561,6 +568,17 @@
 		}
 	}
 
+	async function saveLater() {
+		try {
+			playlists = await getPersonalPlaylists();
+			const list = playlists.find((entry) => WATCH_LATER(entry.playlistId, entry.title));
+			if (list) return void (await saveTo(list));
+		} catch {
+			playlists = [];
+		}
+		openMenu('save');
+	}
+
 	async function saveTo(list: PlaylistPage) {
 		if (!data) return;
 		try {
@@ -576,7 +594,7 @@
 		if (commentsStatus === 'loading' || commentsStatus === 'ready') return;
 		commentsStatus = 'loading';
 		try {
-			const found = await getComments(videoId, { sort_by: 'top' });
+			const found = await getComments(videoId, { sort_by: commentSort });
 			comments = found.comments;
 			moreComments = found.getContinuation as typeof moreComments;
 			commentsStatus = comments.length ? 'ready' : 'empty';
@@ -584,6 +602,47 @@
 			commentsStatus = 'error';
 		}
 	}
+
+	function toggleSort() {
+		commentSort = commentSort === 'top' ? 'new' : 'top';
+		comments = [];
+		moreComments = undefined;
+		commentsStatus = 'idle';
+		void loadComments();
+	}
+
+	async function openReplies(comment: Comment, index: number) {
+		if (!comment.replies && !comment.getReplies) return;
+		replyTo = comment;
+		replyAt = index;
+		replyList = [];
+		repliesStatus = 'loading';
+		try {
+			const found = comment.getReplies
+				? await comment.getReplies()
+				: await getComments(videoId, {
+						continuation: comment.replies?.continuation ?? '',
+						sort_by: 'top'
+					});
+			if (replyTo !== comment) return;
+			replyList = found.comments;
+			repliesStatus = replyList.length ? 'ready' : 'empty';
+		} catch {
+			if (replyTo === comment) repliesStatus = 'error';
+		}
+	}
+
+	function closeReplies() {
+		replyTo = null;
+		void tick().then(() => {
+			const row = rootElement?.querySelectorAll<HTMLElement>('.tv-menu .tv-comment')[replyAt];
+			(row ?? rootElement?.querySelector<HTMLElement>('.tv-menu button'))?.focus({
+				preventScroll: true
+			});
+		});
+	}
+
+	const replyCount = (comment: Comment) => comment.replies?.replyCount ?? (comment.getReplies ? 1 : 0);
 
 	async function nextComments() {
 		const next = moreComments;
@@ -615,7 +674,10 @@
 
 	function openMenu(kind: MenuKind) {
 		if (kind === 'save' && !playlists) void loadPlaylists();
-		if (kind === 'comments') void loadComments();
+		if (kind === 'comments') {
+			replyTo = null;
+			void loadComments();
+		}
 		if (kind === 'quality' && shakaPlayer) {
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 			const best = new Map<number, shaka.extern.VideoTrack>();
@@ -633,26 +695,25 @@
 		menu = kind;
 		clearTimeout(hideTimer);
 		void tick().then(() => {
-			const selected = rootElement?.querySelector<HTMLElement>('.tv-menu .tv-selected');
-			(selected ?? rootElement?.querySelector<HTMLElement>('.tv-menu button'))?.focus({
-				preventScroll: true
-			});
+			focusMenu(true);
 		});
 	}
 
-	function focusMenu() {
+	function focusMenu(force = false) {
 		const inside = document.activeElement && rootElement?.querySelector('.tv-menu')?.contains(document.activeElement);
-		if (inside) return;
+		if (inside && !force) return;
 		const selected = rootElement?.querySelector<HTMLElement>('.tv-menu .tv-selected');
-		(selected ?? rootElement?.querySelector<HTMLElement>('.tv-menu button'))?.focus({
+		const first = rootElement?.querySelector<HTMLElement>('.tv-menu [data-tv-first]');
+		(selected ?? first ?? rootElement?.querySelector<HTMLElement>('.tv-menu button'))?.focus({
 			preventScroll: true
 		});
 	}
 
 	$effect(() => {
 		void commentsStatus;
+		void repliesStatus;
 		void playlists;
-		if (menu) void tick().then(focusMenu);
+		if (menu) void tick().then(() => focusMenu());
 	});
 
 	function closeMenu() {
@@ -782,6 +843,23 @@
 		// The controls are up: any key keeps them there a while longer.
 		armHide();
 		const active = document.activeElement as HTMLElement | null;
+		// The bar is showing but focus is not on it (a video that has just started): keys act as
+		// they do with the bar hidden, and Up, Down or OK take focus to the Play button.
+		if (!controlsHas(active) && !drawer) {
+			if (key === 'left' || key === 'right') {
+				seekBy(key === 'right' ? 1 : -1, event.repeat);
+				return true;
+			}
+			if (key === 'ok') {
+				if (!event.repeat) togglePlay();
+				playButton?.focus({ preventScroll: true });
+				return true;
+			}
+			if (key === 'up' || key === 'down') {
+				playButton?.focus({ preventScroll: true });
+				return true;
+			}
+		}
 		if (drawer) {
 			// One row of cards: Up is the way out, Down has nowhere to go.
 			if (key === 'up') {
@@ -808,6 +886,10 @@
 			cancelCountdown();
 			return true;
 		}
+		if (menu === 'comments' && replyTo) {
+			closeReplies();
+			return true;
+		}
 		if (menu) {
 			closeMenu();
 			return true;
@@ -826,7 +908,11 @@
 
 	let layer: HTMLElement | undefined = $state();
 	$effect(() => {
-		if (status === 'ready') void tick().then(() => rootElement?.focus({ preventScroll: true }));
+		// The bar may already be up (a video starts paused): its focus stays on Play.
+		if (status === 'ready')
+			void tick().then(() => {
+				if (!controls) rootElement?.focus({ preventScroll: true });
+			});
 	});
 
 	const timeLabel = (seconds: number) => clockText(Math.max(0, seconds)) || '0:00';
@@ -893,20 +979,10 @@
 
 				<div class="tv-buttons">
 					<div class="tv-buttons-side">
-						{#if hasCaptions}
-							<button
-								class="tv-pill"
-								class:tv-pill-on={captionsOn}
-								aria-label={$_('player.controls.subtitles')}
-								onclick={() => openMenu('captions')}
-							>
-								<Icon name="captions" size={40} />
-							</button>
-						{/if}
-						<button class="tv-pill" onclick={() => openMenu('speed')}>{speedLabel}</button>
 						{#if shakaPlayer && !live}
 							<button class="tv-pill" onclick={() => openMenu('quality')}>{qualityLabel || $_('player.controls.quality')}</button>
 						{/if}
+						<button class="tv-pill" onclick={() => openMenu('speed')}>{speedLabel}</button>
 						{#if chapters.length > 0}
 							<button
 								class="tv-pill"
@@ -946,17 +1022,27 @@
 						</button>
 					</div>
 					<div class="tv-buttons-side tv-buttons-end">
+						{#if hasCaptions}
+							<button
+								class="tv-pill"
+								class:tv-pill-on={captionsOn}
+								aria-label={$_('player.controls.subtitles')}
+								onclick={() => openMenu('captions')}
+							>
+								<Icon name="captions" size={40} />
+							</button>
+						{/if}
+						{#if !short}
+							<button class="tv-pill" aria-label={$_('tv.more')} onclick={() => openMenu('more')}>
+								<Icon name="more" size={40} />
+							</button>
+						{/if}
 						<button
 							class="tv-pill"
 							onclick={() => playerAutoplayNextByDefaultStore.set(!$playerAutoplayNextByDefaultStore)}
 						>
 							{$playerAutoplayNextByDefaultStore ? $_('tv.autoplayOn') : $_('tv.autoplayOff')}
 						</button>
-						{#if !short}
-							<button class="tv-pill" aria-label={$_('tv.more')} onclick={() => openMenu('more')}>
-								<Icon name="more" size={40} />
-							</button>
-						{/if}
 					</div>
 				</div>
 			</div>
@@ -1014,14 +1100,17 @@
 					{/each}
 				{:else if menu === 'more'}
 					<div class="tv-menu-title">{$_('tv.more')}</div>
+					{#if signedIn}
+						<button class="tv-menu-row" onclick={() => void saveLater()}>
+							<span>{$_('tv.watchLater')}</span>
+						</button>
+						<button class="tv-menu-row" onclick={() => openMenu('save')}>
+							<span>{$_('tv.addToPlaylist')}</span>
+						</button>
+					{/if}
 					{#if signedIn && subscribed !== undefined}
 						<button class="tv-menu-row" onclick={() => { void toggleSubscribe(); closeMenu(); }}>
 							<span>{subscribed ? $_('tv.subscribed') : $_('tv.subscribe')}</span>
-						</button>
-					{/if}
-					{#if signedIn}
-						<button class="tv-menu-row" onclick={() => openMenu('save')}>
-							<span>{$_('tv.addToPlaylist')}</span>
 						</button>
 					{/if}
 					<button class="tv-menu-row" onclick={() => openMenu('description')}>
@@ -1079,6 +1168,25 @@
 							<button class="tv-menu-row tv-desc-line" onclick={() => seekFromLine(line)}>{line}</button>
 						{/each}
 					</div></div>
+				{:else if menu === 'comments' && replyTo}
+					<div class="tv-menu-title">{$_('tv.repliesTitle')}</div>
+					<div class="tv-desc-stats">{replyTo.author}</div>
+					{#if repliesStatus === 'loading'}
+						<div class="tv-menu-note"><span class="tv-spinner"></span></div>
+					{:else if repliesStatus === 'error'}
+						<div class="tv-menu-note">{$_('player.unableToLoadComments')}</div>
+					{:else if repliesStatus === 'empty'}
+						<div class="tv-menu-note">{$_('tv.noReplies')}</div>
+					{:else}
+						<div class="tv-vframe tv-menu-frame tv-menu-frame-desc"><div class="tv-vbody">
+							{#each replyList as reply, index (index)}
+								<button class="tv-menu-row tv-comment" data-tv-first={index === 0 ? '' : undefined}>
+									<span class="tv-comment-head">{reply.author}{reply.publishedText ? ` · ${reply.publishedText}` : ''}</span>
+									<span class="tv-comment-text">{reply.content}</span>
+								</button>
+							{/each}
+						</div></div>
+					{/if}
 				{:else if menu === 'comments'}
 					<div class="tv-menu-title">{$_('tv.comments')}</div>
 					{#if commentsStatus === 'loading' || commentsStatus === 'idle'}
@@ -1089,9 +1197,17 @@
 						<div class="tv-menu-note">{$_('tv.noComments')}</div>
 					{:else}
 						<div class="tv-vframe tv-menu-frame"><div class="tv-vbody">
+							<button class="tv-menu-row tv-sort" onclick={toggleSort}>
+								<span>{commentSort === 'top' ? $_('tv.sortTop') : $_('tv.sortNew')}</span>
+							</button>
 							{#each comments as comment, index (index)}
-								<button class="tv-menu-row tv-comment" onfocus={() => index >= comments.length - 3 && void nextComments()}>
-									<span class="tv-comment-head">{comment.author}{comment.publishedText ? ` · ${comment.publishedText}` : ''}</span>
+								<button
+									class="tv-menu-row tv-comment"
+									data-tv-first={index === 0 ? '' : undefined}
+									onclick={() => void openReplies(comment, index)}
+									onfocus={() => index >= comments.length - 3 && void nextComments()}
+								>
+									<span class="tv-comment-head">{comment.author}{comment.publishedText ? ` · ${comment.publishedText}` : ''}{#if replyCount(comment) > 0} · {replyCount(comment) === 1 ? $_('tv.oneReply') : $_('tv.replies', { n: replyCount(comment) })}{/if}</span>
 									<span class="tv-comment-text">{comment.content}</span>
 								</button>
 							{/each}
