@@ -1,0 +1,51 @@
+{
+	"contents": {
+		"twoColumnWatchNextResults": {
+			"results": {
+				"results": {
+					"contents": [
+						{
+							"videoPrimaryInfoRenderer": {
+								"title": { "runs": [{ "text": "Dario Amodei: The ANTHROPIC CEO who wants to slow down the AI race" }] },
+								"viewCount": {
+									"videoViewCountRenderer": {
+										"viewCount": { "simpleText": "1,234 views" },
+										"shortViewCount": { "simpleText": "1.2K views" },
+										"originalViewCount": "1234"
+									}
+								},
+								"videoActions": { "menuRenderer": { "items": [] } },
+								"dateText": { "simpleText": "Dec 12, 2026" },
+								"relativeDateText": { "simpleText": "3 hours ago" }
+							}
+						},
+						{
+							"videoSecondaryInfoRenderer": {
+								"owner": {
+									"videoOwnerRenderer": {
+										"title": {
+											"runs": [
+												{
+													"text": "Will Media",
+													"navigationEndpoint": {
+														"browseEndpoint": { "browseId": "UCwillmedia0000000000000" }
+													}
+												}
+											]
+										},
+										"navigationEndpoint": {
+											"browseEndpoint": { "browseId": "UCwillmedia0000000000000" }
+										},
+										"subscriberCountText": { "simpleText": "1.2M subscribers" }
+									}
+								},
+								"description": { "runs": [{ "text": "An interview." }] }
+							}
+						}
+					]
+				}
+			},
+			"secondaryResults": { "secondaryResults": { "results": [] } }
+		}
+	}
+}

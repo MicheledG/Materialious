@@ -28,6 +28,7 @@ import { pageObjectUrl } from '#lib/player/proxiedFetch';
 import { askPlain, plainPlaybackFrom, reportPlain, type PlainAnswer } from '#lib/player/plain';
 import { originalAudioLanguage } from '#lib/player/plain/dash';
 import { isBotWall } from '#lib/youtube/botWall';
+import { watchMetaOf } from './watchMeta';
 import { evalPlayerScript } from './lowerScript';
 import { startupMark } from '#lib/startupTiming';
 
@@ -132,17 +133,24 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	}
 
 	const descString = video.secondary_info.description?.toString() || '';
+	// A walled /player leaves basic_info empty: the owner row and the primary info of /next fill in.
+	const microformat = (
+		rawPlayerResponse.data as
+			| { microformat?: { playerMicroformatRenderer?: { publishDate?: string; uploadDate?: string } } }
+			| undefined
+	)?.microformat?.playerMicroformatRenderer;
+	const meta = watchMetaOf(video, microformat?.publishDate ?? microformat?.uploadDate);
 
 	// The channel's avatar is in the page's own response: a request for the
 	// whole channel page is made only when it is not.
 	let authorThumbnails: Image[] = [];
-	if (video.basic_info.channel_id) {
+	if (meta.channelId) {
 		authorThumbnails = (video.secondary_info.owner?.author?.thumbnails ?? []) as Image[];
 		if (authorThumbnails.length === 0) {
-			const channel = await innertube.getChannel(video.basic_info.channel_id);
+			const channel = await innertube.getChannel(meta.channelId);
 			authorThumbnails = channel.metadata.avatar as Image[];
 		}
-		void associateAvatar(video.basic_info.channel_id, authorThumbnails);
+		void associateAvatar(meta.channelId, authorThumbnails);
 	}
 
 	startupMark(videoId, 'channel');
@@ -186,8 +194,8 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	return {
 		type: 'video',
 		title: video.primary_info?.title?.toString() || '',
-		viewCount: Number(video.basic_info.view_count || 0),
-		viewCountText: video.basic_info.view_count?.toString() || '0',
+		viewCount: meta.viewCount,
+		viewCountText: meta.viewCountText,
 		likeCount: video.basic_info.like_count || 0,
 		dislikeCount: 0,
 		allowRatings: false,
@@ -202,13 +210,13 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		recommendedVideos: recommendedVideos,
 		authorThumbnails: authorThumbnails,
 		captions: [],
-		authorId: video.basic_info.channel_id || '',
-		authorUrl: `/channel/${video.basic_info.channel_id}`,
+		authorId: meta.channelId,
+		authorUrl: `/channel/${meta.channelId}`,
 		authorVerified: false,
 		description: descString,
 		descriptionHtml: video.secondary_info.description?.toHTML() || descString,
-		published: 0,
-		publishedText: video.primary_info.published?.toString() || '',
+		published: meta.published,
+		publishedText: meta.publishedText,
 		premiereTimestamp: video.basic_info.is_upcoming
 			? Math.floor(video.basic_info.start_timestamp?.getTime() || 0 / 1000)
 			: undefined,
@@ -219,7 +227,7 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		isUpcoming: plainAnswer.source !== 'plain' && video?.playability_status?.status !== 'OK',
 		videoId: videoId,
 		videoThumbnails: (video.basic_info.thumbnail ?? []) as Thumbnail[],
-		author: video.basic_info.author || 'Unknown',
+		author: meta.author || 'Unknown',
 		lengthSeconds:
 			video.basic_info.duration ||
 			(plainAnswer.source === 'plain' ? (plainAnswer.lengthSeconds ?? 0) : 0),
