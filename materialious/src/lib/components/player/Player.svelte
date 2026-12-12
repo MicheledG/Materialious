@@ -2859,6 +2859,29 @@
 		padding: 10px;
 	}
 
+	/* The control row never wraps, so on a narrow player (a phone, or an iPad in landscape whose
+	   user agent says Macintosh and so also shows the volume slider) the last buttons ran past the
+	   edge: picture in picture, fit to window and full screen were out of reach. Square 44 px
+	   buttons with a small gap put all seven inside 360 px. */
+	#player-controls > nav {
+		min-width: 0;
+		gap: 0.25rem;
+	}
+
+	#player-controls > nav > nav {
+		min-width: 0;
+		gap: 0.25rem;
+	}
+
+	#player-controls > nav > nav > :global(button:not(.chip)) {
+		flex: 0 0 auto;
+		inline-size: 2.75rem;
+		min-inline-size: 2.75rem;
+		block-size: 2.75rem;
+		padding-inline: 0;
+		margin: 0;
+	}
+
 	#mobile-time {
 		margin-left: auto;
 		flex-shrink: 0;

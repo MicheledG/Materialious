@@ -111,7 +111,7 @@
 <div data-slot="watch" class="contents">
 	<div
 		class={[
-			'flex min-w-0 flex-col gap-4 px-4 pb-4 @4xl:px-0 @4xl:pb-0',
+			'order-1 flex min-w-0 flex-col gap-4 px-4 pb-4 @4xl:px-0 @4xl:pb-0',
 			split && '@4xl:col-start-1 @4xl:row-start-2'
 		]}
 	>
@@ -215,7 +215,16 @@
 			/>
 		{/if}
 
-		{#if comments}
+	</div>
+
+	<!-- Its own grid item: on a tablet in portrait Up next sits between the description and the comments, on a phone after them. -->
+	{#if comments}
+		<div
+			class={[
+				'order-2 flex min-w-0 flex-col px-4 pb-4 @2xl:order-3 @4xl:px-0 @4xl:pb-0',
+				split && '@4xl:col-start-1 @4xl:row-start-3'
+			]}
+		>
 			<CommentsSection
 				{comments}
 				videoId={video.videoId}
@@ -224,14 +233,14 @@
 				onLoadMore={onLoadMoreComments}
 				{onSeek}
 			/>
-		{/if}
-	</div>
+		</div>
+	{/if}
 
 	{#if !$playerIsInWindowFullscreen}
 		<div
 			class={[
-				'flex min-w-0 flex-col gap-3 px-4 pb-4 @4xl:px-0 @4xl:pb-0',
-				split && '@4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:self-start'
+				'order-3 flex min-w-0 flex-col gap-3 px-4 pb-4 @2xl:order-2 @2xl:grid @2xl:grid-cols-2 @2xl:*:not-[a]:col-span-full @4xl:flex @4xl:px-0 @4xl:pb-0',
+				split && '@4xl:col-start-2 @4xl:row-span-3 @4xl:row-start-1 @4xl:self-start'
 			]}
 		>
 			{#if showTranscript}

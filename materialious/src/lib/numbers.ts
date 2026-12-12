@@ -40,3 +40,13 @@ export function videoLength(lengthSeconds: number): string {
 		return `${minutes}:${seconds}`;
 	}
 }
+
+/**
+ * "1.2K views" from a count text. Invidious and YouTube.js already put the word in the text
+ * ("250K views"), so the suffix is added only when the text does not end in a word already.
+ */
+export function viewsLabel(text: string | number | undefined, suffix: string): string {
+	const value = `${text ?? ''}`.trim();
+	if (value === '') return '';
+	return /\p{L}{4,}\s*$/u.test(value) ? value : `${value} ${suffix}`;
+}

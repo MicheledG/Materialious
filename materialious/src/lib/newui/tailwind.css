@@ -176,3 +176,39 @@
 		background-color: var(--sc-background);
 	}
 }
+
+/* Touch: every control that takes a finger has a 44 px hit area (iOS and Material both ask for it).
+   Stock sizes stay for a mouse; this applies only where the primary pointer is coarse. In the
+   utilities layer so it lands after the `all: revert-layer` reset above. */
+@layer utilities {
+	@media (pointer: coarse) {
+		:is(
+			[data-slot='button'],
+			[data-slot='toggle'],
+			[data-slot='toggle-group-item'],
+			[data-slot='select-trigger'],
+			[data-slot='tabs-trigger'],
+			[data-slot='sidebar-trigger'],
+			input[data-slot='input']
+		) {
+			min-block-size: 2.75rem;
+			min-inline-size: 2.75rem;
+		}
+
+		:is(
+			[data-slot='dropdown-menu-item'],
+			[data-slot='dropdown-menu-checkbox-item'],
+			[data-slot='dropdown-menu-radio-item'],
+			[data-slot='dropdown-menu-sub-trigger'],
+			[data-slot='select-item'],
+			[data-slot='command-item']
+		) {
+			min-block-size: 2.75rem;
+		}
+
+		[data-slot='sidebar-menu-button'],
+		[data-sidebar='menu-button'] {
+			min-block-size: 2.75rem;
+		}
+	}
+}

@@ -3,7 +3,7 @@
 	import { resolveWatchHref } from '#lib/paths';
 	import { getBestLandscapeThumbnail, getBestThumbnail, imageHandleCors } from '#lib/images';
 	import { letterCase } from '#lib/letterCasing';
-	import { cleanNumber, videoLength } from '#lib/numbers';
+	import { cleanNumber, videoLength, viewsLabel } from '#lib/numbers';
 	import { onDestroy, onMount } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { get } from 'svelte/store';
@@ -551,15 +551,13 @@
 
 							{#if !('publishedText' in video) && 'viewCountText' in video && video.viewCountText}
 								<span>
-									{video.viewCountText ?? cleanNumber(video.viewCount ?? 0)}
-									{$_('views')}
+									{viewsLabel(video.viewCountText ?? cleanNumber(video.viewCount ?? 0), $_('views'))}
 								</span>
 							{/if}
 
 							{#if 'publishedText' in video && !('published' in video) && video.publishedText}
 								<span>
-									{video.viewCountText}
-									{$_('views')}
+									{viewsLabel(video.viewCountText, $_('views'))}
 									•
 									{video.publishedText}
 								</span>
@@ -680,6 +678,7 @@
 		display: block;
 		white-space: normal;
 		word-wrap: break-word;
+		overflow-wrap: anywhere;
 		line-height: 1.2;
 		font-size: 1em;
 		margin: 0;
@@ -688,6 +687,18 @@
 	.author-details {
 		flex: 1;
 		min-width: 0;
+	}
+
+	.author-details > nav,
+	.author-details > nav > div {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.thumbnail-details,
+	.align-end {
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.video-title {

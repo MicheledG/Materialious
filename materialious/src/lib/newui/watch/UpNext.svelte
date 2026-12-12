@@ -157,7 +157,10 @@
 			</div>
 		</div>
 	</Card.Root>
-	<div id="playlist" class="relative flex max-h-[70vh] flex-col gap-3 overflow-y-auto">
+	<div
+		id="playlist"
+		class="relative flex max-h-[70vh] flex-col gap-3 overflow-y-auto @2xl:grid @2xl:grid-cols-2 @4xl:flex"
+	>
 		{#each playlist.videos as playlistVideo, index (index)}
 			<SideCard
 				video={playlistVideo}

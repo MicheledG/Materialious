@@ -17,7 +17,7 @@
 		class={[
 			onWatch && 'flex flex-col gap-4 @4xl:gap-x-4 @4xl:p-4!',
 			split &&
-				'@4xl:grid @4xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] @4xl:grid-rows-[auto_1fr] @4xl:[&>[data-newui-player]]:col-start-1 @4xl:[&>[data-newui-player]]:row-start-1'
+				'@4xl:grid @4xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] @4xl:grid-rows-[auto_auto_1fr] @4xl:[&>[data-newui-player]]:col-start-1 @4xl:[&>[data-newui-player]]:row-start-1'
 		]}
 	>
 		{@render children()}

@@ -32,8 +32,11 @@
 </script>
 
 <a {href} class="block min-w-0 rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none" id={video.videoId}>
-	<Card.Root class={['flex-row gap-0 py-0', current && 'ring-primary ring-2']}>
-		<div class="relative aspect-video w-2/5 shrink-0">
+	<!-- Row card in the column beside the player and on a phone; a tile (thumbnail above the text) in the two-column grid of a tablet in portrait. -->
+	<Card.Root
+		class={['flex-row gap-0 py-0 @2xl:flex-col @4xl:flex-row', current && 'ring-primary ring-2']}
+	>
+		<div class="relative aspect-video w-2/5 shrink-0 @2xl:w-full @4xl:w-2/5">
 			{#await imageHandleCors(cover) then source}
 				{#if source}
 					<img src={source} alt="" loading="lazy" class="absolute inset-0 size-full object-cover" />

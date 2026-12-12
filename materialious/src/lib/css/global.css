@@ -372,3 +372,21 @@ menu.player-settings li.selected i {
 		padding-top: calc(var(--safe-area-inset-top) + 1rem) !important;
 	}
 }
+
+/* Touch: a 44 px hit area for the page's own controls (Beer CSS buttons are 40 px, small ones 32 px).
+   Only where the primary pointer is coarse; chips are labels, not controls. */
+@media (pointer: coarse) {
+	button:not(.chip),
+	summary,
+	label.switch {
+		min-block-size: 2.75rem;
+	}
+
+	button.circle:not(.chip) {
+		min-inline-size: 2.75rem;
+	}
+
+	label.switch {
+		align-items: center;
+	}
+}

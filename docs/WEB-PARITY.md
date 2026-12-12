@@ -156,6 +156,48 @@ After the stream is handed over, the rest is the player itself: 0.4 s to mount i
 
 Round 5 leaves: a Shorts shelf on the feed and a swipe Shorts player (1, needs a Shorts feed source), feed avatars, hover preview, and a visual check of the lock screen on a real phone (the Media Session cannot be photographed headless).
 
+## Round 6 (task-based usability test, phone, tablet, desktop)
+
+Method: `scripts/usabilityWalk.mjs` runs eleven tasks per interface (classic and new) on the mocks of `scripts/newuiShots.mjs`, no request leaves the machine. Every tap is a step; a step on a target under 44 px (touch) or one that needed a scroll is a confusion point. `scripts/tabletAudit.mjs` measures overflow, small targets, clipped boxes, the watch layout and the player control row. Viewports: phone 390x844, iPad Pro 11 portrait 834x1194 and landscape 1194x834 (plain and with the Macintosh UA of desktop-class mode), desktop 1280x800 and 1920x1080. Chromium for all, WebKit for the iPad envs (baseline only).
+
+Tasks: 1 subscriptions to play, 2 search, filter, channel, 3 chapter seek, 4 Italian captions, 5 speed, 6 add to playlist, 7 resume from history, 8 share link, 9 cast, 10 switch profile, 11 hide Shorts.
+
+### Steps per task (confusion points), before then after
+
+| Env | UI | Task 2 | Others |
+| --- | --- | --- | --- |
+| phone | classic | 7 (3) to 7 (1) | 3,4,6,8,10 each lose 1 point |
+| phone | new | 8 (3) to 8 | 3 to 11 each lose 1 to 2 points |
+| iPad portrait | classic | 6 (3) to 6 (1) | |
+| iPad portrait | new | failed (5 steps) to 6 (1) | |
+| iPad landscape | classic | 6 (3) to 6 (1) | |
+| iPad landscape | new | failed to 6 (1) | |
+| desktop 1280 | new | failed to 6 | |
+
+Task 2 failed on the new interface at every width above phone: after a search the dialog closed, focus went back to the search button and reopened the dialog. Fixed. Task 10 on the new interface at desktop and iPad portrait failed once in a parallel run and passed alone (2 steps); it is timing noise of the parallel runs, not a regression.
+
+### Findings, ranked by severity times frequency
+
+| # | Viewport | Finding | Status |
+| --- | --- | --- | --- |
+| 1 | all, new | Search dialog reopens after a search (task 2 failed) | fixed (`onCloseAutoFocus` prevented) |
+| 2 | iPad (Mac UA), classic | Player control row overflowed: buttons pushed past the right edge | fixed (fixed 2.75 rem buttons, `min-width: 0` rows) |
+| 3 | touch, both | 20 to 60 targets per page under 44 px | fixed for buttons and chips (`pointer: coarse` rules, both stylesheets); text links inside cards stay (the card is one big link) |
+| 4 | iPad portrait, both | Related list sat as one narrow column below the comments | fixed: classic 3 columns, new 2 columns, related before comments |
+| 5 | all, card | "views views" duplicated suffix | fixed (`viewsLabel`) |
+| 6 | iPad landscape, classic | Related card meta line clipped on the right | fixed (`min-width: 0` on the author block) |
+| 7 | iPad landscape, new | Related column beside the video, cards in tiles at `@2xl`, rows at `@4xl` | done |
+| 8 | desktop | 29 to 110 targets under 44 px (pointer is fine, size is not a touch issue) | left as is |
+
+### Remaining
+
+1. About 20 targets per touch page remain under 44 px, mostly text links inside cards (title, author) that duplicate the card link.
+2. Player settings panel lists many controls hidden while closed; the audit counts them as cut off (false positive, they are in a closed dialog).
+3. WebKit after-run not repeated; baseline WebKit showed the same control-row overflow, covered by the Chromium Mac-UA envs.
+4. A real iPad is the only proof of the layout fixes; the headless run models it with the Macintosh UA.
+
+Shots: `design/shots/web-parity-6/` (before and after, iPad portrait and landscape, both interfaces).
+
 ## Rotating a tablet
 
 `scripts/orientationCheck.mjs` loads the watch page in portrait, resizes the viewport to

@@ -510,7 +510,7 @@
 {:else if !data.video.playbackUnavailable}
 	<div class="grid no-padding">
 		<div
-			class={`s12 m12 l${$playerTheatreModeIsActive || $playerIsInWindowFullscreen ? '12' : '9'}`}
+			class={`watch-info s12 m12 l${$playerTheatreModeIsActive || $playerIsInWindowFullscreen ? '12' : '9'}`}
 		>
 			<div style="display: flex;justify-content: center;">
 				{#if data.video.premium}
@@ -711,7 +711,12 @@
 					</details>
 				</article>
 			{/if}
+		</div>
 
+		<!-- Its own grid item: on a tablet in portrait the related videos sit between the description and the comments, as on YouTube. -->
+		<div
+			class={`watch-comments s12 m12 l${$playerTheatreModeIsActive || $playerIsInWindowFullscreen ? '12' : '9'}`}
+		>
 			{#if comments && comments.comments.length === 0}
 				<article class="border">
 					<nav>
@@ -777,7 +782,7 @@
 			{/if}
 		</div>
 		{#if !$playerTheatreModeIsActive && !$playerIsInWindowFullscreen}
-			<div class="s12 m12 l3 recommended">
+			<div class="watch-related s12 m12 l3 recommended">
 				{#if showTranscript}
 					{#key data.video.videoId}
 						<Transcript
@@ -829,6 +834,54 @@
 
 	.recommended {
 		margin-top: calc(var(--video-player-height) * -1);
+	}
+
+	/* Related videos: a column beside the player from 993 px (the grid's large breakpoint); a grid
+	   of two columns between the description and the comments on a tablet in portrait (600 to 992
+	   px); after the comments on a phone. Placed explicitly at the large size so the column spans
+	   the info and the comments rows. */
+	@media (min-width: 993px) {
+		.watch-info {
+			grid-column: 1 / span 9;
+			grid-row: 1;
+		}
+
+		.watch-info:global(.l12),
+		.watch-comments:global(.l12) {
+			grid-column: 1 / -1;
+		}
+
+		.watch-comments {
+			grid-column: 1 / span 9;
+			grid-row: 2;
+		}
+
+		.watch-related {
+			grid-column: 10 / span 3;
+			grid-row: 1 / span 2;
+		}
+	}
+
+	@media (min-width: 600px) and (max-width: 992px) {
+		.watch-comments {
+			order: 2;
+		}
+
+		.watch-related {
+			order: 1;
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0.75rem;
+			align-content: start;
+		}
+
+		.watch-related > :global(*:not(article)) {
+			grid-column: 1 / -1;
+		}
+
+		.watch-related > :global(article) {
+			margin: 0;
+		}
 	}
 
 	/* Author and actions share a line when they fit; otherwise the actions
