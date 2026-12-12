@@ -13,6 +13,9 @@
 	import { _sortVideosByFavourites } from './+page';
 	import { newInterfaceActive } from '#lib/newui/state';
 	import { onMount } from 'svelte';
+	import ShortsShelf from '#lib/components/ShortsShelf.svelte';
+	import { shelvedShorts } from '#lib/shorts/store';
+	import { withoutShelved } from '#lib/shorts/shelf';
 	import { get } from 'svelte/store';
 
 	let currentPage = 1;
@@ -85,7 +88,12 @@
 	<div class="space"></div>
 
 	{#if !$feedLoadingStore}
-		<ItemsList items={videos ?? []} bind:multipleActions showActionButton={false} />
+		<ShortsShelf />
+		<ItemsList
+			items={withoutShelved(videos ?? [], $shelvedShorts)}
+			bind:multipleActions
+			showActionButton={false}
+		/>
 		<InfiniteLoading on:infinite={loadMore} />
 	{:else}
 		<PageLoading />

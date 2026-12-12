@@ -32,6 +32,8 @@
 		toolbar?: Snippet;
 		/** Buttons after the Select toggle. */
 		actions?: Snippet;
+		/** A shelf between the toolbar and the grid (Shorts on Home). */
+		shelf?: Snippet;
 	}
 
 	let {
@@ -41,7 +43,8 @@
 		layout = 'grid',
 		onRemove,
 		toolbar,
-		actions
+		actions,
+		shelf
 	}: Props = $props();
 	const list = $derived(layout === 'list');
 
@@ -145,6 +148,8 @@
 			{/if}
 		</div>
 	{/if}
+
+	{@render shelf?.()}
 
 	{#if visible.length === 0}
 		<p class="text-muted-foreground text-sm">{$_('noResult')}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Clock from '@lucide/svelte/icons/clock';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import { resolve } from '$app/paths';
 	import { addPlaylistVideo, ensurePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
@@ -8,6 +9,7 @@
 	import { _ } from '#lib/i18n/index';
 	import { playOnTv, remoteSession, sendRemoteCommand } from '#lib/remote/controller';
 	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
+	import { saveToWatchLater } from '#lib/watchLater';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 
@@ -36,6 +38,18 @@
 			addToast({ data: { text: $_('remote.queued', { name: receiver.name }), icon: 'cast' } });
 	}
 
+	async function later() {
+		try {
+			const list = await saveToWatchLater(videoId);
+			if (list)
+				addToast({
+					data: { text: $_('watchLater.saved', { name: list.title }), icon: 'done' }
+				});
+		} catch (error) {
+			addToast({ data: { text: error instanceof Error ? error.message : String(error) } });
+		}
+	}
+
 	async function save(playlistId: string) {
 		try {
 			await addPlaylistVideo(playlistId, videoId);
@@ -62,6 +76,10 @@
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" class="min-w-48">
 		{#if canManage}
+			<DropdownMenu.Item onSelect={later}>
+				<Clock />
+				{$_('watchLater.title')}
+			</DropdownMenu.Item>
 			<DropdownMenu.Sub>
 				<DropdownMenu.SubTrigger>{$_('newUi.addToPlaylist')}</DropdownMenu.SubTrigger>
 				<DropdownMenu.SubContent class="max-h-72 overflow-y-auto">

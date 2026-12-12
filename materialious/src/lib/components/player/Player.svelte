@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { getBestThumbnail } from '#lib/images';
 	import { videoLength } from '#lib/numbers';
+	import { resumeNoticeTime } from '#lib/player/resume';
 	import { generateChapterWebVTT, type ParsedDescription } from '#lib/description';
 	import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 	import Mousetrap from 'mousetrap';
@@ -149,6 +150,8 @@
 		segments?: Segment[];
 		// The TV interface runs the end of a video itself (its countdown and next video).
 		onEnded?: () => void;
+		// A Short: always starts from the beginning and plays in a loop.
+		short?: boolean;
 		// TV gets its own control overlay (TvControls) instead of the inline bar.
 	}
 
@@ -165,8 +168,13 @@
 		onShakaPlayer = undefined,
 		onYouTubeEmbedChange = undefined,
 		segments = $bindable([]),
-		onEnded = undefined
+		onEnded = undefined,
+		short = false
 	}: Props = $props();
+
+	$effect(() => {
+		if (playerElement) playerElement.loop = short;
+	});
 
 	// Keep a snapshot for the final save after the parent clears its player state.
 	let historyVideo = untrack(() => data.video);
@@ -1372,11 +1380,16 @@
 				(playerElement as HTMLVideoElement | undefined)?.requestVideoFrameCallback?.(() =>
 					startupMarkOnce(data.video.videoId, 'first-frame')
 				);
+				const resumed = resumeNoticeTime(startTime, resumeTime === undefined && resumedFromHistory);
 				await player.load(dashUrl, startTime);
 				startupMark(data.video.videoId, 'manifest-loaded');
 				if (!controller.signal.aborted) {
 					pendingStartTime = undefined;
 					loadedSource = dashUrl;
+					if (resumed !== undefined && !embed)
+						addToast({
+							data: { text: $_('player.resumedAt', { time: videoLength(resumed) }), icon: 'history' }
+						});
 				}
 
 				if (data.content.timestamps) {
@@ -2359,16 +2372,21 @@
 		}
 	});
 
+	// Whether the last start position came from the watch history (not a link's `t`).
+	let resumedFromHistory = false;
+
 	async function getPlaybackHistory(): Promise<number> {
+		resumedFromHistory = false;
 		const urlTime = timeFromUrl();
 		if (urlTime !== undefined) return urlTime;
-		if (!$playerSavePlaybackPositionStore) return 0;
+		if (short || !$playerSavePlaybackPositionStore) return 0;
 
 		let toSetTime = 0;
 
 		const watchHistory = await getVideoWatchHistory(data.video.videoId);
 		if (watchHistory && watchHistory.progress < playerMaxKnownTime - 10) {
 			toSetTime = watchHistory.progress;
+			resumedFromHistory = true;
 		}
 
 		return toSetTime;

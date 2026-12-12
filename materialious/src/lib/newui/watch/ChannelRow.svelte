@@ -60,7 +60,7 @@
 </script>
 
 <div class="flex min-w-0 flex-wrap items-center gap-3">
-	<a href={resolveChannelPath(channel.authorId)} class="flex min-w-0 items-center gap-3">
+	<a href={resolveChannelPath(channel.authorId)} class="pointer-coarse:min-h-11 flex min-w-0 items-center gap-3">
 		<ChannelAvatar label={channel.author} thumbnails={channel.authorThumbnails} size="lg" />
 		<div class="flex min-w-0 flex-col">
 			<span class="truncate text-sm font-medium">{channel.author}</span>

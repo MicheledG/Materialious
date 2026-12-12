@@ -43,15 +43,18 @@ const PAGES = {
 	feed: '/subscriptions',
 	search: '/search/risotto',
 	channel: '/channel/UC_anna',
-	watch: '/watch/vid00000000'
+	watch: '/watch/vid00000000',
+	shorts: '/shorts?v=vid00000100'
 };
 
 const MEASURE = `(function () {
 	var touch = matchMedia('(pointer: coarse)').matches;
+	// A control with pointer-events: none is not a target: the touch goes to what is under it
+	// (a card's author name, whose tap opens the card's own video).
 	var visible = function (e) {
 		var b = e.getBoundingClientRect();
 		var s = getComputedStyle(e);
-		return b.width > 0 && b.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0';
+		return b.width > 0 && b.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0' && s.pointerEvents !== 'none';
 	};
 	var label = function (e) {
 		return (e.getAttribute('aria-label') || e.title || e.textContent || e.getAttribute('placeholder') || e.getAttribute('href') || e.tagName)
@@ -59,12 +62,22 @@ const MEASURE = `(function () {
 	};
 	var inClosed = function (e) { return !!e.closest('dialog:not([open]):not(.active), [inert], .hide:not(.show), [hidden]'); };
 	var targets = [];
+	var detail = [];
 	var clipped = [];
 	document.querySelectorAll('a[href], button, input:not([type=hidden]), select, summary, [role=button], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=option], [role=combobox]').forEach(function (e) {
 		if (!visible(e) || inClosed(e)) return;
 		var b = e.getBoundingClientRect();
+		// A stretched link (an absolutely positioned ::after over its card) takes the card's whole box.
+		var after = getComputedStyle(e, '::after');
+		if (e.tagName === 'A' && after.position === 'absolute' && after.content !== 'none' && after.content !== 'normal' && e.offsetParent && e.offsetParent !== document.body) {
+			var card = e.offsetParent.getBoundingClientRect();
+			if (card.width >= b.width && card.height >= b.height) b = card;
+		}
 		if (b.bottom < 0 || b.top > document.documentElement.scrollHeight) return;
-		if (b.width < 44 - 0.5 || b.height < 44 - 0.5) targets.push(label(e) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height));
+		if (b.width < 44 - 0.5 || b.height < 44 - 0.5) {
+			targets.push(label(e) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height));
+			detail.push(e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '') + ' [' + label(e) + '] ' + Math.round(b.width) + 'x' + Math.round(b.height));
+		}
 		if (b.right > innerWidth + 1 && b.left < innerWidth) clipped.push(label(e) + ' right=' + Math.round(b.right));
 	});
 	var hoverOnly = [];
@@ -83,6 +96,7 @@ const MEASURE = `(function () {
 		scrollWidth: document.documentElement.scrollWidth,
 		overflowX: document.documentElement.scrollWidth > innerWidth + 1,
 		smallTargets: targets.length,
+		smallDetail: detail.slice(0, 40),
 		smallTargetKinds: Object.keys(dupe).slice(0, 12).map(function (k) { return k + ' x' + dupe[k]; }),
 		clipped: clipped.slice(0, 6),
 		hoverOnly: hoverOnly.slice(0, 6)

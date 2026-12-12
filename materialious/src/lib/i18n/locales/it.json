@@ -31,7 +31,8 @@
 			"quality": "Qualità",
 			"subtitles": "Sottotitoli",
 			"timeline": "Barra temporale"
-		}
+		},
+		"resumedAt": "Ripreso da {{time}}"
 	},
 	"newUi": {
 		"openChannel": "Apri il canale",
@@ -285,5 +286,16 @@
 		"unlink": "Scollega tutti",
 		"codeFailed": "Impossibile ottenere un codice",
 		"newCode": "Nuovo codice"
+	},
+	"watchLater": {
+		"title": "Guarda più tardi",
+		"saved": "Salvato in {{name}}"
+	},
+	"shorts": {
+		"title": "Shorts",
+		"close": "Chiudi",
+		"pause": "Pausa",
+		"play": "Riproduci",
+		"empty": "Nessuno Short nelle tue iscrizioni"
 	}
 }

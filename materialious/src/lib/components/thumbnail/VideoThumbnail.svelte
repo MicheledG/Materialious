@@ -29,6 +29,8 @@
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import { isAndroidTv, isMobile, truncate } from '#lib/utils';
 	import { isYTBackend } from '#lib/backend';
+	import { canSaveToWatchLater, saveToWatchLater } from '#lib/watchLater';
+	import { addToast } from '#lib/components/Toast.svelte';
 
 	interface Props {
 		video: ThumbnailVideo;
@@ -227,6 +229,16 @@
 		visibilityObserver.disconnect();
 	});
 
+	async function watchLater() {
+		thumbnailActionsVisible = false;
+		try {
+			const list = await saveToWatchLater(video.videoId);
+			if (list) addToast({ data: { text: $_('watchLater.saved', { name: list.title }), icon: 'done' } });
+		} catch (error) {
+			addToast({ data: { text: error instanceof Error ? error.message : String(error) } });
+		}
+	}
+
 	function onVideoSelected() {
 		if (queueAction === 'remove') removeVideoFromQueue(video.videoId);
 		playerState.set(undefined);
@@ -234,6 +246,7 @@
 </script>
 
 <div
+	class="card-root"
 	class:sideways-root={sideways}
 	class:forced-sideways={forceSideways}
 	class:use-flex-column={!sideways}
@@ -396,6 +409,14 @@
 					</menu>
 				</button>
 			</li>
+			{#if canSaveToWatchLater()}
+				<li>
+					<button class="transparent max" onclick={watchLater}>
+						<i>watch_later</i>
+						<span>{$_('watchLater.title')}</span>
+					</button>
+				</li>
+			{/if}
 			<li>
 				<PlaylistManager
 					mode="toggle"
@@ -801,6 +822,46 @@
 
 	:global(.item-select:focus-within) .tv-root .tv-play {
 		display: flex;
+	}
+
+	/*
+	 * A touch screen taps a card, not its words: the whole card opens the video through the
+	 * title link stretched over it, the avatar opens the channel, the menu button opens the
+	 * menu, and the author's name (a 20 px line) hands the tap to the card. The mark-watched
+	 * chip is in the menu as well.
+	 */
+	@media (pointer: coarse) {
+		.card-root {
+			position: relative;
+		}
+
+		.card-root a.video-title::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: 1;
+		}
+
+		.card-root .author-details a,
+		.card-root .thumbnail-image .chip {
+			pointer-events: none;
+		}
+
+		.card-root .thumbnail-image .chip {
+			display: none;
+		}
+
+		.card-root :global(nav.align-end > img),
+		.card-root :global(nav.align-end > button),
+		.card-root .author-details button,
+		.card-root .sideways-actions {
+			position: relative;
+			z-index: 2;
+		}
+
+		.card-root .sideways-actions {
+			position: absolute;
+		}
 	}
 
 	@media screen and (max-width: 1800px) {

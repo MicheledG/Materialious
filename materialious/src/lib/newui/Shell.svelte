@@ -245,9 +245,9 @@
 		{#if !chromeHidden && !(compact.current && onWatch)}
 			<div class="flex h-14 shrink-0 items-center gap-2 border-b px-3">
 				{#if compact.current}
-					<a href={resolvePath(homeHref)} aria-label="Materialious">
+					<Button variant="ghost" size="icon" href={resolvePath(homeHref)} aria-label="Materialious">
 						<MarkLogo size={28} />
-					</a>
+					</Button>
 				{:else}
 					<Sidebar.Trigger />
 					<Separator

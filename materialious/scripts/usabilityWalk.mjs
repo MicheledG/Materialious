@@ -28,6 +28,8 @@ const base = args.base ?? 'http://127.0.0.1:5297';
 const out = path.resolve(args.out ?? '/tmp/walk');
 const T = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const MIN_TARGET = 44;
+// A parallel run on a dev server answers slowly; a longer wait keeps a slow page from failing a task.
+const WAIT = Number(args.wait ?? 15000);
 
 const ENVS = {
 	phone: { w: 390, h: 844, touch: true, device: 'Pixel 7' },
@@ -60,7 +62,7 @@ class Walk {
 	}
 	async tap(locator, what, { scroll = false } = {}) {
 		const el = locator.first();
-		await el.waitFor({ state: 'visible', timeout: 5000 });
+		await el.waitFor({ state: 'visible', timeout: WAIT });
 		// Not fully inside the window or inside the scrolling row that clips it: the person has to
 		// scroll or swipe first, which is one more step and a place to get lost.
 		const hidden = scroll || (await el.evaluate(clippedFromView));
@@ -75,7 +77,7 @@ class Walk {
 			this.small.push(`${what} ${Math.round(box.width)}x${Math.round(box.height)}`);
 		this.steps++;
 		this.trail.push(what);
-		await el.click({ timeout: 5000 });
+		await el.click({ timeout: WAIT });
 		await this.pause(250);
 	}
 	// Real key presses into whatever the previous tap focused.
@@ -144,7 +146,7 @@ const TASKS = {
 		async run(w, ui) {
 			await goto(w.page, '/subscriptions');
 			await w.tap(watchLink(w.page), 'tap the first video');
-			await w.page.waitForURL(/\/watch\//, { timeout: 5000 });
+			await w.page.waitForURL(/\/watch\//, { timeout: WAIT });
 			await waitPage(w.page, 1200);
 			if (!(await w.page.locator('video').count())) throw new Error('no player');
 			if (w.engine === 'chromium' && !(await playing(w.page))) w.note('video did not start by itself');
@@ -163,7 +165,7 @@ const TASKS = {
 			await w.tap(opener, 'open search');
 			await w.type('risotto', 'type the query');
 			await w.key('Enter', 'submit');
-			await w.page.waitForURL(/\/search\//);
+			await w.page.waitForURL(/\/search\//, { timeout: WAIT });
 			await waitPage(w.page, 900);
 			if (await w.page.getByRole('dialog').filter({ has: w.page.getByPlaceholder(/search/i) }).count()) {
 				w.note('the search box reopens over the results and has to be dismissed');
@@ -176,8 +178,14 @@ const TASKS = {
 				await w.tap(w.page.locator('button:has-text("Upload date"):visible'), 'open Upload date');
 				await w.tap(w.page.getByRole('option', { name: /today|this week/i }), 'pick today');
 			}
-			await w.tap(w.page.locator('a[href*="/channel/"]:visible'), 'open a channel');
-			await w.page.waitForURL(/\/channel\//, { timeout: 5000 });
+			// Touch: the avatar opens the channel (the author's name hands its tap to the card).
+			await w.tap(
+				ui === 'classic' && w.env.touch
+					? w.page.locator('img[alt="Channel profile"]:visible, nav.align-end > button.circle:visible')
+					: w.page.locator('a[href*="/channel/"]:visible'),
+				'open a channel'
+			);
+			await w.page.waitForURL(/\/channel\//, { timeout: WAIT });
 		}
 	},
 	3: {
@@ -242,10 +250,10 @@ const TASKS = {
 			await w.seedHistory();
 			if (isUi(ui, 'classic')) await w.tap(w.page.locator('a:has-text("History"):visible').first(), 'open History');
 			else await openNav(w, /history/i);
-			await w.page.waitForURL(/\/history/);
+			await w.page.waitForURL(/\/history/, { timeout: WAIT });
 			await waitPage(w.page, 900);
 			await w.tap(watchLink(w.page), 'tap a history entry');
-			await w.page.waitForURL(/\/watch\//, { timeout: 5000 });
+			await w.page.waitForURL(/\/watch\//, { timeout: WAIT });
 		}
 	},
 	8: {

@@ -102,6 +102,18 @@ function video(index, extra = {}) {
 
 const videos = (count, offset = 0) => Array.from({ length: count }, (_, i) => video(i + offset));
 
+// Shorts as the subscription feed carries them: tagged `shortVideo`, a minute or less.
+const SHORT_TITLES = ['Perfect egg in 30 seconds', 'Tiny knife trick', 'Pan flip #shorts', 'Dough in a minute', 'Salt, the right way', 'Sunrise from the pass', 'One screw, three ways', 'Quick stretch'];
+const shorts = (count, offset = 100) =>
+	Array.from({ length: count }, (_, i) =>
+		video(i + offset, {
+			type: 'shortVideo',
+			title: SHORT_TITLES[i % SHORT_TITLES.length],
+			lengthSeconds: 18 + ((i * 7) % 40),
+			viewCountText: `${(0.4 + i * 12).toFixed(1)}K views`
+		})
+	);
+
 function channel(authorId) {
 	const found = CHANNELS.find(([id]) => id === authorId) ?? CHANNELS[0];
 	return {
@@ -194,6 +206,24 @@ function ensureMedia() {
 	);
 }
 
+// The same for a Short: portrait, 20 s, under /media/short/.
+function ensureShortMedia() {
+	const dir = path.join(MEDIA, 'short');
+	if (existsSync(path.join(dir, 'manifest.mpd'))) return;
+	mkdirSync(dir, { recursive: true });
+	execFileSync(
+		'ffmpeg',
+		[
+			...['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=24:duration=20'],
+			...['-f', 'lavfi', '-i', 'sine=frequency=440:duration=20', '-c:v', 'libvpx-vp9', '-b:v', '250k'],
+			...['-g', '48', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus', '-b:a', '48k'],
+			...['-f', 'dash', '-single_file', '1', '-dash_segment_type', 'webm', '-seg_duration', '4'],
+			...['-adaptation_sets', 'id=0,streams=v id=1,streams=a', 'manifest.mpd']
+		],
+		{ cwd: dir }
+	);
+}
+
 // Storyboard sheet: a 5 x 5 grid of 160 x 90 tiles, each numbered.
 const storyboardSheet = () =>
 	svg(
@@ -237,8 +267,8 @@ function videoPage(id) {
 		allowedRegions: [],
 		genre: 'Howto',
 		genreUrl: '',
-		dashUrl: `${MOCK}/media/manifest.mpd`,
-		lengthSeconds: 120,
+		dashUrl: `${MOCK}/media/${index >= 100 && index < 200 ? 'short/' : ''}manifest.mpd`,
+		lengthSeconds: index >= 100 && index < 200 ? 20 : 120,
 		adaptiveFormats: [],
 		formatStreams: [],
 		captions: [
@@ -453,8 +483,10 @@ async function mockApi(page, unmatched) {
 			});
 		}
 		if (p.startsWith('/media/')) {
-			ensureMedia();
-			const file = path.join(MEDIA, path.basename(p));
+			const short = p.startsWith('/media/short/');
+			if (short) ensureShortMedia();
+			else ensureMedia();
+			const file = path.join(short ? path.join(MEDIA, 'short') : MEDIA, path.basename(p));
 			if (!existsSync(file)) return route.fulfill({ status: 404 });
 			const headers = {
 				'access-control-allow-origin': '*',
@@ -469,7 +501,7 @@ async function mockApi(page, unmatched) {
 				const body = file.endsWith('.mpd')
 					? readFileSync(file, 'utf8').replace(
 							/<BaseURL>([^<]+)<\/BaseURL>/g,
-							`<BaseURL>${MOCK}/media/$1</BaseURL>`
+							`<BaseURL>${MOCK}/media/${short ? 'short/' : ''}$1</BaseURL>`
 						)
 					: readFileSync(file);
 				return route.fulfill({
@@ -514,7 +546,14 @@ async function mockApi(page, unmatched) {
 			const pageNo = Number(url.searchParams.get('page') ?? 1);
 			return json(route, {
 				notifications: pageNo === 1 ? videos(3) : [],
-				videos: pageNo === 1 ? videos(30, 3) : []
+				videos:
+					pageNo === 1
+						? [
+								...videos(30, 3).slice(0, 6),
+								...(process.env.MOCK_NO_SHORTS ? [] : shorts(8)),
+								...videos(30, 3).slice(6)
+							]
+						: []
 			});
 		}
 		if (api === 'auth/subscriptions')
@@ -527,6 +566,7 @@ async function mockApi(page, unmatched) {
 		if (api.startsWith('auth/playlists/') || api.startsWith('playlists/'))
 			return json(route, playlist(1));
 		if (api === 'auth/notifications') return json(route, []);
+		if (api.startsWith('auth/history')) return json(route, {}, 204);
 		if (api === 'search/suggestions')
 			return json(route, {
 				query: url.searchParams.get('q'),

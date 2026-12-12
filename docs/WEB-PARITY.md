@@ -198,6 +198,57 @@ Task 2 failed on the new interface at every width above phone: after a search th
 
 Shots: `design/shots/web-parity-6/` (before and after, iPad portrait and landscape, both interfaces).
 
+## Round 7 (WebKit, touch targets, Shorts, Watch later, resume)
+
+Method as round 6, on the mocks only (no live YouTube load). The walk now runs three processes at a time with a 15 s wait (`--wait`), because the one-at-a-time run on a dev server took hours and the first parallel run failed tasks on timeouts alone. Before = `origin/main` at 59bec57d, after = this branch, same scripts, the "before" mocks without Shorts (`MOCK_NO_SHORTS=1`).
+
+### Scores
+
+| | Before | After |
+| --- | --- | --- |
+| Walk, tasks passed (Chromium phone, iPad P and L, desktop 1280 and 1920, both interfaces) | 110 of 110 | 110 of 110 |
+| Walk, WebKit iPad Pro 11 (P and L, both interfaces; player tasks n/a) | 32 of 32 | 32 of 32 |
+| Confusion points, phone classic / new | 11 / 14 | 11 / 11 |
+| Confusion points, iPad portrait classic / new | 9 / 13 | 8 / 6 |
+| Confusion points, iPad landscape classic / new | 8 / 12 | 8 / 5 |
+| Confusion points, WebKit iPad classic / new | 6 / 10 | 5 / 3 |
+| Targets under 44 px, feed + search + channel + watch, summed over every touch env and both engines | 1205 | 0 |
+| Same, desktop 1920 (pointer; not a touch problem) | classic 91 / 109 / 61 / 33, new 39 / 29 / 46 / 23 | classic 43 / 109 / 61 / 33, new 33 / 29 / 46 / 23 |
+
+WebKit showed no WebKit-only layout or overflow problem: its small-target counts differed from Chromium's by one or two (the same text link), and the Chromium fixes carried over. The headless WebKit build has no media pipeline, so the player tasks (3 to 5) and the resume toast are Chromium only.
+
+### What was wrong with touch targets, and what changed
+
+- Buttons rendered as a trigger (tooltip, menu, popover) carry the trigger's `data-slot`, not `button`, so the round 6 rule missed every icon button in the header, the watch actions and each card menu (36 and 32 px). The rule now also matches `[data-slot$='-trigger']`.
+- The new interface's icon rail was 32 px of button in a 48 px rail: on a coarse pointer the rail is 60 px wide and its buttons 44 px. The phone top bar logo is a `Button`.
+- Classic cards: one tap area per card, as YouTube has. The title link is stretched over the card (`::after`), the avatar opens the channel, the menu button opens the menu, the author's name (a 17 px line) hands its tap to the card, and the mark-watched chip (also in the menu) is hidden. Only on a coarse pointer; a mouse keeps its links.
+- Links that stay links get a 44 px box: `a.button`, `a.chip`, `button.chip`, the channel row and a comment's author name on the watch page, the author in the Shorts player.
+- `tabletAudit.mjs` skips a control with `pointer-events: none` (not a target) and measures a stretched link as the card it covers, and lists each small target (`smallDetail`).
+- The "more_vert clipped at right=1231" lines in the classic iPad landscape audit are the notifications drawer sitting off screen, not a card. A false positive, as the player settings panel is.
+
+### Shorts
+
+- Source as the native app: the Shorts of the subscription feed (`isShortItem`, `lib/shorts/shelf.ts`). Invidious has no Shorts recommendation, so with few subscriptions the shelf is short.
+- Shelf on Home in both interfaces (`/subscriptions`, and `/` for an Invidious account, which loads the feed once if it is not there), under the chips, hidden when Hide Shorts is on, on the Android TV classic page (it has its own) and under any chip but All. A clip in the shelf is not repeated in the grid.
+- `/shorts?v=<id>` is a full-screen layer under the body: scroll-snap vertical pager, one `Player` (new `short` prop: from the start, looping), neighbours show their picture, a tap pauses and resumes, the vertical swipe stays the pager's (`touch-action: pan-y`). Close button and Escape. The shared player's controls are hidden in it. `/shorts/<id>` (links from youtube.com) still opens the normal watch page.
+- Checked with real touch input: swipe moves to the next clip, one video element, tap pauses and resumes (`scripts/web7Shots.mjs`). Not done: comments, progress line, loading more pages of the feed while swiping.
+
+### Watch later, resume toast
+
+- "Watch later" is the first item of the card menu in both interfaces: one tap saves to the private playlist of that name (found by id `WL` or by title in English or Italian), made on first use on the Materialious account, else the Invidious one (`lib/watchLater.ts`). A toast names the list. Verified against the mock: one POST to the list titled Watch later.
+- "Resumed at mm:ss" toast when the player starts from the watch history and the position is at least 5 s; not for a link's `t`, a recovery reload or a Short.
+
+### Shots and scripts
+
+`design/shots/web-parity-7/`: `before/` and `after/` (desktop 1920 both interfaces, iPad Chromium and WebKit), `features/` (shelf, pager, menu, toast, resume). `scripts/web7Shots.mjs` runs the round's checks; `usabilityWalk.mjs --wait`, `tabletAudit.mjs` (shorts page, details).
+
+### Remaining
+
+1. A real iPad is still the only proof of the viewport behaviour (`viewportSync.ts` and `/diag` untouched; the Chrome width bug is under diagnosis).
+2. Shorts: comments, progress, paging the feed, and a portrait test on a real device (the mock clip is a generated pattern).
+3. Desktop (pointer) small targets are unchanged by design.
+4. Classic `/` (popular) is still the old list in the new interface.
+
 ## Rotating a tablet
 
 `scripts/orientationCheck.mjs` loads the watch page in portrait, resizes the viewport to

@@ -1,0 +1,414 @@
+<script lang="ts">
+	import { onDestroy, onMount, tick } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { addToast } from '#lib/components/Toast.svelte';
+	import Player from '#lib/components/player/Player.svelte';
+	import Share from '#lib/components/Share.svelte';
+	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
+	import { _ } from '#lib/i18n/index';
+	import { newInterfaceActive } from '#lib/newui/state';
+	import { playerState } from '#lib/store';
+	import { startIndex } from '#lib/shorts/shelf';
+	import { ensureSubscriptionFeed, shelvedShorts } from '#lib/shorts/store';
+	import type { ThumbnailVideo } from '#lib/thumbnail';
+	import { getWatchDetails } from '#lib/watch';
+	import { canSaveToWatchLater, saveToWatchLater } from '#lib/watchLater';
+
+	let { start = null }: { start?: string | null } = $props();
+
+	type Clip = { videoId: string; title: string; author: string; authorId?: string; cover: string };
+
+	const clips = $derived.by<Clip[]>(() => {
+		const list = $shelvedShorts.map((entry) => {
+			const video = entry as ThumbnailVideo;
+			return {
+				videoId: video.videoId,
+				title: video.title,
+				author: video.author,
+				authorId: 'authorId' in video ? video.authorId : undefined,
+				cover:
+					'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails)
+			};
+		});
+		// A link to one Short plays it even when the feed has not got it (or has not loaded yet).
+		if (start && !list.some((clip) => clip.videoId === start))
+			list.unshift({ videoId: start, title: '', author: '', authorId: undefined, cover: '' });
+		return list;
+	});
+
+	let scroller: HTMLElement | undefined = $state();
+	let active = $state(-1);
+	let started = false;
+	let details = $state<Record<string, Awaited<ReturnType<typeof getWatchDetails>> | 'failed'>>({});
+	let playerElement = $state<HTMLMediaElement | undefined>();
+	let paused = $state(false);
+
+	// The fixed layer must not sit inside a container the page lays out (container queries
+	// contain fixed children), so it lives directly under the body.
+	function toBody(node: HTMLElement) {
+		document.body.append(node);
+		return { destroy: () => node.remove() };
+	}
+
+	const current = $derived(clips[active]);
+	const data = $derived(current ? details[current.videoId] : undefined);
+
+	async function load(id: string) {
+		if (details[id]) return;
+		try {
+			const found = await getWatchDetails(id, { searchParams: new URLSearchParams() }, { comments: false });
+			details[id] = found;
+		} catch {
+			details[id] = 'failed';
+		}
+	}
+
+	$effect(() => {
+		const clip = clips[active];
+		if (clip) void load(clip.videoId);
+	});
+
+	// First layout: land on the clip asked for, then follow the scrolling.
+	$effect(() => {
+		if (started || !scroller || clips.length === 0) return;
+		started = true;
+		const at = startIndex(
+			clips.map((clip) => clip.videoId),
+			start
+		);
+		active = at;
+		void tick().then(() => scroller?.children[at]?.scrollIntoView({ block: 'start' }));
+	});
+
+	$effect(() => {
+		const root = scroller;
+		if (!root) return;
+		void clips.length;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries)
+					if (entry.isIntersecting && entry.intersectionRatio >= 0.6)
+						active = Number((entry.target as HTMLElement).dataset.index);
+			},
+			{ root, threshold: [0.6] }
+		);
+		for (const child of root.children) observer.observe(child);
+		return () => observer.disconnect();
+	});
+
+	$effect(() => {
+		const element = playerElement;
+		if (!element) {
+			paused = false;
+			return;
+		}
+		const sync = () => (paused = element.paused);
+		element.addEventListener('play', sync);
+		element.addEventListener('pause', sync);
+		sync();
+		return () => {
+			element.removeEventListener('play', sync);
+			element.removeEventListener('pause', sync);
+		};
+	});
+
+	function toggle() {
+		if (!playerElement) return;
+		if (playerElement.paused) void playerElement.play().catch(() => undefined);
+		else playerElement.pause();
+	}
+
+	function close() {
+		if (history.length > 1) history.back();
+		else void goto(resolve('/(app)'));
+	}
+
+	async function later() {
+		if (!current) return;
+		try {
+			const list = await saveToWatchLater(current.videoId);
+			if (list)
+				addToast({ data: { text: $_('watchLater.saved', { name: list.title }), icon: 'done' } });
+		} catch (error) {
+			addToast({ data: { text: error instanceof Error ? error.message : String(error) } });
+		}
+	}
+
+	// The new interface's menu, loaded only with it (docs/NEW-UI.md, "Isolation").
+	let VideoMenu = $state<typeof import('#lib/newui/VideoMenu.svelte').default | null>(null);
+	$effect(() => {
+		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !VideoMenu)
+			void import('#lib/newui/VideoMenu.svelte').then((module) => (VideoMenu = module.default));
+	});
+
+	const near = (index: number) => Math.abs(index - active) <= 1;
+
+	onMount(() => {
+		// A video on the watch page or in the miniplayer stops: one video plays.
+		playerState.set(undefined);
+		void ensureSubscriptionFeed();
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') close();
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	});
+
+	onDestroy(() => {
+		playerElement?.pause();
+	});
+</script>
+
+<div class="shorts" class:new-ui={$newInterfaceActive} use:toBody data-testid="shorts-pager">
+	<button
+		type="button"
+		class="close"
+		aria-label={$_('shorts.close')}
+		onclick={close}
+	>
+		<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"
+			><path d="m6 6 12 12M18 6 6 18" /></svg
+		>
+	</button>
+	{#if clips.length === 0}
+		<p class="empty">{$_('shorts.empty')}</p>
+	{/if}
+	<div class="scroller" bind:this={scroller}>
+		{#each clips as clip, index (clip.videoId)}
+			<section class="slide" data-index={index} aria-label={clip.title}>
+				<div class="stage">
+					{#if index === active && data && data !== 'failed'}
+						{#key clip.videoId}
+							<div class="player">
+								<Player short isEmbed bind:playerElement {data} />
+							</div>
+						{/key}
+						<button
+							type="button"
+							class="tap"
+							aria-label={paused ? $_('shorts.play') : $_('shorts.pause')}
+							aria-pressed={paused}
+							onclick={toggle}
+						></button>
+						{#if paused}
+							<svg class="paused" viewBox="0 0 24 24" width="64" height="64" fill="currentColor" aria-hidden="true"
+								><path d="M8 5v14l11-7z" /></svg
+							>
+						{/if}
+					{:else if near(index) && clip.cover}
+						{#await imageHandleCors(clip.cover) then source}
+							{#if source}<img class="poster" src={source} alt="" />{/if}
+						{/await}
+					{/if}
+				</div>
+				{#if clip.title || clip.author}
+					<div class="meta">
+						<div class="text">
+							{#if clip.author}
+								{#if clip.authorId}
+									<a href={resolve('/(app)/channel/[slug]', { slug: clip.authorId })}>{clip.author}</a>
+								{:else}
+									<span>{clip.author}</span>
+								{/if}
+							{/if}
+							<p>{clip.title}</p>
+						</div>
+						{#if index === active}
+							<div class="actions">
+								{#if $newInterfaceActive}
+									{#if VideoMenu}
+										<VideoMenu
+											videoId={clip.videoId}
+											authorId={clip.authorId}
+											title={clip.title}
+											class="text-white"
+										/>
+									{/if}
+								{:else}
+									<Share
+										shares={[
+											{ type: 'materialious', path: resolve('/(app)/watch/[slug]', { slug: clip.videoId }) },
+											{ type: 'youtube', path: `/watch?v=${clip.videoId}` }
+										]}
+										classes="circle transparent"
+										iconOnly={true}
+									/>
+									{#if canSaveToWatchLater()}
+										<button class="circle transparent" aria-label={$_('watchLater.title')} onclick={later}>
+											<i>watch_later</i>
+										</button>
+									{/if}
+								{/if}
+							</div>
+						{/if}
+					</div>
+				{/if}
+			</section>
+		{/each}
+	</div>
+</div>
+
+<style>
+	.shorts {
+		position: fixed;
+		inset: 0;
+		z-index: 999;
+		background: #000;
+		color: #fff;
+	}
+
+	.shorts.new-ui {
+		z-index: 40;
+	}
+
+	.scroller {
+		height: 100%;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scroll-snap-type: y mandatory;
+		scrollbar-width: none;
+	}
+
+	.slide {
+		position: relative;
+		display: flex;
+		justify-content: center;
+		height: 100%;
+		scroll-snap-align: start;
+		scroll-snap-stop: always;
+	}
+
+	.stage {
+		position: relative;
+		width: 100%;
+		max-width: calc(100dvh * 9 / 16);
+		height: 100%;
+		overflow: hidden;
+	}
+
+	.player,
+	.poster {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+
+	.poster {
+		object-fit: cover;
+	}
+
+	.player :global(#player-container) {
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		aspect-ratio: auto;
+		border-radius: 0;
+	}
+
+	.player :global(#player-controls),
+	.player :global(#player-top-controls),
+	.player :global(#mobile-time) {
+		display: none !important;
+	}
+
+	/* A tap pauses and resumes; the vertical swipe still belongs to the pager. */
+	.tap {
+		position: absolute;
+		inset: 0;
+		z-index: 30;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		touch-action: pan-y;
+	}
+
+	.paused {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		z-index: 31;
+		translate: -50% -50%;
+		padding: 1rem;
+		border-radius: 50%;
+		background: rgb(0 0 0 / 0.5);
+		pointer-events: none;
+	}
+
+	.meta {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 32;
+		display: flex;
+		align-items: flex-end;
+		gap: 0.5rem;
+		max-width: calc(100dvh * 9 / 16);
+		margin-inline: auto;
+		padding: 2.5rem 0.75rem 1rem;
+		background: linear-gradient(transparent, rgb(0 0 0 / 0.65));
+		pointer-events: none;
+	}
+
+	.text {
+		display: flex;
+		align-items: flex-start;
+		text-align: start;
+		flex: 1;
+		flex-direction: column;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+
+	.text a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: 2.75rem;
+		pointer-events: auto;
+		color: inherit;
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.text p {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		margin: 0;
+		font-size: 0.875rem;
+	}
+
+	.actions {
+		display: flex;
+		pointer-events: auto;
+	}
+
+	.close {
+		position: absolute;
+		top: 0.5rem;
+		left: 0.5rem;
+		z-index: 40;
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: rgb(0 0 0 / 0.45);
+		color: #fff;
+	}
+
+	.empty {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		margin: 0;
+	}
+</style>

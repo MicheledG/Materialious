@@ -315,7 +315,8 @@
 			"cast": "Cast",
 			"pip": "Picture in picture",
 			"fitScreen": "Fit to window"
-		}
+		},
+		"resumedAt": "Resumed at {{time}}"
 	},
 	"quickConnect": {
 		"title": "Quick connect",
@@ -812,5 +813,16 @@
 		"repliesTitle": "Replies",
 		"castFrom": "Playing from {{name}}",
 		"noReplies": "No replies"
+	},
+	"watchLater": {
+		"title": "Watch later",
+		"saved": "Saved to {{name}}"
+	},
+	"shorts": {
+		"title": "Shorts",
+		"close": "Close",
+		"pause": "Pause",
+		"play": "Play",
+		"empty": "No Shorts in your subscriptions"
 	}
 }

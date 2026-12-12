@@ -189,6 +189,9 @@
 			[data-slot='select-trigger'],
 			[data-slot='tabs-trigger'],
 			[data-slot='sidebar-trigger'],
+			/* A Button rendered as a trigger (tooltip, menu, dialog, popover) carries the trigger's
+			   data-slot, not "button". */
+			[data-slot$='-trigger'],
 			input[data-slot='input']
 		) {
 			min-block-size: 2.75rem;
@@ -209,6 +212,12 @@
 		[data-slot='sidebar-menu-button'],
 		[data-sidebar='menu-button'] {
 			min-block-size: 2.75rem;
+			min-inline-size: 2.75rem;
+		}
+
+		/* The icon rail is 3 rem wide with 0.5 rem either side: 2 rem of button. A touch needs 2.75. */
+		[data-slot='sidebar-wrapper'] {
+			--sidebar-width-icon: 3.75rem !important;
 		}
 	}
 }

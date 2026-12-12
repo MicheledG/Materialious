@@ -10,6 +10,9 @@
 	import * as ToggleGroup from '#lib/newui/ui/toggle-group/index.js';
 	import ChannelAvatar from './ChannelAvatar.svelte';
 	import ItemGrid from './ItemGrid.svelte';
+	import ShortsShelf from './ShortsShelf.svelte';
+	import { shelvedShorts } from '#lib/shorts/store';
+	import { withoutShelved } from '#lib/shorts/shelf';
 	import { subscribedChannels } from './channels';
 	import { channelsWithNewVideos, feedChips, filterFeed, type FeedChip } from './feedFilter';
 
@@ -26,7 +29,9 @@
 	const fresh = $derived(channelsWithNewVideos(videos as never[], now));
 	const shown = $derived.by(() => {
 		const seen = new SvelteSet<string>();
-		return (filterFeed(videos as never[], chip, now) as FeedItems).filter((item) => {
+		const feed = filterFeed(videos as never[], chip, now) as FeedItems;
+		// A clip in the shelf is not shown again in the grid.
+		return (chip === 'all' ? withoutShelved(feed, $shelvedShorts) : feed).filter((item) => {
 			const id = extractUniqueId(item);
 			if (isItemFiltered(item) || seen.has(id)) return false;
 			seen.add(id);
@@ -57,6 +62,9 @@
 	{/if}
 
 	<ItemGrid items={shown}>
+		{#snippet shelf()}
+			{#if chip === 'all'}<ShortsShelf />{/if}
+		{/snippet}
 		{#snippet toolbar()}
 			<ToggleGroup.Root
 				type="single"

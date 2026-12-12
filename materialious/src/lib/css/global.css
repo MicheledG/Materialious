@@ -377,9 +377,21 @@ menu.player-settings li.selected i {
    Only where the primary pointer is coarse; chips are labels, not controls. */
 @media (pointer: coarse) {
 	button:not(.chip),
+	a.button,
 	summary,
 	label.switch {
 		min-block-size: 2.75rem;
+	}
+
+	/* A chip that is a link (a keyword under a video) or a button (a filter) is a control. */
+	a.chip,
+	button.chip {
+		min-block-size: 2.75rem;
+		min-inline-size: 2.75rem;
+	}
+
+	button:not(.chip):not(.circle) {
+		min-inline-size: 2.75rem;
 	}
 
 	button.circle:not(.chip) {
