@@ -67,7 +67,8 @@
 		digitSeekTime,
 		frameDuration,
 		stepPlaybackSpeed,
-		toggleMuteVolume
+		toggleMuteVolume,
+		mediaPositionState
 	} from '#lib/player/shortcuts';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
@@ -2033,15 +2034,35 @@
 				playerElement.currentTime = 0;
 			});
 
+			// The lock screen scrubber and play state, as in the YouTube app.
+			const syncMediaSession = () => {
+				if (!playerElement) return;
+				navigator.mediaSession.playbackState = playerElement.paused ? 'paused' : 'playing';
+				const state = mediaPositionState(
+					playerElement.duration,
+					playerElement.currentTime,
+					playerElement.playbackRate
+				);
+				if (state) {
+					try {
+						navigator.mediaSession.setPositionState(state);
+					} catch {
+						// a browser that does not take the state keeps its own
+					}
+				}
+			};
+			for (const name of ['play', 'pause', 'seeked', 'ratechange', 'loadedmetadata']) {
+				playerElement?.addEventListener(name, syncMediaSession);
+			}
+
 			if (data.playlistId) {
 				navigator.mediaSession.setActionHandler('previoustrack', () => {
 					goToPreviousVideo(data.playlistId);
 				});
-
-				navigator.mediaSession.setActionHandler('nexttrack', async () => {
-					await goToNextVideo(data.video, data.playlistId);
-				});
 			}
+			navigator.mediaSession.setActionHandler('nexttrack', async () => {
+				await goToNextVideo(data.video, data.playlistId, true);
+			});
 		}
 
 		// YouTube desktop: J and L jump ten seconds.
@@ -2100,6 +2121,16 @@
 					if (history.length > 1) history.back();
 					else void goto(resolve('/(app)'));
 				}
+				return false;
+			});
+
+			// Shift+N and Shift+P: next and previous video.
+			Mousetrap.bind('shift+n', () => {
+				void goToNextVideo(data.video, data.playlistId, true);
+				return false;
+			});
+			Mousetrap.bind('shift+p', () => {
+				goToPreviousVideo(data.playlistId);
 				return false;
 			});
 
@@ -2399,7 +2430,7 @@
 
 		if (!isAndroidTv()) {
 			Mousetrap.unbind($keybindStore.skipSponsor);
-			Mousetrap.unbind(['j', 'l', 'k', 'm', 'i', 't', 'home', 'end', '<', '>']);
+			Mousetrap.unbind(['j', 'l', 'k', 'm', 'i', 't', 'home', 'end', '<', '>', 'shift+n', 'shift+p']);
 			Mousetrap.unbind(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 		}
 

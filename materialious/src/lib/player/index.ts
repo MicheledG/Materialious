@@ -37,7 +37,12 @@ export function goToPreviousVideo(playlistId: string | null) {
 	}
 }
 
-export async function goToNextVideo(video: VideoPlay, playlistId: string | null) {
+/** `force` is the user asking for the next video (Shift+N, lock screen): it ignores the autoplay setting. */
+export async function goToNextVideo(
+	video: VideoPlay,
+	playlistId: string | null,
+	force = false
+) {
 	const queuedVideo = takeNextQueuedVideo();
 	if (queuedVideo) {
 		playerState.set(undefined);
@@ -48,7 +53,7 @@ export async function goToNextVideo(video: VideoPlay, playlistId: string | null)
 	}
 
 	if (!playlistId) {
-		if (get(playerAutoplayNextByDefaultStore)) {
+		if (force || get(playerAutoplayNextByDefaultStore)) {
 			const nextVideo = video.recommendedVideos.find((v) => !isItemFiltered(v));
 			if (nextVideo) {
 				goto(resolveWatchPath(nextVideo.videoId), {

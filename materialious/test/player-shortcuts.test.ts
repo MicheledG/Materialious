@@ -42,3 +42,19 @@ test('mute toggles to silence and back', () => {
 	assert.equal(toggleMuteVolume(0, 0.6), 0.6);
 	assert.equal(toggleMuteVolume(0, 0), 0.25);
 });
+
+import { mediaPositionState } from '../src/lib/player/shortcuts.ts';
+
+test('lock-screen position state is clamped and refuses live or unknown durations', () => {
+	assert.deepEqual(mediaPositionState(100, 30, 1.5), {
+		duration: 100,
+		position: 30,
+		playbackRate: 1.5
+	});
+	assert.equal(mediaPositionState(100, 130, 1)?.position, 100);
+	assert.equal(mediaPositionState(100, -4, 1)?.position, 0);
+	assert.equal(mediaPositionState(100, 5, 0)?.playbackRate, 1);
+	assert.equal(mediaPositionState(Infinity, 5, 1), null);
+	assert.equal(mediaPositionState(NaN, 5, 1), null);
+	assert.equal(mediaPositionState(0, 0, 1), null);
+});

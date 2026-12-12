@@ -88,6 +88,32 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 - Startup: see "Startup speed" below. Metadata, stream lookup and the caption token are asked together; comments, related videos and the channel page are not in the way of the first frame.
 - Avatars on feed cards stay undone (no cheap lookup). Frame step while playing stays as it is (YouTube steps only when paused; harmless).
 
+## Round 5 (audit and decisions)
+
+Method: code reading of the new interface against YouTube desktop web and mobile web (phone and 1280 px), plus mocked-only screenshots. No live YouTube load was made (the household budget was spent on 2026-12-11), so each delta below is judged from the code and the mocked pages. Deltas ranked by how often a user meets them.
+
+| # | Area | Delta | Status |
+| --- | --- | --- | --- |
+| 1 | Home | Chips (All, Today, Live, Videos), grid density, no Shorts shelf in the feed (Shorts are a Channel tab and the `/shorts/<id>` route, or hidden by the setting) | chips and density same; Shorts shelf missing (needs a feed that carries Shorts; not cheap) |
+| 2 | Watch | Next and previous video from the keyboard (YouTube: Shift+N, Shift+P) | fixed |
+| 3 | Watch | Lock screen / notification: play state, scrubber position, next button (the Media Session API had metadata and seek handlers only; next showed only inside a playlist) | fixed |
+| 4 | PWA | Install identity: manifest theme and splash colours were the old purple, icons were the old purple mark | fixed |
+| 5 | PWA | Long-press the launcher icon: shortcuts (YouTube app: Explore, Subscriptions, ...) | fixed (Subscriptions, Playlists, History) |
+| 6 | PWA | Opening youtube.com links in the installed app | not possible for a page (see below); share sheet works |
+| 7 | Watch | Description expand, comments with replies, chapters panel and list, playlist panel, theatre mode, share defaulting to the youtube.com link (`youtubeFirst`), autoplay countdown, end screen, double-tap seek, pinch to fill | same (earlier rounds) |
+| 8 | Watch | Keyboard k, j, l, f, m, c, `<`, `>`, digits, Home, End, t, i | same |
+| 9 | Shorts | Vertical swipe player (swipe up for the next Short, comments sheet) | missing: `/shorts/<id>` plays one Short in the normal player; a swipe feed needs a Shorts source |
+| 10 | Subscriptions, You (history, playlists), Search (filters, suggestions), Channel | | same; unchanged since round 3 |
+| 11 | Feed cards | Channel avatars, hover preview | missing, by decision (no cheap lookup, bandwidth) |
+
+### Decisions
+
+- Shift+N goes to the next video as the lock-screen next button does: the queue first, then the playlist, then the first related video, whether or not "autoplay next" is on (`goToNextVideo(..., force)`); autoplay at the end of a video still honours the setting. Shift+P is the previous playlist entry, nothing outside a playlist.
+- Media Session: `playbackState` and `setPositionState` follow play, pause, seek, rate and metadata events (`mediaPositionState` in `src/lib/player/shortcuts.ts` returns nothing for a live stream or unknown duration, which the browser would throw on). Previous track stays playlist only; next track is always there.
+- PWA identity: `theme_color` `#2A1480` and `background_color` `#0D0530`, the two ends of the native app's launcher icon gradient. Icons are drawn from that icon (`scripts/pwaIcons.mjs`): maskable 512 (full bleed, mark inside the safe circle), any 512 and any 192 (rounded tile). `apple-touch-icon` added. The in-page `theme-color` meta keeps following light and dark.
+- youtube.com links: `handle_links`, `launch_handler` and `protocol_handlers` do not let a site claim another origin's links. The only route is `scope_extensions`, which needs a manifest on youtube.com itself. `handle_links: preferred` and `launch_handler` are set so links to this site reuse the open window; the share sheet (`share_target` to `/share`) stays the way to hand a YouTube link to the installed app. A `web+youtube` protocol handler was left out: nothing links to it.
+
+
 ## Startup speed
 
 Measured with `scripts/liveStartup.mjs` on the dev server, plain-clients path, one live load per run; the stages are the `[Startup]` debug marks (`src/lib/startupTiming.ts`, also in `window.__startup`).
@@ -122,8 +148,10 @@ After the stream is handed over, the rest is the player itself: 0.4 s to mount i
 - Settings > Player shows x1.5 while the stored value is 1.5, as the player applies.
 - Not verifiable: the live player failed to start the video in headless Chromium on both loads (the playback-failed card), so the countdown overlay and the miniplayer chrome were not seen on a playing video.
 
-## Remaining, ranked
+## Remaining, ranked (after round 4; round 5 adds below)
 
 1. Avatars on feed cards need a cheap channel lookup from the API.
 2. Visual check of the countdown and the miniplayer chrome on a playing video: done in round 4 on a mocked playing video (`watch-countdown`, `watch-mini-drag` in `scripts/newuiShots.mjs`); the live player still fails to start in headless Chromium.
 3. Player controls themselves are BeerCSS inside the new shell (a rewrite, not a delta).
+
+Round 5 leaves: a Shorts shelf on the feed and a swipe Shorts player (1, needs a Shorts feed source), feed avatars, hover preview, and a visual check of the lock screen on a real phone (the Media Session cannot be photographed headless).

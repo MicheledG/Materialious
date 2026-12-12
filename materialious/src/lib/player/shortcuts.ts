@@ -38,3 +38,19 @@ export function toggleMuteVolume(current: number, before: number): number {
 	if (current > 0) return 0;
 	return before > 0 ? before : 0.25;
 }
+
+/**
+ * The lock-screen scrubber state, or `null` when the browser would throw on it
+ * (a live stream, an unknown duration, a position past the end). The position is
+ * clamped and the rate is never zero, which `setPositionState` rejects.
+ */
+export function mediaPositionState(
+	duration: number,
+	position: number,
+	playbackRate: number
+): { duration: number; position: number; playbackRate: number } | null {
+	if (!Number.isFinite(duration) || duration <= 0) return null;
+	const rate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
+	const at = Number.isFinite(position) ? Math.min(Math.max(position, 0), duration) : 0;
+	return { duration, position: at, playbackRate: rate };
+}

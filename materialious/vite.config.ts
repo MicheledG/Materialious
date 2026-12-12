@@ -79,9 +79,16 @@ export default defineConfig({
 				},
 				manifest: {
 					description: 'Modern material design for YouTube and Invidious.',
-					theme_color: '#8936FF',
-					background_color: '#1e1b1e',
+					// The logo's own colours (the native app's launcher icon), not the old purple.
+					theme_color: '#2A1480',
+					background_color: '#0D0530',
 					icons: [
+						{
+							purpose: 'any',
+							sizes: '192x192',
+							src: 'icon192-any.png',
+							type: 'image/png'
+						},
 						{
 							purpose: 'maskable',
 							sizes: '512x512',
@@ -96,6 +103,30 @@ export default defineConfig({
 						}
 					],
 					display: 'standalone',
+					categories: ['entertainment', 'video'],
+					// Links the installed app is asked to open reuse its window.
+					// Browsers do not let a page claim youtube.com links (that takes a
+					// file on youtube.com's own origin), so those arrive through the
+					// share sheet below instead.
+					launch_handler: { client_mode: ['navigate-existing', 'auto'] },
+					handle_links: 'preferred',
+					shortcuts: [
+						{
+							name: 'Subscriptions',
+							url: '/subscriptions',
+							icons: [{ src: 'icon192-any.png', sizes: '192x192', type: 'image/png' }]
+						},
+						{
+							name: 'Playlists',
+							url: '/playlists',
+							icons: [{ src: 'icon192-any.png', sizes: '192x192', type: 'image/png' }]
+						},
+						{
+							name: 'History',
+							url: '/history',
+							icons: [{ src: 'icon192-any.png', sizes: '192x192', type: 'image/png' }]
+						}
+					],
 					// Lets the installed app take a link from the system share sheet;
 					// /share finds the YouTube link and opens its page.
 					share_target: {
