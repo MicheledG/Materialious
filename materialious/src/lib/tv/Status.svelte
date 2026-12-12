@@ -4,12 +4,54 @@
 	let {
 		state,
 		empty = '',
-		onretry
-	}: { state: 'loading' | 'ready' | 'error' | 'empty'; empty?: string; onretry?: () => void } = $props();
+		onretry,
+		skeleton = 'grid'
+	}: {
+		state: 'loading' | 'ready' | 'error' | 'empty';
+		empty?: string;
+		onretry?: () => void;
+		/** What a loading screen shows in place of its content. */
+		skeleton?: 'grid' | 'strip' | 'home' | 'spinner';
+	} = $props();
+
+	const cards = [0, 1, 2, 3, 4, 5, 6, 7];
 </script>
 
 {#if state === 'loading'}
-	<div class="tv-status"><span class="tv-spinner"></span></div>
+	{#if skeleton === 'spinner'}
+		<div class="tv-status"><span class="tv-spinner"></span></div>
+	{:else if skeleton === 'home'}
+		<div class="tv-skeleton" data-tv-skeleton>
+			<div class="tv-skeleton-hero"></div>
+			<div class="tv-skeleton-rows">
+				<div class="tv-skeleton-grid">
+					{#each cards.slice(0, 5) as card (card)}
+						<div class="tv-skeleton-card">
+							<div class="tv-skeleton-thumb"></div>
+							<div class="tv-skeleton-line"></div>
+						</div>
+					{/each}
+				</div>
+			</div>
+		</div>
+	{:else}
+		<div class="tv-skeleton" data-tv-skeleton>
+			{#if skeleton === 'strip'}
+				<div class="tv-skeleton-strip">
+					{#each cards.slice(0, 7) as card (card)}<div class="tv-skeleton-dot"></div>{/each}
+				</div>
+			{/if}
+			<div class="tv-skeleton-grid">
+				{#each cards as card (card)}
+					<div class="tv-skeleton-card">
+						<div class="tv-skeleton-thumb"></div>
+						<div class="tv-skeleton-line"></div>
+						<div class="tv-skeleton-line"></div>
+					</div>
+				{/each}
+			</div>
+		</div>
+	{/if}
 {:else if state === 'error'}
 	<div class="tv-status">
 		<div class="tv-status-text">{$_('tv.loadFailed')}</div>

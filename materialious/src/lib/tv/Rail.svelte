@@ -26,8 +26,7 @@
 			{ kind: 'search', icon: 'search', label: $_('newUi.search') },
 			{ kind: 'home', icon: 'home', label: $_('tv.home') },
 			{ kind: 'subs', icon: 'channels', label: $_('newUi.subscriptions'), guestHidden: true },
-			{ kind: 'playlists', icon: 'playlists', label: $_('newUi.playlists'), guestHidden: true },
-			{ kind: 'history', icon: 'history', label: $_('newUi.history'), guestHidden: true },
+			{ kind: 'library', icon: 'library', label: $_('tv.library'), guestHidden: true },
 			{ kind: 'settings', icon: 'settings', label: $_('newUi.settings') }
 		]);
 

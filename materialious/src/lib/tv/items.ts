@@ -19,6 +19,12 @@ export type TvItem = {
 	progress: number;
 	channelId: string;
 	channel: string;
+	/** The meta line in pieces, so a card can drop the views before the age (YouTube TV does). */
+	parts?: { channel: string; views: string; age: string };
+	/** A vertical clip from a Shorts tab. */
+	short?: boolean;
+	/** A watch-history entry, which the actions menu can remove. */
+	historyEntry?: boolean;
 };
 
 export function clockText(totalSeconds: number): string {
@@ -162,7 +168,8 @@ export function toItem(
 		now,
 		format
 	);
-	const stats = [history ? '' : viewsLine, age].filter(Boolean).join(' · ');
+	const shownViews = history ? '' : viewsLine;
+	const stats = [shownViews, age].filter(Boolean).join(' · ');
 
 	return {
 		kind: 'video',
@@ -170,6 +177,9 @@ export function toItem(
 		title: String(item.title ?? ''),
 		meta: [item.author, stats].filter(Boolean).join(' · '),
 		stats,
+		parts: { channel: String(item.author ?? ''), views: shownViews, age },
+		short: item.type === 'shortVideo' ? true : undefined,
+		historyEntry: history ? true : undefined,
 		thumb: history
 			? String(item.thumbnail ?? '')
 			: pickThumbnail(item.videoThumbnails as Img[]),

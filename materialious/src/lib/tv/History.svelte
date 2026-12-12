@@ -6,6 +6,9 @@
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
+	import { removedHistory } from './nav';
+
+	let { embedded = false }: { embedded?: boolean } = $props();
 
 	let items = $state<TvItem[]>([]);
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
@@ -46,10 +49,15 @@
 	}
 
 	onMount(() => void load());
+
+	$effect(() => {
+		const gone = $removedHistory;
+		if (gone) items = items.filter((entry) => entry.id !== gone);
+	});
 </script>
 
-<div class="tv-page">
-	<div class="tv-page-title">{$_('newUi.history')}</div>
+<div class="tv-page" class:tv-page-embedded={embedded}>
+	{#if !embedded}<div class="tv-page-title">{$_('newUi.history')}</div>{/if}
 	{#if status === 'ready'}
 		<Grid {items} onselect={(item) => openItem(item)} onmore={more} />
 	{:else}

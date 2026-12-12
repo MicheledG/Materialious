@@ -8,13 +8,19 @@
 		getChannelContent,
 		postSubscribe
 	} from '#lib/api/index';
-	import type { ChannelContentVideos, ChannelPage } from '#lib/api/model';
+	import type {
+		ChannelContentPlaylists,
+		ChannelContentTypes,
+		ChannelContentVideos,
+		ChannelPage
+	} from '#lib/api/model';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { extractUniqueId } from '#lib/feed';
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
 	import Avatar from './Avatar.svelte';
 	import Grid from './Grid.svelte';
 	import Status from './Status.svelte';
+	import Tabs from './Tabs.svelte';
 	import Thumb from './Thumb.svelte';
 	import { compactCount, pickThumbnail, toItem, type TvItem } from './items';
 	import { openItem } from './open';
@@ -22,61 +28,116 @@
 
 	let { id, name = '' }: { id: string; name?: string } = $props();
 
+	type TabId = 'videos' | 'shorts' | 'live' | 'playlists';
+	type TabState = {
+		items: TvItem[];
+		status: 'loading' | 'ready' | 'error' | 'empty';
+		more?: () => Promise<ChannelContentVideos>;
+	};
+	const TYPE: Record<TabId, ChannelContentTypes> = {
+		videos: 'videos',
+		shorts: 'shorts',
+		live: 'streams',
+		playlists: 'playlists'
+	};
+
 	let info = $state<ChannelPage | undefined>();
-	let items = $state<TvItem[]>([]);
-	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
+	let infoStatus = $state<'loading' | 'ready' | 'error'>('loading');
+	let tab = $state<TabId>('videos');
+	let tabs = $state<Record<TabId, TabState>>({
+		videos: { items: [], status: 'loading' },
+		shorts: { items: [], status: 'loading' },
+		live: { items: [], status: 'loading' },
+		playlists: { items: [], status: 'loading' }
+	});
 	let subscribed = $state<boolean | undefined>();
-	let more: (() => Promise<ChannelContentVideos>) | undefined;
 	let loadingMore = false;
+	const loaded: Partial<Record<TabId, boolean>> = {};
 
 	const signedIn = $derived(!!$rawMasterKeyStore || !!$invidiousAuthStore);
+	const labels = $derived<{ id: TabId; label: string }[]>([
+		{ id: 'videos', label: $_('tv.videos') },
+		{ id: 'shorts', label: $_('tv.shorts') },
+		{ id: 'live', label: $_('tv.live') },
+		{ id: 'playlists', label: $_('newUi.playlists') }
+	]);
+	const current = $derived(tabs[tab]);
 
-	function add(list: ChannelContentVideos['videos']) {
+	function convert(list: ChannelContentVideos['videos'], which: TabId, known: TvItem[]): TvItem[] {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
-		const seen = new Set(items.map((item) => item.id));
+		const seen = new Set(known.map((item) => item.id));
 		const fresh: TvItem[] = [];
 		for (const video of list) {
 			if (isItemFiltered(video) || seen.has(extractUniqueId(video))) continue;
 			const item = toItem(video);
-			if (item) {
-				seen.add(item.id);
-				fresh.push(item);
-			}
+			if (!item) continue;
+			if (which === 'shorts') item.short = true;
+			seen.add(item.id);
+			fresh.push(item);
 		}
-		items = [...items, ...fresh];
+		return fresh;
+	}
+
+	async function loadTab(which: TabId) {
+		if (loaded[which]) return;
+		loaded[which] = true;
+		tabs[which] = { items: [], status: 'loading' };
+		try {
+			const content = await getChannelContent(id, { type: TYPE[which] });
+			if (which === 'playlists') {
+				const items = ((content as ChannelContentPlaylists).playlists ?? [])
+					.map((entry) => toItem(entry))
+					.filter((entry): entry is TvItem => !!entry);
+				tabs[which] = { items, status: items.length ? 'ready' : 'empty' };
+				return;
+			}
+			const videos = content as ChannelContentVideos;
+			const items = convert(videos.videos ?? [], which, []);
+			tabs[which] = {
+				items,
+				status: items.length ? 'ready' : 'empty',
+				more: videos.getContinuation
+			};
+		} catch {
+			loaded[which] = false;
+			tabs[which] = { items: [], status: 'error' };
+		}
 	}
 
 	async function load() {
-		status = 'loading';
+		infoStatus = 'loading';
 		try {
-			const [channel, content] = await Promise.all([
-				getChannel(id),
-				getChannelContent(id, { type: 'videos' })
-			]);
-			info = channel;
-			const videos = content as ChannelContentVideos;
-			items = [];
-			add(videos.videos ?? []);
-			more = videos.getContinuation;
-			status = items.length ? 'ready' : 'empty';
+			info = await getChannel(id);
+			infoStatus = 'ready';
+			void loadTab('videos');
 			if (signedIn) subscribed = await amSubscribed(id).catch(() => undefined);
 		} catch {
-			status = 'error';
+			infoStatus = 'error';
 		}
 	}
 
 	async function loadMore() {
-		if (!more || loadingMore) return;
+		const which = tab;
+		const next = tabs[which].more;
+		if (!next || loadingMore) return;
 		loadingMore = true;
 		try {
-			const next = await more();
-			add(next.videos ?? []);
-			more = next.getContinuation;
+			const found = await next();
+			tabs[which] = {
+				...tabs[which],
+				items: [...tabs[which].items, ...convert(found.videos ?? [], which, tabs[which].items)],
+				more: found.getContinuation
+			};
 		} catch {
-			more = undefined;
+			tabs[which] = { ...tabs[which], more: undefined };
 		} finally {
 			loadingMore = false;
 		}
+	}
+
+	function pick(which: string) {
+		tab = which as TabId;
+		void loadTab(tab);
 	}
 
 	async function toggle() {
@@ -109,9 +170,28 @@
 			</button>
 		{/if}
 	</div>
-	{#if status === 'ready'}
-		<Grid {items} onselect={(item) => openItem(item)} onmore={loadMore} />
+	{#if infoStatus === 'ready'}
+		<Tabs tabs={labels} active={tab} onpick={pick} />
+		{#if current.status === 'ready'}
+			{#key tab}
+				<Grid
+					items={current.items}
+					columns={tab === 'shorts' ? 5 : 4}
+					onselect={(item) => openItem(item, null, current.items)}
+					onmore={loadMore}
+				/>
+			{/key}
+		{:else}
+			<Status
+				state={current.status}
+				empty={$_('tv.nothingYet')}
+				onretry={() => {
+					loaded[tab] = false;
+					void loadTab(tab);
+				}}
+			/>
+		{/if}
 	{:else}
-		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} />
+		<Status state={infoStatus} onretry={load} />
 	{/if}
 </div>

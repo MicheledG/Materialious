@@ -3,6 +3,17 @@
 	import Avatar from './Avatar.svelte';
 	import Thumb from './Thumb.svelte';
 	import type { TvItem } from './items';
+	import { fitMeta } from './fit';
+	import { cardItems } from './nav';
+
+	function track(node: HTMLElement, value: TvItem) {
+		cardItems.set(node, value);
+		return {
+			update(next: TvItem) {
+				cardItems.set(node, next);
+			}
+		};
+	}
 
 	let {
 		item,
@@ -20,6 +31,7 @@
 {#if item.kind === 'channel'}
 	<button
 		class="tv-card tv-card-round"
+		use:track={item}
 		onclick={() => onselect(item)}
 		onfocus={() => onfocusitem?.(item)}
 	>
@@ -36,6 +48,7 @@
 {:else}
 	<button
 		class="tv-card"
+		use:track={item}
 		class:tv-card-wide={wide}
 		onclick={() => onselect(item)}
 		onfocus={() => onfocusitem?.(item)}
@@ -52,6 +65,13 @@
 			{/if}
 		</span>
 		<span class="tv-card-title">{item.title}</span>
-		<span class="tv-card-meta">{item.meta}</span>
+		{#if item.parts}
+			{@const parts = item.parts}
+			<span class="tv-card-meta tv-card-meta-parts" use:fitMeta
+				><span class="tv-meta-channel">{parts.channel}</span>{#if parts.channel && (parts.views || parts.age)}<span class="tv-meta-dot">&nbsp;·&nbsp;</span>{/if}{#if parts.views}<span class="tv-meta-views">{parts.views}<span class="tv-meta-dot">&nbsp;·&nbsp;</span></span>{/if}<span class="tv-meta-age">{parts.age}</span></span
+			>
+		{:else}
+			<span class="tv-card-meta">{item.meta}</span>
+		{/if}
 	</button>
 {/if}

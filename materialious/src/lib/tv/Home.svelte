@@ -134,6 +134,6 @@
 		<div class="tv-row-end"></div>
 		</div>
 	{:else}
-		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} />
+		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} skeleton="home" />
 	{/if}
 </div>

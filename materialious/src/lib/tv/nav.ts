@@ -4,13 +4,22 @@ import { get, writable } from 'svelte/store';
 export type Screen =
 	| { kind: 'home' }
 	| { kind: 'subs' }
+	| { kind: 'channels' }
+	| { kind: 'library'; tab?: 'history' | 'playlists' }
 	| { kind: 'search'; query?: string }
 	| { kind: 'channel'; id: string; name?: string }
 	| { kind: 'playlists' }
 	| { kind: 'playlist'; id: string; title?: string }
 	| { kind: 'history' }
 	| { kind: 'settings' }
-	| { kind: 'watch'; videoId: string; playlistId?: string | null; time?: number };
+	| {
+			kind: 'watch';
+			videoId: string;
+			playlistId?: string | null;
+			time?: number;
+			/** Opened from a Shorts shelf: up and down move between the clips. */
+			short?: boolean;
+	  };
 
 export type Entry = Screen & { uid: number; returnFocus?: HTMLElement | null };
 
@@ -19,6 +28,18 @@ let counter = 0;
 export const stack = writable<Entry[]>([{ kind: 'home', uid: ++counter }]);
 export const overlay = writable<null | 'profiles'>(null);
 export const toast = writable<string | null>(null);
+
+/** The card whose actions menu is open (long press on a card, or the remote's menu key). */
+export const cardMenu = writable<import('./items').TvItem | null>(null);
+
+/** The item each card on screen shows, for the actions menu. */
+export const cardItems = new WeakMap<Element, import('./items').TvItem>();
+
+/** Set to a video id when the actions menu removed it from the watch history. */
+export const removedHistory = writable<string | null>(null);
+
+/** The clips of the Shorts shelf the viewer is in, in order. */
+export const shorts = { ids: [] as string[] };
 
 /** Set by the root layout when the app is opened on a watch address. */
 export const bootTarget = { video: null as null | { videoId: string; playlistId?: string | null } };
@@ -64,8 +85,13 @@ export function pop(): boolean {
 }
 
 /** Opens a video; from a video it replaces, so Back does not walk through every autoplay. */
-export function openVideo(videoId: string, playlistId?: string | null, time?: number): void {
-	const screen: Screen = { kind: 'watch', videoId, playlistId, time };
+export function openVideo(
+	videoId: string,
+	playlistId?: string | null,
+	time?: number,
+	short?: boolean
+): void {
+	const screen: Screen = { kind: 'watch', videoId, playlistId, time, short };
 	if (currentScreen()?.kind === 'watch') replaceTop(screen);
 	else push(screen);
 }

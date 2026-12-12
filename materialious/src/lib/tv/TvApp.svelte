@@ -12,9 +12,12 @@
 	import { reveal } from './scroll';
 	import { loadAgeLocale, localeFormat } from './format';
 	import { setTvFormat } from './items';
+	import CardMenu from './CardMenu.svelte';
+	import Channels from './Channels.svelte';
 	import ChannelPage from './ChannelPage.svelte';
 	import History from './History.svelte';
 	import Home from './Home.svelte';
+	import Library from './Library.svelte';
 	import PlaylistPage from './PlaylistPage.svelte';
 	import Playlists from './Playlists.svelte';
 	import ProfileChooser from './ProfileChooser.svelte';
@@ -27,6 +30,8 @@
 	import { ARROW_CODE, tvKey, type TvKey } from './keys';
 	import {
 		bootTarget,
+		cardItems,
+		cardMenu,
 		offerKey,
 		openVideo,
 		overlay,
@@ -125,8 +130,17 @@
 		if (returning) void tick().then(() => entry.returnFocus?.focus({ preventScroll: true }));
 	});
 
+	// Focus memory: a row gives focus back to the card it last held, and so does a
+	// screen when Right leaves the rail for it.
+	const lastInRow = new WeakMap<Element, HTMLElement>();
+	const lastInScreen = new WeakMap<Element, HTMLElement>();
+
 	function onfocusin(event: FocusEvent) {
 		const target = event.target as HTMLElement;
+		const rowOf = target.closest('.tv-row');
+		if (rowOf) lastInRow.set(rowOf, target);
+		const screenOf = target.closest('.tv-screen');
+		if (screenOf) lastInScreen.set(screenOf, target);
 		if (!target.closest('.tv-home .tv-row-title')) reveal(target);
 	}
 
@@ -145,7 +159,19 @@
 			focusFirst(scope);
 			return;
 		}
-		const next = getNextFocus(active, ARROW_CODE[direction], scope);
+		let next = getNextFocus(active, ARROW_CODE[direction], scope);
+		if (next instanceof HTMLElement) {
+			const row = next.closest('.tv-row');
+			if ((direction === 'up' || direction === 'down') && row && row !== active.closest('.tv-row')) {
+				const memory = lastInRow.get(row);
+				if (memory && memory.isConnected) next = memory;
+			}
+			if (direction === 'right' && active.closest('.tv-rail') && !next.closest('.tv-rail')) {
+				const screen = next.closest('.tv-screen');
+				const memory = screen ? lastInScreen.get(screen) : undefined;
+				if (memory && memory.isConnected) next = memory;
+			}
+		}
 		// Up or Down past the end of a list stays there; only Left reaches the rail.
 		const verticalIntoRail =
 			(direction === 'up' || direction === 'down') &&
@@ -187,10 +213,50 @@
 		confirmExit();
 	}
 
+	// A card opens on release; holding it past this long opens its actions menu instead.
+	const LONG_PRESS = 550;
+	let press: { element: HTMLElement; at: number; fired: boolean } | null = null;
+
+	function openCardMenu(element: Element | null) {
+		const card = element?.closest('.tv-card');
+		const item = card ? cardItems.get(card) : undefined;
+		if (item) {
+			menuOpener = card as HTMLElement;
+			cardMenu.set(item);
+		}
+	}
+
+	// The actions menu hands focus back to the card it was opened from.
+	let menuOpener: HTMLElement | null = null;
+	$effect(() => {
+		if ($cardMenu) return;
+		const opener = menuOpener;
+		menuOpener = null;
+		if (!opener) return;
+		void tick().then(() => {
+			if (opener.isConnected) opener.focus({ preventScroll: true });
+			else ensureFocus();
+		});
+	});
+
+	function onKeyUp(event: KeyboardEvent) {
+		if (tvKey(event) !== 'ok' || !press) return;
+		const held = press;
+		press = null;
+		if (!held.fired && held.element.isConnected && document.activeElement === held.element) {
+			held.element.click();
+		}
+	}
+
 	function onKeyDown(event: KeyboardEvent) {
 		if (event.ctrlKey || event.altKey || event.metaKey) return;
 		const key: TvKey | undefined = tvKey(event);
 		if (!key) return;
+		if (key === 'menu' && !watching && !$cardMenu) {
+			event.preventDefault();
+			if (!event.repeat) openCardMenu(document.activeElement);
+			return;
+		}
 		if (offerKey(event, key)) {
 			event.preventDefault();
 			return;
@@ -204,6 +270,14 @@
 			const active = document.activeElement as HTMLElement | null;
 			if (!active || active === document.body) return;
 			event.preventDefault();
+			if (active.classList.contains('tv-card') && !watching && !$cardMenu) {
+				if (!event.repeat) press = { element: active, at: Date.now(), fired: false };
+				else if (press && !press.fired && Date.now() - press.at >= LONG_PRESS) {
+					press.fired = true;
+					openCardMenu(active);
+				}
+				return;
+			}
 			if (!event.repeat) active.click();
 			return;
 		}
@@ -219,7 +293,7 @@
 	});
 </script>
 
-<svelte:window onkeydown={onKeyDown} />
+<svelte:window onkeydown={onKeyDown} onkeyup={onKeyUp} />
 
 <div class="tv-root" bind:this={root} {onfocusin}>
 	{#if phase === 'picker'}
@@ -236,6 +310,10 @@
 						<Home />
 					{:else if entry.kind === 'subs'}
 						<Subscriptions />
+					{:else if entry.kind === 'channels'}
+						<Channels />
+					{:else if entry.kind === 'library'}
+						<Library tab={entry.tab} />
 					{:else if entry.kind === 'search'}
 						<Search initial={entry.query ?? ''} />
 					{:else if entry.kind === 'channel'}
@@ -254,8 +332,17 @@
 		</div>
 		{#if top?.kind === 'watch'}
 			{#key top.uid}
-				<Watch videoId={top.videoId} playlistId={top.playlistId ?? null} startTime={top.time} />
+				<Watch
+					videoId={top.videoId}
+					playlistId={top.playlistId ?? null}
+					startTime={top.time}
+					short={top.short ?? false}
+				/>
 			{/key}
+		{/if}
+		{#if $cardMenu}
+			<div class="tv-scrim"></div>
+			{#key $cardMenu.id}<CardMenu item={$cardMenu} />{/key}
 		{/if}
 		{#if $overlay === 'profiles'}
 			<div class="tv-scrim"></div>

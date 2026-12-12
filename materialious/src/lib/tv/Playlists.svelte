@@ -7,6 +7,8 @@
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
 
+	let { embedded = false }: { embedded?: boolean } = $props();
+
 	let items = $state<TvItem[]>([]);
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
 
@@ -24,8 +26,8 @@
 	onMount(() => void load());
 </script>
 
-<div class="tv-page">
-	<div class="tv-page-title">{$_('newUi.playlists')}</div>
+<div class="tv-page" class:tv-page-embedded={embedded}>
+	{#if !embedded}<div class="tv-page-title">{$_('newUi.playlists')}</div>{/if}
 	{#if status === 'ready'}
 		<Grid {items} onselect={(item) => openItem(item)} />
 	{:else}

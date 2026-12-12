@@ -740,6 +740,19 @@
 		"upNext": "Up next",
 		"noNext": "No next video",
 		"viewCount": "{{n}} views",
-		"videoCount": "{{n}} videos"
+		"videoCount": "{{n}} videos",
+		"description": "Description",
+		"savedTo": "Saved to {{name}}",
+		"noComments": "No comments",
+		"likeCount": "{{n}} likes",
+		"unsubscribed": "Unsubscribed",
+		"library": "Library",
+		"allChannels": "All subscriptions",
+		"videos": "Videos",
+		"shorts": "Shorts",
+		"live": "Live",
+		"actions": "Actions",
+		"addToPlaylist": "Add to playlist",
+		"comments": "Comments"
 	}
 }

@@ -13,7 +13,8 @@ export type TvKey =
 	| 'pause'
 	| 'forward'
 	| 'rewind'
-	| 'stop';
+	| 'stop'
+	| 'menu';
 
 type KeyLike = { keyCode?: number; key?: string };
 
@@ -33,7 +34,8 @@ const BY_NAME: Record<string, TvKey> = {
 	MediaPause: 'pause',
 	MediaStop: 'stop',
 	MediaFastForward: 'forward',
-	MediaRewind: 'rewind'
+	MediaRewind: 'rewind',
+	ContextMenu: 'menu'
 };
 
 const BY_CODE: Record<number, TvKey> = {
@@ -52,7 +54,11 @@ const BY_CODE: Record<number, TvKey> = {
 	19: 'pause',
 	413: 'stop',
 	417: 'forward',
-	412: 'rewind'
+	412: 'rewind',
+	93: 'menu',
+	457: 'menu',
+	10133: 'menu',
+	10135: 'menu'
 };
 
 /** The TV key of a key event, or none for any other key. */

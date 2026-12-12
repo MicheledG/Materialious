@@ -2523,7 +2523,7 @@
 			onError={handleEmbedError}
 		/>
 	{:else}
-		<ClosedCaptions video={data.video} {playerElement} {showControls} />
+		<ClosedCaptions video={data.video} {playerElement} showControls={showControls || holdControls} />
 		{#if !playerIsPip && !audioOnly && !isAndroidPictureInPicture && !isAndroidTv()}
 			<div id="player-top-controls" class="hide" class:show={showControls} inert={!showControls}>
 				<button

@@ -7,7 +7,15 @@
 		selectTextTrack,
 		setTextTrackVisibility
 	} from '#lib/components/player/ClosedCaptions.svelte';
-	import type { VideoPlay } from '#lib/api/model';
+	import {
+		addPlaylistVideo,
+		amSubscribed,
+		deleteUnsubscribe,
+		getComments,
+		getPersonalPlaylists,
+		postSubscribe
+	} from '#lib/api/index';
+	import type { Comment, PlaylistPage, VideoPlay } from '#lib/api/model';
 	import type { ParsedDescription } from '#lib/description';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { loadEntirePlaylist } from '#lib/playlist';
@@ -18,22 +26,29 @@
 		activeCaptionTrack,
 		playerAutoplayNextByDefaultStore,
 		playerDefaultPlaybackSpeed,
+		invidiousAuthStore,
 		playerPlaylistHistory,
+		rawMasterKeyStore,
 		videoQueueStore
 	} from '#lib/store';
 	import Avatar from './Avatar.svelte';
+	import { localeFormat } from './format';
 	import Icon from './Icon.svelte';
+	import Preview from './Preview.svelte';
 	import Status from './Status.svelte';
 	import Thumb from './Thumb.svelte';
-	import { clockText, toItem, type TvItem } from './items';
-	import { openVideo, registerBack, registerKeys, showToast } from './nav';
+	import { clockText, compactCount, toItem, type TvItem } from './items';
+	import { previewAt, type Previews } from './previewLookup';
+	import { loadPreviews } from './storyboard';
+	import { openVideo, registerBack, registerKeys, shorts, showToast } from './nav';
 	import type { TvKey } from './keys';
 
 	let {
 		videoId,
 		playlistId = null,
-		startTime
-	}: { videoId: string; playlistId?: string | null; startTime?: number } = $props();
+		startTime,
+		short = false
+	}: { videoId: string; playlistId?: string | null; startTime?: number; short?: boolean } = $props();
 
 	type Data = { video: VideoPlay; content: ParsedDescription; playlistId: string | null };
 
@@ -47,7 +62,22 @@
 	let segments = $state<never[]>([]);
 
 	let controls = $state(false);
-	let menu = $state<null | 'captions' | 'speed' | 'quality' | 'chapters'>(null);
+	type MenuKind =
+		| 'captions'
+		| 'speed'
+		| 'quality'
+		| 'chapters'
+		| 'save'
+		| 'description'
+		| 'comments';
+	let menu = $state<null | MenuKind>(null);
+	let subscribed = $state<boolean | undefined>();
+	let playlists = $state<PlaylistPage[] | null>(null);
+	let comments = $state<Comment[]>([]);
+	let commentsStatus = $state<'idle' | 'loading' | 'ready' | 'empty' | 'error'>('idle');
+	let moreComments: (() => Promise<{ comments: Comment[]; getContinuation?: unknown }>) | undefined;
+	let previews = $state<Previews | undefined>();
+	const signedIn = $derived(!!$rawMasterKeyStore || !!$invidiousAuthStore);
 	let paused = $state(false);
 	let buffering = $state(false);
 	let ending = $state<number | null>(null);
@@ -98,8 +128,31 @@
 			data = { video: details.video, content: details.content, playlistId: details.playlistId };
 			status = 'ready';
 			void prepareUpNext(details.video);
+			void loadSubscribed(details.video);
+			void loadPreviews(details.video, details.video.lengthSeconds)
+				.then((found) => {
+					if (mine === loadId) previews = found;
+				})
+				.catch(() => {});
 		} catch {
 			if (mine === loadId) status = 'error';
+		}
+	}
+
+	async function loadSubscribed(video: VideoPlay) {
+		if (!signedIn || !video.authorId) return;
+		subscribed = await amSubscribed(video.authorId).catch(() => undefined);
+	}
+
+	async function toggleSubscribe() {
+		if (!data) return;
+		try {
+			if (subscribed) await deleteUnsubscribe(data.video.authorId);
+			else await postSubscribe(data.video.authorId, data.video.author);
+			subscribed = !subscribed;
+			showToast(subscribed ? $_('tv.subscribed') : $_('tv.unsubscribed'));
+		} catch {
+			showToast($_('tv.loadFailed'));
 		}
 	}
 
@@ -267,8 +320,28 @@
 
 	// ---- next and previous
 
+	// A Shorts shelf plays on through its clips: Up and Down go back and forth.
+	function shortAt(step: number): string | undefined {
+		const index = shorts.ids.indexOf(videoId);
+		return index === -1 ? undefined : shorts.ids[index + step];
+	}
+
+	function goShort(step: number): boolean {
+		const target = shortAt(step);
+		if (!target) {
+			showToast($_('tv.noNext'));
+			return false;
+		}
+		openVideo(target, null, undefined, true);
+		return true;
+	}
+
 	async function playNext() {
 		if (!data) return;
+		if (short) {
+			goShort(1);
+			return;
+		}
 		if ($videoQueueStore.length > 0 || playlistId) {
 			await goToNextVideo(data.video, playlistId);
 			return;
@@ -278,13 +351,21 @@
 		else showToast($_('tv.noNext'));
 	}
 
-	const canPrevious = $derived($playerPlaylistHistory.length > 1 && !!playlistId);
+	const canPrevious = $derived(
+		short ? !!shortAt(-1) : $playerPlaylistHistory.length > 1 && !!playlistId
+	);
 	const canNext = $derived(
-		$videoQueueStore.length > 0 || !!playlistId || !!data?.video.recommendedVideos.length
+		short
+			? !!shortAt(1)
+			: $videoQueueStore.length > 0 || !!playlistId || !!data?.video.recommendedVideos.length
 	);
 
 	function ended() {
 		if (!data) return;
+		if (short) {
+			goShort(1);
+			return;
+		}
 		showControls(false);
 		if (
 			!shouldCountdown({
@@ -330,7 +411,69 @@
 	let activeQuality = $state(0);
 	let speed = $state(1);
 
-	function openMenu(kind: 'captions' | 'speed' | 'quality' | 'chapters') {
+	async function loadPlaylists() {
+		try {
+			playlists = await getPersonalPlaylists();
+		} catch {
+			playlists = [];
+		}
+	}
+
+	async function saveTo(list: PlaylistPage) {
+		if (!data) return;
+		try {
+			await addPlaylistVideo(list.playlistId, data.video.videoId);
+			showToast($_('tv.savedTo', { name: list.title }));
+		} catch {
+			showToast($_('tv.loadFailed'));
+		}
+		closeMenu();
+	}
+
+	async function loadComments() {
+		if (commentsStatus === 'loading' || commentsStatus === 'ready') return;
+		commentsStatus = 'loading';
+		try {
+			const found = await getComments(videoId, { sort_by: 'top' });
+			comments = found.comments;
+			moreComments = found.getContinuation as typeof moreComments;
+			commentsStatus = comments.length ? 'ready' : 'empty';
+		} catch {
+			commentsStatus = 'error';
+		}
+	}
+
+	async function nextComments() {
+		const next = moreComments;
+		moreComments = undefined;
+		if (!next) return;
+		try {
+			const found = await next();
+			comments = [...comments, ...found.comments];
+			moreComments = found.getContinuation as typeof moreComments;
+		} catch {
+			// What is loaded stays.
+		}
+	}
+
+	const descriptionLines = $derived(
+		(data?.video.description ?? '')
+			.replace(/<br\s*\/?>/gi, '\n')
+			.replace(/<[^>]+>/g, '')
+			.split('\n')
+			.map((line) => line.trim())
+			.filter(Boolean)
+	);
+
+	function seekFromLine(line: string) {
+		const found = line.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})\b/);
+		if (!found) return;
+		seekTo(Number(found[1] ?? 0) * 3600 + Number(found[2]) * 60 + Number(found[3]));
+	}
+
+	function openMenu(kind: MenuKind) {
+		if (kind === 'save' && !playlists) void loadPlaylists();
+		if (kind === 'comments') void loadComments();
 		if (kind === 'quality' && shakaPlayer) {
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 			const best = new Map<number, shaka.extern.VideoTrack>();
@@ -354,6 +497,21 @@
 			});
 		});
 	}
+
+	function focusMenu() {
+		const inside = document.activeElement && rootElement?.querySelector('.tv-menu')?.contains(document.activeElement);
+		if (inside) return;
+		const selected = rootElement?.querySelector<HTMLElement>('.tv-menu .tv-selected');
+		(selected ?? rootElement?.querySelector<HTMLElement>('.tv-menu button'))?.focus({
+			preventScroll: true
+		});
+	}
+
+	$effect(() => {
+		void commentsStatus;
+		void playlists;
+		if (menu) void tick().then(focusMenu);
+	});
 
 	function closeMenu() {
 		menu = null;
@@ -452,6 +610,12 @@
 
 		if (menu) return false;
 
+		// A Shorts shelf: Up and Down turn the page, whatever the controls are doing.
+		if (short && (key === 'up' || key === 'down')) {
+			goShort(key === 'down' ? 1 : -1);
+			return true;
+		}
+
 		if (!controls) {
 			if (key === 'left' || key === 'right') {
 				seekBy(key === 'right' ? 1 : -1, event.repeat);
@@ -460,6 +624,10 @@
 			if (key === 'ok') {
 				if (!event.repeat) togglePlay();
 				showControls(true);
+				return true;
+			}
+			if (short && (key === 'up' || key === 'down')) {
+				goShort(key === 'down' ? 1 : -1);
 				return true;
 			}
 			if (key === 'up' || key === 'down') {
@@ -490,7 +658,8 @@
 			closeMenu();
 			return true;
 		}
-		if (controls) {
+		// A short has no bar worth a press of its own: Back leaves it.
+		if (controls && !short) {
 			hideControls();
 			return true;
 		}
@@ -503,9 +672,13 @@
 	});
 
 	const timeLabel = (seconds: number) => clockText(Math.max(0, seconds)) || '0:00';
+
+	// The seek preview follows the target, kept inside the 1728 px of the bar.
+	const previewTile = $derived(seekOffset !== 0 ? previewAt(previews, position) : undefined);
+	const previewLeft = $derived(Math.round(Math.min(1728 - 160, Math.max(160, fraction * 1728))));
 </script>
 
-<div class="tv-watch" bind:this={rootElement} tabindex="-1" data-tv-watch>
+<div class="tv-watch" class:tv-watch-short={short} bind:this={rootElement} tabindex="-1" data-tv-watch>
 	{#if status === 'ready' && data}
 		<div class="tv-player-layer lrud-ignore" bind:this={layer}>
 			{#key data.video.videoId}
@@ -526,7 +699,7 @@
 
 		{#if buffering && !paused}<div class="tv-buffering"><span class="tv-spinner"></span></div>{/if}
 
-		<div class="tv-controls" class:tv-controls-on={controls}>
+		<div class="tv-controls" class:tv-controls-on={controls} class:tv-controls-ending={ending !== null} class:tv-controls-seeking={!!previewTile}>
 			<div class="tv-controls-top">
 				<div class="tv-watch-title">{data.video.title}</div>
 				<div class="tv-watch-channel">
@@ -550,6 +723,9 @@
 							{/if}
 						{/each}
 						<span class="tv-timeline-knob" style="left:{fraction * 100}%"></span>
+						{#if seekOffset !== 0 && previewTile}
+							<Preview tile={previewTile} label={timeLabel(position)} left={previewLeft} />
+						{/if}
 					</button>
 					<div class="tv-times">
 						<span>{timeLabel(position)}{#if chapter}<span class="tv-chapter-name"> · {chapter.title}</span>{/if}</span>
@@ -588,7 +764,7 @@
 							class="tv-round"
 							aria-label={$_('player.controls.back')}
 							disabled={!canPrevious}
-							onclick={() => data && goToPreviousVideo(playlistId)}
+							onclick={() => (short ? goShort(-1) : data && goToPreviousVideo(playlistId))}
 						>
 							<Icon name="previous" size={44} />
 						</button>
@@ -621,7 +797,22 @@
 					</div>
 				</div>
 
-				{#if upNext.length > 0}
+				{#if !short}<div class="tv-actions-row">
+					{#if signedIn && subscribed !== undefined}
+						<button class="tv-pill" class:tv-pill-on={subscribed} onclick={toggleSubscribe}>
+							{subscribed ? $_('tv.subscribed') : $_('tv.subscribe')}
+						</button>
+					{/if}
+					{#if signedIn}
+						<button class="tv-pill" onclick={() => openMenu('save')}>
+							<Icon name="playlists" size={36} /><span class="tv-pill-label">{$_('tv.addToPlaylist')}</span>
+						</button>
+					{/if}
+					<button class="tv-pill" onclick={() => openMenu('description')}>{$_('tv.description')}</button>
+					<button class="tv-pill" onclick={() => openMenu('comments')}>{$_('tv.comments')}</button>
+				</div>{/if}
+
+				{#if upNext.length > 0 && !short}
 					<div class="tv-upnext-title">{$_('tv.upNext')}</div>
 					<div class="tv-upnext">
 						<div class="tv-upnext-track">
@@ -647,13 +838,16 @@
 		{#if hud && !controls}
 			<div class="tv-hud">
 				<div class="tv-hud-offset">{seekOffset > 0 ? '+' : seekOffset < 0 ? '−' : ''}{Math.abs(seekOffset)} s</div>
-				<div class="tv-hud-bar"><span style="width:{fraction * 100}%"></span></div>
+				<div class="tv-hud-bar">
+					<span style="width:{fraction * 100}%"></span>
+					{#if previewTile}<Preview tile={previewTile} label={timeLabel(position)} left={previewLeft} />{/if}
+				</div>
 				<div class="tv-hud-time">{timeLabel(position)} / {timeLabel(total)}</div>
 			</div>
 		{/if}
 
 		{#if menu}
-			<div class="tv-menu" data-tv-modal>
+			<div class="tv-menu" class:tv-menu-wide={menu === 'description' || menu === 'comments'} data-tv-modal>
 				{#if menu === 'captions'}
 					<div class="tv-menu-title">{$_('player.controls.subtitles')}</div>
 					<button class="tv-menu-row" class:tv-selected={$activeCaptionTrack === null} onclick={() => pickCaptions(null)}>
@@ -686,6 +880,53 @@
 							{#if !autoQuality && activeQuality === label}<Icon name="check" size={36} />{/if}
 						</button>
 					{/each}
+				{:else if menu === 'save'}
+					<div class="tv-menu-title">{$_('tv.addToPlaylist')}</div>
+					{#if playlists === null}
+						<div class="tv-menu-note"><span class="tv-spinner"></span></div>
+					{:else if playlists.length === 0}
+						<div class="tv-menu-note">{$_('player.noPlaylists')}</div>
+					{:else}
+						<div class="tv-vframe tv-menu-frame"><div class="tv-vbody">
+							{#each playlists as list (list.playlistId)}
+								<button class="tv-menu-row" onclick={() => void saveTo(list)}>
+									<span>{list.title}</span>
+								</button>
+							{/each}
+						</div></div>
+					{/if}
+				{:else if menu === 'description'}
+					<div class="tv-menu-title">{$_('tv.description')}</div>
+					<div class="tv-desc-stats">
+						{[
+							data.video.viewCount > 0 ? $_('tv.viewCount', { n: compactCount(data.video.viewCount) }) : '',
+							data.video.likeCount > 0 ? $_('tv.likeCount', { n: compactCount(data.video.likeCount) }) : '',
+							data.video.published > 0 ? localeFormat.ago(data.video.published, Date.now()) : data.video.publishedText
+						].filter(Boolean).join(' · ')}
+					</div>
+					<div class="tv-vframe tv-menu-frame tv-menu-frame-desc"><div class="tv-vbody">
+						{#each descriptionLines as line, index (index)}
+							<button class="tv-menu-row tv-desc-line" onclick={() => seekFromLine(line)}>{line}</button>
+						{/each}
+					</div></div>
+				{:else if menu === 'comments'}
+					<div class="tv-menu-title">{$_('tv.comments')}</div>
+					{#if commentsStatus === 'loading' || commentsStatus === 'idle'}
+						<div class="tv-menu-note"><span class="tv-spinner"></span></div>
+					{:else if commentsStatus === 'error'}
+						<div class="tv-menu-note">{$_('player.unableToLoadComments')}</div>
+					{:else if commentsStatus === 'empty'}
+						<div class="tv-menu-note">{$_('tv.noComments')}</div>
+					{:else}
+						<div class="tv-vframe tv-menu-frame"><div class="tv-vbody">
+							{#each comments as comment, index (index)}
+								<button class="tv-menu-row tv-comment" onfocus={() => index >= comments.length - 3 && void nextComments()}>
+									<span class="tv-comment-head">{comment.author}{comment.publishedText ? ` · ${comment.publishedText}` : ''}</span>
+									<span class="tv-comment-text">{comment.content}</span>
+								</button>
+							{/each}
+						</div></div>
+					{/if}
 				{:else}
 					<div class="tv-menu-title">{$_('player.chapters')}</div>
 					{#each chapters as entry (entry.time)}
@@ -710,7 +951,7 @@
 		{/if}
 	{:else}
 		<div class="tv-watch-status">
-			<Status state={status} onretry={load} />
+			<Status state={status} onretry={load} skeleton="spinner" />
 		</div>
 	{/if}
 </div>
