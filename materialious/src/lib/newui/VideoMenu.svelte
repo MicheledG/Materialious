@@ -6,6 +6,7 @@
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { shareURL } from '#lib/download';
 	import { _ } from '#lib/i18n/index';
+	import { remoteSession, sendRemoteCommand } from '#lib/remote/controller';
 	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
@@ -20,6 +21,13 @@
 	const canManage = $derived(
 		($rawMasterKeyStore && isMaterialiousAccountActive()) || ($invidiousAuthStore && !isYTBackend())
 	);
+
+	async function queueOnTv() {
+		const receiver = $remoteSession.receiver;
+		if (!receiver) return;
+		if (await sendRemoteCommand({ type: 'queueAdd', item: { videoId, title: title.slice(0, 200) } }))
+			addToast({ data: { text: $_('remote.queued', { name: receiver.name }), icon: 'cast' } });
+	}
 
 	async function save(playlistId: string) {
 		try {
@@ -57,6 +65,9 @@
 					{/each}
 				</DropdownMenu.SubContent>
 			</DropdownMenu.Sub>
+		{/if}
+		{#if $remoteSession.receiver}
+			<DropdownMenu.Item onSelect={queueOnTv}>{$_('remote.addToQueue')}</DropdownMenu.Item>
 		{/if}
 		<DropdownMenu.Item
 			onSelect={() => shareURL(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`)}
