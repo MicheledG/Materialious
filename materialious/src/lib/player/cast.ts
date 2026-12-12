@@ -109,7 +109,8 @@ export function prepareRemotePlayback(
  * The manifest URL for a cast receiver: this server's ticketed route in place
  * of the manifest URL the app plays. The route answers with the manifest, its
  * segment URLs rewritten to ticketed ones, so the receiver asks this server for
- * every byte of the video and nothing else. `ticket` is a bearer credential
+ * every byte of the video and nothing else. `u` is the manifest and `o` its
+ * instance (the server accepts only configured ones). `ticket` is a bearer credential
  * until it expires; never log it.
  */
 export function ticketedManifestUrl(
@@ -123,5 +124,7 @@ export function ticketedManifestUrl(
 		origin
 	);
 	url.searchParams.set('u', manifest.toString());
+	// The route needs the instance the manifest lives on, and refuses without it.
+	url.searchParams.set('o', new URL(manifest.toString()).origin);
 	return url.href;
 }

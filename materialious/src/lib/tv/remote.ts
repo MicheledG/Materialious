@@ -5,6 +5,7 @@ import { randomUuid } from '#lib/uuid';
 import { videoQueueStore, type QueuedVideo } from '#lib/store';
 import { RemoteReceiver } from '#lib/remote/receiver';
 import type { Command, QueueItem } from '#lib/remote/protocol';
+import { _ } from '#lib/i18n/index';
 import { openVideo, showToast } from './nav';
 
 // The TV's end of "phone as remote" (docs/REMOTE-AND-CAST.md): one receiver per
@@ -75,6 +76,9 @@ export function applyLoad(command: Extract<Command, { type: 'load' }>): void {
 export function tvReceiver(): RemoteReceiver {
 	if (!receiver) {
 		receiver = new RemoteReceiver(deviceId(), deviceName(), {
+			controllerJoined(name) {
+				showToast(get(_)('remote.connected', { name }));
+			},
 			idle(command) {
 				if (command.type === 'load') applyLoad(command);
 				else applyQueueCommand(command);

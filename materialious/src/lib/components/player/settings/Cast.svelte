@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
 	import { addToast } from '#lib/components/Toast.svelte';
+	import { Capacitor } from '@capacitor/core';
+	import { castTo, loadSdk, senderSupported, type CastMeta } from '#lib/player/castSender';
 	import {
 		prepareRemotePlayback,
 		supportsRemotePlayback,
@@ -10,12 +12,15 @@
 	let {
 		playerElement,
 		castSource,
-		onCastRequest
+		onCastRequest,
+		castMeta
 	}: {
 		playerElement: HTMLMediaElement;
 		castSource: CastableSource | null;
 		/** Called before the picker, to fetch a source only the server can make. */
 		onCastRequest?: () => unknown;
+		/** What the receiver shows and where it starts; with it, Chrome casts through the Cast SDK. */
+		castMeta?: () => CastMeta;
 	} = $props();
 
 	async function handleCastClick() {
@@ -32,6 +37,18 @@
 		if (!castSource) {
 			addToast({ data: { text: $_('player.castUnavailable'), icon: 'cast' } });
 			return;
+		}
+
+		// Chrome: the Cast SDK, whose session outlives the page's own player.
+		if (castMeta && senderSupported(navigator.userAgent, Capacitor.isNativePlatform())) {
+			if (await loadSdk()) {
+				const outcome = await castTo(castSource, castMeta());
+				if (outcome === 'started') {
+					playerElement.pause();
+					return;
+				}
+				if (outcome === 'cancelled') return;
+			}
 		}
 
 		if (!prepareRemotePlayback(playerElement, castSource) || !playerElement.remote) return;

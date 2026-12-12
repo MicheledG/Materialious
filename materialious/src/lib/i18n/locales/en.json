@@ -110,6 +110,7 @@
 		"playOnTv": "Play on TV",
 		"addToQueue": "Add to TV queue",
 		"sentTo": "Playing on {{name}}",
+		"connected": "Connected: {{name}}",
 		"queued": "Added to the queue on {{name}}",
 		"disconnect": "Disconnect",
 		"tvs": "TVs",

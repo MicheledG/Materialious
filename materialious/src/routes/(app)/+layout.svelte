@@ -54,6 +54,7 @@
 	import { isOwnBackend } from '#lib/shared/index';
 	import { configBackendCache } from '#lib/stores/backend';
 	import WatchParty from '#lib/components/WatchParty.svelte';
+	import RemoteDialog from '#lib/components/RemoteDialog.svelte';
 	import { remoteSession, remoteSheetOpen, resumeReceiver } from '#lib/remote/controller';
 	import VideoQueue from '#lib/components/VideoQueue.svelte';
 	import { newInterfaceActive } from '#lib/newui/state';
@@ -142,6 +143,7 @@
 	}
 	let showWatchParty = $state(page.url.searchParams.get('room') !== null);
 	let showVideoQueue = $state(false);
+	let showRemoteDialog = $state(false);
 	let watchPartySupported = $state(isOwnBackend() !== null);
 	materialiousBackendStore.subscribe(() => {
 		watchPartySupported = isOwnBackend() !== null;
@@ -750,6 +752,21 @@
 							<div class="tooltip bottom">{$_('watchParty.start')}</div>
 						</button>
 					{/if}
+					{#if watchPartySupported && !import.meta.env.TIZEN_BUILD}
+						<button
+							class="circle large transparent"
+							class:active={$remoteSession.receiver !== null}
+							onclick={() => {
+								if (!showRemoteDialog) showRemoteDialog = true;
+								else ui('#dialog-remote');
+							}}
+							aria-label={$_('remote.header')}
+							data-testid="old-remote"
+						>
+							<i>cast</i>
+							<div class="tooltip bottom">{$_('remote.header')}</div>
+						</button>
+					{/if}
 					{#if $invidiousAuthStore && !isYTBackend()}
 						<button
 							class="circle large transparent"
@@ -857,6 +874,9 @@
 		<WatchParty onLeave={() => (showWatchParty = false)} />
 	{/if}
 
+	{#if showRemoteDialog}
+		<RemoteDialog />
+	{/if}
 	{#if showVideoQueue}
 		<VideoQueue />
 	{/if}

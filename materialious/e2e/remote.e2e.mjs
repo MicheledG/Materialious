@@ -182,11 +182,13 @@ async function shot(page, name) {
 	}
 }
 
-async function device(token, { tv }) {
+async function device(token, { tv, old = false }) {
 	const context = await browser.newContext(
 		tv
 			? { viewport: { width: 1920, height: 1080 }, userAgent: TIZEN_UA, locale: 'en-US' }
-			: { viewport: { width: 390, height: 844 }, userAgent: PHONE_UA, locale: 'en-US', isMobile: true, hasTouch: true }
+			: old
+				? { viewport: { width: 1280, height: 800 }, locale: 'en-US' }
+				: { viewport: { width: 390, height: 844 }, userAgent: PHONE_UA, locale: 'en-US', isMobile: true, hasTouch: true }
 	);
 	await context.addCookies([{ name: 'userid', value: token, url: base }]);
 	await context.route('**/*', async (route) => {
@@ -260,7 +262,7 @@ async function device(token, { tv }) {
 			for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
 			if (newInterface) sessionStorage.setItem('newUiChosen', 'true');
 		},
-		[seed(token, { newInterface: serialize(!tv) }), !tv]
+		[seed(token, { newInterface: serialize(!tv && !old) }), !tv && !old]
 	);
 	const page = await context.newPage();
 	page.on('pageerror', (error) => console.log('  [pageerror]', error.message.slice(0, 200)));
@@ -344,6 +346,8 @@ describe('phone as remote', () => {
 		await phone.page.getByTestId('remote-code').fill(code.toLowerCase());
 		await phone.page.getByTestId('remote-link').click();
 		await phone.page.getByTestId('remote-disconnect').waitFor();
+		// The TV tells who connected, for a moment.
+		await tv.page.getByText('Connected: Phone').waitFor({ timeout: 8000 });
 		await T(600);
 		await shot(phone.page, 'phone-sheet');
 		assert.match(await phone.page.getByTestId('remote-sheet').innerText(), /Samsung TV/);
@@ -358,6 +362,18 @@ describe('phone as remote', () => {
 		assert.equal(reuse.status, 404);
 
 		globalThis.__phone = phone;
+	});
+
+	it('offers the remote in the old interface too', async () => {
+		const desktop = await device(phoneToken, { tv: false, old: true });
+		try {
+			await desktop.page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+			await desktop.page.getByTestId('old-remote').click({ timeout: 30000 });
+			await desktop.page.getByTestId('old-remote-dialog').waitFor();
+			await desktop.page.getByTestId('old-remote-receiver').getByText('Samsung TV').waitFor();
+		} finally {
+			await desktop.context.close();
+		}
 	});
 
 	it('casts a video from the phone and controls it', async () => {

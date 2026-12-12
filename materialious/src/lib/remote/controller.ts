@@ -108,7 +108,7 @@ export function connectReceiver(receiver: { id: string; name: string }): void {
 		stateAt: Date.now()
 	}));
 	stream = openEventStream(
-		`/api/user/remote/session/${encodeURIComponent(receiver.id)}`,
+		`/api/user/remote/session/${encodeURIComponent(receiver.id)}?name=${encodeURIComponent(deviceLabel())}`,
 		onEvent,
 		onStatus
 	);

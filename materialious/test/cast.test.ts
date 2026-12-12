@@ -129,6 +129,7 @@ test('ticketedManifestUrl names the video and keeps the manifest in u', () => {
 		url.searchParams.get('u'),
 		'https://invidious.example.org/api/manifest/dash/id/dQw4w9WgXcQ'
 	);
+	assert.equal(url.searchParams.get('o'), 'https://invidious.example.org');
 });
 
 test('prepareRemotePlayback sets src only with a castable source', () => {

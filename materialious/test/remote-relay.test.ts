@@ -248,3 +248,16 @@ describe('protocol', () => {
 		assert.equal(interpolatedPosition({ ...playing, position: 99 }, 0, 9000), 100);
 	});
 });
+
+describe('controller names', () => {
+	it('tells the receiver who attached, and only when a name is given', () => {
+		const { relay } = fixture();
+		const tv = receiver(relay);
+		relay.attachController('alice', TV, () => {}, 'Pixel\u0007 7');
+		relay.attachController('alice', TV, () => {});
+		assert.deepEqual(
+			tv.events.filter((e) => e.event === 'controller'),
+			[{ event: 'controller', name: 'Pixel 7' }]
+		);
+	});
+});

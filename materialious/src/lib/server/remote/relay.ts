@@ -248,12 +248,15 @@ export class RemoteRelay {
 	attachController(
 		userId: string,
 		id: string,
-		send: (event: SessionEvent) => void
+		send: (event: SessionEvent) => void,
+		name = ''
 	): { close: () => void } | null {
 		const receiver = this.reachable(userId, id);
 		if (!receiver || receiver.controllers.size >= LIMITS.controllersPerReceiver) return null;
 		const controller: Controller = { id: this.nextId++, userId, send };
 		receiver.controllers.set(controller.id, controller);
+		// The TV shows who connected; a controller that gave no name stays unannounced.
+		if (name) receiver.send?.({ event: 'controller', name: cleanDeviceName(name) });
 		if (receiver.offlineAt !== null) send({ event: 'offline' });
 		else send({ event: 'state', state: receiver.state, sent: receiver.stateSent });
 		return { close: () => void receiver.controllers.delete(controller.id) };

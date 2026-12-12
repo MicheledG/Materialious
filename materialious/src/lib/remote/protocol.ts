@@ -110,7 +110,8 @@ export interface ReceiverInfo {
 export type ReceiverEvent =
 	| { event: 'hello'; deviceId: string }
 	| { event: 'command'; from: string; command: Command }
-	| { event: 'links'; count: number };
+	| { event: 'links'; count: number }
+	| { event: 'controller'; name: string };
 
 /** Events a controller's session stream carries. */
 export type SessionEvent =

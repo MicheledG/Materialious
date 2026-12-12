@@ -16,6 +16,8 @@ export interface PlayerAdapter {
 /** What the app does when a command arrives and no player is open. */
 export interface ReceiverHost {
 	idle(command: Command): void;
+	/** A controller attached; its name is for a moment's notice on screen. */
+	controllerJoined?(name: string): void;
 }
 
 export interface ReceiverStatus {
@@ -103,6 +105,9 @@ export class RemoteReceiver {
 		if (message.event === 'links' && typeof message.count === 'number') {
 			const count = message.count;
 			this.store.update((status) => ({ ...status, links: count }));
+		} else if (message.event === 'controller') {
+			const name = (message as { name?: unknown }).name;
+			if (typeof name === 'string' && this.host.controllerJoined) this.host.controllerJoined(name);
 		} else if (message.event === 'command') {
 			// The server already validated it; a receiver still never trusts the wire.
 			const parsed = commandSchema.safeParse(message.command);

@@ -2667,7 +2667,18 @@
 									}}
 								/>
 								<Airplay {playerElement} />
-								<Cast {playerElement} {castSource} onCastRequest={loadTicketedSource} />
+								<Cast
+									{playerElement}
+									{castSource}
+									onCastRequest={loadTicketedSource}
+									castMeta={() => ({
+										title: data.video.title,
+										subtitle: data.video.author,
+										poster: getBestThumbnail(data.video.videoThumbnails, 800, 800),
+										startTime: (playerElement as HTMLMediaElement).currentTime,
+										live: Boolean(data.video.liveNow)
+									})}
+								/>
 								{#if !audioOnly}
 									<Pip {playerElement} />
 								{/if}
