@@ -154,13 +154,60 @@ export function videoPage(id) {
 			{ label: 'English', language_code: 'en', url: `/api/v1/captions/${id}?label=English` },
 			{ label: 'Italian', language_code: 'it', url: `/api/v1/captions/${id}?label=Italian` }
 		],
-		storyboards: [],
+		storyboards: [
+			{
+				url: `/api/v1/storyboards/${id}?height=90`,
+				templateUrl: '',
+				width: 160,
+				height: 90,
+				count: 1,
+				interval: 5000,
+				storyboardWidth: 4,
+				storyboardHeight: 2,
+				storyboardCount: 1
+			}
+		],
 		recommendedVideos: videos(12, 3).map((entry, index) => ({
 			...entry,
 			publishedText: ['3 days ago', '2 weeks ago', '5 months ago'][index % 3]
 		}))
 	};
 }
+
+/** A storyboard of 8 tiles (4 x 2) for the 40 s mock clip, one tile per 5 s. */
+export function storyboardVtt(id) {
+	const stamp = (t) => `00:00:${String(t).padStart(2, '0')}.000`;
+	let body = 'WEBVTT\n\n';
+	for (let i = 0; i < 8; i++)
+		body += `${stamp(i * 5)} --> ${stamp(i * 5 + 5 > 39 ? 39 : i * 5 + 5)}\n/vi/${id}/sb0.jpg#xywh=${(i % 4) * 160},${Math.floor(i / 4) * 90},160,90\n\n`;
+	return body;
+}
+export const sheetSvg = (id) => {
+	const n = Number(id.replace(/\D/g, '')) || 0;
+	let tiles = '';
+	for (let i = 0; i < 8; i++)
+		tiles += `<rect x="${(i % 4) * 160}" y="${Math.floor(i / 4) * 90}" width="160" height="90" fill="hsl(${hue(n + i * 20)},50%,${35 + i * 4}%)"/><text x="${(i % 4) * 160 + 80}" y="${Math.floor(i / 4) * 90 + 58}" font-size="40" fill="#fff" text-anchor="middle">${i * 5}s</text>`;
+	return svg(tiles, 640, 180);
+};
+
+export const COMMENTS = Array.from({ length: 8 }, (_, i) => ({
+	author: ['Giulia', 'Marco', 'Sara', 'Paolo'][i % 4],
+	authorThumbnails: [],
+	authorId: `UC_c${i}`,
+	authorUrl: '',
+	isEdited: false,
+	isPinned: false,
+	content:
+		i === 2
+			? 'Ho provato la ricetta ieri sera e il risultato era incredibile, tutta la famiglia ne ha voluto ancora. Grazie per i consigli sulla cottura, il tempo indicato era perfetto e il soffritto non si e bruciato.'
+			: `Ottimo video numero ${i + 1}, grazie!`,
+	contentHtml: '',
+	published: 1700000000,
+	publishedText: `${i + 1} settimane fa`,
+	likeCount: 12 * i,
+	authorIsChannelOwner: false,
+	creatorHeart: undefined
+}));
 
 // ------------------------------------------------------------------ mocking
 
@@ -246,6 +293,8 @@ export function answer(method, p, parsed, seen) {
 		});
 	if (api === 'search') {
 		seen.searches.push(parsed.searchParams.get('q'));
+		if (/^nulla/.test(parsed.searchParams.get('q') ?? '')) return reply([]);
+		if (/^errore/.test(parsed.searchParams.get('q') ?? '')) return reply({}, 500);
 		return reply([...videos(6), channel('UC_tech'), playlist(0), ...videos(6, 8)]);
 	}
 	const content = api.match(/^channels\/([^/]+)\/(videos|streams|shorts|playlists|latest)$/);
@@ -257,7 +306,8 @@ export function answer(method, p, parsed, seen) {
 		);
 	const page = api.match(/^channels\/([^/]+)$/);
 	if (page) return reply(channel(page[1]));
-	if (/^comments\//.test(api)) return reply({ commentCount: 0, comments: [] });
+	if (/^comments\//.test(api))
+		return reply({ commentCount: COMMENTS.length, videoId: api.split('/')[1], comments: COMMENTS });
 	const vid = api.match(/^videos\/(.+)$/);
 	if (vid) {
 		seen.videos.push(vid[1]);

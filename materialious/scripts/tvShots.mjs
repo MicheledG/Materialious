@@ -42,6 +42,8 @@ import {
 	TIZEN_UA,
 	answer,
 	avatarSvg,
+	sheetSvg,
+	storyboardVtt,
 	thumbSvg,
 	videos
 } from './tvMock.mjs';
@@ -75,7 +77,12 @@ async function mockEverything(context, seen) {
 		}
 		const p = decodeURIComponent(parsed.pathname).replace(/^\/+/, '/');
 		if (p.startsWith('/api/user/keyValue') || p === '/api/user/history') return json(route, p.endsWith('history') ? [] : {}, 404);
+		if (p.startsWith('/api/user/history/')) return json(route, request.method() === 'GET' ? [] : {}, request.method() === 'GET' ? 404 : 200);
 
+		if (/\/api\/v1\/storyboards\//.test(p))
+			return route.fulfill({ contentType: 'text/vtt', headers: CORS, body: storyboardVtt(p.split('/')[4]) });
+		if (/^\/vi\/[^/]+\/sb0\.jpg/.test(p))
+			return route.fulfill({ contentType: 'image/svg+xml', headers: CORS, body: sheetSvg(p.split('/')[2]) });
 		if (p.startsWith('/vi/'))
 			return route.fulfill({ contentType: 'image/svg+xml', headers: CORS, body: thumbSvg(p.split('/')[2]) });
 		if (p.startsWith('/ggpht/'))
@@ -144,7 +151,8 @@ function storage({ signedIn = true, profiles = false, backend = false, guest = f
 	if (backend) entries.materialiousBackendUrl = serialize(fileMode ? `https://${BAKED}` : BACKEND);
 	else if (signedIn) entries.authToken = serialize({ username: 'anna', token: 'mock-token', instance: MOCK });
 	if (backend && signedIn) {
-		entries.rawMasterKey = serialize('bW9jay1tYXN0ZXIta2V5');
+		// 32 bytes, as libsodium's secretbox wants; a shorter one made the history save throw.
+		entries.rawMasterKey = serialize(Buffer.alloc(32, 7).toString('base64').replace(/=+$/, ''));
 		entries.materialiousAuthToken = serialize('mock-session');
 	}
 	if (profiles) {
@@ -377,7 +385,7 @@ await press(page, 'left', 'left', 'left');
 		await waitFocus(page);
 		await page.locator('.tv-rail-btn[aria-label="Subscriptions"]').focus();
 		await press(page, 'ok');
-		await page.waitForSelector('.tv-grid-6');
+		await page.waitForSelector('.tv-strip');
 		await T(900);
 		await shot(page, '20-channels');
 		await press(page, 'right');
@@ -387,7 +395,7 @@ await press(page, 'left', 'left', 'left');
 		await shot(page, '21-channel');
 		await press(page, 'back');
 		await T(500);
-		check('Back returns to the channels with focus kept', !!(await page.$('.tv-grid-6')) && !!(await focused(page)));
+		check('Back returns to the channels with focus kept', !!(await page.$('.tv-strip')) && !!(await focused(page)));
 	},
 
 	async library(ctx) {
@@ -395,10 +403,15 @@ await press(page, 'left', 'left', 'left');
 		await open(page);
 		if (!fileMode) await seedHistory(page);
 		await waitFocus(page);
-		await page.locator('.tv-rail-btn[aria-label="Playlists"]').focus();
+		await page.locator('.tv-rail-btn[aria-label="Library"]').focus();
+		await press(page, 'ok');
+		await T(1200);
+		await shot(page, '32-history');
+		await page.locator('.tv-tab').nth(1).focus();
 		await press(page, 'ok');
 		await T(1500);
-		const lists = !!(await page.$('.tv-grid'));
+		const lists = !!(await page.$('.tv-screen-top .tv-card'));
+		if (lists) await page.locator('.tv-screen-top .tv-card').first().focus();
 		await shot(page, '30-playlists');
 		if (lists) {
 			await press(page, 'ok');
@@ -407,10 +420,6 @@ await press(page, 'left', 'left', 'left');
 			await shot(page, '31-playlist');
 		}
 		if (lists) await press(page, 'back', 'back');
-		await page.locator('.tv-rail-btn[aria-label="History"]').focus();
-		await press(page, 'ok');
-		await T(1500);
-		await shot(page, '32-history');
 		await page.locator('.tv-rail-btn[aria-label="Settings"]').focus();
 		await press(page, 'ok');
 		await page.waitForSelector('.tv-settings');

@@ -41,3 +41,9 @@ test('any other key is none', () => {
 	assert.equal(tvKey({ key: 'a' }), undefined);
 	assert.equal(tvKey({}), undefined);
 });
+
+test('the remote menu keys open the actions of a card', () => {
+	assert.equal(tvKey({ keyCode: 10135 }), 'menu');
+	assert.equal(tvKey({ keyCode: 10133 }), 'menu');
+	assert.equal(tvKey({ key: 'ContextMenu' }), 'menu');
+});

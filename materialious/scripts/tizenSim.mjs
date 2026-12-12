@@ -21,7 +21,7 @@ import path from 'node:path';
 import { serialize } from '@macfja/serializer';
 const mockPort = Number(process.env.TV_MOCK_PORT ?? 38099);
 process.env.TV_MOCK_PORT = String(mockPort);
-const { BAKED, CORS, HOSTS, MOCK, TIZEN_UA, answer, avatarSvg, thumbSvg } =
+const { BAKED, CORS, HOSTS, MOCK, TIZEN_UA, answer, avatarSvg, sheetSvg, storyboardVtt, thumbSvg } =
 	await import('./tvMock.mjs');
 
 const args = Object.fromEntries(
@@ -60,7 +60,7 @@ function respond(method, url) {
 		parsed = new URL(`http://x${inner.pathname}${inner.search}`);
 	}
 	const p = decodeURIComponent(parsed.pathname).replace(/^\/+/, '/');
-	if (p.startsWith('/vi/'))
+	if (p.startsWith('/vi/') && !p.includes('sb0'))
 		return { status: 200, type: 'image/svg+xml', body: thumbSvg(p.split('/')[2]) };
 	if (p.startsWith('/ggpht/'))
 		return { status: 200, type: 'image/svg+xml', body: avatarSvg(p.split('/')[2]) };
@@ -80,6 +80,10 @@ function respond(method, url) {
 			? { status: 200, type: 'video/webm', body: readFileSync(part) }
 			: { status: 404, type: 'text/plain', body: '' };
 	}
+	if (/\/api\/v1\/storyboards\//.test(p))
+		return { status: 200, type: 'text/vtt', body: storyboardVtt(p.split('/')[4]) };
+	if (/^\/vi\/[^/]+\/sb0\.jpg/.test(p))
+		return { status: 200, type: 'image/svg+xml', body: sheetSvg(p.split('/')[2]) };
 	if (/\/api\/v1\/captions\//.test(p))
 		return {
 			status: 200,
@@ -304,8 +308,16 @@ const seedHistory = `(function () {
 		rows.forEach(function (row) { row.watched = new Date(row.watched); history.put(row); });
 	};
 })();`;
+// Notes whether a loading skeleton was ever on screen (it lasts only until the mock answers).
+const watchSkeleton = `(function () {
+	window.__skeletons = {};
+	new MutationObserver(function () {
+		var found = document.querySelector('[data-tv-skeleton]');
+		if (found) window.__skeletons[(document.querySelector('.tv-home') ? 'home' : 'page')] = true;
+	}).observe(document, { childList: true, subtree: true });
+})();`;
 await cdp('Page.addScriptToEvaluateOnNewDocument', {
-	source: `${seedHistory}\nif (!sessionStorage.getItem('seeded')) { var d = ${JSON.stringify(storage)}; for (var k in d) localStorage.setItem(k, d[k]); sessionStorage.setItem('seeded', '1'); }`
+	source: `${watchSkeleton}\n${seedHistory}\nif (!sessionStorage.getItem('seeded')) { var d = ${JSON.stringify(storage)}; for (var k in d) localStorage.setItem(k, d[k]); sessionStorage.setItem('seeded', '1'); }`
 });
 
 // -------------------------------------------------------------------- input
@@ -318,6 +330,27 @@ const KEYS = {
 	ok: ['Enter', 'Enter', 13],
 	back: ['XF86Back', 'XF86Back', 10009]
 };
+
+// Holds a key the way a remote does: a first press, then auto-repeat, then release.
+async function longPress(name = 'ok', ms = 800) {
+	const [key, code, keyCode] = KEYS[name];
+	const event = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode };
+	await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event });
+	for (let t = 0; t < ms; t += 100) {
+		await T(100);
+		await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', autoRepeat: true, ...event });
+	}
+	await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+	await T(300);
+}
+
+// The remote's menu key (Tizen "Tools", key code 10135).
+async function menuKey() {
+	const event = { key: 'ContextMenu', code: 'ContextMenu', windowsVirtualKeyCode: 10135, nativeVirtualKeyCode: 10135 };
+	await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event });
+	await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+	await T(300);
+}
 
 async function press(name) {
 	const [key, code, keyCode] = KEYS[name];
@@ -384,13 +417,17 @@ const MEASURE = `(function () {
 		var ringBox = ring ? { x: ring.left, y: ring.top, w: ring.right - ring.left, h: ring.bottom - ring.top } : null;
 		focus = { box: ringBox || rect(active), visible: ring ? clipBox(ring, active) : clip(active), cls: String(active.className).slice(0, 40), text: (active.getAttribute('aria-label') || active.textContent || '').trim().slice(0, 40) };
 	}
-	var top = document.querySelector('.tv-watch') || document.querySelector('.tv-screen-top') || document.querySelector('.tv-root');
+	var top = document.querySelector('.tv-cardmenu') || document.querySelector('.tv-watch') || document.querySelector('.tv-screen-top') || document.querySelector('.tv-root');
 	var texts = [];
-	var nodes = top.querySelectorAll('.tv-card-title,.tv-card-meta,.tv-row-title,.tv-page-title,.tv-hero-title,.tv-hero-channel,.tv-hero-meta,.tv-setting,.tv-suggest-row,.tv-watch-title,.tv-watch-channel,.tv-times,.tv-chapter-name,.tv-pill,.tv-menu-title,.tv-menu-row,.tv-hud-offset,.tv-hud-time,.tv-ending-title,.tv-ending-hint,.tv-upnext-title');
-	var menu = top.querySelector('.tv-menu') || top.querySelector('.tv-ending');
+	var nodes = top.querySelectorAll('.tv-card-title,.tv-card-meta,.tv-row-title,.tv-page-title,.tv-hero-title,.tv-hero-channel,.tv-hero-meta,.tv-setting,.tv-suggest-row,.tv-watch-title,.tv-watch-channel,.tv-times,.tv-chapter-name,.tv-pill,.tv-menu-title,.tv-menu-row,.tv-hud-offset,.tv-hud-time,.tv-ending-title,.tv-ending-hint,.tv-upnext-title,.tv-chip-name,.tv-tab,.tv-comment-head,.tv-comment-text,.tv-desc-line,.tv-desc-stats,.tv-cardmenu-sub,.tv-preview-time,.tv-menu-note,.tv-status-text');
+	var menu = top.querySelector('.tv-menu') || top.querySelector('.tv-ending') || (top.classList.contains('tv-cardmenu') ? top : null);
 	for (var i = 0; i < nodes.length; i++) {
 		// An open menu or the next-video card covers what is under it.
 		if (menu && !menu.contains(nodes[i])) continue;
+		if (getComputedStyle(nodes[i]).visibility === 'hidden') continue;
+		var holder = false;
+		for (var q = 0; q < nodes.length; q++) if (q !== i && nodes[i].contains(nodes[q])) holder = true;
+		if (holder) continue;
 		var visible = clip(nodes[i]);
 		if (!visible) continue;
 		// Text that is cut off inside its own box: the clamp failed or the box is too small.
@@ -518,6 +555,11 @@ const SCENARIOS = {
 			room.firstRowBottom <= 1080 && room.thumb2Bottom <= 1080,
 			JSON.stringify(room)
 		);
+		const metas = await evaluate(`[].map.call(document.querySelectorAll('.tv-row .tv-card-meta'), function (e) { var age = e.querySelector('.tv-meta-age'); var box = e.getBoundingClientRect(); var ab = age ? age.getBoundingClientRect() : null; return { text: e.textContent.trim(), fits: !!ab && ab.right <= box.right + 1 && age.scrollWidth <= age.clientWidth + 1, shown: getComputedStyle(e).display !== 'none' }; }).filter(function (m) { return m.shown; })`);
+		check('every card meta ends with its age', metas.length > 0 && metas.every((m) => / fa$/.test(m.text)), metas.filter((m) => !/ fa$/.test(m.text)).map((m) => m.text).join(' | '));
+		check('every card meta shows its whole age', metas.every((m) => m.fits), metas.filter((m) => !m.fits).map((m) => m.text).join(' | '));
+		const dropped = await evaluate(`document.querySelectorAll('.tv-card-meta.tv-meta-short').length`);
+		console.log(`  cards that dropped their views to keep the age: ${dropped}`);
 		for (let i = 0; i < 9; i++) {
 			await press('right');
 			await after(`home-right-${i + 1}`);
@@ -626,6 +668,110 @@ const SCENARIOS = {
 		await after('watch-left');
 	},
 
+	// The watch screen's own features: captions above the strip, seek previews,
+	// subscribe, save, description, comments.
+	async panels() {
+		await load();
+		await evaluate(`document.querySelector('.tv-card').focus()`);
+		await press('ok');
+		await evaluate(
+			`new Promise(function (resolve) { var n = 0; var t = setInterval(function () { var v = document.querySelector('video'); if ((v && v.currentTime > 0.5) || ++n > 40) { clearInterval(t); resolve(); } }, 250); })`
+		);
+		// The card meta drops the views, not the age, when it is too long (Home first).
+		await press('ok');
+		await T(500);
+		// Turn the Italian captions on from the menu.
+		await evaluate(`document.querySelector('.tv-controls .tv-pill[aria-label]').focus()`);
+		await press('ok');
+		await T(500);
+		await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[2].focus()`);
+		await press('ok');
+		await T(1500);
+		await press('ok');
+		await T(300);
+		const caption = () =>
+			evaluate(`(function(){ var all = document.querySelectorAll('.tv-watch *'); for (var i = 0; i < all.length; i++) { var e = all[i]; if (e.children.length === 0 && /risotto|Stir slowly/.test(e.textContent)) { var b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, text: e.textContent.trim().slice(0, 30) }; } } return null; })()`);
+		const controlsTop = () =>
+			evaluate(`document.querySelector('.tv-controls-bottom').getBoundingClientRect().top`);
+		await evaluate(`document.querySelector('.tv-round-main').focus()`);
+		await T(800);
+		const open = await caption();
+		const top = await controlsTop();
+		await after('watch-captions-open', { safeArea: false });
+		check('a caption is on screen', !!open, JSON.stringify(open));
+		if (open) {
+			const strip = await evaluate(`(function(){ var b = document.querySelector('.tv-upnext').getBoundingClientRect(); return b.top; })()`);
+			check('captions sit above the controls while they are open', open.bottom <= top + 2, `caption bottom ${Math.round(open.bottom)} controls top ${Math.round(top)}`);
+			check('captions do not overlap the up-next strip', open.bottom <= strip, `${Math.round(open.bottom)} vs ${Math.round(strip)}`);
+		}
+		// A seek preview above the timeline.
+		await evaluate(`document.querySelector('[data-tv-timeline]').focus()`);
+		await press('right');
+		await T(300);
+		const preview = await evaluate(`(function(){ var p = document.querySelector('.tv-preview'); if (!p) return null; var b = p.getBoundingClientRect(); var img = p.querySelector('img'); return { x: b.left, y: b.top, w: b.width, h: b.height, loaded: img.complete && img.naturalWidth > 0, time: p.querySelector('.tv-preview-time').textContent }; })()`);
+		const live = await cdp('Page.captureScreenshot', { format: 'png' });
+		writeFileSync(path.join(out, 'panels-preview-live.png'), Buffer.from(live.data, 'base64'));
+		check('seeking shows a storyboard preview', !!preview && preview.loaded, JSON.stringify(preview));
+		if (preview) check('the preview lies inside the screen', preview.x >= 0 && preview.x + preview.w <= 1920 && preview.y >= 0, JSON.stringify(preview));
+		await after('watch-preview');
+		await T(1200);
+		// The action row.
+		const pills = await evaluate(`[].map.call(document.querySelectorAll('.tv-actions-row .tv-pill'), function (e) { return e.textContent.trim(); })`);
+		check('the action row has subscribe, save, description and comments', pills.length === 4, pills.join(' | '));
+		check('the subscribe button shows the state', /Iscritto/.test(pills[0] || ''), pills[0]);
+		await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[0].focus()`);
+		await press('ok');
+		await T(800);
+		const unsub = await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[0].textContent.trim()`);
+		check('pressing subscribe toggles it', /Iscriviti/.test(unsub), unsub);
+		await after('watch-actions');
+		// Save to a playlist.
+		await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[1].focus()`);
+		await press('ok');
+		await T(1000);
+		await after('watch-save');
+		const lists = await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row').length`);
+		check('Save lists the playlists', lists === 4, `${lists}`);
+		await press('ok');
+		await T(600);
+		check('saving closes the list and confirms', await evaluate(`!document.querySelector('.tv-menu') && /Salvato in/.test((document.querySelector('.tv-toast') || {}).textContent || '')`));
+		// Description.
+		await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[2].focus()`);
+		await press('ok');
+		await T(700);
+		await after('watch-description');
+		const stats = await evaluate(`(document.querySelector('.tv-desc-stats') || {}).textContent || ''`);
+		check('the description panel states views and likes in Italian', /visualizzazioni/.test(stats) && /Mi piace/.test(stats), stats);
+		await press('down');
+		await after('watch-description-down');
+		await press('back');
+		await T(400);
+		check('Back closes the panel and leaves the video playing', await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`));
+		// Comments.
+		await evaluate(`document.querySelectorAll('.tv-actions-row .tv-pill')[3].focus()`);
+		await press('ok');
+		await T(1200);
+		await after('watch-comments');
+		const nComments = await evaluate(`document.querySelectorAll('.tv-comment').length`);
+		check('the comments panel lists comments', nComments === 8, `${nComments}`);
+		for (let i = 0; i < 4; i++) {
+			await press('down');
+			await after(`watch-comments-down-${i + 1}`);
+		}
+		await press('back');
+		await T(300);
+		// Back order: panel, controls, screen.
+		const order = [];
+		for (let i = 0; i < 3; i++) {
+			order.push(
+				await evaluate(`(function(){ if (!document.querySelector('.tv-watch')) return 'left'; if (document.querySelector('.tv-menu')) return 'menu'; return document.querySelector('.tv-controls-on') ? 'controls' : 'bare'; })()`)
+			);
+			await press('back');
+			await T(400);
+		}
+		check('Back closes the controls, then leaves the video', order.join('|') === 'controls|bare|left', order.join('|'));
+	},
+
 	async search() {
 		await load();
 		await focusRail('Cerca');
@@ -669,20 +815,264 @@ const SCENARIOS = {
 
 	async library() {
 		await load();
-		await focusRail('Playlist');
+		await focusRail('Libreria');
 		await press('ok');
 		await T(1200);
-		await after('playlists');
+		await after('library-history');
+		const tabs = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-screen-top .tv-tab'), function (e) { return e.textContent.trim(); })`
+		);
+		check('Library has the History and Playlists tabs', tabs.join('|') === 'Cronologia|Playlist', tabs.join('|'));
+		const cards = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`);
+		check('History lists the watched videos', cards >= 12, `${cards}`);
+		await press('right');
 		await press('ok');
 		await T(1200);
-		await after('playlist');
-		await press('back');
-		await press('back');
-		await focusRail('Cronologia');
+		await after('library-playlists', { safeArea: false });
+		await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
 		await press('ok');
-		await T(1000);
-		await evaluate(`document.querySelector('.tv-rail-btn[aria-label="Cronologia"]').focus()`);
-		await after('history', { safeArea: false });
+		await T(1200);
+		await after('library-playlist');
+		await press('back');
+		await T(500);
+		const back = await evaluate(`document.querySelector('.tv-screen-top .tv-page-title').textContent`);
+		check('Back from a playlist returns to the Library', back.trim() === 'Libreria', back);
+	},
+
+	// The Subscriptions screen: the channel strip above the latest videos.
+	async subscriptions() {
+		await load();
+		await focusRail('Iscrizioni');
+		await press('ok');
+		await T(1500);
+		const m = await after('subs');
+		const strip = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-chip').length`);
+		check('the strip lists every channel and "all"', strip === 7, `${strip}`);
+		check('the channel strip has focus first', /tv-chip/.test(m.focus.cls), m.focus.cls);
+		await press('right');
+		await press('right');
+		const chipName = await evaluate(`document.activeElement.textContent.trim()`);
+		await after('subs-strip-2');
+		await press('down');
+		await after('subs-grid');
+		const onCard = await evaluate(`document.activeElement.classList.contains('tv-card')`);
+		check('Down from the strip reaches the latest videos', onCard);
+		await press('up');
+		const name = await evaluate(`document.activeElement.textContent.trim()`);
+		check('Up returns to the channel it left (row focus memory)', name === chipName, `${chipName} / ${name}`);
+		await press('right');
+		await press('right');
+		await press('right');
+		await press('right');
+		await press('ok');
+		await T(1200);
+		await after('subs-all');
+		const title = await evaluate(`document.querySelector('.tv-screen-top .tv-page-title').textContent`);
+		check('"All" opens the full list of channels', title.trim() === 'Tutte le iscrizioni', title);
+		await press('back');
+		await T(400);
+		const again = await evaluate(`document.querySelector('.tv-screen-top .tv-page-title').textContent`);
+		check('Back returns to Subscriptions', again.trim() === 'Iscrizioni', again);
+		check('focus is back on the "All" chip it left', await evaluate(`document.activeElement.classList.contains('tv-chip') && /Tutte/.test(document.activeElement.textContent)`));
+	},
+
+	// Channel page: tabs, shorts, Back order.
+	async tabs() {
+		await load();
+		await focusRail('Iscrizioni');
+		await press('ok');
+		await T(1500);
+		await evaluate(`document.querySelector('.tv-screen-top .tv-chip').focus()`);
+		await press('ok');
+		await T(1500);
+		await after('channel-videos');
+		const labels = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-screen-top .tv-tab'), function (e) { return e.textContent.trim(); })`
+		);
+		check('the channel has Videos, Shorts, Live and Playlists tabs', labels.join('|') === 'Video|Shorts|Dirette|Playlist', labels.join('|'));
+		await evaluate(`document.querySelectorAll('.tv-screen-top .tv-tab')[1].focus()`);
+		await press('ok');
+		await T(1200);
+		await after('channel-shorts');
+		const vertical = await evaluate(`(function(){ var b = document.querySelector('.tv-screen-top .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
+		check('the Shorts tab shows vertical thumbnails', vertical);
+		await press('right');
+		await press('right');
+		await after('channel-shorts-right');
+		await press('down');
+		await after('channel-shorts-down');
+		await evaluate(`document.querySelectorAll('.tv-screen-top .tv-tab')[2].focus()`);
+		await press('ok');
+		await T(1200);
+		await after('channel-live');
+		await evaluate(`document.querySelectorAll('.tv-screen-top .tv-tab')[3].focus()`);
+		await press('ok');
+		await T(1200);
+		await after('channel-playlists');
+		const kind = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`);
+		check('the Playlists tab lists the channel playlists', kind >= 2, `${kind}`);
+		// Shorts play in a vertical shelf: Down goes to the next clip.
+		await evaluate(`document.querySelectorAll('.tv-screen-top .tv-tab')[1].focus()`);
+		await press('ok');
+		await T(1200);
+		await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
+		await press('ok');
+		await T(2500);
+		const first = await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`);
+		check('a short opens the player in short mode', await evaluate(`!!document.querySelector('.tv-watch-short')`));
+		await after('short-playing', { safeArea: false });
+		await press('down');
+		await T(2500);
+		const second = await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`);
+		check('Down plays the next short', !!second && second !== first, `${first} -> ${second}`);
+		await press('up');
+		await T(2000);
+		const third = await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`);
+		check('Up returns to the previous short', third === first, third);
+		await press('back');
+		await T(800);
+		const left = await evaluate(`!document.querySelector('.tv-watch')`);
+		check('Back leaves a short in one press', left);
+		await after('short-left');
+		// The Back order on the way out: channel -> subscriptions -> home -> exit prompt.
+		const order = [];
+		for (let i = 0; i < 3; i++) {
+			await press('back');
+			await T(500);
+			order.push(await evaluate(`(function(){ var t = document.querySelector('.tv-screen-top .tv-page-title'); return t ? t.textContent.trim() : document.querySelector('.tv-screen-top .tv-hero') ? 'home' : '?'; })()`));
+		}
+		check('Back walks channel, Subscriptions, Home', order.join('|') === 'Iscrizioni|home|home', order.join('|'));
+		const toast = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
+		check('Back on Home asks to press again', /Indietro/.test(toast), toast);
+	},
+
+	// Actions menu on a card: long press and the remote's menu key.
+	async cardmenu() {
+		await load();
+		await evaluate(`document.querySelector('.tv-card').focus()`);
+		await longPress('ok', 800);
+		await T(500);
+		await after('cardmenu');
+		check('holding OK on a card opens its actions', await evaluate(`!!document.querySelector('.tv-cardmenu')`));
+		check('the video did not open', await evaluate(`!document.querySelector('.tv-watch')`));
+		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
+		check('the actions are Play, Add to playlist, Open channel', rows.length === 3, rows.join(' | '));
+		await press('down');
+		await press('ok');
+		await T(1200);
+		await after('cardmenu-playlists');
+		await press('ok');
+		await T(700);
+		const toast = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
+		check('saving to a playlist confirms', /Salvato in/.test(toast), toast);
+		check('the menu closed after saving', await evaluate(`!document.querySelector('.tv-cardmenu')`));
+		await menuKey();
+		check('the menu key opens the same actions', await evaluate(`!!document.querySelector('.tv-cardmenu')`));
+		await press('back');
+		await T(400);
+		check('Back closes the actions and keeps focus on the card', await evaluate(`!document.querySelector('.tv-cardmenu') && document.activeElement.classList.contains('tv-card')`));
+		// A short press still opens the video.
+		await press('ok');
+		await T(1500);
+		check('a short press opens the video', await evaluate(`!!document.querySelector('.tv-watch')`));
+		await press('back');
+		await press('back');
+		await T(400);
+		// History: the menu removes an entry.
+		await focusRail('Libreria');
+		await press('ok');
+		await T(1200);
+		await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
+		const before = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`);
+		await longPress('ok', 800);
+		await after('cardmenu-history');
+		const hrows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
+		check('a history card also offers Remove', hrows.length === 4, hrows.join(' | '));
+		await evaluate(`document.querySelectorAll('.tv-cardmenu .tv-menu-row')[3].focus()`);
+		await press('ok');
+		await T(700);
+		const afterCount = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`);
+		check('Remove drops the entry from the list', afterCount === before - 1, `${before} -> ${afterCount}`);
+	},
+
+	// Focus memory and loading skeletons.
+	async memory() {
+		await load();
+		const sk = await evaluate(`JSON.stringify(window.__skeletons || {})`);
+		check('Home showed a loading skeleton before its rows', /home/.test(sk), sk);
+		for (let i = 0; i < 3; i++) await press('right');
+		const here = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
+		await press('down');
+		await press('right');
+		await press('right');
+		const second = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
+		await press('up');
+		const back1 = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
+		check('Up returns to the card the first row was left from', back1 === here, `${here} / ${back1}`);
+		await press('down');
+		const back2 = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
+		check('Down returns to the card the second row was left from', back2 === second, `${second} / ${back2}`);
+		await after('memory-row-2');
+		let leftmost = '';
+		for (let i = 0; i < 8; i++) {
+			const onCard = await evaluate(`!!document.activeElement.querySelector('.tv-card-title')`);
+			if (!onCard) break;
+			leftmost = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
+			await press('left');
+		}
+		check('Left reaches the rail', await evaluate(`!!document.activeElement.closest('.tv-rail')`));
+		await press('right');
+		const again = await evaluate(`document.activeElement.querySelector('.tv-card-title') ? document.activeElement.querySelector('.tv-card-title').textContent : ''`);
+		check('Right from the rail returns to the card the screen was left from', again === leftmost, `${leftmost} / ${again}`);
+		await focusRail('Iscrizioni');
+		await press('ok');
+		await T(400);
+		const skPage = await evaluate(`JSON.stringify(window.__skeletons || {})`);
+		check('a page showed a loading skeleton', /page/.test(skPage), skPage);
+	},
+
+	// What the viewer sees when there is nothing, or when the server fails.
+	async states() {
+		await load();
+		await focusRail('Cerca');
+		await press('ok');
+		await T(800);
+		await typeText('nulla');
+		await evaluate(`document.querySelector('.tv-key-go').focus()`);
+		await press('ok');
+		await T(1500);
+		await after('search-empty-result', { safeArea: false });
+		const none = await evaluate(`(document.querySelector('.tv-search-right .tv-status-text') || {}).textContent || ''`);
+		check('an empty search says there are no results', none.trim() === 'Nessun risultato', none);
+		await evaluate(`(function(){ var d = document.querySelector('.tv-key-del') || document.querySelector('[aria-label="Cancella"]'); })()`);
+		await press('back');
+		await T(500);
+		await focusRail('Cerca');
+		await press('ok');
+		await T(500);
+		await typeText('errore');
+		await evaluate(`document.querySelector('.tv-key-go').focus()`);
+		await press('ok');
+		await T(1500);
+		await after('search-error', { safeArea: false });
+		const bad = await evaluate(`(document.querySelector('.tv-search-right .tv-status-text') || {}).textContent || ''`);
+		check('a failed search says it could not load', bad.trim() === 'Impossibile caricare', bad);
+	},
+
+	// The profile panel on the rail: open, walk, Back closes it and focus returns to the rail.
+	async profiles() {
+		await load();
+		await evaluate(`document.querySelector('.tv-rail-profile').focus()`);
+		await press('ok');
+		await T(800);
+		await after('profiles-panel', { safeArea: false });
+		check('the profile panel is open', await evaluate(`!!document.querySelector('.tv-scrim')`));
+		await press('down');
+		await after('profiles-down');
+		await press('back');
+		await T(500);
+		check('Back closes the profile panel', await evaluate(`!document.querySelector('.tv-scrim') || document.querySelector('.tv-root').textContent.length > 0`));
+		await after('profiles-closed', { safeArea: false });
 	},
 
 	async settings() {

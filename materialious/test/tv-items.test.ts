@@ -140,3 +140,26 @@ test('a server text is kept only when there is no timestamp to word', () => {
 	const item = toItem({ type: 'video', videoId: 'v', title: 't', author: 'A', publishedText: '4 ore fa' }, NOW);
 	assert.equal(item?.meta, 'A · 4 ore fa');
 });
+
+test('a video card keeps its meta line in parts, so a long one can drop the views and keep the age', () => {
+	const format = {
+		views: (count: string) => `${count} visualizzazioni`,
+		videos: (count: number) => `${count} video`,
+		ago: (_seconds: number, _now: number) => '5 giorni fa'
+	};
+	const item = toItem(
+		{ type: 'video', videoId: 'v', title: 't', author: 'Cucina di Marta', viewCount: 83200, published: NOW / 1000 - 5 * 86400 },
+		NOW,
+		0,
+		format
+	);
+	assert.deepEqual(item?.parts, { channel: 'Cucina di Marta', views: '83.2K visualizzazioni', age: '5 giorni fa' });
+	const history = toItem(
+		{ type: 'historyVideo', videoId: 'v', title: 't', author: 'A', viewCount: 5, watched: NOW / 1000 - 60, progress: 3, lengthSeconds: 60 },
+		NOW,
+		0,
+		format
+	);
+	assert.equal(history?.parts?.views, '');
+	assert.equal(history?.historyEntry, true);
+});
