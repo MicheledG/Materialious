@@ -17,7 +17,8 @@
 		"test": "npm run --prefix shared test && node --import ./test/typescript-source.mjs --test test/",
 		"format": "prettier --write .",
 		"patch:shaka": "node ./scripts/patchShaka.mjs",
-		"postinstall": "patch-package --error-on-fail && npm run patch:shaka"
+		"postinstall": "patch-package --error-on-fail && npm run patch:shaka",
+		"test:e2e:remote": "node --test e2e/remote.e2e.mjs"
 	},
 	"devDependencies": {
 		"@capacitor/assets": "^4.0.0",

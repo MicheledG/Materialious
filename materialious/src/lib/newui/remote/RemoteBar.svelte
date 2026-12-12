@@ -24,13 +24,13 @@
 
 {#if $remoteSession.receiver}
 	<div
-		class="bg-card text-card-foreground fixed inset-x-2 bottom-20 z-40 mx-auto flex max-w-lg flex-col overflow-hidden rounded-xl border shadow-lg md:right-4 md:bottom-4 md:left-auto md:mx-0 md:w-96"
+		class="bg-popover text-popover-foreground fixed inset-x-2 bottom-20 z-40 mx-auto flex ring-1 ring-foreground/10 max-w-lg flex-col overflow-hidden rounded-xl border shadow-lg md:right-4 md:bottom-4 md:left-auto md:mx-0 md:w-96"
 		data-testid="remote-bar"
 	>
 		<div class="flex items-center gap-1 pl-3">
-			<button
-				type="button"
-				class="flex min-w-0 flex-1 items-center gap-3 py-2 text-left"
+			<Button
+				variant="ghost"
+				class="h-auto min-w-0 flex-1 justify-start gap-3 px-0 py-2 text-left font-normal hover:bg-transparent"
 				aria-label={$_('remote.open')}
 				onclick={() => remoteSheetOpen.set(true)}
 			>
@@ -45,7 +45,7 @@
 							: $remoteSession.receiver.name}
 					</span>
 				</span>
-			</button>
+			</Button>
 			<Button
 				variant="ghost"
 				size="icon"

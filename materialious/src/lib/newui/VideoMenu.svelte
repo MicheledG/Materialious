@@ -6,7 +6,7 @@
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { shareURL } from '#lib/download';
 	import { _ } from '#lib/i18n/index';
-	import { remoteSession, sendRemoteCommand } from '#lib/remote/controller';
+	import { playOnTv, remoteSession, sendRemoteCommand } from '#lib/remote/controller';
 	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
@@ -21,6 +21,13 @@
 	const canManage = $derived(
 		($rawMasterKeyStore && isMaterialiousAccountActive()) || ($invidiousAuthStore && !isYTBackend())
 	);
+
+	async function playNowOnTv() {
+		const receiver = $remoteSession.receiver;
+		if (!receiver) return;
+		if (await playOnTv(videoId))
+			addToast({ data: { text: $_('remote.sentTo', { name: receiver.name }), icon: 'cast' } });
+	}
 
 	async function queueOnTv() {
 		const receiver = $remoteSession.receiver;
@@ -67,6 +74,7 @@
 			</DropdownMenu.Sub>
 		{/if}
 		{#if $remoteSession.receiver}
+			<DropdownMenu.Item onSelect={playNowOnTv}>{$_('remote.playOnTv')}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={queueOnTv}>{$_('remote.addToQueue')}</DropdownMenu.Item>
 		{/if}
 		<DropdownMenu.Item
