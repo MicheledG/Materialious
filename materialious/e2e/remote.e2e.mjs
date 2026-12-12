@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -36,7 +36,7 @@ let workdir;
 let clip;
 const T = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function until(check, what, timeout = 15000) {
+async function until(check, what, timeout = 15000, interval = 150) {
 	const end = Date.now() + timeout;
 	let last;
 	while (Date.now() < end) {
@@ -46,7 +46,7 @@ async function until(check, what, timeout = 15000) {
 		} catch (error) {
 			last = error;
 		}
-		await T(150);
+		await T(interval);
 	}
 	throw new Error(`timed out waiting for ${what}${last instanceof Error ? `: ${last.message}` : ''}`);
 }
@@ -276,6 +276,46 @@ async function device(token, { tv, old = false }) {
 	return { context, page };
 }
 
+
+// ---- the native app on a device (REMOTE_DEVICE_SERIAL), driven through adb and uiautomator
+const DEVICE = process.env.REMOTE_DEVICE_SERIAL;
+const ADB = process.env.ADB ?? path.join(homedir(), 'Android/Sdk/platform-tools/adb');
+const APP = 'it.micheledg.materialious.debug';
+const adb = (...args) => execFileSync(ADB, ['-s', DEVICE, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 45000 });
+
+function screenNodes() {
+	// A dump that fails (the app is mid-animation) leaves the previous file behind: remove it first.
+	adb('shell', 'rm', '-f', '/sdcard/u.xml');
+	adb('shell', 'uiautomator', 'dump', '/sdcard/u.xml');
+	const xml = adb('exec-out', 'cat', '/sdcard/u.xml');
+	if (!xml.includes('<hierarchy')) throw new Error('no UI dump');
+	return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
+		const attr = (name) => (new RegExp(` ${name}="([^"]*)"`).exec(node) ?? [])[1] ?? '';
+		const [x1, y1, x2, y2] = (attr('bounds').match(/\d+/g) ?? []).map(Number);
+		return { text: attr('text'), desc: attr('content-desc'), x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+	});
+}
+
+// A device under load shows the system's "isn't responding" box; the test waits as the box offers.
+const findNode = (pattern) => {
+	const nodes = screenNodes();
+	const stuck = nodes.find((node) => /isn't responding/.test(node.text));
+	if (stuck) {
+		const wait = nodes.find((node) => node.text === 'Wait');
+		if (wait) adb('shell', 'input', 'tap', String(Math.round(wait.x)), String(Math.round(wait.y)));
+	}
+	return nodes.find((node) => pattern.test(node.text) || pattern.test(node.desc));
+};
+
+async function tapNode(pattern, what, timeout = 90000) {
+	const node = await until(() => findNode(pattern), what, timeout, 6000).catch((error) => {
+		// What the screen showed, for whoever reads the failure.
+		if (process.env.REMOTE_E2E_VERBOSE) console.log('  [screen]', JSON.stringify(screenNodes().filter((n) => n.text || n.desc).map((n) => n.text || n.desc)));
+		throw error;
+	});
+	adb('shell', 'input', 'tap', String(Math.round(node.x)), String(Math.round(node.y)));
+}
+
 const clock = (text) => {
 	const parts = text.trim().split(':').map(Number);
 	return parts.reduce((total, part) => total * 60 + part, 0);
@@ -454,6 +494,74 @@ describe('phone as remote', () => {
 		await until(async () => /Pasta|Gran|Perche|treno|Vespa|fisica|titolo|lievito/.test(await sheet.getByTestId('remote-title').textContent()), 'the next video');
 		await sheet.getByTestId('remote-disconnect').click();
 		await sheet.getByTestId('remote-code').waitFor();
+	});
+
+	it('the native app lists the TV and controls it', { skip: !DEVICE, timeout: 900000 }, async () => {
+		const receivers = async () =>
+			(await (await fetch(`${base}/api/user/remote/receivers`, { headers: { Authorization: `Bearer ${tvToken}` } })).json()).receivers;
+		const [receiver] = await receivers();
+		const command = (body) =>
+			fetch(`${base}/api/user/remote/session/${receiver.id}/command?from=test`, {
+				method: 'POST',
+				headers: { Authorization: `Bearer ${tvToken}`, 'content-type': 'application/json' },
+				body: JSON.stringify(body)
+			});
+		// Earlier tests left the TV playing: it stops, to leave the emulator its share of the host.
+		await command({ type: 'stop' });
+		await T(1500);
+		const port = new URL(base).port;
+		adb('reverse', `tcp:${port}`, `tcp:${port}`);
+		adb('shell', 'am', 'force-stop', APP);
+		adb(
+			'shell', 'am', 'start', '-n', `${APP}/it.micheledg.materialious.app.MainActivity`,
+			'--es', 'debug_profile_url', base,
+			'--es', 'debug_profile_token', tvToken,
+			'--es', 'debug_profile_key', 'bW9jay1tYXN0ZXIta2V5'
+		);
+		// Other profiles on the device are left alone: the one this test made is picked.
+		// The picker comes first: its entry for this test is tapped until the app shows its top bar.
+		const remoteButton = await until(
+			() => {
+				const button = findNode(/^TV remote$/);
+				if (button) return button;
+				const profile = findNode(/^device-test$/);
+				if (profile) adb('shell', 'input', 'tap', String(Math.round(profile.x)), String(Math.round(profile.y)));
+				return null;
+			},
+			'the remote button',
+			300000,
+			6000
+		);
+		adb('shell', 'input', 'tap', String(Math.round(remoteButton.x)), String(Math.round(remoteButton.y)));
+		await tapNode(/Samsung TV/, 'the TV in the list', 60000);
+
+		// A TV is told who connected; then it plays, which the phone follows. (The emulator shares a host with
+		// the TV's browser: the video starts only once the phone is in place.)
+		await tv.page.getByText(/^Connected: /).waitFor({ timeout: 60000 });
+		assert.equal((await command({ type: 'load', videoId: VIDEO })).status, 202);
+		const video = tv.page.locator('.tv-watch video');
+		await video.waitFor({ timeout: 30000 });
+		await until(() => video.evaluate((element) => !element.paused && element.currentTime > 0.3), 'the TV to play');
+
+		await until(() => findNode(/^Pause$/), 'the controls', 120000, 6000);
+
+		await tapNode(/^Pause$/, 'pause');
+		await until(() => video.evaluate((element) => element.paused), 'the TV to pause');
+		await tapNode(/^Play$/, 'play', 120000);
+		await until(() => video.evaluate((element) => !element.paused), 'the TV to play again');
+		const before = await video.evaluate((element) => element.currentTime);
+		await tapNode(/^Forward 10 seconds$/, 'forward');
+		await until(() => video.evaluate((element, from) => element.currentTime >= from + 9, before), 'the TV to jump ahead');
+		await tapNode(/^Mute$/, 'mute');
+		await until(() => video.evaluate((element) => element.muted), 'the TV to mute');
+		await tapNode(/^Unmute$/, 'unmute');
+		await until(() => video.evaluate((element) => !element.muted), 'the TV to unmute');
+		if (SHOTS) {
+			mkdirSync(SHOTS, { recursive: true });
+			writeFileSync(path.join(SHOTS, 'device-remote.png'), execFileSync(ADB, ['-s', DEVICE, 'exec-out', 'screencap', '-p'], { maxBuffer: 16 * 1024 * 1024 }));
+		}
+		adb('shell', 'am', 'force-stop', APP);
+		adb('reverse', '--remove', `tcp:${port}`);
 	});
 
 	it('the same account sees its TV with no code', async () => {
