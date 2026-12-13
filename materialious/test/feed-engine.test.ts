@@ -20,9 +20,25 @@ import {
 } from '../src/lib/feed/engine/profile.ts';
 import { rank, type Candidate } from '../src/lib/feed/engine/rank.ts';
 import { runVector, type VectorFile } from '../src/lib/feed/engine/runVector.ts';
+import {
+	decodeEntities,
+	HtmlHistoryParser,
+	leadVerb,
+	parseHistoryHtml,
+	parseTakeoutDate,
+	stripVerb
+} from '../src/lib/feed/engine/htmlHistory.ts';
+import {
+	itDate,
+	page,
+	searched,
+	watched as watchedHtml
+} from '../src/lib/feed/engine/vectors/htmlFixture.ts';
 import { ImpressionTracker, recordWatch } from '../src/lib/feed/engine/signals.ts';
 import {
 	classifyTakeoutPath,
+	parseHistoryStream,
+	parseHistoryText,
 	importTakeoutZip,
 	parseCsv,
 	parseLikedVideos,
@@ -216,21 +232,138 @@ test('an unknown-locale watch verb is stripped when every channel shares it', ()
 	assert.equal(out[0].title, 'Video number 1');
 });
 
-test('classifyTakeoutPath knows English and Italian layouts', () => {
+test('classifyTakeoutPath works from the path shape, in any locale', () => {
 	const base = 'Takeout/YouTube and YouTube Music';
 	assert.equal(classifyTakeoutPath(`${base}/history/watch-history.json`), 'watchHistory');
-	assert.equal(classifyTakeoutPath(`${base}/history/search-history.json`), null);
-	assert.equal(classifyTakeoutPath(`${base}/subscriptions/subscriptions.csv`), 'subscriptions');
+	assert.equal(classifyTakeoutPath(`${base}/history/watch-history.html`), 'watchHistory');
+	assert.equal(classifyTakeoutPath(`${base}/history/search-history.json`), 'history');
+	assert.equal(
+		classifyTakeoutPath(
+			`Takeout/YouTube e YouTube Music/cronologia/cronologia visualizzazioni.html`
+		),
+		'history'
+	);
+	assert.equal(
+		classifyTakeoutPath(
+			`Takeout/YouTube y YouTube Music/historial/historial de reproducciones.html`
+		),
+		'history'
+	);
+	assert.equal(classifyTakeoutPath(`${base}/subscriptions/subscriptions.csv`), 'csv');
 	assert.equal(
 		classifyTakeoutPath(`Takeout/YouTube e YouTube Music/iscrizioni/iscrizioni.csv`),
-		'subscriptions'
+		'csv'
 	);
 	assert.equal(classifyTakeoutPath(`${base}/playlists/Liked videos.csv`), 'liked');
 	assert.equal(
 		classifyTakeoutPath(`Takeout/YouTube e YouTube Music/playlist/Video piaciuti-video.csv`),
 		'liked'
 	);
-	assert.equal(classifyTakeoutPath(`${base}/playlists/Watch later-videos.csv`), null);
+	assert.equal(classifyTakeoutPath(`Takeout/Drive/cronologia/x.html`), null);
+	assert.equal(classifyTakeoutPath(`${base}/readme.html`), null);
+});
+
+/* ---- HTML history ---- */
+test('Takeout dates in IT/EN/ES/FR/DE with zone abbreviations', () => {
+	const utc = (y: number, mo: number, d: number, h: number, mi: number, sec: number) =>
+		Date.UTC(y, mo - 1, d, h, mi, sec);
+	assert.equal(parseTakeoutDate('13 dic 2026, 20:16:28 CET'), utc(2026, 12, 13, 19, 16, 28));
+	assert.equal(parseTakeoutDate('15 lug 2026, 12:00:00 CEST'), utc(2026, 7, 15, 10, 0, 0));
+	assert.equal(parseTakeoutDate('Dec 13, 2026, 8:16:28 PM PST'), utc(2026, 12, 14, 4, 16, 28));
+	assert.equal(
+		parseTakeoutDate('13 de diciembre de 2026, 20:16:28 UTC'),
+		utc(2026, 12, 13, 20, 16, 28)
+	);
+	assert.equal(parseTakeoutDate('13 déc. 2026, 20:16:28 UTC+1'), utc(2026, 12, 13, 19, 16, 28));
+	assert.equal(parseTakeoutDate('13. Dez. 2026, 20:16:28 MEZ'), utc(2026, 12, 13, 19, 16, 28));
+	assert.equal(parseTakeoutDate('3 mag 2026, 01:02:03 XYZ'), utc(2026, 5, 3, 1, 2, 3));
+	assert.equal(parseTakeoutDate('12 Dec 2026, 12:00:00 AM GMT'), utc(2026, 12, 12, 0, 0, 0));
+	assert.equal(parseTakeoutDate('Guardato alle ore 12:22'), null);
+});
+
+test('entities decode, verbs are recognised in five languages', () => {
+	assert.equal(decodeEntities('L&#39;&amp;&quot;&#x41;&nbsp;x'), 'L\'&"A x');
+	for (const [t, v] of [
+		['Hai guardato X', 'watch'],
+		['Watched X', 'watch'],
+		['Has visto X', 'watch'],
+		['Vous avez regardé X', 'watch'],
+		['X angesehen', 'watch'],
+		['Hai cercato X', 'search']
+	] as const) {
+		assert.equal(leadVerb(t), v, t);
+	}
+	assert.equal(stripVerb('Mein Video angesehen'), 'Mein Video');
+	assert.equal(stripVerb('Vous avez regardé Une vidéo'), 'Une vidéo');
+});
+
+const html = (() => {
+	const blocks: string[] = [];
+	for (let i = 0; i < 300; i++) {
+		blocks.push(
+			watchedHtml(
+				`v${String(i).padStart(10, '0')}`,
+				`Titolo è ${i} & più`,
+				'UC' + 'z'.repeat(22),
+				'Canale ü',
+				itDate(NOW - i * 3_600_000)
+			),
+			searched(`query ${i}`, itDate(NOW - i * 3_600_000))
+		);
+	}
+	return page(blocks);
+})();
+
+test('HTML parsing does not depend on how the text is chunked', async () => {
+	const whole = parseHistoryHtml(html);
+	assert.equal(whole.watch.length, 300);
+	assert.equal(whole.searches.length, 300);
+	assert.equal(whole.watch[1].title, 'Titolo è 1 & più');
+	for (const size of [1, 7, 1000, 65537]) {
+		const p = new HtmlHistoryParser();
+		for (let i = 0; i < html.length; i += size) p.push(html.slice(i, i + size));
+		assert.deepEqual(p.end(), whole, `chunk ${size}`);
+	}
+	// bytes split in the middle of multi-byte characters, through a stream
+	const bytes = new TextEncoder().encode(html);
+	const stream = new ReadableStream<Uint8Array>({
+		start(c) {
+			for (let i = 0; i < bytes.length; i += 4099) c.enqueue(bytes.subarray(i, i + 4099));
+			c.close();
+		}
+	});
+	assert.deepEqual(await parseHistoryStream(stream), whole);
+});
+
+test('watch history text is sniffed: JSON and HTML give the same entries', () => {
+	const fromHtml = parseWatchHistory(html);
+	assert.equal(fromHtml.length, 300);
+	const json = JSON.stringify(
+		fromHtml.map((e) => ({
+			header: 'YouTube',
+			title: `Watched ${e.title}`,
+			titleUrl: `https://www.youtube.com/watch?v=${e.videoId}`,
+			subtitles: [{ name: e.channelName, url: `https://www.youtube.com/channel/${e.channelId}` }],
+			time: new Date(e.at).toISOString()
+		}))
+	);
+	assert.deepEqual(parseWatchHistory(json), fromHtml);
+});
+
+test('search history of a JSON export becomes searches', () => {
+	const r = parseHistoryText(
+		JSON.stringify([
+			{
+				title: 'Searched for a b',
+				titleUrl: 'https://www.youtube.com/results?search_query=rust+async%20book',
+				time: '2026-01-01T00:00:00Z'
+			}
+		])
+	);
+	assert.deepEqual(r.searches, [
+		{ query: 'rust async book', at: Date.parse('2026-01-01T00:00:00Z') }
+	]);
+	assert.equal(r.watch.length, 0);
 });
 
 function buildZip(entries: [string, string, boolean][]): Uint8Array {
@@ -286,10 +419,16 @@ test('a whole Takeout zip (deflated and stored entries) is imported', async () =
 			`Channel ID,Channel URL,Channel title\n${id},x,Rusty\n`,
 			false
 		],
+		[
+			'Takeout/YouTube and YouTube Music/cronologia/cronologia delle ricerche.html',
+			searched('rust async', itDate(NOW - DAY_MS)),
+			true
+		],
 		['Takeout/YouTube and YouTube Music/videos/huge.mp4', 'not read', true]
 	]);
 	const seed = await importTakeoutZip(zip, NOW);
 	assert.equal(seed.stats.historyEntries, 1);
+	assert.equal(seed.stats.searches, 1);
 	assert.deepEqual(seed.subscribedChannelIds, [id]);
 	assert.ok(seed.profile.topics['rust']);
 });

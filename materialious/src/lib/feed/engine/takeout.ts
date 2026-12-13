@@ -1,5 +1,6 @@
 import { DAY_MS, MINUTE_MS, TAKEOUT_COMPLETION, TAKEOUT_DEVICE } from './constants';
 import { cloneProfile, decay, emptyProfile, r3, type Profile } from './profile';
+import { HtmlHistoryParser, parseHistoryHtml, stripVerb, type HtmlParse } from './htmlHistory';
 import { frequentBigrams, tokenize } from './topics';
 
 export interface HistoryEntry {
@@ -19,6 +20,15 @@ export interface LikedEntry {
 	/** ms since epoch, null when the layout has no timestamp */
 	at: number | null;
 }
+
+export interface SearchEntry {
+	query: string;
+	/** ms since epoch */
+	at: number;
+}
+export type SkipReason = 'ad' | 'music' | 'post' | 'removed' | 'shorts' | 'invalid' | 'other';
+/** Weight of one search query next to a watch (completion 0.7). */
+export const SEARCH_WEIGHT = 0.3;
 
 const CHANNEL_ID = /^UC[\w-]{22}$/;
 const VIDEO_ID = /^[\w-]{11}$/;
@@ -82,54 +92,71 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
 
 /* ----------------------------------------------------- watch-history.json */
 
-const PREFIXES = [
-	'watched',
-	'hai guardato',
-	'visto',
-	'has visto',
-	'vous avez regarde',
-	'angesehen',
-	'viewed'
-];
-
-function stripKnownPrefix(title: string): string {
-	const lower = title.toLowerCase();
-	for (const p of PREFIXES) {
-		if (lower.startsWith(p + ' ')) return title.slice(p.length + 1).trim();
+function decodeQuery(url: string): string | null {
+	const m = /[?&]search_query=([^&#]*)/.exec(url);
+	if (!m) return null;
+	try {
+		return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim();
+	} catch {
+		return null;
 	}
-	return title;
 }
 
 /**
- * Entries of YouTube's `watch-history.json`. Skips ads, YouTube Music, removed
- * videos (no channel), Shorts and anything that is not a watch URL. A leading
- * verb of an unknown locale is removed when 90 % of the titles start with the
- * same word.
+ * Entries of YouTube's JSON history files. Skips ads, YouTube Music, removed
+ * videos (no channel), Shorts, posts and anything that is not a watch URL;
+ * search entries are returned as searches.
  */
-export function parseWatchHistory(text: string): HistoryEntry[] {
+export function parseHistoryJson(text: string): HtmlParse {
+	const out: HtmlParse = { watch: [], searches: [], skipped: {} };
+	const skip = (r: SkipReason) => (out.skipped[r] = (out.skipped[r] ?? 0) + 1);
 	let data: unknown;
 	try {
 		data = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 	} catch {
-		return [];
+		return out;
 	}
-	if (!Array.isArray(data)) return [];
-	const raw: HistoryEntry[] = [];
+	if (!Array.isArray(data)) return out;
 	for (const e of data as Record<string, unknown>[]) {
 		if (!e || typeof e !== 'object') continue;
-		if (e.header === 'YouTube Music') continue;
+		if (e.header === 'YouTube Music') {
+			skip('music');
+			continue;
+		}
 		const details = Array.isArray(e.details) ? (e.details as { name?: unknown }[]) : [];
-		if (details.some((d) => typeof d?.name === 'string' && d.name.includes('Google Ads'))) continue;
+		if (details.length > 0) {
+			skip('ad');
+			continue;
+		}
 		const url = typeof e.titleUrl === 'string' ? e.titleUrl : '';
-		if (url.includes('/shorts/')) continue;
+		const at = typeof e.time === 'string' ? Date.parse(e.time) : NaN;
+		const query = decodeQuery(url);
+		if (query !== null) {
+			if (query !== '' && !Number.isNaN(at)) out.searches.push({ query, at });
+			else skip('invalid');
+			continue;
+		}
+		if (url.includes('/shorts/')) {
+			skip('shorts');
+			continue;
+		}
+		if (url.includes('/post/')) {
+			skip('post');
+			continue;
+		}
 		const videoId = videoIdOfUrl(url);
 		const sub = Array.isArray(e.subtitles) ? (e.subtitles as Record<string, unknown>[])[0] : null;
 		const channelId = sub && typeof sub.url === 'string' ? channelIdOfUrl(sub.url) : null;
-		const at = typeof e.time === 'string' ? Date.parse(e.time) : NaN;
-		if (!videoId || !channelId || Number.isNaN(at)) continue;
-		const title = stripKnownPrefix(typeof e.title === 'string' ? e.title : '');
-		if (title === '' || title === url || /^https?:\/\//.test(title)) continue;
-		raw.push({
+		if (!videoId || Number.isNaN(at)) {
+			skip('other');
+			continue;
+		}
+		const title = stripVerb(typeof e.title === 'string' ? e.title : '');
+		if (!channelId || title === '' || title === url || /^https?:\/\//.test(title)) {
+			skip('removed');
+			continue;
+		}
+		out.watch.push({
 			videoId,
 			title,
 			channelId,
@@ -137,13 +164,25 @@ export function parseWatchHistory(text: string): HistoryEntry[] {
 			at
 		});
 	}
-	return stripCommonVerb(raw);
+	out.watch = stripCommonVerb(out.watch);
+	return out;
 }
 
-/**
- * Unknown locale: a first word shared by 90 % of the entries and by 90 % of
- * the distinct channels (at least 3) is the "Watched" verb, not a title word.
- */
+/** JSON or HTML, told apart by the first character. */
+export function parseHistoryText(text: string): HtmlParse {
+	for (let i = 0; i < Math.min(text.length, 64); i++) {
+		const ch = text[i];
+		if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t' || ch === '\ufeff') continue;
+		return ch === '<' ? parseHistoryHtml(text) : parseHistoryJson(text);
+	}
+	return { watch: [], searches: [], skipped: {} };
+}
+
+/** Watch entries of a JSON or HTML history text. */
+export function parseWatchHistory(text: string): HistoryEntry[] {
+	return parseHistoryText(text).watch;
+}
+
 function stripCommonVerb(entries: HistoryEntry[]): HistoryEntry[] {
 	const channels = new Set(entries.map((e) => e.channelId));
 	if (entries.length < 5 || channels.size < 3) return entries;
@@ -231,27 +270,79 @@ export function parseLikedVideos(text: string): LikedEntry[] {
 /* ------------------------------------------------------------------ seed */
 
 export interface TakeoutInput {
+	/** JSON or HTML text of the watch history (told apart by the first character). */
 	watchHistory?: string;
+	/** JSON or HTML text of the search history. */
+	searchHistory?: string;
 	subscriptions?: string;
 	liked?: string;
+}
+export interface TakeoutParsed {
+	watch: HistoryEntry[];
+	searches: SearchEntry[];
+	subscriptions: SubscriptionEntry[];
+	liked: LikedEntry[];
+	skipped: Partial<Record<SkipReason, number>>;
 }
 export interface TakeoutSeed {
 	/** Profile holding only the `tk` device entries. */
 	profile: Profile;
 	subscribedChannelIds: string[];
 	likedVideoIds: string[];
-	stats: { historyEntries: number; channels: number; subscriptions: number; liked: number };
+	stats: {
+		historyEntries: number;
+		channels: number;
+		subscriptions: number;
+		liked: number;
+		searches: number;
+	};
 }
 
 function byAtThenId(a: HistoryEntry, b: HistoryEntry) {
 	return a.at - b.at || (a.videoId < b.videoId ? -1 : a.videoId > b.videoId ? 1 : 0);
 }
+function bySearch(a: SearchEntry, b: SearchEntry) {
+	return a.at - b.at || (a.query < b.query ? -1 : a.query > b.query ? 1 : 0);
+}
 
-export function buildTakeoutSeed(input: TakeoutInput, now: number): TakeoutSeed {
-	const history = parseWatchHistory(input.watchHistory ?? '').sort(byAtThenId);
-	const subs = parseSubscriptions(input.subscriptions ?? '');
-	const liked = parseLikedVideos(input.liked ?? '');
-	const bigrams = frequentBigrams(history.map((h) => h.title));
+function mergeSkips(into: TakeoutParsed['skipped'], from: TakeoutParsed['skipped']) {
+	for (const [k, v] of Object.entries(from) as [SkipReason, number][]) into[k] = (into[k] ?? 0) + v;
+}
+
+export function parseTakeoutTexts(input: TakeoutInput): TakeoutParsed {
+	const parsed: TakeoutParsed = {
+		watch: [],
+		searches: [],
+		subscriptions: parseSubscriptions(input.subscriptions ?? ''),
+		liked: parseLikedVideos(input.liked ?? ''),
+		skipped: {}
+	};
+	for (const text of [input.watchHistory, input.searchHistory]) {
+		if (!text) continue;
+		const r = parseHistoryText(text);
+		parsed.watch.push(...r.watch);
+		parsed.searches.push(...r.searches);
+		mergeSkips(parsed.skipped, r.skipped);
+	}
+	return parsed;
+}
+
+/** Seed from parsed Takeout data. Duplicate (video, time) entries count once. */
+export function seedFromParsed(parsed: TakeoutParsed, now: number): TakeoutSeed {
+	const seen = new Set<string>();
+	const history = parsed.watch
+		.filter((h) => {
+			const k = `${h.videoId}@${h.at}`;
+			if (seen.has(k)) return false;
+			seen.add(k);
+			return true;
+		})
+		.sort(byAtThenId);
+	const searches = [...parsed.searches].sort(bySearch);
+	const bigrams = frequentBigrams([
+		...history.map((h) => h.title),
+		...searches.map((s) => s.query)
+	]);
 	const dev = TAKEOUT_DEVICE;
 	const u = Math.floor(now / MINUTE_MS);
 
@@ -275,8 +366,9 @@ export function buildTakeoutSeed(input: TakeoutInput, now: number): TakeoutSeed 
 		addTopics(h.title, f * TAKEOUT_COMPLETION);
 		byVideo.set(h.videoId, h);
 	}
+	for (const q of searches) addTopics(q.query, SEARCH_WEIGHT * decay(now - q.at));
 	const likedVideoIds: string[] = [];
-	for (const l of liked) {
+	for (const l of parsed.liked) {
 		likedVideoIds.push(l.videoId);
 		const h = byVideo.get(l.videoId);
 		if (!h) continue;
@@ -296,15 +388,20 @@ export function buildTakeoutSeed(input: TakeoutInput, now: number): TakeoutSeed 
 	}
 	return {
 		profile,
-		subscribedChannelIds: subs.map((s) => s.channelId),
+		subscribedChannelIds: parsed.subscriptions.map((s) => s.channelId),
 		likedVideoIds,
 		stats: {
 			historyEntries: history.length,
 			channels: ch.size,
-			subscriptions: subs.length,
-			liked: liked.length
+			subscriptions: parsed.subscriptions.length,
+			liked: parsed.liked.length,
+			searches: searches.length
 		}
 	};
+}
+
+export function buildTakeoutSeed(input: TakeoutInput, now: number): TakeoutSeed {
+	return seedFromParsed(parseTakeoutTexts(input), now);
 }
 
 /** Replace the `tk` entries of `p` with those of the seed (re-import is idempotent). */
@@ -329,20 +426,32 @@ export function applyTakeoutSeed(p: Profile, seed: TakeoutSeed): Profile {
 
 /* -------------------------------------------------------------- the zip */
 
-export type TakeoutKind = 'watchHistory' | 'subscriptions' | 'liked';
+export type TakeoutKind = 'watchHistory' | 'subscriptions' | 'liked' | 'history' | 'csv';
 
-/** Folder and file names differ per locale, so match several. */
+const LIKED_NAME = /(liked|piaciut|gradit|gust|aim[eé]s?|favoris|gefallen)/;
+
+/**
+ * Shape of a path inside a Takeout zip, in any locale: the folder holding
+ * everything has "youtube" in its name; a CSV in a subfolder of it may be the
+ * subscriptions (its first column is channel ids: `csv`, decided by content);
+ * a JSON or HTML file in a subfolder may be a history (`history`: watch and
+ * search entries are told apart by their links). A CSV whose name says
+ * "liked" in a language we know is the liked list.
+ */
 export function classifyTakeoutPath(path: string): TakeoutKind | null {
-	const p = path.toLowerCase();
-	if (p.endsWith('/')) return null;
-	if (/(^|\/)(playlists?|elenchi)\//.test(p) && p.endsWith('.csv')) {
-		return /(liked|piaciut|gradit|gust|aim[eé]s?|favoris|gefallen)/.test(p) ? 'liked' : null;
+	if (path.endsWith('/')) return null;
+	const segs = path.toLowerCase().split('/');
+	const file = segs[segs.length - 1];
+	const ext = file.slice(file.lastIndexOf('.') + 1);
+	const yt = segs.findIndex((s, i) => i < segs.length - 1 && s.includes('youtube'));
+	if (yt < 0 || segs.length - 1 - yt < 1) return null;
+	const deep = segs.length - 1 - yt >= 2;
+	if (ext === 'csv') {
+		if (LIKED_NAME.test(file)) return 'liked';
+		return deep ? 'csv' : null;
 	}
-	if (p.endsWith('.csv') && /(^|\/)(subscriptions|iscrizioni)[^/]*\.csv$/.test(p)) {
-		return 'subscriptions';
-	}
-	if (p.endsWith('.json') && /(^|\/)(history|cronologia)\//.test(p) && !/search|ricerc/.test(p)) {
-		return 'watchHistory';
+	if ((ext === 'json' || ext === 'html') && deep) {
+		return /^watch-history\./.test(file) ? 'watchHistory' : 'history';
 	}
 	return null;
 }
@@ -392,36 +501,104 @@ export function listZip(bytes: Uint8Array): ZipEntry[] {
 	return out;
 }
 
-/** Inflate with the platform's DecompressionStream (browsers, Node 18+). */
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-	const stream = new Blob([data as BlobPart])
-		.stream()
-		.pipeThrough(new DecompressionStream('deflate-raw'));
-	return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-export async function readZipEntry(bytes: Uint8Array, e: ZipEntry): Promise<Uint8Array> {
+function entryBytes(bytes: Uint8Array, e: ZipEntry): Uint8Array {
 	const o = e.offset;
 	if (u32(bytes, o) !== 0x04034b50) throw new Error('Corrupt zip entry');
 	const start = o + 30 + u16(bytes, o + 26) + u16(bytes, o + 28);
-	const raw = bytes.subarray(start, start + e.compressedSize);
-	if (e.method === 0) return raw;
-	if (e.method === 8) return inflateRaw(raw);
+	return bytes.subarray(start, start + e.compressedSize);
+}
+
+/** The entry's content as a stream (deflate via the platform's DecompressionStream). */
+export function zipEntryStream(bytes: Uint8Array, e: ZipEntry): ReadableStream<Uint8Array> {
+	const raw = new Blob([entryBytes(bytes, e) as BlobPart]).stream();
+	if (e.method === 0) return raw as ReadableStream<Uint8Array>;
+	if (e.method === 8) {
+		return raw.pipeThrough(new DecompressionStream('deflate-raw')) as ReadableStream<Uint8Array>;
+	}
 	throw new Error(`Unsupported zip compression method ${e.method}`);
 }
 
-/** Pull the three files out of a whole Takeout zip, then build the seed. */
-export async function importTakeoutZip(bytes: Uint8Array, now: number): Promise<TakeoutSeed> {
+export async function readZipEntry(bytes: Uint8Array, e: ZipEntry): Promise<Uint8Array> {
+	return new Uint8Array(await new Response(zipEntryStream(bytes, e)).arrayBuffer());
+}
+
+/** JSON is read whole; HTML is parsed block by block as the bytes arrive. */
+export async function parseHistoryStream(source: ReadableStream<Uint8Array>): Promise<HtmlParse> {
+	const reader = source.getReader();
 	const dec = new TextDecoder('utf-8');
-	const input: TakeoutInput = {};
-	const found: Partial<Record<TakeoutKind, ZipEntry>> = {};
+	let html: HtmlHistoryParser | null = null;
+	let json = '';
+	let decided = false;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		const text = dec.decode(value, { stream: true });
+		if (!decided) {
+			const first = text.trimStart()[0];
+			if (first === undefined) continue;
+			decided = true;
+			if (first === '<') html = new HtmlHistoryParser();
+		}
+		if (html) html.push(text);
+		else json += text;
+	}
+	const rest = dec.decode();
+	if (html) {
+		html.push(rest);
+		return html.end();
+	}
+	return parseHistoryJson(json + rest);
+}
+
+function firstCellIsChannelId(text: string): boolean {
+	return parseCsv(text)
+		.slice(0, 3)
+		.some((r) => CHANNEL_ID.test((r[0] ?? '').trim()));
+}
+
+/** Read the history, subscriptions and liked files of a whole Takeout zip. */
+export async function parseTakeoutZip(bytes: Uint8Array): Promise<TakeoutParsed> {
+	const parsed: TakeoutParsed = {
+		watch: [],
+		searches: [],
+		subscriptions: [],
+		liked: [],
+		skipped: {}
+	};
+	const dec = new TextDecoder('utf-8');
+	const seenSub = new Set<string>();
+	const seenLiked = new Set<string>();
 	for (const e of listZip(bytes)) {
 		const kind = classifyTakeoutPath(e.path);
-		if (!kind || found[kind]) continue;
-		found[kind] = e;
+		if (!kind) continue;
+		if (kind === 'history' || kind === 'watchHistory') {
+			const r = await parseHistoryStream(zipEntryStream(bytes, e));
+			parsed.watch.push(...r.watch);
+			parsed.searches.push(...r.searches);
+			mergeSkips(parsed.skipped, r.skipped);
+		} else {
+			const text = dec.decode(await readZipEntry(bytes, e));
+			if (kind === 'liked') {
+				for (const l of parseLikedVideos(text)) {
+					if (!seenLiked.has(l.videoId)) {
+						seenLiked.add(l.videoId);
+						parsed.liked.push(l);
+					}
+				}
+			} else if (firstCellIsChannelId(text)) {
+				for (const s of parseSubscriptions(text)) {
+					if (!seenSub.has(s.channelId)) {
+						seenSub.add(s.channelId);
+						parsed.subscriptions.push(s);
+					}
+				}
+			}
+		}
 	}
-	for (const [kind, e] of Object.entries(found) as [TakeoutKind, ZipEntry][]) {
-		input[kind] = dec.decode(await readZipEntry(bytes, e));
-	}
-	return buildTakeoutSeed(input, now);
+	return parsed;
+}
+
+/** Pull the files out of a whole Takeout zip, then build the seed. */
+export async function importTakeoutZip(bytes: Uint8Array, now: number): Promise<TakeoutSeed> {
+	return seedFromParsed(await parseTakeoutZip(bytes), now);
 }

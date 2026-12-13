@@ -17,6 +17,7 @@ import {
 } from '../profile';
 import type { Candidate, Source } from '../rank';
 import { runVector, type VectorCase, type VectorEvent, type VectorFile } from '../runVector';
+import { block, itDate, page, searched, watched as watchedHtml } from './htmlFixture';
 import { recordClick, recordImpressions, recordLike, recordWatch } from '../signals';
 
 const NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
@@ -474,6 +475,88 @@ add(
 				watchHistory: JSON.stringify(historyIt),
 				subscriptions: subscriptionsIt,
 				liked: likedOld
+			}
+		}
+	}
+);
+
+/* ---- Italian HTML export, search history ---- */
+const ago = (days: number) => NOW - days * DAY_MS;
+const htmlHistory = page([
+	watchedHtml(
+		'hhhhhhhhhh1',
+		"L'Isola di Pasqua: tutto quello che c'è da sapere",
+		CH1,
+		'Viaggi & Misteri',
+		itDate(ago(2))
+	),
+	watchedHtml(
+		'hhhhhhhhhh2',
+		'Viaggio in Giappone: Tokyo e Kyoto',
+		CH1,
+		'Viaggi & Misteri',
+		itDate(ago(9)),
+		'Guardato alle ore 12:22<br>'
+	),
+	watchedHtml(
+		'hhhhhhhhhh3',
+		'Viaggio in Giappone: Osaka e Nara',
+		CH1,
+		'Viaggi & Misteri',
+		itDate(ago(30), 'CEST')
+	),
+	watchedHtml(
+		'hhhhhhhhhh4',
+		'Viaggio in Islanda in camper',
+		CH1,
+		'Viaggi & Misteri',
+		itDate(ago(60))
+	),
+	watchedHtml(
+		'hhhhhhhhhh5',
+		'Pizza napoletana a casa: impasto 24 ore',
+		CH2,
+		'Cucina',
+		itDate(ago(200))
+	),
+	block({
+		cell: `Hai visualizzato <a href="https://www.youtube.com/post/UgkxP2DFPcGgor7YY7u5YpX9ivVWOtJXQHbs">Un post della community</a><br><a href="https://www.youtube.com/channel/${CH3}">Autore</a><br>${itDate(ago(1))}<br>`
+	}),
+	block({ cell: `Hai visualizzato un post che non è più disponibile<br>${itDate(ago(1))}<br>` }),
+	block({
+		cell: `Hai guardato <a href="https://www.youtube.com/watch?v=hhhhhhhhhh6">Offerta sponsorizzata</a><br><a href="https://www.youtube.com/channel/${CH3}">Marca</a><br>${itDate(ago(3))}<br>`,
+		details: '&emsp;Da Programmi pubblicitari Google'
+	}),
+	block({
+		cell: `Hai guardato <a href="https://www.youtube.com/watch?v=hhhhhhhhhh7">https://www.youtube.com/watch?v=hhhhhhhhhh7</a><br>${itDate(ago(4))}<br>`
+	}),
+	block({
+		header: 'YouTube Music',
+		cell: `Hai guardato <a href="https://www.youtube.com/watch?v=hhhhhhhhhh8">Una canzone</a><br><a href="https://www.youtube.com/channel/${CH3}">Artista</a><br>${itDate(ago(5))}<br>`
+	}),
+	watchedHtml('hhhhhhhhhh9', 'Un breve video', CH3, 'Shorts', itDate(ago(6))).replace(
+		'watch?v=hhhhhhhhhh9',
+		'shorts/hhhhhhhhhh9'
+	)
+]);
+const htmlSearches = page([
+	searched('viaggio giappone itinerario', itDate(ago(3))),
+	searched('viaggio giappone costi', itDate(ago(20))),
+	searched('viaggio giappone treni', itDate(ago(40))),
+	searched('ricetta pizza napoletana', itDate(ago(100)))
+]);
+const subscriptionsItHtml = `ID canale,URL canale,Titolo canale\n${CH1},http://www.youtube.com/channel/${CH1},Viaggi & Misteri\n${CH2},http://www.youtube.com/channel/${CH2},Cucina\n`;
+add(
+	'takeout-italian-html',
+	'Italian HTML export: entities, post/ad/removed/music/Shorts skipped, CEST date, search history as a weak topic signal.',
+	{
+		kind: 'takeout',
+		input: {
+			now: NOW,
+			files: {
+				watchHistory: htmlHistory,
+				searchHistory: htmlSearches,
+				subscriptions: subscriptionsItHtml
 			}
 		}
 	}

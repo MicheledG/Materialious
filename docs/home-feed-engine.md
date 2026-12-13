@@ -19,7 +19,8 @@ profile is a single JSON blob stored through the synced keyValue mechanism
 | `topics.ts` | tokenizer, stopwords, bigrams, idf, Jaccard |
 | `profile.ts` | data model, prefs, merge, trim, serializer, chunking |
 | `signals.ts` | watch / like / click / impression to profile updates |
-| `takeout.ts` | Google Takeout parsers, seed builder, zip reader |
+| `takeout.ts` | Google Takeout parsers (JSON, CSV), seed builder, zip reader |
+| `htmlHistory.ts` | streaming reader for the HTML history files, localized dates and verbs |
 | `rank.ts` | filters, relevance score, MMR selection |
 | `shelves.ts` | sections (continue, forYou, because, digest, group, explore) |
 | `runVector.ts` | runs one vector case; shared by the generator and the tests |
@@ -132,41 +133,107 @@ surrounded by spaces (whole words).
 
 idf over a batch of `M` candidates: `ln(1 + M / (1 + df)) / ln(1 + M)`.
 
-## Takeout import (`takeout.ts`)
+## Takeout import (`takeout.ts`, `htmlHistory.ts`)
 
-Pure parsers over text; a zip reader on top.
+Pure parsers over text or byte streams; a zip reader on top. Takeout exists in
+JSON and HTML flavours, in the account's locale.
 
-- `watch-history.json`: array of `{header, title, titleUrl, subtitles[0]{name,url},
-  time, details}`. Skipped: `header == "YouTube Music"`, any `details[].name`
-  containing "Google Ads", `titleUrl` containing `/shorts/` or without `v=<11
-  chars>`, no `/channel/UC...` in `subtitles[0].url` (removed videos), unparsable
-  `time`, empty title or a title that is a URL. The leading verb is removed:
-  a known one (Watched, Hai guardato, Visto, Has visto, Vous avez regarde,
-  Angesehen, Viewed) or, for an unknown locale, a first word shared by >= 90 %
-  of entries and >= 90 % of the (>= 3) distinct channels.
-- `subscriptions.csv`: each row is searched for a cell matching `^UC[\w-]{22}$`
-  (or a `/channel/UC...` URL); title = last cell that is not an id or URL. Headers
-  of any locale are skipped because they contain no id. Duplicates dropped.
-- Liked videos CSV: a row is accepted when a cell is a watch URL, or an 11
-  character `[\w-]` cell that is not a date. A date-looking cell (`^\d{4}-\d\d-\d\d`)
-  gives the like time, otherwise null. Handles the current two-column layout,
-  older timestamp headers, headerless lists of ids or URLs, any locale.
+### Watch and search history, JSON
+
+Array of `{header, title, titleUrl, subtitles[0]{name,url}, time, details}`.
+Skipped (counted by reason): `header == "YouTube Music"` (`music`), any
+a non-empty `details` array (`ad`: ad impressions carry "From Google Ads"), `titleUrl` with `/shorts/`
+(`shorts`) or `/post/` (`post`), no `v=<11 chars>` or unparsable `time`
+(`other`), no `/channel/UC...` in `subtitles[0].url` or an empty / URL title
+(`removed`). A `titleUrl` with `search_query=` is a search entry (the query is
+the decoded parameter). The leading verb is removed: a known one (see below) or,
+for an unknown locale, a first word shared by >= 90 % of entries and >= 90 % of
+the (>= 3) distinct channels.
+
+### Watch and search history, HTML
+
+Each entry is a block starting at `class="outer-cell`. The reader cuts the text
+into blocks as it arrives (`BlockSplitter`, any chunking gives the same result)
+and parses each block alone; there is no DOM and no regex over the document. A
+block holds a header (`<p class="mdl-typography--title">YouTube`), a first
+`...body-1">` cell and a caption cell. In the first cell, split on `<br>`:
+`<verb> <a href=WATCH>title</a>`, optionally `<a href=/channel/UC..>name</a>`,
+optional lines such as "Guardato alle ore 12:22", and the date line. Rules:
+
+- header contains "music" -> skip `music`; a caption with three bold labels
+  instead of two (a details line sits between "Products" and "Why am I seeing
+  this", whatever its language: "Da Programmi pubblicitari Google", "From Google
+  Ads") or containing "Google Ads" -> `ad`.
+- no link in the cell -> `removed` if the leading text is a watch verb, else `other`
+  (covers "Hai visualizzato un post che non e piu disponibile").
+- date: the last `<br>` segment that parses as a date, else `invalid`.
+- first link `search_query=` -> search entry (query = link text, entities decoded).
+- `/post/` -> `post`; `/shorts/` -> `shorts`; no `v=` id -> `other`; no
+  `/channel/UC...` link, or a title that is a URL -> `removed`.
+- otherwise a watch entry. Entities (`&#39; &amp; &quot; &#x..; &nbsp; &emsp;`) are decoded.
+
+Verbs (folded: lower case, no accents), used for skip classification and for the
+JSON title prefix or suffix: "hai guardato", "watched", "has visto", "has
+mirado", "vous avez regarde", "angesehen" (German puts it after the title),
+"viewed", "visto"; search: "hai cercato", "searched for", "has buscado", "vous
+avez recherche", "gesucht".
+
+Dates (`parseTakeoutDate`): fold the text, find `h:mm[:ss] [am|pm]`; before it a
+4-digit year, a month word and a 1-2 digit day (any order, so "13 dic 2026" and
+"Dec 13, 2026" both work); month by full word, else 4 then 3 letter prefix over
+the IT/EN/ES/FR/DE tables (`gen feb mar apr mag giu lug ago set ott nov dic`,
+`ene abr`, `janv fevr avr juil aout`, `mrz okt dez`...). After the time: a zone
+abbreviation (UTC GMT CET CEST MEZ MESZ EET EEST WET WEST BST MSK IST JST KST
+AEST AEDT EST EDT CST CDT MST MDT PST PDT AKST AKDT HST) or `UTC+1`, `GMT-05:30`,
+`+0100`. Unknown abbreviation -> UTC. 12 AM is hour 0, 12 PM hour 12.
+
+### Subscriptions, liked list, CSV
+
+- Subscriptions: each row is searched for a cell matching `^UC[\w-]{22}$` (or a
+  `/channel/UC...` URL); title = last cell that is not an id or URL. Headers of
+  any locale are skipped because they hold no id. Duplicates dropped.
+- Liked videos: a row is accepted when a cell is a watch URL, or an 11
+  character `[\w-]` cell that is not a date. A date-looking cell
+  (`^\d{4}-\d\d-\d\d`) gives the like time, otherwise null. Current and older
+  layouts, headerless lists of ids or URLs, any locale.
 - CSV is RFC 4180 (quotes, doubled quotes, CRLF, BOM).
-- Seed (`buildTakeoutSeed(files, now)`): history sorted by (time, videoId); each
-  entry weighs `f = decay(now - time)` and an assumed completion of 0.7, so the
-  channel gets `n += f`, `c += 0.7 f`, `lastWatchedDay = max`; title tokens get
-  `+= 0.7 f`. Each liked video found in the history adds `l += decay(now - likedAt
-  or watchTime)` to its channel and `+= f` to its tokens. Everything is stored
-  under device `tk` with `updatedAt = now`. `applyTakeoutSeed` deletes the old
-  `tk` entries first, so re-importing is idempotent. Output also lists the
-  subscribed channel ids and the liked video ids (for the caller to resolve).
-- Zip: `listZip` reads the central directory (no zip64, no encryption);
-  `classifyTakeoutPath` picks the three files by folder and file name in English
-  and Italian (`history|cronologia/*.json` except search, `subscriptions|iscrizioni*.csv`,
-  `playlists|playlist|elenchi/*liked|piaciut|gradit|gust|aime|favoris|gefallen*.csv`);
-  stored and deflate entries are read; deflate uses the platform
-  `DecompressionStream('deflate-raw')` (browsers, Node 18+). Only the three files
-  are inflated, never the rest of the archive.
+
+### Seed
+
+`seedFromParsed(parsed, now)`. Watch entries are deduplicated by (videoId, time)
+and sorted by (time, videoId). Each weighs `f = decay(now - time)` and an
+assumed completion of 0.7: the channel gets `n += f`, `c += 0.7 f`,
+`lastWatchedDay = max`; title tokens get `+= 0.7 f`. Each search query adds
+`+= 0.3 * decay(now - time)` to its tokens (no channel effect). Each liked video
+found in the history adds `l += decay(now - likedAt or watchTime)` to its channel
+and `+= f` to its tokens. The frequent-bigram set (>= 3 occurrences) is computed
+over titles and queries together. Everything is stored under device `tk` with
+`updatedAt = now`. `applyTakeoutSeed` deletes the old `tk` entries first, so
+re-importing is idempotent. Output also lists the subscribed channel ids and the
+liked video ids (for the caller to resolve), and `stats` (historyEntries,
+channels, subscriptions, liked, searches).
+
+### Zip
+
+`listZip` reads the central directory (no zip64, no encryption). Files are found
+by the shape of their path, in any locale (`classifyTakeoutPath`):
+
+- some folder above the file has "youtube" in its name (`Takeout/YouTube e
+  YouTube Music/...`), and the file sits in a subfolder of it;
+- `.json` / `.html` there -> `history` (a file named `watch-history.*` ->
+  `watchHistory`); the content decides: watch links give watch entries, search
+  links give searches; a file with neither contributes nothing;
+- `.csv` there -> `csv`: it is the subscriptions when the first column of one of
+  its first 3 rows is a channel id; other CSVs are ignored;
+- a `.csv` whose file name contains liked / piaciut / gradit / gust / aime /
+  favoris / gefallen -> `liked`.
+
+Entries are read as streams (stored, or deflate through the platform
+`DecompressionStream('deflate-raw')`); an HTML history is parsed block by block
+while it inflates, so a 40 MB file is never held in memory as one string. JSON
+history and CSV files are read whole. The seed of the owner's real Italian zip
+(37 000 history blocks) is reported by `materialious/scripts/feed-takeout-report.ts`,
+which prints aggregates only.
 
 ## Ranker (`rank.ts`)
 
@@ -265,7 +332,7 @@ One file per case: `{name, description, case: {kind, input}, expected}`.
 | `rank` | `{profile, candidates, options}` | `{items: RankedItem[]}` |
 | `feed` | `{profile, candidates, ctx}` | `{sections: Section[]}` |
 | `merge` | `{a, b}` | `{merged: Profile}` |
-| `takeout` | `{now, files: {watchHistory?, subscriptions?, liked?}}` | seed `{profile, subscribedChannelIds, likedVideoIds, stats}` |
+| `takeout` | `{now, files: {watchHistory?, searchHistory?, subscriptions?, liked?}}` (history is JSON or HTML text) | seed `{profile, subscribedChannelIds, likedVideoIds, stats}` |
 | `tokenize` | `{texts[], corpus?[]}` (corpus feeds the frequent-bigram set) | `{tokens: string[][]}` |
 | `signals` | `{profile?, events[]}` (watch, like, click, impressions) | `{profile}` |
 
@@ -273,7 +340,7 @@ Comparison: ids, reasons, kinds, array order and object keys match exactly;
 numbers match within `1e-5`. Vectors: dazn-flood-rank, dazn-flood-feed,
 priority-more-less-never, group-filter, discovery-0, discovery-50,
 discovery-100, blocked-topic, followed-topic, hard-rules, because-and-continue,
-takeout-english, takeout-italian-older-layout, cold-start-takeout,
+takeout-english, takeout-italian-older-layout, takeout-italian-html, cold-start-takeout,
 multi-device-merge, signals-accumulation, tokenizer.
 
 Regenerate after an intentional spec change:
