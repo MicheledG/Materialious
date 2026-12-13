@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import {
 		getChannelContent,
@@ -11,7 +11,10 @@
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { extractUniqueId, type FeedItems } from '#lib/feed';
 	import { activeProfileIdStore } from '#lib/profiles/store';
-	import { interfaceHideShorts } from '#lib/store';
+	import { homeHiddenChannelsStore, homeHiddenVideosStore, interfaceHideShorts } from '#lib/store';
+	import { homeOrder } from '#lib/home/homeItems';
+	import { hiddenSignals, homeRecommender, recommendedItems } from '#lib/home/homeFeed';
+	import { keepingPrefix, type RankCandidate } from '#lib/home/homeRanker';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
 	import Avatar from './Avatar.svelte';
 	import Card from './Card.svelte';
@@ -32,6 +35,74 @@
 
 	const guest = $derived($activeProfileIdStore === GUEST_PROFILE_ID);
 
+	// The "For you" row is the subscription feed and the recommendations through the shared ranker.
+	let feedList: FeedItems = [];
+	let recs: RankCandidate[] = [];
+	let signalBase: { watched: Set<string>; seen: Set<string> } | undefined;
+	// The first cards stay where they are when the recommendations arrive; only what is below moves.
+	const KEEP = 6;
+
+	function forYou(keep: number): TvItem[] {
+		const ids = homeOrder(
+			feedList as never[],
+			recs,
+			hiddenSignals(signalBase, $homeHiddenVideosStore, $homeHiddenChannelsStore),
+			'all',
+			Math.floor(Date.now() / 1000)
+		);
+		const current = rows.find((row) => row.id === 'subs')?.items.map((entry) => entry.id) ?? [];
+		const order = keep > 0 ? keepingPrefix(current, keep, ids) : ids;
+		const byId: Record<string, unknown> = {};
+		for (const entry of feedList) byId[extractUniqueId(entry)] = entry;
+		const list: TvItem[] = [];
+		for (const id of order) {
+			const entry = byId[id] ?? recommendedItems.get(id);
+			if (!entry || isItemFiltered(entry as never)) continue;
+			const item = toItem(entry);
+			if (item) list.push({ ...item, home: true });
+		}
+		return list;
+	}
+
+	function setForYou(keep: number) {
+		const items = forYou(keep);
+		const existing = rows.some((row) => row.id === 'subs');
+		const next = existing
+			? rows.map((row) => (row.id === 'subs' ? { ...row, items } : row))
+			: rows;
+		rows = next;
+		if (!existing) return;
+		if (rows[0]?.id === 'subs' && items[0] && !hero) hero = items[0];
+	}
+
+	async function loadRecs() {
+		try {
+			const result = await homeRecommender.load();
+			signalBase = { watched: result.watched, seen: result.seen };
+			recs = result.recommendations;
+			setForYou(KEEP);
+		} catch {
+			// The row is complete without them.
+		}
+	}
+
+	// A hide action re-ranks at once; the card the viewer was on is gone and focus moves on.
+	$effect(() => {
+		void $homeHiddenVideosStore;
+		void $homeHiddenChannelsStore;
+		untrack(() => {
+			if (feedList.length || recs.length) setForYou(0);
+		});
+	});
+
+	function hiddenFromHome(entry: unknown): boolean {
+		const loose = entry as { videoId?: string; authorId?: string };
+		return (
+			(!!loose.videoId && $homeHiddenVideosStore.includes(loose.videoId)) ||
+			(!!loose.authorId && $homeHiddenChannelsStore.includes(loose.authorId))
+		);
+	}
+
 	function unique(list: FeedItems): TvItem[] {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 		const seen = new Set<string>();
@@ -39,6 +110,7 @@
 		for (const entry of list) {
 			const id = extractUniqueId(entry);
 			if (seen.has(id) || isItemFiltered(entry)) continue;
+			if (hiddenFromHome(entry)) continue;
 			seen.add(id);
 			const item = toItem(entry);
 			if (item) result.push(item);
@@ -58,17 +130,14 @@
 					getWatchHistory().catch(() => []),
 					getPopular().catch(() => [])
 				]);
-				next.push({
-					id: 'subs',
-					title: $_('tv.newFromSubscriptions'),
-					items: unique([...feed.notifications, ...feed.videos])
-				});
+				feedList = [...feed.notifications, ...feed.videos];
+				next.push({ id: 'subs', title: $_('tv.forYou'), items: forYou(0) });
 				const resume = history
 					.filter((entry) => entry.progress > 10 && entry.progress < entry.lengthSeconds - 20)
 					.map((entry) => toItem(entry))
 					.filter((entry): entry is TvItem => !!entry);
 				next.push({ id: 'continue', title: $_('tv.continueWatching'), items: resume });
-				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(popular) });
+				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(popular).map((entry) => ({ ...entry, home: true })) });
 			}
 			rows = next.filter((row) => row.items.length > 0);
 			hero = rows[0]?.items[0];
@@ -115,7 +184,7 @@
 		}
 	}
 
-	onMount(() => void load().then(loadShorts));
+	onMount(() => void load().then(() => Promise.all([loadShorts(), loadRecs()])));
 
 	// Where the focused row's heading sits once focus is below the first row: the
 	// first row keeps the hero above it, every other row is held at this height.

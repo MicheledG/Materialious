@@ -25,6 +25,10 @@ export type TvItem = {
 	short?: boolean;
 	/** A watch-history entry, which the actions menu can remove. */
 	historyEntry?: boolean;
+	/** Listed on Home: the actions menu can keep it, or its channel, off Home. */
+	home?: boolean;
+	/** A channel the viewer follows: the actions menu can unsubscribe. */
+	subscribed?: boolean;
 };
 
 export function clockText(totalSeconds: number): string {

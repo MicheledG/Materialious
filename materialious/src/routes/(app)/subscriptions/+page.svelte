@@ -20,12 +20,13 @@
 
 	let currentPage = 1;
 	let multipleActions = $state(false);
+	let mode = $state<'channels' | 'videos'>('channels');
 
 	// Loaded on demand, never in the old interface's bundle path (docs/NEW-UI.md, "Isolation").
-	let NewFeed = $state<typeof import('#lib/newui/NewFeed.svelte').default | null>(null);
+	let NewFeed = $state<typeof import('#lib/newui/NewSubscriptions.svelte').default | null>(null);
 	$effect(() => {
 		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !NewFeed) {
-			void import('#lib/newui/NewFeed.svelte').then((module) => (NewFeed = module.default));
+			void import('#lib/newui/NewSubscriptions.svelte').then((module) => (NewFeed = module.default));
 		}
 	});
 	let videos: (VideoBase | Video | PlaylistPageVideo)[] = $derived($feedCacheStore.subscription);
@@ -64,8 +65,8 @@
 
 {#if $newInterfaceActive}
 	{#if !$feedLoadingStore}
-		{#if NewFeed}<NewFeed videos={videos ?? []} />{/if}
-		<InfiniteLoading on:infinite={loadMore} />
+		{#if NewFeed}<NewFeed videos={videos ?? []} bind:mode />{/if}
+		{#if mode === 'videos'}<InfiniteLoading on:infinite={loadMore} />{/if}
 	{:else}
 		<PageLoading />
 	{/if}

@@ -2,11 +2,17 @@ import { resolve } from '$app/paths';
 import { getPopular } from '#lib/api/index';
 import { HTTPError } from '#lib/api/invidious/request';
 import { isYTBackend } from '#lib/backend';
-import { feedCacheStore, invidiousInstanceStore } from '#lib/store';
+import { feedCacheStore, invidiousAuthStore, invidiousInstanceStore } from '#lib/store';
+import { newInterfaceActive } from '#lib/newui/state';
 import { error, redirect } from '@sveltejs/kit';
 import { get } from 'svelte/store';
 
 export async function load() {
+	// The new interface's Home is the ranked feed, not the subscriptions page.
+	if (get(newInterfaceActive) && (isYTBackend() || get(invidiousAuthStore))) {
+		return { popularDisabled: false, home: true };
+	}
+
 	if (isYTBackend()) {
 		throw redirect(302, resolve('/(app)/subscriptions'));
 	}

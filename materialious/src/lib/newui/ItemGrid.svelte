@@ -34,6 +34,9 @@
 		actions?: Snippet;
 		/** A shelf between the toolbar and the grid (Shorts on Home). */
 		shelf?: Snippet;
+		/** Home: adds the two hide actions to each video's menu. */
+		onNotInterested?: (video: ThumbnailVideo) => void;
+		onDontRecommendChannel?: (video: ThumbnailVideo) => void;
 	}
 
 	let {
@@ -44,7 +47,9 @@
 		onRemove,
 		toolbar,
 		actions,
-		shelf
+		shelf,
+		onNotInterested,
+		onDontRecommendChannel
 	}: Props = $props();
 	const list = $derived(layout === 'list');
 
@@ -170,6 +175,8 @@
 					horizontal={list}
 					selected={selectedIds.has(id)}
 					onselect={() => toggle(id)}
+					{onNotInterested}
+					{onDontRecommendChannel}
 				/>
 			{:else if 'playlistId' in item}
 				<PlaylistCard playlist={item as Playlist | PlaylistPage} horizontal={list} />

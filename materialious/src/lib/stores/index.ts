@@ -95,6 +95,7 @@ export {
 	configBackendCache
 } from './backend';
 export { watchHistoryEnabledStore } from './misc';
+export { homeHiddenVideosStore, homeHiddenChannelsStore } from './home';
 export {
 	sponsorBlockStore,
 	sponsorBlockUrlStore,

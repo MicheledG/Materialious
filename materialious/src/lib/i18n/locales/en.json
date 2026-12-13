@@ -756,6 +756,29 @@
 				"checkAutomatically": "Check for updates automatically",
 				"installAutomatically": "Install updates automatically"
 			}
+		},
+		"home": {
+			"notInterested": "Not interested",
+			"dontRecommendChannel": "Don't recommend channel",
+			"videoHidden": "Video hidden from Home",
+			"channelHidden": "{{name}} hidden from Home",
+			"undo": "Undo",
+			"resetHiddenChannels": "Reset hidden channels",
+			"hiddenChannelsReset": "Hidden channels are back on Home"
+		},
+		"subs": {
+			"channels": "Channels",
+			"videos": "Videos",
+			"searchChannels": "Search channels",
+			"sort": "Sort",
+			"sortName": "A to Z",
+			"sortRecent": "Recently active",
+			"addChannel": "Add channel",
+			"noMatch": "No channel matches",
+			"empty": "No subscriptions yet",
+			"unsubscribedFrom": "Unsubscribed from {{name}}",
+			"channelName": "Channel name",
+			"search": "Search"
 		}
 	},
 	"tv": {
@@ -812,7 +835,17 @@
 		"oneReply": "1 reply",
 		"repliesTitle": "Replies",
 		"castFrom": "Playing from {{name}}",
-		"noReplies": "No replies"
+		"noReplies": "No replies",
+		"forYou": "For you",
+		"hideVideo": "Not interested",
+		"hideChannel": "Don't recommend channel",
+		"videoHidden": "Video hidden from Home",
+		"channelHidden": "{{name}} hidden from Home",
+		"unsubscribe": "Unsubscribe",
+		"unsubscribeFrom": "Unsubscribe from {{name}}",
+		"unsubscribedFrom": "Unsubscribed from {{name}}",
+		"cancel": "Cancel",
+		"undo": "Undo"
 	},
 	"watchLater": {
 		"title": "Watch later",

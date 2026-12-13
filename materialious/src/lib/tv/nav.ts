@@ -38,6 +38,9 @@ export const cardItems = new WeakMap<Element, import('./items').TvItem>();
 /** Set to a video id when the actions menu removed it from the watch history. */
 export const removedHistory = writable<string | null>(null);
 
+/** A channel just unsubscribed from, so the lists showing it can drop it. */
+export const unsubscribed = writable<{ id: string; name: string } | null>(null);
+
 /** The clips of the Shorts shelf the viewer is in, in order. */
 export const shorts = { ids: [] as string[] };
 

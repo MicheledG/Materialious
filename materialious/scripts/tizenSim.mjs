@@ -948,7 +948,7 @@ const SCENARIOS = {
 		const present = await evaluate(`!!document.querySelector('[data-shorts-row] .tv-card')`);
 		check('Home has a Shorts shelf', present);
 		const titles = await evaluate(`[].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); })`);
-		check('the Shorts shelf sits between Continue watching and Trending', titles.join('|') === 'Novità dalle tue iscrizioni|Continua a guardare|Shorts|In tendenza', titles.join('|'));
+		check('the Shorts shelf sits between Continue watching and Trending', titles.join('|') === 'Per te|Continua a guardare|Shorts|In tendenza', titles.join('|'));
 		const vertical = await evaluate(`(function(){ var b = document.querySelector('[data-shorts-row] .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
 		check('its thumbnails are vertical', vertical);
 		const fits = await evaluate(`(function(){ var row = document.querySelector('[data-shorts-row]').getBoundingClientRect(); var meta = document.querySelector('[data-shorts-row] .tv-card-meta').getBoundingClientRect(); return meta.bottom <= row.bottom - 8; })()`);
@@ -1506,7 +1506,7 @@ const SCENARIOS = {
 		check('holding OK on a card opens its actions', await evaluate(`!!document.querySelector('.tv-cardmenu')`));
 		check('the video did not open', await evaluate(`!document.querySelector('.tv-watch')`));
 		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
-		check('the actions are Play, Play next, Add to queue, Watch later, Add to playlist, Open channel', rows.length === 6, rows.join(' | '));
+		check('the actions are Play, Play next, Add to queue, Watch later, Add to playlist, Open channel, Not interested, Don\'t recommend channel', rows.length === 8, rows.join(' | '));
 		await press('down');
 		await press('ok');
 		await T(700);
@@ -1654,6 +1654,65 @@ const SCENARIOS = {
 		}
 		for (let i = 0; i < 9; i++) await press('up');
 		await after('settings-up');
+	},
+	// The "For you" row (shared ranker), the two hide actions, and unsubscribing from the channels grid, by D-pad only.
+	async foryou() {
+		await load();
+		await after('foryou-home');
+		const row = () => evaluate(`[].map.call(document.querySelectorAll('.tv-row')[0].querySelectorAll('.tv-card'), function (c) { return c.querySelector('.tv-card-title').textContent.trim() + '|' + c.querySelector('.tv-meta-channel').textContent.trim(); })`);
+		const before = await row();
+		const channels = before.map((entry) => entry.split('|')[1]);
+		check('the For you row has cards', before.length > 5, `${before.length}`);
+		check('no two neighbours share a channel', channels.every((c, i) => i === 0 || c !== channels[i - 1]), channels.slice(0, 8).join(','));
+		const top = await evaluate(`document.querySelector('.tv-row-title').textContent.trim()`);
+		console.log(`  first row heading: ${top}`);
+		// The menu's rows by place: the hide actions are the last two of a video's menu, Unsubscribe the last but one of a channel's.
+		const menuRow = (fromEnd) => `(function () { var r = document.querySelectorAll('.tv-cardmenu .tv-menu-row'); return r[r.length - ${fromEnd}]; })()`;
+		await walkTo(`document.querySelectorAll('.tv-row')[0].querySelectorAll('.tv-card')[1]`);
+		await menuKey();
+		await after('foryou-menu');
+		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
+		check('the menu offers both hide actions', rows.length >= 2 && /interessa/.test(rows[rows.length - 2]) && /canale/.test(rows[rows.length - 1]), rows.join(' | '));
+		await walkTo(menuRow(2));
+		await tap('ok');
+		await T(800);
+		await after('foryou-hidden');
+		const next = await row();
+		check('the hidden video left the row', next.length === before.length - 1, `${before.length} -> ${next.length}`);
+		check('focus is back on a card', await evaluate(`!!document.activeElement && document.activeElement.classList.contains('tv-card')`));
+		await walkTo(`document.querySelectorAll('.tv-row')[0].querySelectorAll('.tv-card')[1]`);
+		await menuKey();
+		await walkTo(menuRow(1));
+		await tap('ok');
+		await T(800);
+		const afterChannel = await row();
+		check('the channel left the row', afterChannel.length < next.length, `${afterChannel.length} cards`);
+		await after('foryou-channel-hidden');
+		// Channels grid: menu, confirm, unsubscribe.
+		await walkTo(`document.querySelector('.tv-rail-btn[aria-label="Iscrizioni"]')`);
+		await tap('ok');
+		await T(900);
+		await after('foryou-subscriptions');
+		await walkTo(`[].slice.call(document.querySelectorAll('.tv-strip .tv-chip')).pop()`);
+		await tap('ok');
+		await T(900);
+		await after('foryou-channels');
+		const count = await evaluate(`document.querySelectorAll('.tv-card-round').length`);
+		await walkTo(`document.querySelectorAll('.tv-card-round')[1]`);
+		await menuKey();
+		await after('foryou-channel-menu');
+		await walkTo(menuRow(1));
+		await tap('ok');
+		await T(400);
+		await after('foryou-confirm');
+		check('a confirmation comes first', await evaluate(`!!document.querySelector('.tv-cardmenu .tv-menu-note')`));
+		await walkTo(menuRow(2));
+		await tap('ok');
+		await T(900);
+		await after('foryou-unsubscribed');
+		const left = await evaluate(`document.querySelectorAll('.tv-card-round').length`);
+		check('the channel left the grid', left === count - 1, `${count} -> ${left}`);
+		check('focus stays on the grid', await evaluate(`!!document.activeElement && document.activeElement.classList.contains('tv-card')`));
 	}
 };
 

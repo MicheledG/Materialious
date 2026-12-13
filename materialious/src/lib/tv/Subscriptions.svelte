@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getFeed, getSubscriptions } from '#lib/api/index';
 	import { isItemFiltered } from '#lib/filtering/index';
@@ -12,7 +12,7 @@
 	import Thumb from './Thumb.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
-	import { push } from './nav';
+	import { push, unsubscribed } from './nav';
 
 	type Chip = { id: string; name: string; thumb: string };
 
@@ -52,6 +52,11 @@
 	}
 
 	onMount(() => void load());
+
+	$effect(() => {
+		const gone = $unsubscribed;
+		if (gone) untrack(() => (chips = chips.filter((chip) => chip.id !== gone.id)));
+	});
 </script>
 
 <div class="tv-page">

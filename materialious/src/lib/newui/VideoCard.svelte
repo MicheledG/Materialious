@@ -21,7 +21,9 @@
 		selecting = false,
 		selected = false,
 		horizontal = false,
-		onselect
+		onselect,
+		onNotInterested,
+		onDontRecommendChannel
 	}: {
 		video: ThumbnailVideo;
 		playlistId?: string;
@@ -30,6 +32,8 @@
 		/** Thumbnail beside the text from 40rem up, as in YouTube's result list. */
 		horizontal?: boolean;
 		onselect?: () => void;
+		onNotInterested?: (video: ThumbnailVideo) => void;
+		onDontRecommendChannel?: (video: ThumbnailVideo) => void;
 	} = $props();
 
 	const href = $derived(resolveWatchHref(video.videoId, playlistId));
@@ -159,6 +163,10 @@
 			videoId={video.videoId}
 			authorId={'authorId' in video ? video.authorId : undefined}
 			title={video.title}
+			onNotInterested={onNotInterested ? () => onNotInterested(video) : undefined}
+			onDontRecommendChannel={onDontRecommendChannel
+				? () => onDontRecommendChannel(video)
+				: undefined}
 			class="absolute right-1 bottom-1"
 		/>
 	{/if}

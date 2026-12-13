@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Clock from '@lucide/svelte/icons/clock';
+	import Ban from '@lucide/svelte/icons/ban';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import { resolve } from '$app/paths';
 	import { addPlaylistVideo, ensurePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
@@ -17,8 +19,19 @@
 		videoId,
 		authorId,
 		title,
+		onNotInterested,
+		onDontRecommendChannel,
 		class: className
-	}: { videoId: string; authorId?: string; title: string; class?: string } = $props();
+	}: {
+		videoId: string;
+		authorId?: string;
+		title: string;
+		/** Home only: keep this video off Home. */
+		onNotInterested?: () => void;
+		/** Home only: keep this video's channel off Home. */
+		onDontRecommendChannel?: () => void;
+		class?: string;
+	} = $props();
 
 	const canManage = $derived(
 		($rawMasterKeyStore && isMaterialiousAccountActive()) || ($invidiousAuthStore && !isYTBackend())
@@ -100,6 +113,18 @@
 		>
 			{$_('player.share.copyXLink', { linkType: 'YouTube' })}
 		</DropdownMenu.Item>
+		{#if onNotInterested}
+			<DropdownMenu.Item onSelect={onNotInterested}>
+				<EyeOff />
+				{$_('newUi.home.notInterested')}
+			</DropdownMenu.Item>
+		{/if}
+		{#if onDontRecommendChannel && authorId}
+			<DropdownMenu.Item onSelect={onDontRecommendChannel}>
+				<Ban />
+				{$_('newUi.home.dontRecommendChannel')}
+			</DropdownMenu.Item>
+		{/if}
 		{#if authorId}
 			<DropdownMenu.Item>
 				{#snippet child({ props })}

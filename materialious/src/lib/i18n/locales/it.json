@@ -145,6 +145,29 @@
 				"checkAutomatically": "Controlla gli aggiornamenti automaticamente",
 				"installAutomatically": "Installa gli aggiornamenti automaticamente"
 			}
+		},
+		"home": {
+			"notInterested": "Non mi interessa",
+			"dontRecommendChannel": "Non consigliare il canale",
+			"videoHidden": "Video nascosto dalla Home",
+			"channelHidden": "{{name}} nascosto dalla Home",
+			"undo": "Annulla",
+			"resetHiddenChannels": "Ripristina i canali nascosti",
+			"hiddenChannelsReset": "I canali nascosti sono tornati nella Home"
+		},
+		"subs": {
+			"channels": "Canali",
+			"videos": "Video",
+			"searchChannels": "Cerca canali",
+			"sort": "Ordina",
+			"sortName": "Dalla A alla Z",
+			"sortRecent": "Attivi di recente",
+			"addChannel": "Aggiungi canale",
+			"noMatch": "Nessun canale corrisponde",
+			"empty": "Nessuna iscrizione",
+			"unsubscribedFrom": "Iscrizione annullata: {{name}}",
+			"channelName": "Nome del canale",
+			"search": "Cerca"
 		}
 	},
 	"quickConnect": {
@@ -225,7 +248,17 @@
 		"oneReply": "1 risposta",
 		"repliesTitle": "Risposte",
 		"castFrom": "In riproduzione da {{name}}",
-		"noReplies": "Nessuna risposta"
+		"noReplies": "Nessuna risposta",
+		"forYou": "Per te",
+		"hideVideo": "Non mi interessa",
+		"hideChannel": "Non consigliare il canale",
+		"videoHidden": "Video nascosto dalla Home",
+		"channelHidden": "{{name}} nascosto dalla Home",
+		"unsubscribe": "Annulla iscrizione",
+		"unsubscribeFrom": "Annullare l'iscrizione a {{name}}?",
+		"unsubscribedFrom": "Iscrizione annullata: {{name}}",
+		"cancel": "Annulla",
+		"undo": "Annulla"
 	},
 	"cancel": "Annulla",
 	"invalidPassword": "Password non valida",

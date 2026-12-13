@@ -18,8 +18,10 @@
 	import {
 		filterContentListStore,
 		filterContentUrlAutoUpdateStore,
-		filterContentUrlStore
+		filterContentUrlStore,
+		homeHiddenChannelsStore
 	} from '#lib/store';
+	import { resetHiddenChannels } from '#lib/home/homeFeed';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { downloadStringAsFile } from '#lib/download';
 	import * as Alert from '#lib/newui/ui/alert/index.js';
@@ -146,6 +148,20 @@
 		<TriangleAlert />
 		<Alert.Description>{$_('layout.backendEngine.warning')}</Alert.Description>
 	</Alert.Root>
+
+	<Button
+		variant="outline"
+		class="self-start"
+		disabled={$homeHiddenChannelsStore.length === 0}
+		onclick={() => {
+			resetHiddenChannels();
+			addToast({ data: { text: $_('newUi.home.hiddenChannelsReset'), icon: 'done' } });
+		}}
+	>
+		{$_('newUi.home.resetHiddenChannels')}{$homeHiddenChannelsStore.length > 0
+			? ` (${$homeHiddenChannelsStore.length})`
+			: ''}
+	</Button>
 
 	<Field.Group>
 		<form class="flex items-start gap-2" onsubmit={loadFilterList}>

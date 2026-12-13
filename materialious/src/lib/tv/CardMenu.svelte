@@ -1,17 +1,29 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { _ } from '#lib/i18n/index';
-	import { addPlaylistVideo, deleteWatchHistoryItem, getPersonalPlaylists } from '#lib/api/index';
+	import {
+		addPlaylistVideo,
+		deleteUnsubscribe,
+		deleteWatchHistoryItem,
+		getPersonalPlaylists
+	} from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
-	import { invidiousAuthStore, rawMasterKeyStore, videoQueueStore } from '#lib/store';
+	import {
+		homeHiddenChannelsStore,
+		homeHiddenVideosStore,
+		invidiousAuthStore,
+		rawMasterKeyStore,
+		videoQueueStore
+	} from '#lib/store';
+	import { addHiddenChannel, addHiddenVideo } from '#lib/home/homeHidden';
 	import { openItem } from './open';
-	import { cardMenu, push, registerBack, removedHistory, showToast } from './nav';
+	import { cardMenu, push, registerBack, removedHistory, showToast, unsubscribed } from './nav';
 	import type { TvItem } from './items';
 	import { WATCH_LATER } from './lists';
 
 	let { item }: { item: TvItem } = $props();
 
-	let step = $state<'actions' | 'save'>('actions');
+	let step = $state<'actions' | 'save' | 'unsubscribe'>('actions');
 	let playlists = $state<PlaylistPage[] | null>(null);
 	let root: HTMLElement | undefined = $state();
 
@@ -72,6 +84,29 @@
 		close();
 	}
 
+	function hideVideo() {
+		homeHiddenVideosStore.update((list) => addHiddenVideo(list, item.id));
+		showToast($_('tv.videoHidden'));
+		close();
+	}
+
+	function hideChannel() {
+		homeHiddenChannelsStore.update((list) => addHiddenChannel(list, item.channelId));
+		showToast($_('tv.channelHidden', { name: item.channel }));
+		close();
+	}
+
+	async function unsubscribe() {
+		try {
+			await deleteUnsubscribe(item.id);
+			unsubscribed.set({ id: item.id, name: item.title });
+			showToast($_('tv.unsubscribedFrom', { name: item.title }));
+		} catch {
+			showToast($_('tv.loadFailed'));
+		}
+		close();
+	}
+
 	async function removeFromHistory() {
 		try {
 			await deleteWatchHistoryItem(item.id);
@@ -85,7 +120,7 @@
 	onMount(() => {
 		focusFirst();
 		return registerBack(() => {
-			if (step === 'save') {
+			if (step !== 'actions') {
 				step = 'actions';
 				focusFirst();
 			} else close();
@@ -134,11 +169,46 @@
 				<span>{$_('newUi.openChannel')}</span>
 			</button>
 		{/if}
+		{#if item.home && isVideo}
+			<button class="tv-menu-row" onclick={hideVideo}>
+				<span>{$_('tv.hideVideo')}</span>
+			</button>
+			{#if item.channelId}
+				<button class="tv-menu-row" onclick={hideChannel}>
+					<span>{$_('tv.hideChannel')}</span>
+				</button>
+			{/if}
+		{/if}
+		{#if item.subscribed}
+			<button
+				class="tv-menu-row"
+				onclick={() => {
+					step = 'unsubscribe';
+					focusFirst();
+				}}
+			>
+				<span>{$_('tv.unsubscribe')}</span>
+			</button>
+		{/if}
 		{#if inHistory}
 			<button class="tv-menu-row" onclick={() => void removeFromHistory()}>
 				<span>{$_('newUi.remove')}</span>
 			</button>
 		{/if}
+	{:else if step === 'unsubscribe'}
+		<div class="tv-menu-note">{$_('tv.unsubscribeFrom', { name: item.title })}</div>
+		<button class="tv-menu-row" onclick={() => void unsubscribe()}>
+			<span>{$_('tv.unsubscribe')}</span>
+		</button>
+		<button
+			class="tv-menu-row"
+			onclick={() => {
+				step = 'actions';
+				focusFirst();
+			}}
+		>
+			<span>{$_('tv.cancel')}</span>
+		</button>
 	{:else if playlists === null}
 		<div class="tv-menu-note"><span class="tv-spinner"></span></div>
 	{:else if playlists.length === 0}

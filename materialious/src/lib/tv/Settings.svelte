@@ -13,6 +13,7 @@
 	} from '#lib/newui/state';
 	import {
 		captionRules,
+		homeHiddenChannelsStore,
 		interfaceHideShorts,
 		playerAutoplayNextByDefaultStore,
 		playerDefaultPlaybackSpeed,
@@ -137,6 +138,16 @@
 			<span class="tv-setting-label">{$_('layout.hideShorts')}</span>
 			<span class="tv-setting-value">{$interfaceHideShorts ? $_('player.controls.on') : $_('player.controls.off')}</span>
 		</button>
+		{#if !guest}
+			<button
+				class="tv-setting"
+				disabled={$homeHiddenChannelsStore.length === 0}
+				onclick={() => homeHiddenChannelsStore.set([])}
+			>
+				<span class="tv-setting-label">{$_('newUi.home.resetHiddenChannels')}</span>
+				<span class="tv-setting-value">{$homeHiddenChannelsStore.length}</span>
+			</button>
+		{/if}
 		<button
 			class="tv-setting"
 			onclick={() => playerAutoplayNextByDefaultStore.set(!$playerAutoplayNextByDefaultStore)}

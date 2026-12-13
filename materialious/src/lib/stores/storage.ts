@@ -295,7 +295,9 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'deArrowThumbnailInstance',
 	'filterContentList',
 	'filterContentUrl',
-	'filterContentUrlAutoUpdate'
+	'filterContentUrlAutoUpdate',
+	'homeHiddenVideos',
+	'homeHiddenChannels'
 ];
 
 /**

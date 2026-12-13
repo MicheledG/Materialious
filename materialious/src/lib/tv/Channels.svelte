@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getSubscriptions } from '#lib/api/index';
 	import { avatarFromChannelId } from '#lib/thumbnail';
@@ -7,6 +7,7 @@
 	import Status from './Status.svelte';
 	import type { TvItem } from './items';
 	import { openItem } from './open';
+	import { unsubscribed } from './nav';
 
 	let items = $state<TvItem[]>([]);
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
@@ -29,6 +30,7 @@
 					duration: '',
 					live: false,
 					progress: 0,
+					subscribed: true,
 					channelId: channel.authorId,
 					channel: channel.author
 				}))
@@ -40,6 +42,12 @@
 	}
 
 	onMount(() => void load());
+
+	// A channel unsubscribed from in the actions menu leaves the grid.
+	$effect(() => {
+		const gone = $unsubscribed;
+		if (gone) untrack(() => (items = items.filter((entry) => entry.id !== gone.id)));
+	});
 </script>
 
 <div class="tv-page">

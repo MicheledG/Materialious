@@ -16,13 +16,18 @@
 
 	// Loaded on demand, never in the old interface's bundle path (docs/NEW-UI.md, "Isolation").
 	let NewShelf = $state<typeof import('#lib/newui/ShortsShelf.svelte').default | null>(null);
+	let NewHome = $state<typeof import('#lib/newui/NewHome.svelte').default | null>(null);
 	$effect(() => {
 		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !NewShelf) {
 			void import('#lib/newui/ShortsShelf.svelte').then((module) => (NewShelf = module.default));
 		}
+		if (data.home && $newInterfaceActive && !import.meta.env.TIZEN_BUILD && !NewHome) {
+			void import('#lib/newui/NewHome.svelte').then((module) => (NewHome = module.default));
+		}
 	});
 
 	onMount(() => {
+		if (data.home) return;
 		void ensureSubscriptionFeed();
 		if (data.popularDisabled) {
 			if (isAndroidTv()) {
@@ -42,7 +47,9 @@
 	});
 </script>
 
-{#if data.popularDisabled}
+{#if data.home}
+	{#if NewHome}<NewHome />{/if}
+{:else if data.popularDisabled}
 	<div class="center">
 		<div class="space"></div>
 		<Logo size="200px" />
