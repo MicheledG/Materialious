@@ -948,7 +948,7 @@ const SCENARIOS = {
 		const present = await evaluate(`!!document.querySelector('[data-shorts-row] .tv-card')`);
 		check('Home has a Shorts shelf', present);
 		const titles = await evaluate(`[].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); })`);
-		check('the Shorts shelf sits between Continue watching and Trending', titles.join('|') === 'Continua a guardare|Per te|Shorts|In tendenza', titles.join('|'));
+		check('the Shorts shelf sits between Continue watching and Trending', titles.join('|') === 'Per te|Continua a guardare|Shorts|In tendenza', titles.join('|'));
 		const vertical = await evaluate(`(function(){ var b = document.querySelector('[data-shorts-row] .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
 		check('its thumbnails are vertical', vertical);
 		const fits = await evaluate(`(function(){ var row = document.querySelector('[data-shorts-row]').getBoundingClientRect(); var meta = document.querySelector('[data-shorts-row] .tv-card-meta').getBoundingClientRect(); return meta.bottom <= row.bottom - 8; })()`);

@@ -88,8 +88,8 @@
 			else if (section.kind === 'explore')
 				list.push({ id: 'explore', title: $_('newUi.home.explore'), items: cards(section.items) });
 		}
-		// Continue first, then For you, then the shelves.
-		const order = (row: Row) => (row.id === 'continue' ? 0 : row.id === 'subs' ? 1 : 2);
+		// For you leads (it carries the hero), then Continue, then the shelves.
+		const order = (row: Row) => (row.id === 'subs' ? 0 : row.id === 'continue' ? 1 : 2);
 		return list.filter((row) => row.items.length > 0).sort((a, b) => order(a) - order(b));
 	}
 
@@ -99,7 +99,7 @@
 		const fresh = engineRows();
 		const shorts = kept.filter((row) => row.id === 'shorts');
 		const trending = kept.filter((row) => row.id === 'trending');
-		// The first two rows (Continue, For you) lead; the shelves follow; Shorts and Trending close, as before.
+		// The first two rows (For you, Continue) lead; the shelves follow; Shorts and Trending close, as before.
 		const lead = fresh.filter((row) => row.id === 'continue' || row.id === 'subs');
 		const shelves = fresh.filter((row) => row.id !== 'continue' && row.id !== 'subs');
 		rows = [...lead, ...shelves, ...shorts, ...trending];
