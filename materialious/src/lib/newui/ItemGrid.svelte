@@ -19,6 +19,7 @@
 	import PlaylistCard from './PlaylistCard.svelte';
 	import VideoCard from './VideoCard.svelte';
 	import { hideSelected } from './bulk';
+	import type { HomeCardActions } from '#lib/feed/homeCard';
 
 	interface Props {
 		items: FeedItems;
@@ -34,9 +35,8 @@
 		actions?: Snippet;
 		/** A shelf between the toolbar and the grid (Shorts on Home). */
 		shelf?: Snippet;
-		/** Home: adds the two hide actions to each video's menu. */
-		onNotInterested?: (video: ThumbnailVideo) => void;
-		onDontRecommendChannel?: (video: ThumbnailVideo) => void;
+		/** Home: the recommendation actions of each video's menu. */
+		home?: HomeCardActions;
 	}
 
 	let {
@@ -48,8 +48,7 @@
 		toolbar,
 		actions,
 		shelf,
-		onNotInterested,
-		onDontRecommendChannel
+		home
 	}: Props = $props();
 	const list = $derived(layout === 'list');
 
@@ -175,8 +174,7 @@
 					horizontal={list}
 					selected={selectedIds.has(id)}
 					onselect={() => toggle(id)}
-					{onNotInterested}
-					{onDontRecommendChannel}
+					{home}
 				/>
 			{:else if 'playlistId' in item}
 				<PlaylistCard playlist={item as Playlist | PlaylistPage} horizontal={list} />

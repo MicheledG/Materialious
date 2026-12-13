@@ -1,20 +1,15 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
-	import {
-		getChannelContent,
-		getFeed,
-		getPopular,
-		getSubscriptions,
-		getWatchHistory
-	} from '#lib/api/index';
+	import { getChannelContent, getFeed, getPopular, getSubscriptions } from '#lib/api/index';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { extractUniqueId, type FeedItems } from '#lib/feed';
 	import { activeProfileIdStore } from '#lib/profiles/store';
-	import { homeHiddenChannelsStore, homeHiddenVideosStore, interfaceHideShorts } from '#lib/store';
-	import { homeOrder } from '#lib/home/homeItems';
-	import { hiddenSignals, homeRecommender, recommendedItems } from '#lib/home/homeFeed';
-	import { keepingPrefix, type RankCandidate } from '#lib/home/homeRanker';
+	import { get } from 'svelte/store';
+	import { interfaceHideShorts } from '#lib/store';
+	import { isHidden } from '#lib/feed/engine/profile';
+	import { buildHome, loadSources, type HomeSources } from '#lib/feed/homeData';
+	import { feedProfileStore, syncProfile } from '#lib/feed/profileStore';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
 	import Avatar from './Avatar.svelte';
 	import Card from './Card.svelte';
@@ -35,71 +30,106 @@
 
 	const guest = $derived($activeProfileIdStore === GUEST_PROFILE_ID);
 
-	// The "For you" row is the subscription feed and the recommendations through the shared ranker.
+	// Home is the feed engine's sections: Continue, For you, the shelves it builds (Because you watched,
+	// digests, Explore). The subscription feed paints first; the recommendation sources join when they arrive.
 	let feedList: FeedItems = [];
-	let recs: RankCandidate[] = [];
-	let signalBase: { watched: Set<string>; seen: Set<string> } | undefined;
-	// The first cards stay where they are when the recommendations arrive; only what is below moves.
-	const KEEP = 6;
+	let sources: HomeSources | undefined;
+	let reasons: Record<string, string> = {};
 
-	function forYou(keep: number): TvItem[] {
-		const ids = homeOrder(
-			feedList as never[],
-			recs,
-			hiddenSignals(signalBase, $homeHiddenVideosStore, $homeHiddenChannelsStore),
-			'all',
-			Math.floor(Date.now() / 1000)
-		);
-		const current = rows.find((row) => row.id === 'subs')?.items.map((entry) => entry.id) ?? [];
-		const order = keep > 0 ? keepingPrefix(current, keep, ids) : ids;
-		const byId: Record<string, unknown> = {};
-		for (const entry of feedList) byId[extractUniqueId(entry)] = entry;
-		const list: TvItem[] = [];
-		for (const id of order) {
-			const entry = byId[id] ?? recommendedItems.get(id);
-			if (!entry || isItemFiltered(entry as never)) continue;
-			const item = toItem(entry);
-			if (item) list.push({ ...item, home: true });
+	function tvItem(raw: unknown, progressSeconds = 0): TvItem | undefined {
+		const item = toItem(raw, Date.now(), progressSeconds);
+		return item ? { ...item, home: true } : undefined;
+	}
+
+	function engineRows(): Row[] {
+		const profile = get(feedProfileStore);
+		const result = buildHome(feedList as never[], sources, profile, { now: Date.now() });
+		const progress: Record<string, number> = {};
+		for (const entry of sources?.history ?? []) progress[entry.videoId] = entry.progress;
+		reasons = {};
+		const list: Row[] = [];
+		const cards = (items: { videoId: string; reason: string }[], limit = 40): TvItem[] => {
+			const out: TvItem[] = [];
+			for (const item of items) {
+				const raw = result.raw.get(item.videoId);
+				if (!raw || isItemFiltered(raw as never)) continue;
+				const card = tvItem(raw, progress[item.videoId] ?? 0);
+				if (!card) continue;
+				const reason = item.reason.startsWith('because:')
+					? `because:${result.titles[item.reason.slice(8)] ?? ''}`
+					: item.reason;
+				reasons[item.videoId] = reason;
+				out.push({ ...card, reason });
+				if (out.length >= limit) break;
+			}
+			return out;
+		};
+		for (const section of result.sections) {
+			if (section.kind === 'forYou')
+				list.push({ id: 'subs', title: $_('tv.forYou'), items: cards(section.items) });
+			else if (section.kind === 'continue')
+				list.push({
+					id: 'continue',
+					title: $_('tv.continueWatching'),
+					items: cards(section.items)
+				});
+			else if (section.kind === 'because')
+				list.push({
+					id: `because-${section.seed.videoId}`,
+					title: $_('newUi.home.because', { title: section.seed.title }),
+					items: cards(section.items)
+				});
+			else if (section.kind === 'digest')
+				list.push({
+					id: `digest-${section.channelId}`,
+					title: $_('newUi.home.digest', { name: result.channelNames[section.channelId] ?? '' }),
+					items: cards(section.items)
+				});
+			else if (section.kind === 'explore')
+				list.push({ id: 'explore', title: $_('newUi.home.explore'), items: cards(section.items) });
 		}
-		return list;
+		// Continue first, then For you, then the shelves.
+		const order = (row: Row) => (row.id === 'continue' ? 0 : row.id === 'subs' ? 1 : 2);
+		return list.filter((row) => row.items.length > 0).sort((a, b) => order(a) - order(b));
 	}
 
-	function setForYou(keep: number) {
-		const items = forYou(keep);
-		const existing = rows.some((row) => row.id === 'subs');
-		const next = existing
-			? rows.map((row) => (row.id === 'subs' ? { ...row, items } : row))
-			: rows;
-		rows = next;
-		if (!existing) return;
-		if (rows[0]?.id === 'subs' && items[0] && !hero) hero = items[0];
+	// Rebuilds the engine's rows in place; the Shorts and Trending rows stay where they are.
+	function setEngineRows() {
+		const kept = rows.filter((row) => row.id === 'trending' || row.id === 'shorts');
+		const fresh = engineRows();
+		const shorts = kept.filter((row) => row.id === 'shorts');
+		const trending = kept.filter((row) => row.id === 'trending');
+		// The first two rows (Continue, For you) lead; the shelves follow; Shorts and Trending close, as before.
+		const lead = fresh.filter((row) => row.id === 'continue' || row.id === 'subs');
+		const shelves = fresh.filter((row) => row.id !== 'continue' && row.id !== 'subs');
+		rows = [...lead, ...shelves, ...shorts, ...trending];
+		if (!hero && rows[0]?.items[0]) hero = rows[0].items[0];
 	}
 
-	async function loadRecs() {
+	async function loadSourcesLater() {
 		try {
-			const result = await homeRecommender.load();
-			signalBase = { watched: result.watched, seen: result.seen };
-			recs = result.recommendations;
-			setForYou(KEEP);
+			sources = await loadSources(get(feedProfileStore));
+			if (rows.length) setEngineRows();
 		} catch {
-			// The row is complete without them.
+			// The page is complete without them.
 		}
 	}
 
-	// A hide action re-ranks at once; the card the viewer was on is gone and focus moves on.
+	// A hide or a priority change re-ranks at once; the card the viewer was on is gone and focus moves on.
+	const prefsKey = $derived(JSON.stringify($feedProfileStore.prefs));
 	$effect(() => {
-		void $homeHiddenVideosStore;
-		void $homeHiddenChannelsStore;
+		void prefsKey;
 		untrack(() => {
-			if (feedList.length || recs.length) setForYou(0);
+			if (feedList.length) setEngineRows();
 		});
 	});
 
 	function hiddenFromHome(entry: unknown): boolean {
 		const loose = entry as { videoId?: string; authorId?: string };
+		const profile = get(feedProfileStore);
 		return (
-			(!!loose.videoId && $homeHiddenVideosStore.includes(loose.videoId)) ||
-			(!!loose.authorId && $homeHiddenChannelsStore.includes(loose.authorId))
+			(!!loose.videoId && isHidden(profile, 'hiddenVideos', loose.videoId)) ||
+			(!!loose.authorId && isHidden(profile, 'hiddenChannels', loose.authorId))
 		);
 	}
 
@@ -125,19 +155,15 @@
 			if (guest) {
 				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(await getPopular()) });
 			} else {
-				const [feed, history, popular] = await Promise.all([
-					getFeed(100, 1),
-					getWatchHistory().catch(() => []),
-					getPopular().catch(() => [])
-				]);
+				await syncProfile();
+				const [feed, popular] = await Promise.all([getFeed(100, 1), getPopular().catch(() => [])]);
 				feedList = [...feed.notifications, ...feed.videos];
-				next.push({ id: 'subs', title: $_('tv.forYou'), items: forYou(0) });
-				const resume = history
-					.filter((entry) => entry.progress > 10 && entry.progress < entry.lengthSeconds - 20)
-					.map((entry) => toItem(entry))
-					.filter((entry): entry is TvItem => !!entry);
-				next.push({ id: 'continue', title: $_('tv.continueWatching'), items: resume });
-				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(popular).map((entry) => ({ ...entry, home: true })) });
+				next.push(...engineRows());
+				next.push({
+					id: 'trending',
+					title: $_('tv.trending'),
+					items: unique(popular).map((entry) => ({ ...entry, home: true }))
+				});
 			}
 			rows = next.filter((row) => row.items.length > 0);
 			hero = rows[0]?.items[0];
@@ -176,7 +202,13 @@
 			if (items.length === 0) return;
 			const next = rows.filter((row) => row.id !== 'shorts');
 			// After Continue watching, before Trending: the middle of the page, as on YouTube.
-			const at = Math.min(next.length, Math.max(1, next.findIndex((row) => row.id === 'trending')));
+			const at = Math.min(
+				next.length,
+				Math.max(
+					1,
+					next.findIndex((row) => row.id === 'trending')
+				)
+			);
 			next.splice(at, 0, { id: 'shorts', title: $_('tv.shorts'), items });
 			rows = next;
 		} catch {
@@ -184,7 +216,7 @@
 		}
 	}
 
-	onMount(() => void load().then(() => Promise.all([loadShorts(), loadRecs()])));
+	onMount(() => void load().then(() => Promise.all([loadShorts(), loadSourcesLater()])));
 
 	// Where the focused row's heading sits once focus is below the first row: the
 	// first row keeps the hero above it, every other row is held at this height.
@@ -219,33 +251,40 @@
 <div class="tv-home" class:tv-home-scrolled={scrolled} {onfocusin}>
 	{#if status === 'ready'}
 		<div class="tv-home-body" bind:this={body}>
-		<div class="tv-hero">
-			{#if hero?.thumb}<Thumb src={hero.thumb} className="tv-hero-art" />{/if}
-			<div class="tv-hero-shade"></div>
-			{#if hero}
-				<div class="tv-hero-text">
-					<div class="tv-hero-title">{hero.title}</div>
-					<div class="tv-hero-channel">
-						<Avatar label={hero.channel} size={48} />
-						<span>{hero.channel}</span>
-					</div>
-					<div class="tv-hero-meta">{[hero.stats, hero.duration].filter(Boolean).join(' · ')}</div>
-				</div>
-			{/if}
-		</div>
-		{#each rows as row, rowIndex (row.id)}
-			<div class="tv-row-title">{row.title}</div>
-			<div class="tv-row" class:tv-row-shorts={row.id === 'shorts'} data-row={rowIndex} data-shorts-row={row.id === 'shorts' ? '' : undefined}>
-				<div class="tv-row-track">
-					{#each row.items as item, index (item.id)}
-						<div class="tv-row-cell" data-index={index}>
-							<Card {item} onselect={(entry) => openItem(entry, null, row.items)} />
+			<div class="tv-hero">
+				{#if hero?.thumb}<Thumb src={hero.thumb} className="tv-hero-art" />{/if}
+				<div class="tv-hero-shade"></div>
+				{#if hero}
+					<div class="tv-hero-text">
+						<div class="tv-hero-title">{hero.title}</div>
+						<div class="tv-hero-channel">
+							<Avatar label={hero.channel} size={48} />
+							<span>{hero.channel}</span>
 						</div>
-					{/each}
-				</div>
+						<div class="tv-hero-meta">
+							{[hero.stats, hero.duration].filter(Boolean).join(' · ')}
+						</div>
+					</div>
+				{/if}
 			</div>
-		{/each}
-		<div class="tv-row-end"></div>
+			{#each rows as row, rowIndex (row.id)}
+				<div class="tv-row-title">{row.title}</div>
+				<div
+					class="tv-row"
+					class:tv-row-shorts={row.id === 'shorts'}
+					data-row={rowIndex}
+					data-shorts-row={row.id === 'shorts' ? '' : undefined}
+				>
+					<div class="tv-row-track">
+						{#each row.items as item, index (item.id)}
+							<div class="tv-row-cell" data-index={index}>
+								<Card {item} onselect={(entry) => openItem(entry, null, row.items)} />
+							</div>
+						{/each}
+					</div>
+				</div>
+			{/each}
+			<div class="tv-row-end"></div>
 		</div>
 	{:else}
 		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} skeleton="home" />

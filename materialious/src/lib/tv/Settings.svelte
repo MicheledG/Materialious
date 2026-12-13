@@ -2,6 +2,8 @@
 	import { onMount as onMountBack } from 'svelte';
 	import { registerBack } from './nav';
 	import { _ } from '#lib/i18n/index';
+	import { unhideAllChannels } from '#lib/feed/feedActions';
+	import { feedProfileStore } from '#lib/feed/profileStore';
 	import { signOut } from '#lib/auth';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
 	import { currentId, GUEST_PROFILE_ID, pickerRows } from '#lib/newui/book';
@@ -13,7 +15,6 @@
 	} from '#lib/newui/state';
 	import {
 		captionRules,
-		homeHiddenChannelsStore,
 		interfaceHideShorts,
 		playerAutoplayNextByDefaultStore,
 		playerDefaultPlaybackSpeed,
@@ -38,6 +39,11 @@
 		guest
 			? $_('newUi.guest')
 			: (pickerRows(book, $_('newUi.account')).find((row) => row.active)?.label ?? $_('newUi.account'))
+	);
+	const hiddenChannels = $derived(
+		Object.keys($feedProfileStore.prefs.hiddenChannels).filter(
+			(channel) => $feedProfileStore.prefs.hiddenChannels[channel][0]
+		)
 	);
 	const locked = $derived(profileHasPin(id) && !!$pinsStore[id]);
 
@@ -141,11 +147,11 @@
 		{#if !guest}
 			<button
 				class="tv-setting"
-				disabled={$homeHiddenChannelsStore.length === 0}
-				onclick={() => homeHiddenChannelsStore.set([])}
+				disabled={hiddenChannels.length === 0}
+				onclick={() => unhideAllChannels(hiddenChannels)}
 			>
 				<span class="tv-setting-label">{$_('newUi.home.resetHiddenChannels')}</span>
-				<span class="tv-setting-value">{$homeHiddenChannelsStore.length}</span>
+				<span class="tv-setting-value">{hiddenChannels.length}</span>
 			</button>
 		{/if}
 		<button

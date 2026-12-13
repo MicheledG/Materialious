@@ -8,6 +8,9 @@ import Interface from './Interface.svelte';
 import Theme from './Theme.svelte';
 import Player from './Player.svelte';
 import Filters from './Filters.svelte';
+import HomeFeedTab from './HomeFeedTab.svelte';
+import { get } from 'svelte/store';
+import { newInterfaceActive } from '#lib/newui/state';
 import Ryd from './RYD.svelte';
 import SponsorBlock from './SponsorBlock.svelte';
 import DeArrow from './DeArrow.svelte';
@@ -34,6 +37,7 @@ export type SettingsTabCategories =
 	| 'profiles'
 	| 'admin'
 	| 'filters'
+	| 'homeFeed'
 	| 'export'
 	| 'theme'
 	| 'binds';
@@ -94,6 +98,17 @@ export function getSettingsTabs(): SettingsTab[] {
 			component: About
 		}
 	];
+
+	// The new interface draws this section itself (newui/settings/HomeFeedSection.svelte).
+	if (get(newInterfaceActive)) {
+		const at = tabs.findIndex((tab) => tab.id === 'filters') + 1;
+		tabs.splice(at, 0, {
+			id: 'homeFeed',
+			label: translated('newUi.feedSettings.title'),
+			icon: 'home',
+			component: HomeFeedTab
+		});
+	}
 
 	if (isSelfUpdateAvailable()) {
 		tabs.splice(tabs.length - 1, 0, {

@@ -764,7 +764,20 @@
 			"channelHidden": "{{name}} hidden from Home",
 			"undo": "Undo",
 			"resetHiddenChannels": "Reset hidden channels",
-			"hiddenChannelsReset": "Hidden channels are back on Home"
+			"hiddenChannelsReset": "Hidden channels are back on Home",
+			"why": "Why this video",
+			"showMore": "Show more from this channel",
+			"showLess": "Show less from this channel",
+			"continue": "Continue watching",
+			"because": "Because you watched {{title}}",
+			"digest": "{{name}}: recent uploads",
+			"explore": "Explore",
+			"newGroup": "New group",
+			"editGroup": "Edit group",
+			"groupName": "Group name",
+			"moreOften": "More of {{name}}",
+			"lessOften": "Less of {{name}}",
+			"normalNow": "{{name}} back to normal"
 		},
 		"subs": {
 			"channels": "Channels",
@@ -779,6 +792,40 @@
 			"unsubscribedFrom": "Unsubscribed from {{name}}",
 			"channelName": "Channel name",
 			"search": "Search"
+		},
+		"why": {
+			"subscribed": "You subscribe to this channel",
+			"takeoutChannel": "You often watched this channel",
+			"trending": "Trending now",
+			"explore": "Something new to explore",
+			"continue": "You started this video",
+			"topic": "You watch videos about {{topic}}",
+			"followTopic": "You follow {{topic}}",
+			"because": "Because you watched {{title}}"
+		},
+		"priority": {
+			"title": "Priority",
+			"more": "More often",
+			"normal": "Normal",
+			"less": "Less often",
+			"never": "Never on Home"
+		},
+		"feedSettings": {
+			"title": "Home feed",
+			"discovery": "Discovery",
+			"follow": "Topics to follow",
+			"block": "Topics to block",
+			"topic": "Topic",
+			"groups": "Channel groups",
+			"takeout": "Import from Google Takeout",
+			"reading": "Reading",
+			"sumVideos": "{{count}} videos",
+			"sumChannels": "{{count}} channels",
+			"sumSubscriptions": "{{count}} subscriptions",
+			"apply": "Apply",
+			"imported": "Imported",
+			"reset": "Reset recommendations profile",
+			"resetBody": "Applies to all your devices."
 		}
 	},
 	"tv": {
@@ -845,7 +892,10 @@
 		"unsubscribeFrom": "Unsubscribe from {{name}}",
 		"unsubscribedFrom": "Unsubscribed from {{name}}",
 		"cancel": "Cancel",
-		"undo": "Undo"
+		"undo": "Undo",
+		"priorityMore": "Show more from this channel",
+		"priorityLess": "Show less from this channel",
+		"why": "Why this video"
 	},
 	"watchLater": {
 		"title": "Watch later",

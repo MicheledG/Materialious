@@ -27,6 +27,8 @@ export type TvItem = {
 	historyEntry?: boolean;
 	/** Listed on Home: the actions menu can keep it, or its channel, off Home. */
 	home?: boolean;
+	/** Why the engine put it on Home (reason code). */
+	reason?: string;
 	/** A channel the viewer follows: the actions menu can unsubscribe. */
 	subscribed?: boolean;
 };
@@ -91,9 +93,18 @@ function englishAge(seconds: number, now: number): string {
 
 // A timestamp is worded by the UI locale; the server's own text is the fallback,
 // because it is in whatever language that server was asked in.
-function ageText(published: unknown, publishedText: unknown, now: number, format: TvFormat): string {
+function ageText(
+	published: unknown,
+	publishedText: unknown,
+	now: number,
+	format: TvFormat
+): string {
 	const seconds =
-		typeof published === 'number' ? published : typeof published === 'string' ? Date.parse(published) / 1000 : 0;
+		typeof published === 'number'
+			? published
+			: typeof published === 'string'
+				? Date.parse(published) / 1000
+				: 0;
 	if (seconds && Number.isFinite(seconds)) return format.ago(seconds, now);
 	return typeof publishedText === 'string' ? publishedText : '';
 }
@@ -184,9 +195,7 @@ export function toItem(
 		parts: { channel: String(item.author ?? ''), views: shownViews, age },
 		short: item.type === 'shortVideo' ? true : undefined,
 		historyEntry: history ? true : undefined,
-		thumb: history
-			? String(item.thumbnail ?? '')
-			: pickThumbnail(item.videoThumbnails as Img[]),
+		thumb: history ? String(item.thumbnail ?? '') : pickThumbnail(item.videoThumbnails as Img[]),
 		duration: live ? '' : clockText(length),
 		live,
 		progress: length > 0 && watched > 0 ? Math.min(1, watched / length) : 0,

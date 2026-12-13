@@ -1,6 +1,9 @@
 <script lang="ts">
 	import Clock from '@lucide/svelte/icons/clock';
 	import Ban from '@lucide/svelte/icons/ban';
+	import CircleHelp from '@lucide/svelte/icons/circle-help';
+	import ThumbsDown from '@lucide/svelte/icons/thumbs-down';
+	import ThumbsUp from '@lucide/svelte/icons/thumbs-up';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import { resolve } from '$app/paths';
@@ -12,6 +15,8 @@
 	import { playOnTv, remoteSession, sendRemoteCommand } from '#lib/remote/controller';
 	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
 	import { saveToWatchLater } from '#lib/watchLater';
+	import type { ThumbnailVideo } from '#lib/thumbnail';
+	import type { HomeCardActions } from '#lib/feed/homeCard';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 
@@ -19,17 +24,14 @@
 		videoId,
 		authorId,
 		title,
-		onNotInterested,
-		onDontRecommendChannel,
+		home,
 		class: className
 	}: {
 		videoId: string;
 		authorId?: string;
 		title: string;
-		/** Home only: keep this video off Home. */
-		onNotInterested?: () => void;
-		/** Home only: keep this video's channel off Home. */
-		onDontRecommendChannel?: () => void;
+		/** Home only: the recommendation actions. */
+		home?: { video: ThumbnailVideo; actions: HomeCardActions };
 		class?: string;
 	} = $props();
 
@@ -47,7 +49,9 @@
 	async function queueOnTv() {
 		const receiver = $remoteSession.receiver;
 		if (!receiver) return;
-		if (await sendRemoteCommand({ type: 'queueAdd', item: { videoId, title: title.slice(0, 200) } }))
+		if (
+			await sendRemoteCommand({ type: 'queueAdd', item: { videoId, title: title.slice(0, 200) } })
+		)
 			addToast({ data: { text: $_('remote.queued', { name: receiver.name }), icon: 'cast' } });
 	}
 
@@ -113,17 +117,29 @@
 		>
 			{$_('player.share.copyXLink', { linkType: 'YouTube' })}
 		</DropdownMenu.Item>
-		{#if onNotInterested}
-			<DropdownMenu.Item onSelect={onNotInterested}>
+		{#if home}
+			<DropdownMenu.Item onSelect={() => home.actions.why(home.video)}>
+				<CircleHelp />
+				{$_('newUi.home.why')}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => home.actions.notInterested(home.video)}>
 				<EyeOff />
 				{$_('newUi.home.notInterested')}
 			</DropdownMenu.Item>
-		{/if}
-		{#if onDontRecommendChannel && authorId}
-			<DropdownMenu.Item onSelect={onDontRecommendChannel}>
-				<Ban />
-				{$_('newUi.home.dontRecommendChannel')}
-			</DropdownMenu.Item>
+			{#if authorId}
+				<DropdownMenu.Item onSelect={() => home.actions.dontRecommendChannel(home.video)}>
+					<Ban />
+					{$_('newUi.home.dontRecommendChannel')}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => home.actions.showMore(home.video)}>
+					<ThumbsUp />
+					{$_('newUi.home.showMore')}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => home.actions.showLess(home.video)}>
+					<ThumbsDown />
+					{$_('newUi.home.showLess')}
+				</DropdownMenu.Item>
+			{/if}
 		{/if}
 		{#if authorId}
 			<DropdownMenu.Item>

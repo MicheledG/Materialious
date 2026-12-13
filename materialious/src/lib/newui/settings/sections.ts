@@ -13,6 +13,7 @@ export const sectionViews: Record<SettingsTabCategories, Loader> = {
 	theme: () => import('./ThemeSection.svelte'),
 	player: () => import('./PlayerSection.svelte'),
 	filters: () => import('./FiltersSection.svelte'),
+	homeFeed: () => import('./HomeFeedSection.svelte'),
 	ryd: () => import('./RydSection.svelte'),
 	sponsorblock: () => import('./SponsorBlockSection.svelte'),
 	dearrow: () => import('./DeArrowSection.svelte'),

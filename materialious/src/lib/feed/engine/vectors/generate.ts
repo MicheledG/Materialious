@@ -9,6 +9,8 @@ import { DAY_MS } from '../constants';
 import {
 	deleteGroup,
 	emptyProfile,
+	mergeProfiles,
+	resetLearning,
 	setDiscovery,
 	setPriority,
 	setTopicPref,
@@ -639,6 +641,61 @@ add(
 	{
 		kind: 'merge',
 		input: { a: devA, b: devB }
+	}
+);
+
+/* ---- reset epoch ---- */
+const preReset = (() => {
+	let p = emptyProfile();
+	p = recordWatch(p, 'd1', NOW - 3 * DAY_MS, {
+		channelId: 'chA',
+		title: 'Rust programming tutorial',
+		watchedSeconds: 600,
+		durationSeconds: 600
+	});
+	p = recordClick(p, 'd1', NOW - 3 * DAY_MS, 'chA');
+	p = setPriority(p, 'chA', 'more', NOW - 3 * DAY_MS);
+	return p;
+})();
+const otherDevice = (() => {
+	let p = emptyProfile();
+	p = recordWatch(p, 'd2', NOW - 2 * DAY_MS, {
+		channelId: 'chB',
+		title: 'Gardening tips for spring',
+		watchedSeconds: 300,
+		durationSeconds: 600
+	});
+	return p;
+})();
+const afterReset = (() => {
+	let p = resetLearning(mergeProfiles(preReset, otherDevice), NOW - DAY_MS);
+	p = recordWatch(p, 'd1', NOW - HOUR, {
+		channelId: 'chC',
+		title: 'Baking sourdough bread',
+		watchedSeconds: 500,
+		durationSeconds: 500
+	});
+	return p;
+})();
+add(
+	'reset-epoch-wins',
+	'The profile with the higher epoch wins: counters and topics of the lower epoch are dropped, prefs still merge by timestamp.',
+	{ kind: 'merge', input: { a: preReset, b: afterReset } }
+);
+add(
+	'reset-epoch-drops-stale-device',
+	'A device that had not seen the reset adopts the epoch and loses its older signals, whichever side it is merged from.',
+	{ kind: 'merge', input: { a: afterReset, b: otherDevice } }
+);
+add(
+	'reset-epoch-equal-merges',
+	'Equal epochs merge as before.',
+	{
+		kind: 'merge',
+		input: {
+			a: afterReset,
+			b: recordClick(resetLearning(emptyProfile(), NOW - DAY_MS), 'd2', NOW - HOUR, 'chC')
+		}
 	}
 );
 

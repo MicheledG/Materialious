@@ -8,14 +8,16 @@
 		getPersonalPlaylists
 	} from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
+	import { invidiousAuthStore, rawMasterKeyStore, videoQueueStore } from '#lib/store';
+	import { priorityOf } from '#lib/feed/engine/profile';
 	import {
-		homeHiddenChannelsStore,
-		homeHiddenVideosStore,
-		invidiousAuthStore,
-		rawMasterKeyStore,
-		videoQueueStore
-	} from '#lib/store';
-	import { addHiddenChannel, addHiddenVideo } from '#lib/home/homeHidden';
+		hideChannel as hideChannelPref,
+		hideVideo as hideVideoPref,
+		prioritise
+	} from '#lib/feed/feedActions';
+	import { reasonText } from '#lib/feed/homeModel';
+	import { feedProfileStore } from '#lib/feed/profileStore';
+	import { get } from 'svelte/store';
 	import { openItem } from './open';
 	import { cardMenu, push, registerBack, removedHistory, showToast, unsubscribed } from './nav';
 	import type { TvItem } from './items';
@@ -32,7 +34,9 @@
 	const inHistory = $derived(item.kind === 'video' && item.historyEntry === true);
 
 	function focusFirst() {
-		void tick().then(() => root?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }));
+		void tick().then(() =>
+			root?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+		);
 	}
 
 	function close() {
@@ -85,14 +89,29 @@
 	}
 
 	function hideVideo() {
-		homeHiddenVideosStore.update((list) => addHiddenVideo(list, item.id));
+		hideVideoPref(item.id);
 		showToast($_('tv.videoHidden'));
 		close();
 	}
 
 	function hideChannel() {
-		homeHiddenChannelsStore.update((list) => addHiddenChannel(list, item.channelId));
+		hideChannelPref(item.channelId);
 		showToast($_('tv.channelHidden', { name: item.channel }));
+		close();
+	}
+
+	function why() {
+		const reason = reasonText(item.reason ?? 'explore');
+		showToast($_(reason.key, { topic: reason.value ?? '', title: reason.value ?? '' }));
+		close();
+	}
+
+	function setPriority(kind: 'more' | 'less') {
+		const next = priorityOf(get(feedProfileStore), item.channelId) === kind ? 'normal' : kind;
+		prioritise(item.channelId, next);
+		showToast(
+			$_(kind === 'more' ? 'newUi.home.moreOften' : 'newUi.home.lessOften', { name: item.channel })
+		);
 		close();
 	}
 
@@ -170,12 +189,21 @@
 			</button>
 		{/if}
 		{#if item.home && isVideo}
+			<button class="tv-menu-row" onclick={why}>
+				<span>{$_('tv.why')}</span>
+			</button>
 			<button class="tv-menu-row" onclick={hideVideo}>
 				<span>{$_('tv.hideVideo')}</span>
 			</button>
 			{#if item.channelId}
 				<button class="tv-menu-row" onclick={hideChannel}>
 					<span>{$_('tv.hideChannel')}</span>
+				</button>
+				<button class="tv-menu-row" onclick={() => setPriority('more')}>
+					<span>{$_('tv.priorityMore')}</span>
+				</button>
+				<button class="tv-menu-row" onclick={() => setPriority('less')}>
+					<span>{$_('tv.priorityLess')}</span>
 				</button>
 			{/if}
 		{/if}

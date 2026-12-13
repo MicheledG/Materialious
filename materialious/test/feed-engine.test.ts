@@ -13,6 +13,8 @@ import {
 	joinChunks,
 	mergeProfiles,
 	parseProfile,
+	priorityOf,
+	resetLearning,
 	serializeProfile,
 	setPriority,
 	splitChunks,
@@ -153,6 +155,42 @@ test('merge is commutative, associative and idempotent', () => {
 	assert.equal(j(mergeProfiles(a, b)), j(mergeProfiles(b, a)));
 	assert.equal(j(mergeProfiles(mergeProfiles(a, b), c)), j(mergeProfiles(a, mergeProfiles(b, c))));
 	assert.equal(j(mergeProfiles(a, a)), j(a));
+});
+
+test('a reset epoch wins a merge, in any order, and survives serialization', () => {
+	const mk = (dev: string, ch: string, at: number) =>
+		recordWatch(emptyProfile(), dev, at, {
+			channelId: ch,
+			title: 'some title words',
+			watchedSeconds: 100,
+			durationSeconds: 200
+		});
+	const old = setPriority(mk('d1', 'c1', NOW - 5 * DAY_MS), 'c1', 'more', NOW - 5 * DAY_MS);
+	const stale = mk('d2', 'c2', NOW - DAY_MS);
+	const reset = resetLearning(old, NOW - 2 * DAY_MS);
+	const after = recordWatch(reset, 'd1', NOW, {
+		channelId: 'c3',
+		title: 'some title words',
+		watchedSeconds: 100,
+		durationSeconds: 200
+	});
+	const j = (p: Profile) => canonicalJson(p);
+	const all = [old, stale, after];
+	for (const x of all)
+		for (const y of all) {
+			assert.equal(j(mergeProfiles(x, y)), j(mergeProfiles(y, x)));
+			assert.equal(
+				j(mergeProfiles(mergeProfiles(x, y), after)),
+				j(mergeProfiles(x, mergeProfiles(y, after)))
+			);
+		}
+	const merged = mergeProfiles(mergeProfiles(old, stale), after);
+	assert.deepEqual(Object.keys(merged.channels), ['c3']);
+	assert.equal(merged.epoch, NOW - 2 * DAY_MS);
+	assert.equal(priorityOf(merged, 'c1'), 'more');
+	assert.equal(j(parseProfile(serializeProfile(merged, NOW))), j(merged));
+	assert.equal(emptyProfile().epoch, undefined);
+	assert.ok((resetLearning(reset, 0).epoch ?? 0) > (reset.epoch ?? 0));
 });
 
 function bigProfile(devices: string[]): Profile {

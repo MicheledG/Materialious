@@ -79,8 +79,6 @@ export {
 	disableSettingsSyncStore,
 	watchHistoryEnabledStore,
 	filterContentListStore,
-	homeHiddenVideosStore,
-	homeHiddenChannelsStore,
 	filterContentUrlStore,
 	filterContentUrlAutoUpdateStore,
 	sponsorBlockStore,

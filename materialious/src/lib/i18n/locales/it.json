@@ -153,7 +153,20 @@
 			"channelHidden": "{{name}} nascosto dalla Home",
 			"undo": "Annulla",
 			"resetHiddenChannels": "Ripristina i canali nascosti",
-			"hiddenChannelsReset": "I canali nascosti sono tornati nella Home"
+			"hiddenChannelsReset": "I canali nascosti sono tornati nella Home",
+			"why": "Perché questo video",
+			"showMore": "Mostra più video di questo canale",
+			"showLess": "Mostra meno video di questo canale",
+			"continue": "Continua a guardare",
+			"because": "Perché hai guardato {{title}}",
+			"digest": "{{name}}: caricati di recente",
+			"explore": "Esplora",
+			"newGroup": "Nuovo gruppo",
+			"editGroup": "Modifica gruppo",
+			"groupName": "Nome del gruppo",
+			"moreOften": "Più video di {{name}}",
+			"lessOften": "Meno video di {{name}}",
+			"normalNow": "{{name}} torna normale"
 		},
 		"subs": {
 			"channels": "Canali",
@@ -168,6 +181,40 @@
 			"unsubscribedFrom": "Iscrizione annullata: {{name}}",
 			"channelName": "Nome del canale",
 			"search": "Cerca"
+		},
+		"why": {
+			"subscribed": "Sei iscritto a questo canale",
+			"takeoutChannel": "Hai guardato spesso questo canale",
+			"trending": "In tendenza",
+			"explore": "Qualcosa di nuovo da scoprire",
+			"continue": "Hai iniziato questo video",
+			"topic": "Guardi video su {{topic}}",
+			"followTopic": "Segui {{topic}}",
+			"because": "Perché hai guardato {{title}}"
+		},
+		"priority": {
+			"title": "Priorità",
+			"more": "Più spesso",
+			"normal": "Normale",
+			"less": "Meno spesso",
+			"never": "Mai nella Home"
+		},
+		"feedSettings": {
+			"title": "Feed della Home",
+			"discovery": "Scoperta",
+			"follow": "Argomenti da seguire",
+			"block": "Argomenti da bloccare",
+			"topic": "Argomento",
+			"groups": "Gruppi di canali",
+			"takeout": "Importa da Google Takeout",
+			"reading": "Lettura",
+			"sumVideos": "{{count}} video",
+			"sumChannels": "{{count}} canali",
+			"sumSubscriptions": "{{count}} iscrizioni",
+			"apply": "Applica",
+			"imported": "Importato",
+			"reset": "Azzera il profilo dei consigli",
+			"resetBody": "Vale per tutti i tuoi dispositivi."
 		}
 	},
 	"quickConnect": {
@@ -258,7 +305,10 @@
 		"unsubscribeFrom": "Annullare l'iscrizione a {{name}}?",
 		"unsubscribedFrom": "Iscrizione annullata: {{name}}",
 		"cancel": "Annulla",
-		"undo": "Annulla"
+		"undo": "Annulla",
+		"priorityMore": "Mostra più video di questo canale",
+		"priorityLess": "Mostra meno video di questo canale",
+		"why": "Perché questo video"
 	},
 	"cancel": "Annulla",
 	"invalidPassword": "Password non valida",

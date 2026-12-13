@@ -948,7 +948,7 @@ const SCENARIOS = {
 		const present = await evaluate(`!!document.querySelector('[data-shorts-row] .tv-card')`);
 		check('Home has a Shorts shelf', present);
 		const titles = await evaluate(`[].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); })`);
-		check('the Shorts shelf sits between Continue watching and Trending', titles.join('|') === 'Per te|Continua a guardare|Shorts|In tendenza', titles.join('|'));
+		check('the Shorts shelf sits between Continue watching and Trending', titles.join('|') === 'Continua a guardare|Per te|Shorts|In tendenza', titles.join('|'));
 		const vertical = await evaluate(`(function(){ var b = document.querySelector('[data-shorts-row] .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
 		check('its thumbnails are vertical', vertical);
 		const fits = await evaluate(`(function(){ var row = document.querySelector('[data-shorts-row]').getBoundingClientRect(); var meta = document.querySelector('[data-shorts-row] .tv-card-meta').getBoundingClientRect(); return meta.bottom <= row.bottom - 8; })()`);
@@ -1506,7 +1506,7 @@ const SCENARIOS = {
 		check('holding OK on a card opens its actions', await evaluate(`!!document.querySelector('.tv-cardmenu')`));
 		check('the video did not open', await evaluate(`!document.querySelector('.tv-watch')`));
 		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
-		check('the actions are Play, Play next, Add to queue, Watch later, Add to playlist, Open channel, Not interested, Don\'t recommend channel', rows.length === 8, rows.join(' | '));
+		check('the actions are Play, Play next, Add to queue, Watch later, Add to playlist, Open channel, Why this video, Not interested, Don\'t recommend channel, Show more, Show less', rows.length === 11 && /Perch/.test(rows[6]) && /interessa/.test(rows[7]), rows.join(' | '));
 		await press('down');
 		await press('ok');
 		await T(700);
@@ -1659,7 +1659,7 @@ const SCENARIOS = {
 	async foryou() {
 		await load();
 		await after('foryou-home');
-		const row = () => evaluate(`[].map.call(document.querySelectorAll('.tv-row')[0].querySelectorAll('.tv-card'), function (c) { return c.querySelector('.tv-card-title').textContent.trim() + '|' + c.querySelector('.tv-meta-channel').textContent.trim(); })`);
+		const row = () => evaluate(`[].map.call([].filter.call(document.querySelectorAll('.tv-row'), function (r) { return r.querySelector('.tv-row-title') && r.querySelector('.tv-row-title').textContent.trim() === 'Per te'; })[0].querySelectorAll('.tv-card'), function (c) { return c.querySelector('.tv-card-title').textContent.trim() + '|' + c.querySelector('.tv-meta-channel').textContent.trim(); })`);
 		const before = await row();
 		const channels = before.map((entry) => entry.split('|')[1]);
 		check('the For you row has cards', before.length > 5, `${before.length}`);
@@ -1667,22 +1667,30 @@ const SCENARIOS = {
 		const top = await evaluate(`document.querySelector('.tv-row-title').textContent.trim()`);
 		console.log(`  first row heading: ${top}`);
 		// The menu's rows by place: the hide actions are the last two of a video's menu, Unsubscribe the last but one of a channel's.
-		const menuRow = (fromEnd) => `(function () { var r = document.querySelectorAll('.tv-cardmenu .tv-menu-row'); return r[r.length - ${fromEnd}]; })()`;
-		await walkTo(`document.querySelectorAll('.tv-row')[0].querySelectorAll('.tv-card')[1]`);
+		const menuRow = (re) => `(function () { var r = [].slice.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row')); return r.filter(function (e) { return ${re}.test(e.textContent); }).pop(); })()`;
+		const menuLast = (fromEnd) => `(function () { var r = document.querySelectorAll('.tv-cardmenu .tv-menu-row'); return r[r.length - ${fromEnd}]; })()`;
+		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row'), function (r) { return r.querySelector('.tv-row-title') && r.querySelector('.tv-row-title').textContent.trim() === 'Per te'; })[0].querySelectorAll('.tv-card')[1]`);
 		await menuKey();
 		await after('foryou-menu');
 		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
-		check('the menu offers both hide actions', rows.length >= 2 && /interessa/.test(rows[rows.length - 2]) && /canale/.test(rows[rows.length - 1]), rows.join(' | '));
-		await walkTo(menuRow(2));
+		check('the menu offers why, both hide actions and the priority', rows.some((r) => /Perch/.test(r)) && rows.some((r) => /interessa/.test(r)) && rows.some((r) => /Non consigliare/.test(r)) && rows.some((r) => /Mostra pi/.test(r)) && rows.some((r) => /Mostra meno/.test(r)), rows.join(' | '));
+		await walkTo(menuRow('/Perch/'));
+		await tap('ok');
+		await T(500);
+		const whyToast = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
+		check('Why this video explains in one line', whyToast.length > 8, whyToast);
+		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row'), function (r) { return r.querySelector('.tv-row-title') && r.querySelector('.tv-row-title').textContent.trim() === 'Per te'; })[0].querySelectorAll('.tv-card')[1]`);
+		await menuKey();
+		await walkTo(menuRow('/interessa/'));
 		await tap('ok');
 		await T(800);
 		await after('foryou-hidden');
 		const next = await row();
 		check('the hidden video left the row', next.length === before.length - 1, `${before.length} -> ${next.length}`);
 		check('focus is back on a card', await evaluate(`!!document.activeElement && document.activeElement.classList.contains('tv-card')`));
-		await walkTo(`document.querySelectorAll('.tv-row')[0].querySelectorAll('.tv-card')[1]`);
+		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row'), function (r) { return r.querySelector('.tv-row-title') && r.querySelector('.tv-row-title').textContent.trim() === 'Per te'; })[0].querySelectorAll('.tv-card')[1]`);
 		await menuKey();
-		await walkTo(menuRow(1));
+		await walkTo(menuRow('/Non consigliare/'));
 		await tap('ok');
 		await T(800);
 		const afterChannel = await row();
@@ -1701,12 +1709,12 @@ const SCENARIOS = {
 		await walkTo(`document.querySelectorAll('.tv-card-round')[1]`);
 		await menuKey();
 		await after('foryou-channel-menu');
-		await walkTo(menuRow(1));
+		await walkTo(menuLast(1));
 		await tap('ok');
 		await T(400);
 		await after('foryou-confirm');
 		check('a confirmation comes first', await evaluate(`!!document.querySelector('.tv-cardmenu .tv-menu-note')`));
-		await walkTo(menuRow(2));
+		await walkTo(menuLast(2));
 		await tap('ok');
 		await T(900);
 		await after('foryou-unsubscribed');

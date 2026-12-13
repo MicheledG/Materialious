@@ -1,3 +1,4 @@
+import { feedProfileKeys } from '#lib/feed/profileKeys';
 import { parsePlaybackSpeed } from '#lib/player/playbackSpeed';
 import { z } from 'zod';
 import { type Writable } from 'svelte/store';
@@ -501,4 +502,8 @@ export function ensureBackendPersistedStores() {
 
 ensureBackendPersistedStores();
 
-export const persistedStoreKeys = persistedStores.map((store) => store.name);
+// The recommendation profile is synced through the same rows API but is not a settings store.
+export const persistedStoreKeys = [
+	...persistedStores.map((store) => store.name),
+	...feedProfileKeys
+];

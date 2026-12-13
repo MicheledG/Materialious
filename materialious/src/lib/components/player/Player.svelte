@@ -12,6 +12,7 @@
 	import { KeepAwake } from '@capgo/capacitor-keep-awake';
 	import { SponsorBlock, type Category, type Segment } from 'sponsorblock-api';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { noteWatch } from '#lib/feed/feedActions';
 	import { _ } from '#lib/i18n/index';
 	import { get } from 'svelte/store';
 	import { Slider } from 'melt/builders';
@@ -2415,6 +2416,15 @@
 	onDestroy(async () => {
 		// Invalidate pending recovery before any asynchronous platform cleanup.
 		isDestroyed = true;
+		if (!isEmbed) {
+			noteWatch({
+				authorId: data.video.authorId,
+				title: data.video.title,
+				keywords: data.video.keywords,
+				watchedSeconds: embed ? embedCurrentTime : (playerElement?.currentTime ?? 0),
+				durationSeconds: data.video.lengthSeconds
+			});
+		}
 		cancelAutoplay();
 		// Remove synchronously so later cleanup failures can't leave them attached.
 		document.removeEventListener('fullscreenchange', onAndroidFullscreenChange);

@@ -6,6 +6,7 @@
 	import Download from '@lucide/svelte/icons/download';
 	import FileDown from '@lucide/svelte/icons/file-down';
 	import Filter from '@lucide/svelte/icons/filter';
+	import House from '@lucide/svelte/icons/house';
 	import Info from '@lucide/svelte/icons/info';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -39,6 +40,7 @@
 		theme: Palette,
 		player: PlayCircle,
 		filters: Filter,
+		homeFeed: House,
 		ryd: ThumbsDown,
 		sponsorblock: Ban,
 		dearrow: ChevronsDown,

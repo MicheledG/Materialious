@@ -84,6 +84,13 @@ Commutative, associative, idempotent.
   devices count concurrently, because each only increments its own entry).
 - Topic entry per (token, device): larger `updatedAtMin` wins (tie: larger JSON).
 - Every `Reg`: larger timestamp wins (tie: larger canonical JSON of the value).
+- Reset epoch: `Profile.epoch` is a millisecond timestamp, absent (and not
+  serialized) when 0. The merged epoch is the larger of the two. A side whose
+  epoch is lower than the merged one contributes no `channels` and no `topics`
+  (its counters, even newer ones, are dropped); prefs always merge by their own
+  timestamps. `resetLearning(p, now)` empties `channels` and `topics`, keeps the
+  prefs and sets `epoch = max(now, p.epoch + 1)`. The profile version stays 1:
+  an older reader ignores the field and merely cannot propagate a reset.
 
 ### Size budget and storage
 
@@ -341,7 +348,8 @@ numbers match within `1e-5`. Vectors: dazn-flood-rank, dazn-flood-feed,
 priority-more-less-never, group-filter, discovery-0, discovery-50,
 discovery-100, blocked-topic, followed-topic, hard-rules, because-and-continue,
 takeout-english, takeout-italian-older-layout, takeout-italian-html, cold-start-takeout,
-multi-device-merge, signals-accumulation, tokenizer.
+multi-device-merge, reset-epoch-wins, reset-epoch-drops-stale-device,
+reset-epoch-equal-merges, signals-accumulation, tokenizer.
 
 Regenerate after an intentional spec change:
 `cd materialious && node --import ./test/typescript-source.mjs src/lib/feed/engine/vectors/generate.ts && npx prettier --write src/lib/feed/engine`

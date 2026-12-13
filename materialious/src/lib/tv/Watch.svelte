@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { noteWatch } from '#lib/feed/feedActions';
 	import type shaka from 'shaka-player/dist/shaka-player.ui';
 	import { _ } from '#lib/i18n/index';
 	import Player from '#lib/components/player/Player.svelte';
@@ -204,6 +205,15 @@
 	});
 
 	onDestroy(() => {
+		if (data) {
+			noteWatch({
+				authorId: data.video.authorId,
+				title: data.video.title,
+				keywords: data.video.keywords,
+				watchedSeconds: currentTime,
+				durationSeconds: data.video.lengthSeconds
+			});
+		}
 		clearTimeout(hideTimer);
 		clearTimeout(seekTimer);
 		clearTimeout(hudTimer);

@@ -42,6 +42,11 @@ export interface Prefs {
 }
 export interface Profile {
 	v: 1;
+	/**
+	 * Reset epoch, a millisecond timestamp; absent means 0. The higher epoch wins a merge: the
+	 * counters and topics of a profile with a lower epoch are discarded. Prefs are not.
+	 */
+	epoch?: number;
 	channels: Record<string, ChannelStats>;
 	/** token -> deviceId -> accumulator. */
 	topics: Record<string, Record<string, TopicEntry>>;
@@ -283,14 +288,32 @@ function mergeTopic(
 	return out;
 }
 
+/** Forgets what was learned (counters and topics), keeps the explicit prefs, and starts a new epoch. */
+export function resetLearning(p: Profile, now: number): Profile {
+	const out = cloneProfile(p);
+	out.channels = {};
+	out.topics = {};
+	out.epoch = Math.max(now, (p.epoch ?? 0) + 1);
+	return out;
+}
+
 /** Commutative, associative, idempotent merge of two profiles. */
 export function mergeProfiles(a: Profile, b: Profile): Profile {
 	const out = emptyProfile();
-	for (const id of new Set([...Object.keys(a.channels), ...Object.keys(b.channels)])) {
-		out.channels[id] = mergeChannel(a.channels[id] ?? {}, b.channels[id] ?? {});
+	const ea = a.epoch ?? 0;
+	const eb = b.epoch ?? 0;
+	const epoch = Math.max(ea, eb);
+	if (epoch > 0) out.epoch = epoch;
+	// A side that is behind the winning epoch contributes no counters and no topics.
+	const ca = ea === epoch ? a.channels : {};
+	const cb = eb === epoch ? b.channels : {};
+	const ta = ea === epoch ? a.topics : {};
+	const tb = eb === epoch ? b.topics : {};
+	for (const id of new Set([...Object.keys(ca), ...Object.keys(cb)])) {
+		out.channels[id] = mergeChannel(ca[id] ?? {}, cb[id] ?? {});
 	}
-	for (const t of new Set([...Object.keys(a.topics), ...Object.keys(b.topics)])) {
-		out.topics[t] = mergeTopic(a.topics[t] ?? {}, b.topics[t] ?? {});
+	for (const t of new Set([...Object.keys(ta), ...Object.keys(tb)])) {
+		out.topics[t] = mergeTopic(ta[t] ?? {}, tb[t] ?? {});
 	}
 	const pa = a.prefs;
 	const pb = b.prefs;
@@ -376,8 +399,10 @@ export function parseProfile(text: string): Profile {
 	const raw = JSON.parse(text) as Partial<Profile> | null;
 	if (!raw || raw.v !== 1) return emptyProfile();
 	const base = emptyProfile();
+	const epoch = typeof raw.epoch === 'number' && raw.epoch > 0 ? { epoch: raw.epoch } : {};
 	return {
 		v: 1,
+		...epoch,
 		channels: raw.channels ?? {},
 		topics: raw.topics ?? {},
 		prefs: { ...base.prefs, ...(raw.prefs ?? {}) }

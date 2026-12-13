@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { deleteUnsubscribe, postSubscribe } from '#lib/api/index';
@@ -9,7 +10,11 @@
 	import { _ } from '#lib/i18n/index';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Dialog from '#lib/newui/ui/dialog/index.js';
+	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 	import { Input } from '#lib/newui/ui/input/index.js';
+	import { priorityOf, type Priority } from '#lib/feed/engine/profile';
+	import { prioritise } from '#lib/feed/feedActions';
+	import { feedProfileStore } from '#lib/feed/profileStore';
 	import * as Select from '#lib/newui/ui/select/index.js';
 	import ChannelAvatar from './ChannelAvatar.svelte';
 	import { subscribedChannels } from './channels';
@@ -27,6 +32,8 @@
 	let order = $state<ChannelOrder>('name');
 	let adding = $state(false);
 	let addQuery = $state('');
+
+	const priorities: Priority[] = ['more', 'normal', 'less', 'never'];
 
 	const orders: ChannelOrder[] = ['name', 'recent'];
 	const orderLabel = (value: ChannelOrder) =>
@@ -138,8 +145,41 @@
 						href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
 					>
 						<ChannelAvatar label={channel.author} channelId={channel.authorId} />
-						<span class="truncate text-sm font-medium">{channel.author}</span>
+						<span class="flex min-w-0 flex-col">
+							<span class="truncate text-sm font-medium">{channel.author}</span>
+							{#if priorityOf($feedProfileStore, channel.authorId) !== 'normal'}
+								<span class="text-muted-foreground truncate text-xs">
+									{$_(`newUi.priority.${priorityOf($feedProfileStore, channel.authorId)}`)}
+								</span>
+							{/if}
+						</span>
 					</a>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon"
+									aria-label={`${$_('newUi.priority.title')}: ${channel.author}`}
+								>
+									<SlidersHorizontal />
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end">
+							<DropdownMenu.RadioGroup
+								value={priorityOf($feedProfileStore, channel.authorId)}
+								onValueChange={(next) => prioritise(channel.authorId, next as Priority)}
+							>
+								{#each priorities as option (option)}
+									<DropdownMenu.RadioItem value={option}>
+										{$_(`newUi.priority.${option}`)}
+									</DropdownMenu.RadioItem>
+								{/each}
+							</DropdownMenu.RadioGroup>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
 					<Button variant="secondary" onclick={() => void unsubscribe(channel)}>
 						{$_('tv.subscribed')}
 					</Button>

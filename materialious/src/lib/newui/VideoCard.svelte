@@ -13,6 +13,9 @@
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import ChannelAvatar from './ChannelAvatar.svelte';
 	import VideoMenu from './VideoMenu.svelte';
+	import { impression } from '#lib/feed/impression';
+	import { noteClick } from '#lib/feed/feedActions';
+	import type { HomeCardActions } from '#lib/feed/homeCard';
 	import { channelAvatarUrls } from './channels';
 
 	let {
@@ -22,8 +25,7 @@
 		selected = false,
 		horizontal = false,
 		onselect,
-		onNotInterested,
-		onDontRecommendChannel
+		home
 	}: {
 		video: ThumbnailVideo;
 		playlistId?: string;
@@ -32,8 +34,8 @@
 		/** Thumbnail beside the text from 40rem up, as in YouTube's result list. */
 		horizontal?: boolean;
 		onselect?: () => void;
-		onNotInterested?: (video: ThumbnailVideo) => void;
-		onDontRecommendChannel?: (video: ThumbnailVideo) => void;
+		/** Home: the recommendation actions, and the signals the card sends. */
+		home?: HomeCardActions;
 	} = $props();
 
 	const href = $derived(resolveWatchHref(video.videoId, playlistId));
@@ -64,13 +66,16 @@
 	// Only a channel whose avatar is known gets one: a feed item carries none, and a
 	// letter on every card would be noise.
 	const avatarThumbnails = $derived(
-		'authorThumbnails' in video && Array.isArray(video.authorThumbnails) && video.authorThumbnails.length
+		'authorThumbnails' in video &&
+			Array.isArray(video.authorThumbnails) &&
+			video.authorThumbnails.length
 			? video.authorThumbnails
 			: undefined
 	);
 	const showAvatar = $derived(
 		!horizontal &&
-			(!!avatarThumbnails || ('authorId' in video && !!video.authorId && !!$channelAvatarUrls[video.authorId]))
+			(!!avatarThumbnails ||
+				('authorId' in video && !!video.authorId && !!$channelAvatarUrls[video.authorId]))
 	);
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
 	// Where this video was left, from the watch history (feed items carry none).
@@ -94,11 +99,18 @@
 	});
 </script>
 
-<div class="relative h-full min-w-0">
+<div
+	class="relative h-full min-w-0"
+	use:impression={{
+		videoId: home ? video.videoId : '',
+		channelId: ('authorId' in video && video.authorId) || ''
+	}}
+>
 	<a
 		{href}
 		class="block h-full rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none"
 		onclick={(event) => {
+			if (home && 'authorId' in video && !selecting) noteClick(video.authorId ?? '');
 			if (!selecting) return;
 			event.preventDefault();
 			onselect?.();
@@ -163,10 +175,7 @@
 			videoId={video.videoId}
 			authorId={'authorId' in video ? video.authorId : undefined}
 			title={video.title}
-			onNotInterested={onNotInterested ? () => onNotInterested(video) : undefined}
-			onDontRecommendChannel={onDontRecommendChannel
-				? () => onDontRecommendChannel(video)
-				: undefined}
+			home={home ? { video, actions: home } : undefined}
 			class="absolute right-1 bottom-1"
 		/>
 	{/if}

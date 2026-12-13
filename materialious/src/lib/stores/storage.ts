@@ -296,8 +296,8 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'filterContentList',
 	'filterContentUrl',
 	'filterContentUrlAutoUpdate',
-	'homeHiddenVideos',
-	'homeHiddenChannels'
+	'feedProfile',
+	'feedDevice'
 ];
 
 /**
