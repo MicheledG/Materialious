@@ -1659,7 +1659,7 @@ const SCENARIOS = {
 	async foryou() {
 		await load();
 		await after('foryou-home');
-		const row = () => evaluate(`[].map.call([].filter.call(document.querySelectorAll('.tv-row'), function (r) { return r.querySelector('.tv-row-title') && r.querySelector('.tv-row-title').textContent.trim() === 'Per te'; })[0].querySelectorAll('.tv-card'), function (c) { return c.querySelector('.tv-card-title').textContent.trim() + '|' + c.querySelector('.tv-meta-channel').textContent.trim(); })`);
+		const row = () => evaluate(`[].map.call([].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card'), function (c) { return c.querySelector('.tv-card-title').textContent.trim() + '|' + c.querySelector('.tv-meta-channel').textContent.trim(); })`);
 		const before = await row();
 		const channels = before.map((entry) => entry.split('|')[1]);
 		check('the For you row has cards', before.length > 5, `${before.length}`);
@@ -1669,7 +1669,7 @@ const SCENARIOS = {
 		// The menu's rows by place: the hide actions are the last two of a video's menu, Unsubscribe the last but one of a channel's.
 		const menuRow = (re) => `(function () { var r = [].slice.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row')); return r.filter(function (e) { return ${re}.test(e.textContent); }).pop(); })()`;
 		const menuLast = (fromEnd) => `(function () { var r = document.querySelectorAll('.tv-cardmenu .tv-menu-row'); return r[r.length - ${fromEnd}]; })()`;
-		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row'), function (r) { return r.querySelector('.tv-row-title') && r.querySelector('.tv-row-title').textContent.trim() === 'Per te'; })[0].querySelectorAll('.tv-card')[1]`);
+		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`);
 		await menuKey();
 		await after('foryou-menu');
 		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
@@ -1679,7 +1679,7 @@ const SCENARIOS = {
 		await T(500);
 		const whyToast = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
 		check('Why this video explains in one line', whyToast.length > 8, whyToast);
-		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row'), function (r) { return r.querySelector('.tv-row-title') && r.querySelector('.tv-row-title').textContent.trim() === 'Per te'; })[0].querySelectorAll('.tv-card')[1]`);
+		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`);
 		await menuKey();
 		await walkTo(menuRow('/interessa/'));
 		await tap('ok');
@@ -1688,7 +1688,7 @@ const SCENARIOS = {
 		const next = await row();
 		check('the hidden video left the row', next.length === before.length - 1, `${before.length} -> ${next.length}`);
 		check('focus is back on a card', await evaluate(`!!document.activeElement && document.activeElement.classList.contains('tv-card')`));
-		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row'), function (r) { return r.querySelector('.tv-row-title') && r.querySelector('.tv-row-title').textContent.trim() === 'Per te'; })[0].querySelectorAll('.tv-card')[1]`);
+		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`);
 		await menuKey();
 		await walkTo(menuRow('/Non consigliare/'));
 		await tap('ok');
