@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getChannelContent, getFeed, getPopular, getSubscriptions } from '#lib/api/index';
 	import { isItemFiltered } from '#lib/filtering/index';
@@ -93,8 +93,39 @@
 		return list.filter((row) => row.items.length > 0).sort((a, b) => order(a) - order(b));
 	}
 
+	// The card with focus, as row id and item id, so a re-rank can put focus back where it was.
+	function focusedCard(): { row: string; item: string; index: number } | undefined {
+		const card = document.activeElement?.closest('.tv-card');
+		const cell = card?.closest('.tv-row-cell') as HTMLElement | null;
+		const rowElement = card?.closest('.tv-row') as HTMLElement | null;
+		if (!cell || !rowElement) return undefined;
+		const row = rows[Number(rowElement.dataset.row)];
+		const index = Number(cell.dataset.index);
+		return row?.items[index] ? { row: row.id, item: row.items[index].id, index } : undefined;
+	}
+
+	async function restoreFocus(was: { row: string; item: string; index: number }) {
+		await tick();
+		if (document.activeElement?.closest('.tv-card')?.isConnected) return;
+		const at = rows.findIndex((row) => row.id === was.row);
+		const row = rows[at < 0 ? 0 : at];
+		if (!row) return;
+		const found = row.items.findIndex((item) => item.id === was.item);
+		const index = found >= 0 ? found : Math.min(was.index, row.items.length - 1);
+		const target = document.querySelector<HTMLElement>(
+			`.tv-row[data-row="${at < 0 ? 0 : at}"] .tv-row-cell[data-index="${index}"] .tv-card`
+		);
+		target?.focus();
+	}
+
 	// Rebuilds the engine's rows in place; the Shorts and Trending rows stay where they are.
 	function setEngineRows() {
+		const was = focusedCard();
+		rebuildEngineRows();
+		if (was) void restoreFocus(was);
+	}
+
+	function rebuildEngineRows() {
 		const kept = rows.filter((row) => row.id === 'trending' || row.id === 'shorts');
 		const fresh = engineRows();
 		const shorts = kept.filter((row) => row.id === 'shorts');
