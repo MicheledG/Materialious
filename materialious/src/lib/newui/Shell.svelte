@@ -54,7 +54,8 @@
 		const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
 		if (!meta) return;
 		const original = meta.content;
-		const apply = () => (meta.content = document.body.classList.contains('dark') ? '#0a0a0a' : '#ffffff');
+		const apply = () =>
+			(meta.content = document.body.classList.contains('dark') ? '#0a0a0a' : '#ffffff');
 		apply();
 		const observer = new MutationObserver(apply);
 		observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -137,15 +138,21 @@
 	const hasPlaylists = $derived(pages.some((entry) => entry.href === '/playlists'));
 
 	const items = $derived([
-		hasSubscriptions
-			? { id: 'subs', icon: SquarePlay, label: $_('newUi.subscriptions'), href: '/subscriptions' }
-			: { id: 'home', icon: House, label: $_('pages.home'), href: '/' },
+		{ id: 'home', icon: House, label: $_('pages.home'), href: '/' },
+		...(hasSubscriptions
+			? [{ id: 'subs', icon: SquarePlay, label: $_('newUi.subscriptions'), href: '/subscriptions' }]
+			: []),
 		{ id: 'search', icon: Search, label: $_('newUi.search'), href: '/search' },
 		...(hasPlaylists
 			? [{ id: 'playlists', icon: ListVideo, label: $_('newUi.playlists'), href: '/playlists' }]
 			: []),
 		{ id: 'history', icon: History, label: $_('newUi.history'), href: '/history' }
 	]);
+	// A phone's bottom bar keeps Home and Subscriptions; Search is in the top bar, the rest sits under You.
+	const barItems = $derived(items.filter((item) => item.id === 'home' || item.id === 'subs'));
+	const youLinks = $derived(
+		items.filter((item) => item.id === 'playlists' || item.id === 'history')
+	);
 
 	function isActive(href: string): boolean {
 		const target = resolvePath(href);
@@ -245,7 +252,12 @@
 		{#if !chromeHidden && !(compact.current && onWatch)}
 			<div class="flex h-14 shrink-0 items-center gap-2 border-b px-3">
 				{#if compact.current}
-					<Button variant="ghost" size="icon" href={resolvePath(homeHref)} aria-label="Materialious">
+					<Button
+						variant="ghost"
+						size="icon"
+						href={resolvePath(homeHref)}
+						aria-label="Materialious"
+					>
 						<MarkLogo size={28} />
 					</Button>
 				{:else}
@@ -296,7 +308,7 @@
 				role="navigation"
 				aria-label={$_('newUi.menu')}
 			>
-				{#each items as item (item.id)}
+				{#each barItems as item (item.id)}
 					<Button
 						variant="ghost"
 						href={resolvePath(item.href)}
@@ -309,7 +321,7 @@
 						<span class="sr-only min-[22rem]:not-sr-only">{item.label}</span>
 					</Button>
 				{/each}
-				<ProfileMenu {accountLoggedIn} {onLogin} {tools} trigger={youTrigger} />
+				<ProfileMenu {accountLoggedIn} {onLogin} {tools} links={youLinks} trigger={youTrigger} />
 			</div>
 		{/if}
 	</Sidebar.Inset>

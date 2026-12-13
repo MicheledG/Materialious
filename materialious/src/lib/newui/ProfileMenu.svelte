@@ -14,6 +14,7 @@
 	import Tv from '@lucide/svelte/icons/tv';
 	import Users from '@lucide/svelte/icons/users';
 	import { _ } from '#lib/i18n/index';
+	import { resolvePath } from '#lib/paths';
 	import { addAccount, signOut, switchProfile } from '#lib/auth';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
 	import { Badge } from '#lib/newui/ui/badge/index.js';
@@ -45,11 +46,13 @@
 		onLogin: () => void;
 		/** Offered here on a phone, where the header has no room for them. */
 		tools?: ShellTools;
+		/** Pages the phone's bottom bar has no room for. */
+		links?: { id: string; href: string; label: string; icon: typeof Settings }[];
 		/** The avatar button that opens the menu. */
 		trigger: Snippet<[{ props: Record<string, unknown> }]>;
 	}
 
-	let { accountLoggedIn, onLogin, tools, trigger }: Props = $props();
+	let { accountLoggedIn, onLogin, tools, links, trigger }: Props = $props();
 
 	const book = $derived<Book>({
 		profiles: $profilesStore,
@@ -142,6 +145,16 @@
 			{/if}
 		</DropdownMenu.Group>
 		<DropdownMenu.Separator />
+		{#if links?.length}
+			<DropdownMenu.Group>
+				{#each links as link (link.id)}
+					<DropdownMenu.Item onSelect={() => goto(resolvePath(link.href))}>
+						<link.icon />{link.label}
+					</DropdownMenu.Item>
+				{/each}
+			</DropdownMenu.Group>
+			<DropdownMenu.Separator />
+		{/if}
 		{#if tools}
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onSelect={tools.onQueue}>

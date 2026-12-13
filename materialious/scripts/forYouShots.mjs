@@ -179,6 +179,29 @@ for (const envName of envs) {
 			shelves,
 			errors
 		});
+		const nav = await page.evaluate(() => {
+			const root =
+				document.querySelector('[role="navigation"]') ??
+				document.querySelector('[data-slot="sidebar"]');
+			const labels = [...(root?.querySelectorAll('a, button') ?? [])]
+				.filter((e) => e.getBoundingClientRect().width)
+				.map((e) => e.textContent.trim())
+				.filter(Boolean);
+			const active = [...document.querySelectorAll('[data-active="true"], a.text-primary')].map(
+				(e) => e.textContent.trim()
+			);
+			return { labels, active };
+		});
+		print({ env: envName, check: 'nav', ...nav });
+		if (envName === 'phone') {
+			await page.getByRole('button', { name: 'You' }).click();
+			await T(500);
+			const you = await page.locator('[role="menuitem"]').allInnerTexts();
+			print({ env: envName, check: 'you-menu', items: you });
+			await page.screenshot({ path: file(envName, 'you-menu') });
+			await page.keyboard.press('Escape');
+			await T(500);
+		}
 		await page.screenshot({ path: file(envName, 'home') });
 
 		// The card menu.
@@ -304,11 +327,22 @@ for (const envName of envs) {
 		const { context, page, errors } = await open(browser, envName);
 		await page.goto(`${base}/settings?section=homeFeed`, { waitUntil: 'domcontentloaded' });
 		await waitPage(page, 2000);
-		await page.setInputFiles('#feed-takeout', args.takeout);
+		const button = page.getByRole('button', { name: 'Import from Google Takeout' });
+		print({
+			env: envName,
+			check: 'import-button',
+			visible: await button.isVisible(),
+			rawInputVisible: await page.locator('#feed-takeout').isVisible()
+		});
+		await page.screenshot({ path: file(envName, 'settings-import-button') });
+		const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()]);
+		await chooser.setFiles(args.takeout);
 		await page.locator('[data-testid="takeout-summary"]').waitFor({ timeout: 180000 });
-		const lines = (await page.locator('[data-testid="takeout-summary"] li').allInnerTexts()).map(
-			(t) => t.replace(/\D+/g, ' ').trim()
-		);
+		const lines = [
+			(await page.locator('[data-testid="takeout-summary"]').innerText())
+				.replace(/[^\d·]+/g, ' ')
+				.trim()
+		];
 		await page.screenshot({ path: file(envName, 'settings-import-summary') });
 		await page.getByRole('button', { name: 'Apply' }).click();
 		await T(1500);

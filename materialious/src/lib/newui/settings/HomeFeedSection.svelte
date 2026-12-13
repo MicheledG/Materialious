@@ -31,6 +31,7 @@
 	let blockInput = $state('');
 	let editing = $state<string | undefined>();
 	let editorOpen = $state(false);
+	let fileInput = $state<HTMLInputElement>();
 	let importing = $state(false);
 	let importError = $state('');
 	let seed = $state<TakeoutSeed | undefined>();
@@ -161,30 +162,35 @@
 		</Button>
 
 		<Field.Field>
-			<Field.Label for="feed-takeout">{$_('newUi.feedSettings.takeout')}</Field.Label>
-			<Input
+			<input
+				bind:this={fileInput}
 				id="feed-takeout"
 				type="file"
 				multiple
 				accept=".zip,.json,.html,.htm,.csv"
-				disabled={importing}
+				class="hidden"
 				onchange={pick}
 			/>
-			{#if importing}
-				<p class="text-muted-foreground flex items-center gap-2 text-sm">
-					<Upload class="size-4" />
-					{$_('newUi.feedSettings.reading')}
-				</p>
-			{/if}
+			<Button
+				variant="outline"
+				class="w-fit!"
+				disabled={importing}
+				onclick={() => fileInput?.click()}
+			>
+				<Upload />
+				{importing ? $_('newUi.feedSettings.reading') : $_('newUi.feedSettings.takeout')}
+			</Button>
 			{#if importError}<Field.Error>{importError}</Field.Error>{/if}
 			{#if summary}
-				<ul class="text-sm" data-testid="takeout-summary">
-					<li>{$_('newUi.feedSettings.sumVideos', { count: summary.videos })}</li>
-					<li>{$_('newUi.feedSettings.sumChannels', { count: summary.channels })}</li>
-					<li>{$_('newUi.feedSettings.sumSubscriptions', { count: summary.subscriptions })}</li>
-				</ul>
+				<p class="text-muted-foreground text-sm" data-testid="takeout-summary">
+					{[
+						$_('newUi.feedSettings.sumVideos', { count: summary.videos }),
+						$_('newUi.feedSettings.sumChannels', { count: summary.channels }),
+						$_('newUi.feedSettings.sumSubscriptions', { count: summary.subscriptions })
+					].join(' · ')}
+				</p>
 				{#if seed}
-					<Button class="self-start" onclick={apply}>{$_('newUi.feedSettings.apply')}</Button>
+					<Button class="w-fit!" onclick={apply}>{$_('newUi.feedSettings.apply')}</Button>
 				{/if}
 			{/if}
 		</Field.Field>
