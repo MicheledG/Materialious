@@ -1,0 +1,722 @@
+// Regenerates vectors/*.json from the scenarios below:
+//   node --import ./test/typescript-source.mjs src/lib/feed/engine/vectors/generate.ts
+// Review the diff of the JSON by hand: it is the contract the Kotlin port
+// must reproduce, so a change in expected output is a spec change.
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { DAY_MS } from '../constants';
+import {
+	deleteGroup,
+	emptyProfile,
+	setDiscovery,
+	setPriority,
+	setTopicPref,
+	upsertGroup,
+	type Profile
+} from '../profile';
+import type { Candidate, Source } from '../rank';
+import { runVector, type VectorCase, type VectorEvent, type VectorFile } from '../runVector';
+import { block, itDate, page, searched, watched as watchedHtml } from './htmlFixture';
+import { recordClick, recordImpressions, recordLike, recordWatch } from '../signals';
+
+const NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
+const HOUR = 3_600_000;
+const out: VectorFile[] = [];
+
+function add(name: string, description: string, c: VectorCase) {
+	out.push({ name, description, case: c, expected: runVector(c) });
+}
+
+function cand(
+	videoId: string,
+	channelId: string,
+	title: string,
+	ageHours: number | null,
+	source: Source = 'subscription',
+	extra: Partial<Candidate> = {}
+): Candidate {
+	return {
+		videoId,
+		title,
+		channelId,
+		publishedMs: ageHours === null ? null : NOW - ageHours * HOUR,
+		lengthSeconds: 600,
+		isLive: false,
+		isShort: false,
+		source,
+		...extra
+	};
+}
+
+function watched(p: Profile, ch: string, title: string, times: number, daysAgo = 3): Profile {
+	for (let i = 0; i < times; i++) {
+		p = recordWatch(p, 'd1', NOW - (daysAgo + i) * DAY_MS, {
+			channelId: ch,
+			title,
+			watchedSeconds: 540,
+			durationSeconds: 600
+		});
+	}
+	return p;
+}
+function shown(p: Profile, ch: string, impressions: number, clicks: number): Profile {
+	p = recordImpressions(p, 'd1', NOW - HOUR, Array(impressions).fill(ch));
+	for (let i = 0; i < clicks; i++) p = recordClick(p, 'd1', NOW - HOUR, ch);
+	return p;
+}
+
+/* ---- DAZN flood: 12 uploads in two days, 200 impressions, 2 clicks ---- */
+function daznProfile() {
+	let p = emptyProfile();
+	for (const [ch, title] of [
+		['chCooking', 'pasta carbonara recipe'],
+		['chTech', 'rust compiler internals'],
+		['chTravel', 'viaggio in giappone'],
+		['chMusic', 'jazz piano session'],
+		['chSci', 'quantum physics explained'],
+		['chGarden', 'orto sul balcone']
+	]) {
+		p = watched(p, ch, title, 5);
+		p = shown(p, ch, 20, 8);
+	}
+	p = watched(p, 'chDAZN', 'serie a highlights', 3);
+	return shown(p, 'chDAZN', 200, 2);
+}
+function daznCandidates(): Candidate[] {
+	const list: Candidate[] = [];
+	for (let i = 0; i < 12; i++) {
+		list.push(
+			cand(
+				`dazn${String(i).padStart(2, '0')}`,
+				'chDAZN',
+				`Serie A highlights giornata ${i + 1}`,
+				2 + i * 4
+			)
+		);
+	}
+	const others: [string, string][] = [
+		['chCooking', 'pasta al forno recipe'],
+		['chTech', 'rust async runtime'],
+		['chTravel', 'viaggio in islanda'],
+		['chMusic', 'jazz trio live session'],
+		['chSci', 'black holes physics explained'],
+		['chGarden', 'orto in vaso consigli']
+	];
+	others.forEach(([ch, t], i) => {
+		for (let j = 0; j < 3; j++)
+			list.push(cand(`${ch.slice(2).toLowerCase()}${j}`, ch, `${t} ${j + 1}`, 6 + i * 3 + j * 20));
+	});
+	return list;
+}
+add(
+	'dazn-flood-rank',
+	'A prolific low-CTR channel is capped at 2 in the first 20 and sinks below every normal channel.',
+	{
+		kind: 'rank',
+		input: {
+			profile: daznProfile(),
+			candidates: daznCandidates(),
+			options: { now: NOW, limit: 30, discovery: 0 }
+		}
+	}
+);
+add(
+	'dazn-flood-feed',
+	'Same flood as a feed: 12 uploads in 7 days with below-mean CTR collapse into one digest shelf.',
+	{
+		kind: 'feed',
+		input: {
+			profile: daznProfile(),
+			candidates: daznCandidates(),
+			ctx: { now: NOW, limit: 30, discovery: 0 }
+		}
+	}
+);
+
+/* ---- priority ---- */
+function prioProfile() {
+	let p = emptyProfile();
+	for (const ch of ['chA', 'chB', 'chC', 'chD']) {
+		p = watched(p, ch, `show ${ch}`, 3);
+		p = shown(p, ch, 10, 4);
+	}
+	p = setPriority(p, 'chA', 'more', NOW - DAY_MS);
+	p = setPriority(p, 'chB', 'never', NOW - DAY_MS);
+	p = setPriority(p, 'chD', 'less', NOW - DAY_MS);
+	return p;
+}
+const prioCands = ['chA', 'chB', 'chC', 'chD'].flatMap((ch, i) => [
+	cand(`${ch}-1`, ch, `episode one ${ch}`, 10 + i),
+	cand(`${ch}-2`, ch, `episode two ${ch}`, 30 + i)
+]);
+add('priority-more-less-never', 'More lifts a channel, Less sinks it, Never removes it.', {
+	kind: 'rank',
+	input: { profile: prioProfile(), candidates: prioCands, options: { now: NOW, discovery: 0 } }
+});
+
+/* ---- group ---- */
+function groupProfile() {
+	let p = emptyProfile();
+	for (const ch of ['chA', 'chB', 'chC']) p = watched(p, ch, `show ${ch}`, 2);
+	p = upsertGroup(p, 'g-news', { name: 'News', channelIds: ['chA', 'chC'] }, NOW - DAY_MS);
+	p = upsertGroup(p, 'g-old', { name: 'Old', channelIds: ['chB'] }, NOW - 2 * DAY_MS);
+	p = deleteGroup(p, 'g-old', NOW - DAY_MS);
+	return p;
+}
+const groupCands = ['chA', 'chB', 'chC'].flatMap((ch, i) => [
+	cand(`${ch}-1`, ch, `bulletin ${ch}`, 4 + i),
+	cand(`${ch}-2`, ch, `report ${ch}`, 20 + i)
+]);
+add(
+	'group-filter',
+	'Selecting a group chip keeps only that group channels, in a single group section.',
+	{
+		kind: 'feed',
+		input: { profile: groupProfile(), candidates: groupCands, ctx: { now: NOW, groupId: 'g-news' } }
+	}
+);
+
+/* ---- discovery 0 / 50 / 100 ---- */
+function discoveryProfile(d: number) {
+	let p = emptyProfile();
+	for (const [ch, t] of [
+		['chA', 'rust programming tutorial'],
+		['chB', 'cooking pasta recipe'],
+		['chC', 'jazz piano lesson']
+	]) {
+		p = watched(p, ch, t, 4);
+		p = shown(p, ch, 12, 6);
+	}
+	return setDiscovery(p, d, NOW - DAY_MS);
+}
+function discoveryCands(): Candidate[] {
+	const list: Candidate[] = [];
+	for (const [ch, t] of [
+		['chA', 'rust programming tutorial'],
+		['chB', 'cooking pasta recipe'],
+		['chC', 'jazz piano lesson']
+	]) {
+		for (let j = 0; j < 4; j++)
+			list.push(cand(`${ch}-s${j}`, ch, `${t} part ${j}`, 8 + j * 9 + (ch === 'chB' ? 2 : 0)));
+	}
+	for (let j = 0; j < 8; j++) {
+		list.push(
+			cand(
+				`rel${j}`,
+				`chX${j}`,
+				`programming deep dive number ${j} compilers`,
+				20 + j * 5,
+				'relatedRecent',
+				{ seedVideoId: 'chA-s0' }
+			)
+		);
+	}
+	for (let j = 0; j < 6; j++)
+		list.push(
+			cand(`trend${j}`, `chT${j}`, `trending clip ${j} everyone shares`, 12 + j * 6, 'trending')
+		);
+	for (let j = 0; j < 3; j++)
+		list.push(cand(`pop${j}`, `chP${j}`, `popular documentary ${j} nature`, null, 'popular'));
+	return list;
+}
+for (const d of [0, 50, 100]) {
+	add(
+		`discovery-${d}`,
+		`Discovery ${d}: share of non-subscribed candidates and MMR lambda scale with the slider.`,
+		{
+			kind: 'feed',
+			input: {
+				profile: discoveryProfile(d),
+				candidates: discoveryCands(),
+				ctx: { now: NOW, limit: 40 }
+			}
+		}
+	);
+}
+
+/* ---- blocked / followed topic ---- */
+function topicCands(): Candidate[] {
+	return [
+		cand('t1', 'chA', 'Formula 1 qualifying recap', 5),
+		cand('t2', 'chB', 'Quantum computing for beginners', 6),
+		cand('t3', 'chA', 'Spoiler free movie review', 7),
+		cand('t4', 'chC', 'Elezioni sondaggi ultima ora', 8),
+		cand('t5', 'chC', 'Pasta recipe in ten minutes', 9),
+		cand('t6', 'chB', 'Homelab nas upgrade with synology', 10)
+	];
+}
+function topicProfile() {
+	let p = emptyProfile();
+	for (const ch of ['chA', 'chB', 'chC']) p = watched(p, ch, 'general show', 2);
+	return p;
+}
+add(
+	'blocked-topic',
+	'A blocked phrase removes the video; a two-word phrase matches as whole words.',
+	{
+		kind: 'rank',
+		input: {
+			profile: setTopicPref(
+				setTopicPref(topicProfile(), 'block', 'Elezioni', true, NOW - DAY_MS),
+				'block',
+				'formula 1',
+				true,
+				NOW - DAY_MS
+			),
+			candidates: topicCands(),
+			options: { now: NOW, discovery: 0 }
+		}
+	}
+);
+add('followed-topic', 'A followed phrase multiplies the score by 1.5 and sets the reason.', {
+	kind: 'rank',
+	input: {
+		profile: setTopicPref(topicProfile(), 'follow', 'homelab', true, NOW - DAY_MS),
+		candidates: topicCands(),
+		options: { now: NOW, discovery: 0 }
+	}
+});
+
+/* ---- hard rules ---- */
+add(
+	'hard-rules',
+	'Shorts, watched >= 90 %, hidden items and second lives are dropped; duplicates keep the subscription copy.',
+	{
+		kind: 'rank',
+		input: {
+			profile: setPriority(emptyProfile(), 'chZ', 'normal', NOW),
+			candidates: [
+				cand('h1', 'chA', 'regular video one', 3),
+				cand('h2', 'chB', 'a short clip', 3, 'subscription', { isShort: true }),
+				cand('h3', 'chC', 'already watched video', 3),
+				cand('h4', 'chD', 'live stream one', 1, 'subscription', { isLive: true }),
+				cand('h5', 'chE', 'live stream two', 1, 'subscription', { isLive: true }),
+				cand('h1', 'chA', 'regular video one', 3, 'trending'),
+				cand('h6', 'chF', 'duplicate via related', 4, 'relatedRecent', { seedVideoId: 'h1' }),
+				cand('h6', 'chF', 'duplicate via related', 4, 'subscription')
+			],
+			options: { now: NOW, progress: { h3: 0.95 }, discovery: 50 }
+		}
+	}
+);
+
+/* ---- because + continue ---- */
+function becauseProfile() {
+	let p = emptyProfile();
+	p = watched(p, 'chA', 'rust programming tutorial', 4);
+	p = watched(p, 'chB', 'cooking pasta recipe', 4);
+	return p;
+}
+const becauseCands: Candidate[] = [
+	cand('b1', 'chA', 'rust programming tutorial two', 6),
+	cand('r1', 'chR1', 'rust ownership explained', 20, 'relatedRecent', { seedVideoId: 'wA' }),
+	cand('r2', 'chR2', 'rust lifetimes explained', 22, 'relatedRecent', { seedVideoId: 'wA' }),
+	cand('r3', 'chR3', 'rust traits explained', 24, 'relatedRecent', { seedVideoId: 'wA' }),
+	cand('r4', 'chR4', 'pasta fresca da zero', 30, 'relatedRecent', { seedVideoId: 'wB' }),
+	cand('r5', 'chR5', 'pasta ripiena da zero', 32, 'relatedRecent', { seedVideoId: 'wB' }),
+	cand('r6', 'chR6', 'pasta al forno da zero', 34, 'relatedRecent', { seedVideoId: 'wB' }),
+	cand('r7', 'chR7', 'one lonely related video', 36, 'relatedLiked', { seedVideoId: 'wC' }),
+	cand('c1', 'chA', 'partially watched video', 10)
+];
+add(
+	'because-and-continue',
+	'Continue shelf takes 5-90 % watches; Because shelves need three items from one seed.',
+	{
+		kind: 'feed',
+		input: {
+			profile: becauseProfile(),
+			candidates: becauseCands,
+			ctx: {
+				now: NOW,
+				discovery: 30,
+				partial: [
+					{
+						videoId: 'c1',
+						title: 'partially watched video',
+						channelId: 'chA',
+						progress: 0.4,
+						at: NOW - HOUR
+					},
+					{
+						videoId: 'c2',
+						title: 'barely started',
+						channelId: 'chB',
+						progress: 0.02,
+						at: NOW - 2 * HOUR
+					},
+					{
+						videoId: 'c3',
+						title: 'nearly done',
+						channelId: 'chB',
+						progress: 0.95,
+						at: NOW - 3 * HOUR
+					},
+					{
+						videoId: 'c4',
+						title: 'older partial',
+						channelId: 'chB',
+						progress: 0.6,
+						at: NOW - 5 * HOUR
+					}
+				],
+				recentWatches: [
+					{
+						videoId: 'wA',
+						title: 'Rust programming tutorial',
+						channelId: 'chA',
+						at: NOW - 2 * HOUR,
+						completion: 0.9
+					},
+					{
+						videoId: 'wB',
+						title: 'Cooking pasta recipe',
+						channelId: 'chB',
+						at: NOW - 4 * HOUR,
+						completion: 0.8
+					},
+					{
+						videoId: 'wC',
+						title: 'Skipped quickly',
+						channelId: 'chC',
+						at: NOW - HOUR,
+						completion: 0.2
+					},
+					{
+						videoId: 'wD',
+						title: 'Older seed',
+						channelId: 'chD',
+						at: NOW - 9 * HOUR,
+						completion: 1
+					}
+				]
+			}
+		}
+	}
+);
+
+/* ---- Takeout ---- */
+const CH1 = 'UCaaaaaaaaaaaaaaaaaaaaaa';
+const CH2 = 'UCbbbbbbbbbbbbbbbbbbbbbb';
+const CH3 = 'UCcccccccccccccccccccccc';
+const day = (n: number) => new Date(NOW - n * DAY_MS).toISOString();
+function entry(
+	id: string,
+	title: string,
+	ch: string,
+	name: string,
+	daysAgo: number,
+	extra: object = {}
+) {
+	return {
+		header: 'YouTube',
+		title: `Watched ${title}`,
+		titleUrl: `https://www.youtube.com/watch?v=${id}`,
+		subtitles: [{ name, url: `https://www.youtube.com/channel/${ch}` }],
+		time: day(daysAgo),
+		products: ['YouTube'],
+		activityControls: ['YouTube watch history'],
+		...extra
+	};
+}
+const history = [
+	entry('aaaaaaaaaa1', 'Formula 1 qualifying recap', CH1, 'Motori', 2),
+	entry('aaaaaaaaaa2', 'Formula 1 race highlights', CH1, 'Motori', 9),
+	entry('aaaaaaaaaa3', 'Formula 1 tyre strategy', CH1, 'Motori', 40),
+	entry('bbbbbbbbbb1', 'Pasta alla carbonara perfetta', CH2, 'Cucina', 120),
+	entry('bbbbbbbbbb2', 'Ragù napoletano della domenica', CH2, 'Cucina', 400),
+	{
+		...entry('cccccccccc1', 'Sponsored thing', CH3, 'Ads', 1),
+		details: [{ name: 'From Google Ads' }]
+	},
+	{
+		header: 'YouTube',
+		title: 'Watched a video that has been removed',
+		titleUrl: 'https://www.youtube.com/watch?v=dddddddddd1',
+		time: day(5),
+		products: ['YouTube']
+	},
+	{ ...entry('eeeeeeeeee1', 'Music track', CH3, 'Artist', 3), header: 'YouTube Music' },
+	entry('ffffffffff1', 'A short', CH3, 'Shorts', 3, {
+		titleUrl: 'https://www.youtube.com/shorts/ffffffffff1'
+	})
+];
+const subscriptionsEn = `Channel ID,Channel URL,Channel title\r\n${CH1},http://www.youtube.com/channel/${CH1},Motori\r\n${CH2},http://www.youtube.com/channel/${CH2},"Cucina, quella buona"\r\n`;
+const likedCurrent = `Video ID,Playlist Video Creation Timestamp\r\naaaaaaaaaa2,${day(8)}\r\nzzzzzzzzzz9,${day(30)}\r\n`;
+add(
+	'takeout-english',
+	'English Takeout layout: history JSON, subscriptions CSV, liked CSV (current layout).',
+	{
+		kind: 'takeout',
+		input: {
+			now: NOW,
+			files: {
+				watchHistory: JSON.stringify(history),
+				subscriptions: subscriptionsEn,
+				liked: likedCurrent
+			}
+		}
+	}
+);
+const historyIt = history.map((e) => ({
+	...e,
+	title: (e.title as string).replace(/^Watched /, 'Hai guardato ')
+}));
+const subscriptionsIt = `ID canale,URL del canale,Titolo del canale\n${CH1},http://www.youtube.com/channel/${CH1},Motori\n${CH2},http://www.youtube.com/channel/${CH2},Cucina\n`;
+const likedOld = `https://www.youtube.com/watch?v=aaaaaaaaaa2\nhttps://www.youtube.com/watch?v=zzzzzzzzzz9\n`;
+add(
+	'takeout-italian-older-layout',
+	'Italian-locale headers and an older headerless liked list of watch URLs.',
+	{
+		kind: 'takeout',
+		input: {
+			now: NOW,
+			files: {
+				watchHistory: JSON.stringify(historyIt),
+				subscriptions: subscriptionsIt,
+				liked: likedOld
+			}
+		}
+	}
+);
+
+/* ---- Italian HTML export, search history ---- */
+const ago = (days: number) => NOW - days * DAY_MS;
+const htmlHistory = page([
+	watchedHtml(
+		'hhhhhhhhhh1',
+		"L'Isola di Pasqua: tutto quello che c'è da sapere",
+		CH1,
+		'Viaggi & Misteri',
+		itDate(ago(2))
+	),
+	watchedHtml(
+		'hhhhhhhhhh2',
+		'Viaggio in Giappone: Tokyo e Kyoto',
+		CH1,
+		'Viaggi & Misteri',
+		itDate(ago(9)),
+		'Guardato alle ore 12:22<br>'
+	),
+	watchedHtml(
+		'hhhhhhhhhh3',
+		'Viaggio in Giappone: Osaka e Nara',
+		CH1,
+		'Viaggi & Misteri',
+		itDate(ago(30), 'CEST')
+	),
+	watchedHtml(
+		'hhhhhhhhhh4',
+		'Viaggio in Islanda in camper',
+		CH1,
+		'Viaggi & Misteri',
+		itDate(ago(60))
+	),
+	watchedHtml(
+		'hhhhhhhhhh5',
+		'Pizza napoletana a casa: impasto 24 ore',
+		CH2,
+		'Cucina',
+		itDate(ago(200))
+	),
+	block({
+		cell: `Hai visualizzato <a href="https://www.youtube.com/post/UgkxP2DFPcGgor7YY7u5YpX9ivVWOtJXQHbs">Un post della community</a><br><a href="https://www.youtube.com/channel/${CH3}">Autore</a><br>${itDate(ago(1))}<br>`
+	}),
+	block({ cell: `Hai visualizzato un post che non è più disponibile<br>${itDate(ago(1))}<br>` }),
+	block({
+		cell: `Hai guardato <a href="https://www.youtube.com/watch?v=hhhhhhhhhh6">Offerta sponsorizzata</a><br><a href="https://www.youtube.com/channel/${CH3}">Marca</a><br>${itDate(ago(3))}<br>`,
+		details: '&emsp;Da Programmi pubblicitari Google'
+	}),
+	block({
+		cell: `Hai guardato <a href="https://www.youtube.com/watch?v=hhhhhhhhhh7">https://www.youtube.com/watch?v=hhhhhhhhhh7</a><br>${itDate(ago(4))}<br>`
+	}),
+	block({
+		header: 'YouTube Music',
+		cell: `Hai guardato <a href="https://www.youtube.com/watch?v=hhhhhhhhhh8">Una canzone</a><br><a href="https://www.youtube.com/channel/${CH3}">Artista</a><br>${itDate(ago(5))}<br>`
+	}),
+	watchedHtml('hhhhhhhhhh9', 'Un breve video', CH3, 'Shorts', itDate(ago(6))).replace(
+		'watch?v=hhhhhhhhhh9',
+		'shorts/hhhhhhhhhh9'
+	)
+]);
+const htmlSearches = page([
+	searched('viaggio giappone itinerario', itDate(ago(3))),
+	searched('viaggio giappone costi', itDate(ago(20))),
+	searched('viaggio giappone treni', itDate(ago(40))),
+	searched('ricetta pizza napoletana', itDate(ago(100)))
+]);
+const subscriptionsItHtml = `ID canale,URL canale,Titolo canale\n${CH1},http://www.youtube.com/channel/${CH1},Viaggi & Misteri\n${CH2},http://www.youtube.com/channel/${CH2},Cucina\n`;
+add(
+	'takeout-italian-html',
+	'Italian HTML export: entities, post/ad/removed/music/Shorts skipped, CEST date, search history as a weak topic signal.',
+	{
+		kind: 'takeout',
+		input: {
+			now: NOW,
+			files: {
+				watchHistory: htmlHistory,
+				searchHistory: htmlSearches,
+				subscriptions: subscriptionsItHtml
+			}
+		}
+	}
+);
+
+/* ---- cold start from Takeout only ---- */
+const seed = runVector({
+	kind: 'takeout',
+	input: {
+		now: NOW,
+		files: {
+			watchHistory: JSON.stringify(history),
+			subscriptions: subscriptionsEn,
+			liked: likedCurrent
+		}
+	}
+}) as { profile: Profile };
+add(
+	'cold-start-takeout',
+	'Fresh install: only the Takeout seed, no impressions. Takeout channels lead, trending fills.',
+	{
+		kind: 'feed',
+		input: {
+			profile: seed.profile,
+			candidates: [
+				cand('k1', CH1, 'Formula 1 sprint recap', 6, 'takeoutChannel'),
+				cand('k2', CH1, 'Formula 1 paddock news', 30, 'takeoutChannel'),
+				cand('k3', CH2, 'Pasta cacio e pepe', 20, 'takeoutChannel'),
+				cand('k4', CH2, 'Ragù bianco di cinghiale', 50, 'takeoutChannel'),
+				cand('s1', CH1, 'Formula 1 season preview', 12, 'subscription'),
+				cand('n1', 'chNew1', 'Formula 1 history of safety', 40, 'relatedRecent', {
+					seedVideoId: 'aaaaaaaaaa1'
+				}),
+				cand('n2', 'chNew2', 'Unrelated gadget unboxing', 8, 'trending'),
+				cand('n3', 'chNew3', 'Pasta fresca ripiena', 16, 'popular')
+			],
+			ctx: { now: NOW, limit: 20 }
+		}
+	}
+);
+
+/* ---- multi-device merge ---- */
+const devA = (() => {
+	let p = emptyProfile();
+	p = recordWatch(p, 'dA', NOW - 3 * DAY_MS, {
+		channelId: 'chA',
+		title: 'rust programming tutorial',
+		watchedSeconds: 500,
+		durationSeconds: 600
+	});
+	p = recordImpressions(p, 'dA', NOW - DAY_MS, ['chA', 'chA', 'chB']);
+	p = recordClick(p, 'dA', NOW - DAY_MS, 'chA');
+	p = setPriority(p, 'chA', 'more', NOW - 5 * DAY_MS);
+	p = setDiscovery(p, 70, NOW - 4 * DAY_MS);
+	p = upsertGroup(p, 'g1', { name: 'Tech', channelIds: ['chA'] }, NOW - 6 * DAY_MS);
+	p = setTopicPref(p, 'block', 'gossip', true, NOW - 2 * DAY_MS);
+	return p;
+})();
+const devB = (() => {
+	let p = emptyProfile();
+	p = recordWatch(p, 'dB', NOW - 2 * DAY_MS, {
+		channelId: 'chA',
+		title: 'rust async tutorial',
+		watchedSeconds: 300,
+		durationSeconds: 600
+	});
+	p = recordLike(p, 'dB', NOW - DAY_MS, { channelId: 'chB', title: 'cooking pasta recipe' });
+	p = recordImpressions(p, 'dB', NOW - DAY_MS, ['chA', 'chB', 'chB']);
+	p = recordClick(p, 'dB', NOW - DAY_MS, 'chB');
+	p = recordClick(p, 'dB', NOW - DAY_MS, 'chB');
+	p = setPriority(p, 'chA', 'less', NOW - 2 * DAY_MS);
+	p = setDiscovery(p, 20, NOW - 6 * DAY_MS);
+	p = upsertGroup(p, 'g1', { name: 'Technology', channelIds: ['chA', 'chB'] }, NOW - DAY_MS);
+	p = setTopicPref(p, 'block', 'gossip', false, NOW - DAY_MS);
+	return p;
+})();
+add(
+	'multi-device-merge',
+	'Counters merge per device without loss; prefs are last-writer-wins by timestamp.',
+	{
+		kind: 'merge',
+		input: { a: devA, b: devB }
+	}
+);
+
+/* ---- signals ---- */
+const ev: VectorEvent[] = [
+	{
+		type: 'watch',
+		dev: 'd1',
+		now: NOW - 10 * DAY_MS,
+		channelId: 'chA',
+		title: 'Rust programming tutorial',
+		watchedSeconds: 600,
+		durationSeconds: 600
+	},
+	{
+		type: 'watch',
+		dev: 'd1',
+		now: NOW - 5 * DAY_MS,
+		channelId: 'chA',
+		title: 'Rust programming tutorial',
+		watchedSeconds: 9,
+		durationSeconds: 600
+	},
+	{
+		type: 'watch',
+		dev: 'd1',
+		now: NOW - 5 * DAY_MS,
+		channelId: 'chA',
+		title: 'Rust programming tutorial',
+		watchedSeconds: 900,
+		durationSeconds: 600
+	},
+	{
+		type: 'watch',
+		dev: 'd1',
+		now: NOW - 4 * DAY_MS,
+		channelId: 'chB',
+		title: 'Pasta carbonara',
+		watchedSeconds: 150,
+		durationSeconds: 600
+	},
+	{ type: 'like', dev: 'd1', now: NOW - 3 * DAY_MS, channelId: 'chB', title: 'Pasta carbonara' },
+	{ type: 'impressions', dev: 'd1', now: NOW - 2 * DAY_MS, channelIds: ['chA', 'chB', 'chB'] },
+	{ type: 'click', dev: 'd2', now: NOW - DAY_MS, channelId: 'chB' }
+];
+add(
+	'signals-accumulation',
+	'Watch under 10 s is ignored, completion is capped at 1, decay is applied between events.',
+	{
+		kind: 'signals',
+		input: { events: ev }
+	}
+);
+
+/* ---- tokenizer ---- */
+add(
+	'tokenizer',
+	'Folding, stopwords (en + it), short tokens, numbers, emoji; bigrams only when frequent in the corpus.',
+	{
+		kind: 'tokenize',
+		input: {
+			texts: [
+				'Perché il Formula 1 è così? 🔥🔥 TOP 10 moments of 2024!',
+				'The BEST Pasta Carbonara — ricetta ufficiale (4K)',
+				'Formula qualifying: Verstappen vs Norris'
+			],
+			corpus: [
+				'formula qualifying race',
+				'formula qualifying',
+				'formula qualifying tyres',
+				'pasta carbonara',
+				'pasta carbonara 2',
+				'pasta carbonara light'
+			]
+		}
+	}
+);
+
+const dir = fileURLToPath(new URL('.', import.meta.url));
+for (const v of out) writeFileSync(`${dir}${v.name}.json`, JSON.stringify(v, null, 1) + '\n');
+console.log(`${out.length} vectors written`);

@@ -1,0 +1,70 @@
+import { buildFeed, type FeedContext, type Section } from './shelves';
+import { mergeProfiles, type Profile } from './profile';
+import { rank, type Candidate, type RankedItem, type RankOptions } from './rank';
+import {
+	recordClick,
+	recordImpressions,
+	recordLike,
+	recordWatch,
+	type WatchSignal
+} from './signals';
+import { buildTakeoutSeed, type TakeoutInput } from './takeout';
+import { frequentBigrams, tokenize } from './topics';
+import { emptyProfile, canonicalJson } from './profile';
+
+export type VectorEvent =
+	| ({ type: 'watch'; dev: string; now: number } & WatchSignal)
+	| { type: 'like'; dev: string; now: number; channelId: string; title: string }
+	| { type: 'click'; dev: string; now: number; channelId: string }
+	| { type: 'impressions'; dev: string; now: number; channelIds: string[] };
+
+export type VectorCase =
+	| {
+			kind: 'rank';
+			input: { profile: Profile; candidates: Candidate[]; options: RankOptions };
+	  }
+	| {
+			kind: 'feed';
+			input: { profile: Profile; candidates: Candidate[]; ctx: FeedContext };
+	  }
+	| { kind: 'merge'; input: { a: Profile; b: Profile } }
+	| { kind: 'takeout'; input: { now: number; files: TakeoutInput } }
+	| { kind: 'tokenize'; input: { texts: string[]; corpus?: string[] } }
+	| { kind: 'signals'; input: { profile?: Profile; events: VectorEvent[] } };
+
+export interface VectorFile {
+	name: string;
+	description: string;
+	case: VectorCase;
+	expected: unknown;
+}
+
+/** Runs one vector input through the engine; output is plain JSON. */
+export function runVector(c: VectorCase): unknown {
+	switch (c.kind) {
+		case 'rank':
+			return { items: rank(c.input.candidates, c.input.profile, c.input.options) as RankedItem[] };
+		case 'feed':
+			return { sections: buildFeed(c.input.candidates, c.input.profile, c.input.ctx) as Section[] };
+		case 'merge':
+			return { merged: JSON.parse(canonicalJson(mergeProfiles(c.input.a, c.input.b))) };
+		case 'takeout': {
+			const seed = buildTakeoutSeed(c.input.files, c.input.now);
+			return JSON.parse(canonicalJson(seed));
+		}
+		case 'tokenize': {
+			const bigrams = frequentBigrams(c.input.corpus ?? []);
+			return { tokens: c.input.texts.map((t) => tokenize(t, bigrams)) };
+		}
+		case 'signals': {
+			let p = c.input.profile ?? emptyProfile();
+			for (const e of c.input.events) {
+				if (e.type === 'watch') p = recordWatch(p, e.dev, e.now, e);
+				else if (e.type === 'like') p = recordLike(p, e.dev, e.now, e);
+				else if (e.type === 'click') p = recordClick(p, e.dev, e.now, e.channelId);
+				else p = recordImpressions(p, e.dev, e.now, e.channelIds);
+			}
+			return { profile: JSON.parse(canonicalJson(p)) };
+		}
+	}
+}

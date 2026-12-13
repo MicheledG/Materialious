@@ -1,0 +1,91 @@
+// Every tunable of the feed engine in one place. The values are part of the
+// spec (docs/home-feed-engine.md); a port must use the same numbers.
+
+export const DAY_MS = 86_400_000;
+export const MINUTE_MS = 60_000;
+
+/** Half-life of channel affinity and topic weights, in days. */
+export const AFFINITY_HALF_LIFE_DAYS = 90;
+/** Half-life of the freshness factor, in days. */
+export const FRESHNESS_HALF_LIFE_DAYS = 3;
+export const FRESHNESS_UNKNOWN = 0.35;
+export const FRESHNESS_FLOOR = 0.05;
+
+export const WATCH_MIN_SECONDS = 10;
+/** Completion assumed for a Takeout history entry (Takeout has no progress). */
+export const TAKEOUT_COMPLETION = 0.7;
+
+export const IMPRESSION_MIN_RATIO = 0.5;
+export const IMPRESSION_MIN_MS = 1000;
+
+/** affNorm = raw / (raw + AFFINITY_K). */
+export const AFFINITY_K = 3;
+export const LIKE_AFFINITY = 2;
+export const LIKE_TOPIC_WEIGHT = 1;
+
+export const CTR_PRIOR_CLICKS = 1;
+export const CTR_PRIOR_IMPRESSIONS = 5;
+export const CTR_FACTOR_MIN = 0.2;
+export const CTR_FACTOR_MAX = 1.25;
+
+export const AFFINITY_BASE = {
+	subscription: 0.15,
+	takeoutChannel: 0.1,
+	relatedRecent: 0.3,
+	relatedLiked: 0.3,
+	trending: 0.3,
+	popular: 0.3
+} as const;
+export const AFFINITY_SCALE = 0.85;
+
+export const SOURCE_BOOST = {
+	subscription: 1,
+	takeoutChannel: 0.9,
+	relatedRecent: 0.8,
+	relatedLiked: 0.8,
+	trending: 0.5,
+	popular: 0.4
+} as const;
+
+export const PRIORITY_FACTOR = { more: 1.6, normal: 1, less: 0.4 } as const;
+export const FOLLOW_TOPIC_FACTOR = 1.5;
+/** boost = 1 + TOPIC_BOOST_MAX * topicSim, topicSim in [0, 1). */
+export const TOPIC_BOOST_MAX = 0.5;
+export const TOPIC_SIM_SATURATION = 1;
+/** A non-subscribed candidate with topicSim >= this is reasoned `topic:`. */
+export const TOPIC_REASON_MIN_SIM = 0.5;
+
+export const DISCOVERY_DEFAULT = 30;
+/** Share of discover slots in permille per discovery point (100 -> 500). */
+export const DISCOVERY_PERMILLE_PER_POINT = 5;
+export const MMR_LAMBDA_MAX = 0.85;
+export const MMR_LAMBDA_PER_POINT = 0.003;
+
+export const CANDIDATE_CAP = 300;
+export const DEFAULT_LIMIT = 100;
+export const CHANNEL_CAP_WINDOW = 20;
+export const CHANNEL_CAP = 2;
+export const MAX_LIVE = 1;
+export const WATCHED_DROP = 0.9;
+
+export const CONTINUE_MIN = 0.05;
+export const CONTINUE_MAX = 0.9;
+export const CONTINUE_LIMIT = 10;
+export const BECAUSE_SHELVES = 2;
+export const BECAUSE_MIN_ITEMS = 3;
+export const BECAUSE_MAX_ITEMS = 8;
+export const BECAUSE_SEED_MIN_COMPLETION = 0.5;
+export const DIGEST_MIN_UPLOADS = 6;
+export const DIGEST_WINDOW_DAYS = 7;
+export const DIGEST_MAX_ITEMS = 12;
+export const EXPLORE_MIN_DISCOVERY = 50;
+export const EXPLORE_MIN_ITEMS = 4;
+export const EXPLORE_MAX_ITEMS = 8;
+
+export const MAX_CHANNELS = 500;
+export const MAX_TOPICS = 300;
+export const MAX_PROFILE_BYTES = 60_000;
+export const KEYVALUE_CHUNK = 2000;
+export const TOPICS_PER_TITLE = 12;
+export const BIGRAM_MIN_COUNT = 3;
+export const TAKEOUT_DEVICE = 'tk';

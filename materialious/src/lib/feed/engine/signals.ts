@@ -1,0 +1,157 @@
+import {
+	DAY_MS,
+	IMPRESSION_MIN_MS,
+	IMPRESSION_MIN_RATIO,
+	LIKE_TOPIC_WEIGHT,
+	MINUTE_MS,
+	WATCH_MIN_SECONDS
+} from './constants';
+import {
+	channelStats,
+	cloneProfile,
+	decay,
+	r3,
+	type ChannelEntry,
+	type Profile,
+	type TopicEntry
+} from './profile';
+import { tokenize } from './topics';
+
+const minutes = (ms: number) => Math.floor(ms / MINUTE_MS);
+
+/** Bigram tokens (containing a space) already present in the profile. */
+export function knownBigrams(p: Profile): Set<string> {
+	const out = new Set<string>();
+	for (const t of Object.keys(p.topics)) if (t.includes(' ')) out.add(t);
+	return out;
+}
+
+export function addTopicWeight(
+	p: Profile,
+	dev: string,
+	token: string,
+	weight: number,
+	now: number
+) {
+	const devs = (p.topics[token] ??= {});
+	const cur: TopicEntry | undefined = devs[dev];
+	const f = cur ? decay(now - cur[1] * MINUTE_MS) : 1;
+	devs[dev] = [r3((cur ? cur[0] * f : 0) + weight), minutes(now)];
+}
+
+function bumpAffinity(
+	p: Profile,
+	dev: string,
+	channelId: string,
+	now: number,
+	dn: number,
+	dc: number,
+	dl: number,
+	watchedAt: number | null
+) {
+	const s = channelStats(p, channelId);
+	const cur: ChannelEntry | undefined = s[dev];
+	const f = cur ? decay(now - cur[4] * MINUTE_MS) : 1;
+	const lw = Math.max(cur ? cur[3] : 0, watchedAt === null ? 0 : Math.floor(watchedAt / DAY_MS));
+	s[dev] = [
+		r3((cur ? cur[0] * f : 0) + dn),
+		r3((cur ? cur[1] * f : 0) + dc),
+		r3((cur ? cur[2] * f : 0) + dl),
+		lw,
+		minutes(now),
+		cur ? cur[5] : 0,
+		cur ? cur[6] : 0
+	];
+}
+
+export interface WatchSignal {
+	channelId: string;
+	title: string;
+	keywords?: string[];
+	watchedSeconds: number;
+	durationSeconds: number;
+}
+
+/** completion = watched / duration, capped at 1. null when the watch is ignored. */
+export function completionOf(watchedSeconds: number, durationSeconds: number): number | null {
+	if (!(durationSeconds > 0) || !(watchedSeconds >= WATCH_MIN_SECONDS)) return null;
+	return Math.min(1, watchedSeconds / durationSeconds);
+}
+
+export function recordWatch(p: Profile, dev: string, now: number, w: WatchSignal): Profile {
+	const completion = completionOf(w.watchedSeconds, w.durationSeconds);
+	if (completion === null || !w.channelId) return p;
+	const out = cloneProfile(p);
+	bumpAffinity(out, dev, w.channelId, now, 1, completion, 0, now);
+	const tokens = tokenize([w.title, ...(w.keywords ?? [])].join(' '), knownBigrams(out));
+	for (const t of tokens) addTopicWeight(out, dev, t, completion, now);
+	return out;
+}
+
+export function recordLike(
+	p: Profile,
+	dev: string,
+	now: number,
+	like: { channelId: string; title: string }
+): Profile {
+	const out = cloneProfile(p);
+	bumpAffinity(out, dev, like.channelId, now, 0, 0, 1, null);
+	for (const t of tokenize(like.title, knownBigrams(out))) {
+		addTopicWeight(out, dev, t, LIKE_TOPIC_WEIGHT, now);
+	}
+	return out;
+}
+
+function counter(p: Profile, dev: string, channelId: string, now: number): ChannelEntry {
+	const s = channelStats(p, channelId);
+	return (s[dev] ??= [0, 0, 0, 0, minutes(now), 0, 0]);
+}
+
+export function recordClick(p: Profile, dev: string, now: number, channelId: string): Profile {
+	const out = cloneProfile(p);
+	counter(out, dev, channelId, now)[6] += 1;
+	return out;
+}
+
+/** One entry per counted impression. */
+export function recordImpressions(
+	p: Profile,
+	dev: string,
+	now: number,
+	channelIds: readonly string[]
+): Profile {
+	if (channelIds.length === 0) return p;
+	const out = cloneProfile(p);
+	for (const id of channelIds) counter(out, dev, id, now)[5] += 1;
+	return out;
+}
+
+/**
+ * Impression state machine. Feed it visibility reports; a card counts once per
+ * session when it has been at least IMPRESSION_MIN_RATIO visible for
+ * IMPRESSION_MIN_MS without interruption.
+ */
+export class ImpressionTracker {
+	private since = new Map<string, number>();
+	private counted = new Set<string>();
+
+	/** Returns true when this report completes an impression. */
+	report(videoId: string, ratio: number, nowMs: number): boolean {
+		if (this.counted.has(videoId)) return false;
+		if (ratio < IMPRESSION_MIN_RATIO) {
+			this.since.delete(videoId);
+			return false;
+		}
+		const start = this.since.get(videoId);
+		if (start === undefined) {
+			this.since.set(videoId, nowMs);
+			return false;
+		}
+		if (nowMs - start >= IMPRESSION_MIN_MS) {
+			this.since.delete(videoId);
+			this.counted.add(videoId);
+			return true;
+		}
+		return false;
+	}
+}
