@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { getUserLocale } from '#lib/i18n/index';
-import { getMaterialiousBackendUrl } from '#lib/backend';
+import { getMaterialiousBackendUrl, sessionIsBearer } from '#lib/backend';
 import { normalizeContentRegion } from '#lib/regions';
 import {
 	authTokenStore,
@@ -105,7 +105,7 @@ export function buildSessionBearer(url: string | URL): string | undefined {
 }
 
 /**
- * Only the Android app needs the bearer token: its WebView keeps no session
+ * Only the Android app and the file:// TV app need the bearer token: neither keeps a session
  * cookie for the instance. The web app sends the cookie, and the token never
  * leaves the backend's origin in either case.
  */
@@ -113,7 +113,7 @@ function sessionInput(): SessionBearerInput {
 	return {
 		backend: getMaterialiousBackendUrl(),
 		token: get(authTokenStore),
-		allowBearer: Capacitor.getPlatform() === 'android'
+		allowBearer: sessionIsBearer()
 	};
 }
 
