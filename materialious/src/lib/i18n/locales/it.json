@@ -36,6 +36,7 @@
 	},
 	"newUi": {
 		"openChannel": "Apri il canale",
+		"autoplay": "Riproduzione automatica",
 		"more": "Altro",
 		"less": "Mostra meno",
 		"setting": "Nuova interfaccia (sperimentale)",

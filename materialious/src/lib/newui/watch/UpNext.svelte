@@ -10,10 +10,15 @@
 	import { cleanNumber } from '#lib/numbers';
 	import { RELATED_PAGE_SIZE, appendNew, fetchMoreRelated, hasMoreRelated } from '#lib/related';
 	import { goToNextVideo, goToPreviousVideo } from '#lib/player/index';
-	import { filterContentListStore, playlistSettingsStore } from '#lib/store';
+	import {
+		filterContentListStore,
+		playerAutoplayNextByDefaultStore,
+		playlistSettingsStore
+	} from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
+	import { Switch } from '#lib/newui/ui/switch/index.js';
 	import ActionTip from './ActionTip.svelte';
 	import { inview } from '#lib/newui/inview';
 	import SideCard from './SideCard.svelte';
@@ -170,6 +175,13 @@
 		{/each}
 	</div>
 {:else if video.recommendedVideos}
+	<label class="flex items-center justify-between gap-3 px-1 text-sm font-medium">
+		{$_('newUi.autoplay')}
+		<Switch
+			checked={$playerAutoplayNextByDefaultStore}
+			onCheckedChange={(value) => playerAutoplayNextByDefaultStore.set(value)}
+		/>
+	</label>
 	{#each shown as recommended (recommended.videoId)}
 		<SideCard video={recommended} />
 	{/each}

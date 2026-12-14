@@ -647,6 +647,7 @@
 	},
 	"newUi": {
 		"openChannel": "Open channel",
+		"autoplay": "Autoplay",
 		"more": "More",
 		"less": "Show less",
 		"setting": "New interface (experimental)",
