@@ -1195,6 +1195,12 @@
 	flex: 1 1 auto;
 }
 
+.tv-root .tv-player-layer progress.circle,
+.tv-root .tv-player-layer .player-status {
+	/* The shared player's own spinner: the page shows exactly one, its own. */
+	display: none !important;
+}
+
 .tv-root .tv-buffering {
 	position: absolute;
 	left: 50%;

@@ -93,6 +93,8 @@
 	const signedIn = $derived(!!$rawMasterKeyStore || !!$invidiousAuthStore);
 	let paused = $state(false);
 	let buffering = $state(false);
+	// Until the first frame plays; the one spinner covers it as it covers a later stall.
+	let starting = $state(true);
 	let ending = $state<number | null>(null);
 	let seekOffset = $state(0);
 	let hud = $state(false);
@@ -356,6 +358,12 @@
 			buffering = false;
 			sync();
 		};
+		const started = () => {
+			starting = false;
+			go();
+		};
+		const failed = () => (starting = false);
+		starting = true;
 		const begin = () => {
 			if (startTime && startTime > 0) element.currentTime = startTime;
 			sync();
@@ -364,7 +372,8 @@
 		element.addEventListener('play', sync);
 		element.addEventListener('durationchange', sync);
 		element.addEventListener('waiting', wait);
-		element.addEventListener('playing', go);
+		element.addEventListener('playing', started);
+		element.addEventListener('error', failed);
 		element.addEventListener('canplay', go);
 		element.addEventListener('loadedmetadata', begin, { once: true });
 		sync();
@@ -373,7 +382,8 @@
 			element.removeEventListener('play', sync);
 			element.removeEventListener('durationchange', sync);
 			element.removeEventListener('waiting', wait);
-			element.removeEventListener('playing', go);
+			element.removeEventListener('playing', started);
+			element.removeEventListener('error', failed);
 			element.removeEventListener('canplay', go);
 		};
 	});
@@ -736,8 +746,10 @@
 		if (track) {
 			shakaPlayer.configure({ abr: { enabled: false } });
 			shakaPlayer.selectVideoTrack(track, true);
+			abrOn = false;
 		} else {
 			shakaPlayer.configure({ abr: { enabled: true } });
+			abrOn = true;
 		}
 		closeMenu();
 	}
@@ -757,13 +769,29 @@
 		closeMenu();
 	}
 
+	// What is on screen now, kept current as Auto switches: YouTube shows "Auto (1080p)".
+	let playingQuality = $state(0);
+	let abrOn = $state(true);
+	$effect(() => {
+		const player = shakaPlayer;
+		if (!player) return;
+		const read = () => {
+			const active = player.getVideoTracks().find((track) => track.active);
+			playingQuality = active ? trackLabel(active) : 0;
+			abrOn = player.getConfiguration().abr.enabled;
+		};
+		const events = ['adaptation', 'variantchanged', 'trackschanged'];
+		for (const name of events) player.addEventListener(name, read);
+		read();
+		return () => {
+			for (const name of events) player.removeEventListener(name, read);
+		};
+	});
+	const autoText = $derived(
+		playingQuality ? `${$_('player.controls.auto')} (${playingQuality}p)` : $_('player.controls.auto')
+	);
 	const qualityLabel = $derived(
-		shakaPlayer
-			? (() => {
-					const active = shakaPlayer.getVideoTracks().find((track) => track.active);
-					return active ? `${trackLabel(active)}p` : $_('player.controls.auto');
-				})()
-			: ''
+		shakaPlayer ? (abrOn ? autoText : playingQuality ? `${playingQuality}p` : $_('player.controls.auto')) : ''
 	);
 	const speedLabel = $derived(`${playerElement?.playbackRate ?? $playerDefaultPlaybackSpeed}x`);
 	const captionsOn = $derived($activeCaptionTrack !== null);
@@ -951,7 +979,7 @@
 			{/key}
 		</div>
 
-		{#if buffering && !paused}<div class="tv-buffering"><span class="tv-spinner"></span></div>{/if}
+		{#if starting || (buffering && !paused)}<div class="tv-buffering"><span class="tv-spinner"></span></div>{/if}
 
 		<div class="tv-controls" class:tv-controls-on={controls} class:tv-controls-ending={ending !== null} class:tv-controls-seeking={!!previewTile} class:tv-controls-drawer={drawer}>
 			<div class="tv-controls-top">
@@ -1140,7 +1168,7 @@
 				{:else if menu === 'quality'}
 					<div class="tv-menu-title">{$_('player.controls.quality')}</div>
 					<button class="tv-menu-row" class:tv-selected={autoQuality} onclick={() => pickQuality()}>
-						<span>{$_('player.controls.auto')}</span>
+						<span>{autoText}</span>
 						{#if autoQuality}<Icon name="check" size={36} />{/if}
 					</button>
 					{#each qualities as [label, track] (label)}

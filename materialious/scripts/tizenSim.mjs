@@ -97,7 +97,11 @@ function respond(method, url) {
 }
 
 const MEDIA = process.env.TIZEN_SIM_MEDIA ?? '/tmp/tv-parity/media/clip.webm';
-const server = createServer((request, response) => {
+// A scenario sets this to make the manifest and the media slow, as a TV on a slow start sees them.
+let slowMs = 0;
+const server = createServer(async (request, response) => {
+	if (slowMs && /\/(api\/manifest\/dash|media\/)/.test(request.url))
+		await new Promise((resolve) => setTimeout(resolve, slowMs));
 	if (request.url.startsWith('/media/') && existsSync(MEDIA)) {
 		// A short VP9 clip, answered with byte ranges as a media element asks.
 		const data = readFileSync(MEDIA);
@@ -1723,6 +1727,31 @@ const SCENARIOS = {
 		check('the channel left the grid', left === count - 1, `${count} -> ${left}`);
 		check('focus stays on the grid', await evaluate(`!!document.activeElement && document.activeElement.classList.contains('tv-card')`));
 	}
+};
+
+SCENARIOS.startup = async function startup() {
+	await load();
+	await focusRail('Iscrizioni');
+	await press('ok');
+	await T(1200);
+	slowMs = 3000;
+	// Counts spinners the viewer could see: shown, and with a size.
+	const spinners = `[].filter.call(document.querySelectorAll('.tv-spinner, progress.circle'), function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).display !== 'none'; }).length`;
+	await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
+	await press('ok');
+	let most = 0;
+	let seen = 0;
+	for (let i = 0; i < 24; i++) {
+		await T(250);
+		const count = await evaluate(spinners);
+		most = Math.max(most, count);
+		if (count) seen++;
+	}
+	slowMs = 0;
+	check('a video opened', await evaluate(`!!document.querySelector('.tv-watch')`));
+	check('a spinner shows while the video starts', seen > 0, `${seen} samples`);
+	check('never two spinners at once', most <= 1, `most ${most}`);
+	await after('startup-spinner');
 };
 
 for (const [name, run] of Object.entries(SCENARIOS)) {
