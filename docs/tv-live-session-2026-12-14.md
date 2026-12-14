@@ -36,7 +36,7 @@ Debug builds only: the clean build has no beacon and no address.
 | 4 | Card menu | Unreachable with the TV's remote through HA: a held OK arrives as one press and one release, so the 550 ms repeat rule never fired. | Fixed: key-up after a long hold opens the menu; Info and Tools are registered and open it. Menu verified live through a synthetic key event (the Info key itself never reached the page through HA). |
 | 5 | Settings, Link a phone | The pairing panel drew over the rail icons and the title ran into the code. | Panel now covers the rail. Title/code overlap in the render is unverified (the 150 px code sits ~60 px above its layout box in the render; layout numbers show no overlap). |
 | 6 | Settings | Closing the pairing or PIN panel left focus on the page: nothing highlighted until the next key. | Fixed: focus returns to the first setting. Verified live. |
-| 7 | Watch | The TV's font rises above the 1.15 line box of the 48 px title and the clip cut the capitals. | Padding added with a matching negative margin. Live check pending a video load (budget). |
+| 7 | Watch | The TV's font rises above the 1.15 line box of the 48 px title and the clip cut the capitals. | Fixed: padding with a matching negative margin. Verified live. |
 | 8 | Channel | A card with views but no age showed `Name ·` and nothing after the dot. | Fixed in `Card.svelte`. |
 | 9 | Library | History tab says "Ancora niente qui" after four videos were watched on the TV, while Home has a Continue row. | Open. `getWatchHistory` returns nothing on the TV; not investigated. |
 | 10 | Watch | After about 90 s of a 3-hour stream the page stopped beaconing twice; the app had to be relaunched. Not reproduced under control. | Open. |
