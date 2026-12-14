@@ -122,6 +122,7 @@ import { localDb } from '#lib/dexie';
 import { getBestThumbnail } from '#lib/images';
 import type { ThumbnailVideo } from '#lib/thumbnail';
 import { backendFetch } from './backend/request';
+import { getChannelShortsFallback } from './backend/shorts';
 
 export async function getPopular(fetchOptions?: RequestInit): Promise<Video[]> {
 	// Doesn't exist in YTjs.
@@ -230,7 +231,13 @@ export async function getChannelContent(
 		return getChannelContentYTjs(channelId, options);
 	}
 
-	return getChannelContentInvidious(channelId, options, fetchOptions);
+	const content = await getChannelContentInvidious(channelId, options, fetchOptions);
+	// Invidious answers the Shorts tab with items it could not parse (all dropped above).
+	if (options.type === 'shorts' && !content.videos?.length) {
+		const fallback = await getChannelShortsFallback(channelId, options.continuation);
+		if (fallback) return fallback as unknown as ChannelContent;
+	}
+	return content;
 }
 
 export async function searchChannelContent(
