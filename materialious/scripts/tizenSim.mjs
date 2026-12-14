@@ -1738,15 +1738,14 @@ SCENARIOS.startup = async function startup() {
 	// Counts spinners the viewer could see: shown, and with a size.
 	const spinners = `[].filter.call(document.querySelectorAll('.tv-spinner, progress.circle'), function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).display !== 'none'; }).length`;
 	await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
+	// Sampled inside the page, every 100 ms, from before the key press.
+	await evaluate(`window.__spin = []; window.__spinTimer = setInterval(function () { window.__spin.push(${spinners}); }, 100); 0`);
 	await press('ok');
-	let most = 0;
-	let seen = 0;
-	for (let i = 0; i < 24; i++) {
-		await T(250);
-		const count = await evaluate(spinners);
-		most = Math.max(most, count);
-		if (count) seen++;
-	}
+	await T(6000);
+	const samples = await evaluate(`clearInterval(window.__spinTimer); window.__spin`);
+	const most = Math.max(...samples);
+	const seen = samples.filter((n) => n > 0).length;
+	if (process.env.SIM_DEBUG) console.log('  samples', samples.join(''));
 	slowMs = 0;
 	check('a video opened', await evaluate(`!!document.querySelector('.tv-watch')`));
 	check('a spinner shows while the video starts', seen > 0, `${seen} samples`);
