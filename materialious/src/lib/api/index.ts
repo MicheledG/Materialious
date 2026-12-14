@@ -391,8 +391,9 @@ export async function getWatchHistory(
 
 	const maxResults = 100;
 
-	const page = options.page ?? 1; // default to page 1
-	const start = (page - 1) * maxResults;
+	// Pages count from 0, as the backend's do; no page is the first one.
+	const page = options.page ?? 0;
+	const start = page * maxResults;
 	const end = start + maxResults;
 
 	watchHistory = watchHistory.slice(start, end);

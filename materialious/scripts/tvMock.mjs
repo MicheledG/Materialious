@@ -95,7 +95,13 @@ export function channel(authorId) {
 export function playlist(index) {
 	return {
 		type: 'playlist',
-		title: ['Weekend watch list', 'Cooking', 'Music for work', 'Guarda più tardi', 'Video piaciuti'][index % 5],
+		title: [
+			'Weekend watch list',
+			'Cooking',
+			'Music for work',
+			'Guarda più tardi',
+			'Video piaciuti'
+		][index % 5],
 		playlistId: `PLmock${index}`,
 		playlistThumbnail: thumbUrl(`vid0000000${index}`),
 		author: 'Anna',
@@ -269,7 +275,11 @@ export function answer(method, p, parsed, seen) {
 
 	if (p.startsWith('/api/user/playlists')) return reply([]);
 	const api = p.replace(/^\/api\/v1\//, '');
-	if (api === 'popular') return reply(videos(24));
+	if (api === 'popular') {
+		console.log('MOCK popular requested');
+		return reply(videos(24));
+	}
+	if (api === 'trending') return reply(videos(24));
 	if (api === 'auth/feed') {
 		const pageNo = Number(parsed.searchParams.get('page') ?? 1);
 		return reply({

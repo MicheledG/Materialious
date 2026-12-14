@@ -54,3 +54,34 @@ not walked. Text on every screen is at least 26 px.
 Five video loads in the first 50 minutes (the limit is four an hour): one was a
 mis-navigation after a relaunch put focus on a card. No loop, no further loads until the
 hour had passed.
+
+## Round 2 (tv-live-2)
+
+Video loads this round (UTC, limit four an hour): 10:47 (3 h stream, beacon test), 10:57
+(one-second video, Shorts-player attempt). Two loads.
+
+| # | Finding | Result |
+|---|---------|--------|
+| 11 | A fresh sign-in wrote `advancedTheming` and `subtitleSettings` back to the server. Root cause: not a defaults overwrite but an echo. Applying the server's value to an object-valued store notifies its subscriber (Svelte stores always notify objects), and the subscriber wrote the value just read. | Fixed in `externalSettings/bindStore.ts` (read first, swallow the echo, write only when the text differs from what was seen). Tests in `test/bind-store.test.ts`: a fresh context that finds stored values makes 0 writes. The owner's two server values are both **custom**; nothing was overwritten with defaults. |
+| 11b | About 50 startup `GET /api/user/keyValue`. Per-store reads were already batched into one listing; the rest was the feed profile reading its chunks one request at a time. | `getKeyValues` resolves any number of keys from one listing; `syncProfile` uses it. |
+| 9 | Library, History empty on the TV while Continue worked. Cause: the server counts history pages from 0; the TV asked for `page=1` first and got the empty second page (46 entries, all on page 0; confirmed by fetching `page=0/1/2` from the TV itself). The web history lists skipped page 1 for the same reason. | Fixed in the TV list and both web lists; the local (no account) history paging now counts from 0 as the backend does. Verified live: Library, Cronologia lists the watched videos. |
+| 12 | `/api/v1/popular` answers 403 through the proxy. Two TV callers remained: the Trending row on Home, and the routed root page whose load runs beside the TV redirect, once per launch. | Home uses trending; the root page returns early on the TV. No retry loop existed (one request per launch, caught). The simulator mock counts zero `popular` requests. |
+| 10 | Beacon stopping after a screenshot during a long stream. | Not reproduced: five screenshots in 3.5 minutes of the 3-hour stream, the page kept answering, JS heap flat at 31 MB. Not html2canvas memory on this evidence; left as is (debug builds only). |
+| 13 | Shorts shelf and Shorts player. The instance's `channels/<id>/shorts` answers 48 items that are all `parse-error`, which the client drops, so the Shelf is empty and no card can open the Shorts player; search results are plain videos and open the normal player. The Shorts player could not be reached live on this instance. | Open: an Invidious-side issue; the simulator covers the player. |
+| 14 | Remote from the phone web. The signed-in phone lists "Samsung TV" under TV and connects to it with no code (same account). Transport commands were not sent, to spare a video load. | Verified: discovery and connect. |
+| 15 | Voice search. The mic, Voice, Bixby and Search keys sent through HA never reach the page (no keydown for any), the TV handles them. | Not testable from the app. |
+
+### Seed from the app's own history (no Takeout)
+
+A profile with no channels, epoch 0 and no `seeded` marker, once the server copy has been
+merged in, is seeded from the app's watch history through the Takeout seed path (200 most
+recent entries, decay by watch date, topics from titles, device `tk`) and marked
+`seeded`. Spec in `docs/home-feed-engine.md`; vectors `cold-start-subscriptions-only`,
+`cold-start-app-history`, `history-seed-runs-once`, `history-seed-skips-reset-profile`.
+
+Simulator (Chromium 69, file://): 663 checks. The Shorts shelf and player checks needed the
+mock to answer `trending` (Home now asks for it); History lists the watched videos again
+after the local history paging fix. The one check that broke, "no two neighbours share a
+channel", was true only by the order of an unseeded profile: with the seed the six-channel
+fixture runs out of channels after about fifteen items and the ranker relaxes its rules by
+design, so the check now covers the first twelve.
