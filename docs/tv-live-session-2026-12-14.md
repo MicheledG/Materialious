@@ -85,3 +85,20 @@ after the local history paging fix. The one check that broke, "no two neighbours
 channel", was true only by the order of an unseeded profile: with the seed the six-channel
 fixture runs out of channels after about fifteen items and the ranker relaxes its rules by
 design, so the check now covers the first twelve.
+
+## Round 3 (tv-live-3)
+
+- **Popular at launch:** a beacon build of the deployed TV code launched with no
+  `/api/v1/popular` request and Home filled. No video loads this round.
+- **Shorts tab:** Invidious 2.20261114.0 answers every Shorts item as `parse-error`
+  ("Missing hash key: secondaryText"), a parser gap with YouTube's current response.
+  `/api/shorts/<channelId>` browses the tab through InnerTube (WEB client, Shorts tab
+  params), answers in Invidious's `shortVideo` shape with a continuation, keeps answers 30
+  minutes, and the client asks it only when Invidious yields nothing. Checked against a real
+  InnerTube answer (48 items and a continuation). The route needs a deploy before the TV
+  shelf and the Shorts player can be verified live.
+- **Web Home (live site, 390/834/1440):** shelves, chips and cards render as designed; the
+  list ended after one screen of ranked items, so Home now loads more as the viewer scrolls
+  (next subscription feed page, then related lists of further watched videos). A fresh
+  context made 48 to 72 keyValue writes on every Home load: the feed profile rewrote all its
+  chunks; unchanged chunks are now skipped. Needs a deploy to confirm live.
