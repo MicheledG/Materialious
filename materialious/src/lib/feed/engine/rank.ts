@@ -306,7 +306,9 @@ export function rank(
 		const order = exploreSlot(i, discovery) ? [explore, main] : [main, explore];
 		let chosen: Scored | null = null;
 		let from: Scored[] | null = null;
-		for (let relax = 0; relax < 3 && !chosen; relax++) {
+		// Inside the cap window the per-channel cap is never relaxed: a shorter list beats breaking it.
+		const passes = i < CHANNEL_CAP_WINDOW ? 2 : 3;
+		for (let relax = 0; relax < passes && !chosen; relax++) {
 			for (const pool of order) {
 				const s = pick(pool, relax, i);
 				if (s) {

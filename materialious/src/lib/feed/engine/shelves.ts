@@ -5,10 +5,12 @@ import {
 	BECAUSE_SHELVES,
 	CONTINUE_LIMIT,
 	CONTINUE_MAX,
+	CHANNEL_CAP,
 	CONTINUE_MIN,
 	CTR_PRIOR_CLICKS,
 	CTR_PRIOR_IMPRESSIONS,
 	DAY_MS,
+	DEFAULT_LIMIT,
 	DIGEST_MAX_ITEMS,
 	DIGEST_MIN_UPLOADS,
 	DIGEST_WINDOW_DAYS,
@@ -127,7 +129,10 @@ export function buildFeed(
 		if (priorityOf(profile, channelId) === 'more') continue;
 		const v = channelView(profile, channelId, now);
 		const ctr = (v.clk + CTR_PRIOR_CLICKS) / (v.imp + CTR_PRIOR_IMPRESSIONS);
-		if (!(ctr < mean)) continue;
+		// Cold start: a channel never shown yet has the prior CTR, which is never below the mean.
+		// Volume alone decides then: it would take more than the cap of the first slots.
+		const coldFlood = v.imp === 0 && list.length > CHANNEL_CAP;
+		if (!coldFlood && !(ctr < mean)) continue;
 		const scored = new Map(scoreCandidates(list, profile, now).map((s) => [s.c.videoId, s]));
 		const items = [...list]
 			.sort((a, b) => (b.publishedMs ?? 0) - (a.publishedMs ?? 0) || cmpStr(a.videoId, b.videoId))
@@ -144,6 +149,49 @@ export function buildFeed(
 	pool = pool.filter((c) => !digestIds.has(c.videoId));
 
 	let ranked = rank(pool, profile, { ...ctx, discovery });
+	// A list cut short by the per-channel cap sends what the capped channels still hold to their
+	// digest shelf, newest first, rather than breaking the cap or losing it.
+	if (ranked.length < (ctx.limit ?? DEFAULT_LIMIT)) {
+		const taken = new Map<string, number>();
+		for (const r of ranked) taken.set(r.channelId, (taken.get(r.channelId) ?? 0) + 1);
+		const inList = new Set(ranked.map((r) => r.videoId));
+		const overflow = new Map<string, Candidate[]>();
+		for (const c of filterCandidates(pool, profile, ctx)) {
+			if (inList.has(c.videoId) || (taken.get(c.channelId) ?? 0) < CHANNEL_CAP) continue;
+			const list = overflow.get(c.channelId) ?? [];
+			list.push(c);
+			overflow.set(c.channelId, list);
+		}
+		for (const channelId of [...overflow.keys()].sort()) {
+			const list = overflow.get(channelId)!;
+			const scored = new Map(scoreCandidates(list, profile, now).map((x) => [x.c.videoId, x]));
+			const existing = digests.find((d) => d.kind === 'digest' && d.channelId === channelId) as
+				Extract<Section, { kind: 'digest' }> | undefined;
+			// One stray item is not a shelf; it waits for a later page.
+			if (!existing && list.length < 2) continue;
+			const items = [
+				...(existing?.items ?? []),
+				...list.map((c) => ({
+					videoId: c.videoId,
+					channelId,
+					reason: scored.get(c.videoId)!.reason,
+					score: scored.get(c.videoId)!.rel
+				}))
+			];
+			const byId = new Map(candidates.map((c) => [c.videoId, c.publishedMs ?? 0]));
+			items.sort(
+				(a, b) =>
+					(byId.get(b.videoId) ?? 0) - (byId.get(a.videoId) ?? 0) || cmpStr(a.videoId, b.videoId)
+			);
+			const section: Section = {
+				kind: 'digest',
+				channelId,
+				items: items.slice(0, DIGEST_MAX_ITEMS)
+			};
+			if (existing) digests[digests.indexOf(existing)] = section;
+			else digests.push(section);
+		}
+	}
 	const because: Section[] = [];
 	const seeds = [...(ctx.recentWatches ?? [])]
 		.filter((w) => w.completion >= BECAUSE_SEED_MIN_COMPLETION)

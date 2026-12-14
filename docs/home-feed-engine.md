@@ -316,7 +316,9 @@ over already selected items of `1.0` (same channel) or the Jaccard similarity of
 the two token lists; ties: higher `rel`, then id.
 
 Hard rules, relaxed in three passes (strict, then allow back to back same
-channel, then allow more than 2 per channel): at most 2 per channel within the
+channel, then allow more than 2 per channel; the third pass exists only at
+positions 20 and later, where the cap does not apply: inside the first 20 the
+cap is never broken and the list ends early instead): at most 2 per channel within the
 first 20 slots; no two consecutive items of the same channel; at most 1 live
 item in the whole list (never relaxed). The list stops at `limit` (default 100)
 or when nothing is left.
@@ -342,6 +344,14 @@ no seed); `because:<seedVideoId>`. `continue` is used only by the Continue shelf
 3. `digest`: after the filters, a channel with >= 6 uploads published in the
    last 7 days, priority not `more`, and `ctr < meanCtr` becomes one section
    (`channelId`), newest first, at most 12 items; those videos leave the ranking.
+   Cold start: a channel with no impressions yet (`imp = 0`, so its CTR is the
+   prior and never below the mean) is digested by volume alone when it has more
+   uploads in the window than the per-channel cap (2).
+   Overflow: when the ranked list ends shorter than `limit` (the cap stopped it),
+   every channel that already holds 2 slots and still has unranked candidates
+   sends them to its digest shelf (merged into its existing digest if it has
+   one), newest first, at most 12; a channel with a single leftover and no
+   digest of its own gets no shelf, and that item waits for a later page.
 4. `forYou`: the ranked list.
 5. `because`: from `recentWatches` with completion >= 0.5, newest first; a seed
    gets a shelf (`seed {videoId, title}`) when >= 3 ranked items carry
@@ -377,3 +387,8 @@ Regenerate after an intentional spec change:
 `cd materialious && node --import ./test/typescript-source.mjs src/lib/feed/engine/vectors/generate.ts && npx prettier --write src/lib/feed/engine`
 and review the JSON diff: it is the contract the Kotlin port must match.
 Tests: `node --import ./test/typescript-source.mjs --test test/feed-engine.test.ts`.
+
+### Vectors changed or added by the cold-start digest and cap rules
+
+Changed: `cold-start-takeout`, `dazn-flood-feed`, `dazn-flood-rank`, `discovery-0`.
+Added: `cold-start-volume-digest`, `cap-prefers-shorter-list`, `cap-overflow-to-digest`.

@@ -600,6 +600,62 @@ add(
 	}
 );
 
+/* ---- cold-start volume digest and the cap that never bends ---- */
+const floodCands = () => {
+	const list: Candidate[] = [];
+	for (let i = 0; i < 8; i++)
+		list.push(cand(`flood${i}`, 'chFlood', `Daily upload number ${i + 1}`, 4 + i * 12));
+	list.push(cand('calm0', 'chCalm', 'Slow cooking basics', 30));
+	list.push(cand('calm1', 'chOther', 'Mountain bike trail guide', 40));
+	list.push(cand('calm2', 'chThird', 'Home espresso setup', 50));
+	return list;
+};
+add(
+	'cold-start-volume-digest',
+	'Empty profile, no impressions: a channel with 6+ uploads in 7 days is digested by volume alone, the others lead.',
+	{
+		kind: 'feed',
+		input: {
+			profile: emptyProfile(),
+			candidates: floodCands(),
+			ctx: { now: NOW, limit: 20 }
+		}
+	}
+);
+add(
+	'cap-prefers-shorter-list',
+	'Only one channel has candidates left: the list stops at the cap of 2 instead of breaking it inside the first 20.',
+	{
+		kind: 'rank',
+		input: {
+			profile: emptyProfile(),
+			candidates: floodCands().filter((c) => c.channelId === 'chFlood'),
+			options: { now: NOW, limit: 20, discovery: 0 }
+		}
+	}
+);
+add(
+	'cap-overflow-to-digest',
+	'The list is cut short by the cap; two or more leftovers of the capped channel go to its digest shelf, a single one waits.',
+	{
+		kind: 'feed',
+		input: {
+			profile: emptyProfile(),
+			candidates: [
+				cand('o1', 'chCap', 'Weekly show part 1', 10),
+				cand('o2', 'chCap', 'Weekly show part 2', 20),
+				cand('o3', 'chCap', 'Weekly show part 3', 30),
+				cand('o4', 'chCap', 'Weekly show part 4', 40),
+				cand('o5', 'chSolo', 'Single upload overflow a', 15),
+				cand('o6', 'chSolo', 'Single upload overflow b', 25),
+				cand('o7', 'chSolo', 'Single upload overflow c', 35),
+				cand('x1', 'chPlain', 'Plain video', 12)
+			],
+			ctx: { now: NOW, limit: 20 }
+		}
+	}
+);
+
 /* ---- cold start from the app's own history ---- */
 const appHist = (id: string, title: string, ch: string, daysAgo: number) => ({
 	videoId: id,
@@ -767,17 +823,13 @@ add(
 	'A device that had not seen the reset adopts the epoch and loses its older signals, whichever side it is merged from.',
 	{ kind: 'merge', input: { a: afterReset, b: otherDevice } }
 );
-add(
-	'reset-epoch-equal-merges',
-	'Equal epochs merge as before.',
-	{
-		kind: 'merge',
-		input: {
-			a: afterReset,
-			b: recordClick(resetLearning(emptyProfile(), NOW - DAY_MS), 'd2', NOW - HOUR, 'chC')
-		}
+add('reset-epoch-equal-merges', 'Equal epochs merge as before.', {
+	kind: 'merge',
+	input: {
+		a: afterReset,
+		b: recordClick(resetLearning(emptyProfile(), NOW - DAY_MS), 'd2', NOW - HOUR, 'chC')
 	}
-);
+});
 
 /* ---- signals ---- */
 const ev: VectorEvent[] = [
