@@ -20,6 +20,8 @@ type Raw = Record<string, unknown> & { videoId: string };
 export interface HomeSources {
 	history: VideoWatchHistory[];
 	recommendations: { candidate: Candidate; raw: Raw }[];
+	/** How many of the history's started videos have been asked for related videos so far. */
+	seedsUsed?: number;
 	at: number;
 }
 
@@ -46,6 +48,10 @@ export function forgetSources(): void {
 	cache.clear();
 }
 
+function startedVideos(history: readonly VideoWatchHistory[]): VideoWatchHistory[] {
+	return history.filter((h) => h.lengthSeconds > 0 && h.progress / h.lengthSeconds >= 0.5);
+}
+
 /** The history and the recommendation lists; a failing source is an empty one. */
 export async function loadSources(profile: Profile): Promise<HomeSources> {
 	const history = await getWatchHistory().catch(() => [] as VideoWatchHistory[]);
@@ -56,9 +62,7 @@ export async function loadSources(profile: Profile): Promise<HomeSources> {
 		update: updateProfile
 	}).catch(() => false);
 	profile = get(feedProfileStore) ?? profile;
-	const seeds = history
-		.filter((h) => h.lengthSeconds > 0 && h.progress / h.lengthSeconds >= 0.5)
-		.slice(0, SEEDS);
+	const seeds = startedVideos(history).slice(0, SEEDS);
 	const recommendations: HomeSources['recommendations'] = [];
 	const seen = new Set<string>();
 	const add = (candidate: Candidate | undefined, raw: unknown) => {
@@ -89,7 +93,41 @@ export async function loadSources(profile: Profile): Promise<HomeSources> {
 	]);
 	for (const item of takeout) add(toCandidate(item, 'takeoutChannel'), item);
 	for (const item of trending) add(toCandidate(item, 'trending'), item);
-	return { history, recommendations, at: Date.now() };
+	return { history, recommendations, seedsUsed: SEEDS, at: Date.now() };
+}
+
+/**
+ * The next few watched videos' related lists, for a Home that has scrolled to its end. Undefined
+ * when there are none left; the caller then has nothing more to offer.
+ */
+export async function loadMoreSources(sources: HomeSources): Promise<HomeSources | undefined> {
+	const used = sources.seedsUsed ?? SEEDS;
+	const started = startedVideos(sources.history);
+	const seeds = started.slice(used, used + SEEDS);
+	if (!seeds.length) return undefined;
+	const known = new Set(sources.recommendations.map((r) => r.candidate.videoId));
+	const added: HomeSources['recommendations'] = [];
+	const lists = await Promise.all(
+		seeds.map((seed) =>
+			cached(
+				`seed:${seed.videoId}`,
+				async () => (await getVideoPage(seed.videoId)).recommendedVideos ?? [],
+				[]
+			).then((list) => ({ seed, list: list.slice(0, PER_SEED) }))
+		)
+	);
+	for (const { seed, list } of lists)
+		for (const item of list) {
+			const candidate = toCandidate(item, 'relatedRecent', seed.videoId);
+			if (!candidate || known.has(candidate.videoId)) continue;
+			known.add(candidate.videoId);
+			added.push({ candidate, raw: item as Raw });
+		}
+	return {
+		...sources,
+		recommendations: [...sources.recommendations, ...added],
+		seedsUsed: used + seeds.length
+	};
 }
 
 /** Latest videos of the channels the Takeout says were watched but that are not subscribed to. */

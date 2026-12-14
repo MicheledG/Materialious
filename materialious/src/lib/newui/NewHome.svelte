@@ -9,7 +9,7 @@
 	import { activeGroups, priorityOf } from '#lib/feed/engine/profile';
 	import type { ShelfItem } from '#lib/feed/engine/shelves';
 	import { hideChannel, hideVideo, prioritise } from '#lib/feed/feedActions';
-	import { buildHome, loadSources, type HomeSources } from '#lib/feed/homeData';
+	import { buildHome, loadMoreSources, loadSources, type HomeSources } from '#lib/feed/homeData';
 	import type { HomeCardActions } from '#lib/feed/homeCard';
 	import { layoutSections, reasonText } from '#lib/feed/homeModel';
 	import { feedProfileStore, syncProfile } from '#lib/feed/profileStore';
@@ -41,6 +41,60 @@
 		})
 	);
 	const blocks = $derived(layoutSections(result.sections));
+
+	// More to rank once the end is reached: the next page of the subscription feed, then the next
+	// watched videos' related lists. Both run dry, and then the end is the end.
+	let feedPage = 1;
+	let loadingMore = false;
+	let exhausted = $state(false);
+	// Bumped after each batch so the observer looks again: a sentinel still in view fires no new event.
+	let batch = $state(0);
+	let sentinel: HTMLElement | undefined = $state();
+
+	async function loadMore() {
+		if (loadingMore || exhausted || !sources) return;
+		loadingMore = true;
+		try {
+			const page = await getFeed(100, feedPage + 1).catch(() => undefined);
+			const fresh = page ? [...page.notifications, ...page.videos] : [];
+			if (fresh.length) {
+				feedPage++;
+				const known = new Set(
+					(get(feedCacheStore).subscription ?? []).map((v) => (v as FeedItem).videoId)
+				);
+				const added = fresh.filter((v) => !known.has((v as FeedItem).videoId));
+				feedCacheStore.set({
+					...get(feedCacheStore),
+					subscription: [...(get(feedCacheStore).subscription ?? []), ...added] as never
+				});
+				if (added.length) return void refresh();
+			}
+			const more = await loadMoreSources(sources);
+			if (!more) {
+				exhausted = true;
+				return;
+			}
+			sources = more;
+			refresh();
+		} finally {
+			loadingMore = false;
+			batch++;
+		}
+	}
+
+	$effect(() => {
+		void batch;
+		void sources;
+		if (!sentinel || exhausted) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) void loadMore();
+			},
+			{ rootMargin: '600px' }
+		);
+		observer.observe(sentinel);
+		return () => observer.disconnect();
+	});
 
 	function refresh() {
 		snapshot = get(feedProfileStore);
@@ -188,6 +242,7 @@
 			</section>
 		{/if}
 	{/each}
+	{#if !exhausted}<div bind:this={sentinel} class="h-px" aria-hidden="true"></div>{/if}
 </div>
 
 <GroupEditor bind:open={creating} onsaved={(id) => ((groupId = id), refresh())} />
