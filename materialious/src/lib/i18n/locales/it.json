@@ -37,6 +37,13 @@
 		"resumedAt": "Ripreso da {{time}}"
 	},
 	"newUi": {
+		"library": "Libreria",
+		"watchLater": "Guarda più tardi",
+		"liked": "Video piaciuti",
+		"like": "Mi piace",
+		"unlike": "Rimuovi Mi piace",
+		"likeFailed": "Impossibile salvare il Mi piace",
+		"searchHistory": "Cerca nella cronologia",
 		"bell": {
 			"title": "Notifiche",
 			"all": "Tutte",

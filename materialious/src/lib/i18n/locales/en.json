@@ -648,6 +648,13 @@
 		"finished": "Playlist exported."
 	},
 	"newUi": {
+		"library": "Library",
+		"watchLater": "Watch later",
+		"liked": "Liked videos",
+		"like": "Like",
+		"unlike": "Remove like",
+		"likeFailed": "Could not save the like",
+		"searchHistory": "Search history",
 		"bell": {
 			"title": "Notifications",
 			"all": "All",

@@ -1,16 +1,29 @@
 <script lang="ts">
+	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { InfiniteEvent } from 'svelte-infinite-loading';
 	import { deleteWatchHistory, deleteWatchHistoryItem, getWatchHistory } from '#lib/api/index';
 	import type { VideoWatchHistory } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
 	import { Button } from '#lib/newui/ui/button/index.js';
+	import { Input } from '#lib/newui/ui/input/index.js';
 	import Infinite from '#lib/newui/Infinite.svelte';
 	import ItemGrid from '#lib/newui/ItemGrid.svelte';
 
 	let { data }: { data: { videos: VideoWatchHistory[] } } = $props();
 
 	let videos = $derived<VideoWatchHistory[]>(data.videos);
+
+	// Searches what is loaded: the title or the channel.
+	let query = $state('');
+	const shown = $derived.by(() => {
+		const needle = query.trim().toLowerCase();
+		if (!needle) return videos;
+		return videos.filter(
+			(video) =>
+				video.title.toLowerCase().includes(needle) || video.author.toLowerCase().includes(needle)
+		);
+	});
 
 	// The server counts pages from 0 and the first one is loaded without a number.
 	let currentPage = 0;
@@ -40,7 +53,19 @@
 </script>
 
 <div data-slot="history" class="flex flex-col gap-4 p-4">
-	<ItemGrid items={videos} onRemove={removeSelected}>
+	{#if videos.length > 0}
+		<div class="relative max-w-md">
+			<Search class="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
+			<Input
+				type="search"
+				class="pl-9"
+				placeholder={$_('newUi.searchHistory')}
+				aria-label={$_('newUi.searchHistory')}
+				bind:value={query}
+			/>
+		</div>
+	{/if}
+	<ItemGrid items={shown} onRemove={removeSelected}>
 		{#snippet actions()}
 			{#if videos.length > 0}
 				<Button variant="outline" onclick={deleteAll}>

@@ -6,6 +6,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import Clapperboard from '@lucide/svelte/icons/clapperboard';
 	import History from '@lucide/svelte/icons/history';
+	import LibraryIcon from '@lucide/svelte/icons/library';
 	import House from '@lucide/svelte/icons/house';
 	import ListVideo from '@lucide/svelte/icons/list-video';
 	import Search from '@lucide/svelte/icons/search';
@@ -150,12 +151,13 @@
 		...(hasPlaylists
 			? [{ id: 'playlists', icon: ListVideo, label: $_('newUi.playlists'), href: '/playlists' }]
 			: []),
+		{ id: 'library', icon: LibraryIcon, label: $_('newUi.library'), href: '/library' },
 		{ id: 'history', icon: History, label: $_('newUi.history'), href: '/history' }
 	]);
 	// A phone's bottom bar keeps Home, Shorts and Subscriptions; Search is in the top bar, the rest sits under You.
 	const barItems = $derived(items.filter((item) => item.id === 'home' || item.id === 'shorts' || item.id === 'subs'));
 	const youLinks = $derived(
-		items.filter((item) => item.id === 'playlists' || item.id === 'history')
+		items.filter((item) => item.id === 'library' || item.id === 'playlists' || item.id === 'history')
 	);
 
 	function isActive(href: string): boolean {

@@ -25,6 +25,7 @@
 	import CommentsSection from './Comments.svelte';
 	import Description from './Description.svelte';
 	import DownloadDialog from './DownloadDialog.svelte';
+	import LikeButton from './LikeButton.svelte';
 	import LikeCounts from './LikeCounts.svelte';
 	import SaveMenu from './SaveMenu.svelte';
 	import ShareMenu from './ShareMenu.svelte';
@@ -127,6 +128,7 @@
 		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
 			<ChannelRow channel={video} />
 			<div class="flex flex-wrap items-center gap-2">
+				<LikeButton {video} />
 				<LikeCounts {video} {returnYTDislikes} />
 				<div class="hidden @4xl:block">
 					<ActionTip label={$_('player.theatreMode')}>
