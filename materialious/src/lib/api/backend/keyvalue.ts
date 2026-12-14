@@ -67,3 +67,24 @@ export async function getKeyValue(key: string): Promise<KeyValue | null> {
 
 	return decryptRow(await resp.json());
 }
+
+/**
+ * Several keys in one read: a profile of two dozen chunks is one request, not two dozen. A key
+ * with no row is absent from the map.
+ */
+export async function getKeyValues(keys: string[]): Promise<Map<string, KeyValue>> {
+	const out = new Map<string, KeyValue>();
+	const rows = await loadAllRows();
+	if (rows) {
+		for (const key of keys) {
+			const value = await decryptRow(rows.get(key));
+			if (value !== null) out.set(key, value);
+		}
+		return out;
+	}
+	for (const key of keys) {
+		const value = await getKeyValue(key);
+		if (value !== null) out.set(key, value);
+	}
+	return out;
+}

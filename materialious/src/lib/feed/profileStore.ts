@@ -4,7 +4,8 @@ import { get, writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
 import { createStorage } from '#lib/stores/storage';
 import { isMaterialiousAccountActive } from '#lib/backend';
-import { addOrUpdateKeyValue, deleteKeyValue, getKeyValue } from '#lib/api/backend/keyvalue';
+import { addOrUpdateKeyValue, deleteKeyValue, getKeyValues } from '#lib/api/backend/keyvalue';
+import { feedProfileKeys } from './profileKeys';
 import {
 	emptyProfile,
 	joinChunks,
@@ -62,11 +63,12 @@ export function syncProfile(): Promise<void> {
 	syncing ??= (async () => {
 		try {
 			const read = new Map<string, string>();
-			const n = await getKeyValue('feedProfile.n');
+			const stored = await getKeyValues(feedProfileKeys);
+			const n = stored.get('feedProfile.n');
 			if (n !== null && n !== undefined) read.set('feedProfile.n', String(n));
 			const count = Number(n);
 			for (let i = 0; Number.isInteger(count) && i < count; i++) {
-				const chunk = await getKeyValue(`feedProfile.${i}`);
+				const chunk = stored.get(`feedProfile.${i}`);
 				if (typeof chunk === 'string') read.set(`feedProfile.${i}`, chunk);
 			}
 			chunksOnServer = Number.isInteger(count) ? count : 0;
