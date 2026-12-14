@@ -109,6 +109,7 @@
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
+	import { isTizenTv } from '#lib/platform';
 	import { getMaterialiousBackendUrl, isUnrestrictedPlatform, isYTBackend } from '#lib/backend';
 	import { isOwnBackend } from '#lib/shared/index';
 	import Settings, { setActiveAudioTrack, setActiveVideoTrack } from './settings/Settings.svelte';
@@ -1822,6 +1823,7 @@
 		}
 
 		player = new shaka.Player();
+		const tvPlayer = isAndroidTv() || isTizenTv();
 		onShakaPlayer?.(player);
 		// Manifests and segments of an instance behind the backend's gate carry
 		// the session where the WebView has no cookie for it.
@@ -1837,7 +1839,7 @@
 					// playback stalls. abr.restrictToScreenSize isn't enough here: it still
 					// allows the first resolution covering the screen (2560x1280 for a 2:1
 					// video).
-					maxPixels: isAndroidTv()
+					maxPixels: tvPlayer
 						? Math.round(screen.width * devicePixelRatio) *
 							Math.round(screen.height * devicePixelRatio)
 						: Infinity
@@ -1845,9 +1847,14 @@
 				// SABR servers pace delivery by the client's reported bandwidth
 				// estimate; a low anchor throttles high resolutions to ~9 Mbps even on
 				// a fast wire. Anchor high on TV so high-resolution tracks can deliver.
-				defaultBandwidthEstimate: isAndroidTv() ? 50_000_000 : undefined,
+				// Shaka's own default is 1 Mbps: on a TV that is a 144p-240p start, and a
+				// server that paces by the estimate keeps it there. The browser's reported
+				// downlink overrides the default too and is often a stale low number on a
+				// TV's engine, so it is switched off.
+				defaultBandwidthEstimate: tvPlayer ? 50_000_000 : undefined,
+				useNetworkInformation: tvPlayer ? false : undefined,
 				// TV decoders can't keep up with tracks above the screen size.
-				restrictToScreenSize: isAndroidTv()
+				restrictToScreenSize: tvPlayer
 			},
 			streaming: {
 				failureCallback: (error: shaka.util.Error) => {
