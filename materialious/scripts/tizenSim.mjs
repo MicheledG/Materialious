@@ -1791,6 +1791,65 @@ SCENARIOS.chips = async function chips() {
 	check('All brings the shelves back', back === rowsBefore, `${back} vs ${rowsBefore}`);
 };
 
+SCENARIOS.like = async function like() {
+	await load();
+	await evaluate(`document.querySelector('.tv-card').focus()`);
+	await press('ok');
+	await playing();
+	await tap('ok');
+	await T(400);
+	const rows = () => evaluate(`[].map.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
+	const toastText = () => evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
+	const openMore = async () => {
+		await evaluate(`document.querySelector('.tv-controls .tv-pill[aria-label="Altro"]').focus()`);
+		await press('ok');
+		await T(500);
+	};
+	// The mock's Liked list may or may not hold this video: the row says which, and one press flips it.
+	await openMore();
+	const before = (await rows())[0];
+	check('More offers Like or taking it back first', before === 'Mi piace' || before === 'Rimuovi Mi piace', before);
+	await after('like-menu');
+	await press('ok');
+	await T(1200);
+	const toast = await toastText();
+	check(
+		'the press says what it did',
+		before === 'Mi piace' ? /Salvato in Video piaciuti/.test(toast) : /Rimosso da Video piaciuti/.test(toast),
+		toast
+	);
+	await openMore();
+	const after1 = (await rows())[0];
+	check('the row flips', after1 === (before === 'Mi piace' ? 'Rimuovi Mi piace' : 'Mi piace'), after1);
+	await after('like-menu-flipped');
+	await press('ok');
+	await T(1200);
+	check('and flips back', /Salvato in|Rimosso da/.test(await toastText()) && (await toastText()) !== toast, await toastText());
+};
+
+SCENARIOS.bell = async function bell() {
+	await load();
+	await focusRail('Iscrizioni');
+	await press('ok');
+	await T(1000);
+	await press('ok');
+	await T(1500);
+	const label = () => evaluate(`(document.querySelector('[data-bell]') || {}).textContent || ''`);
+	const first = (await label()).trim();
+	check('a subscribed channel shows its bell level', /Notifiche: Personalizzate/.test(first), first);
+	await evaluate(`document.querySelector('[data-bell]').focus()`);
+	await press('ok');
+	await T(500);
+	const next = (await label()).trim();
+	check('one press moves the bell to All', /Tutte/.test(next), next);
+	await after('channel-bell', { safeArea: false });
+	await press('ok');
+	await T(300);
+	await press('ok');
+	await T(300);
+	check('three presses come back to Personalized', /Personalizzate/.test((await label()).trim()), await label());
+};
+
 for (const [name, run] of Object.entries(SCENARIOS)) {
 	if (only && !only.includes(name)) continue;
 	console.log(`\n${name}`);

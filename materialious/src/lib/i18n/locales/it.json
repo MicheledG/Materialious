@@ -258,6 +258,9 @@
 		"done": "Fatto"
 	},
 	"tv": {
+		"like": "Mi piace",
+		"unlike": "Rimuovi Mi piace",
+		"likeRemoved": "Rimosso da Video piaciuti",
 		"home": "Home",
 		"space": "spazio",
 		"delete": "Cancella",

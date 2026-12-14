@@ -43,6 +43,7 @@
 	import { loadPreviews } from './storyboard';
 	import { WATCH_LATER } from './lists';
 	import { openVideo, pop, registerBack, registerKeys, shorts, showToast } from './nav';
+	import { ensureLikedIds, likedIds, toggleLike } from '#lib/liked';
 	import { applyLoad, applyQueueCommand, queueItems, tvReceiver } from './remote';
 	import { idleState, type Command, type RemoteState } from '#lib/remote/protocol';
 	import type { TvKey } from './keys';
@@ -197,6 +198,7 @@
 	}
 
 	onMount(() => {
+		if (signedIn) void ensureLikedIds();
 		void load();
 		const releaseKeys = registerKeys(handleKey);
 		const releaseBack = registerBack(back);
@@ -585,6 +587,24 @@
 			playlists = await getPersonalPlaylists();
 		} catch {
 			playlists = [];
+		}
+	}
+
+	const liked = $derived(!!data && $likedIds.has(data.video.videoId));
+
+	async function likeToggle() {
+		if (!data) return;
+		const video = data.video;
+		closeMenu();
+		try {
+			const now = await toggleLike({
+				videoId: video.videoId,
+				title: video.title,
+				authorId: video.authorId
+			});
+			showToast(now ? $_('tv.savedTo', { name: $_('tv.liked') }) : $_('tv.likeRemoved'));
+		} catch {
+			showToast($_('tv.loadFailed'));
 		}
 	}
 
@@ -1139,6 +1159,10 @@
 				{:else if menu === 'more'}
 					<div class="tv-menu-title">{$_('tv.more')}</div>
 					{#if signedIn}
+						<button class="tv-menu-row" onclick={() => void likeToggle()}>
+							<span>{liked ? $_('tv.unlike') : $_('tv.like')}</span>
+							{#if liked}<Icon name="check" size={36} />{/if}
+						</button>
 						<button class="tv-menu-row" onclick={() => void saveLater()}>
 							<span>{$_('tv.watchLater')}</span>
 						</button>

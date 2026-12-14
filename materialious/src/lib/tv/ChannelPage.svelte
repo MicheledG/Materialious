@@ -15,6 +15,9 @@
 		ChannelPage
 	} from '#lib/api/model';
 	import { isItemFiltered } from '#lib/filtering/index';
+	import { priorityOf } from '#lib/feed/engine/profile';
+	import { prioritise } from '#lib/feed/feedActions';
+	import { feedProfileStore } from '#lib/feed/profileStore';
 	import { extractUniqueId } from '#lib/feed';
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
 	import Avatar from './Avatar.svelte';
@@ -153,6 +156,26 @@
 		if (tab !== 'home') void loadTab(tab);
 	}
 
+	// The bell is the channel's weight in Home (All is More, Personalized Normal, None Less), as on the
+	// web and in the native app. One press moves to the next level.
+	const BELL = [
+		{ value: 'normal', label: 'newUi.bell.personalized' },
+		{ value: 'more', label: 'newUi.bell.all' },
+		{ value: 'less', label: 'newUi.bell.none' }
+	] as const;
+	const bellIndex = $derived(
+		Math.max(
+			0,
+			BELL.findIndex((entry) => entry.value === priorityOf($feedProfileStore, id))
+		)
+	);
+
+	function nextBell() {
+		const next = BELL[(bellIndex + 1) % BELL.length];
+		prioritise(id, next.value);
+		showToast(`${$_('newUi.bell.title')}: ${$_(next.label)}`);
+	}
+
 	async function toggle() {
 		try {
 			if (subscribed) await deleteUnsubscribe(id);
@@ -181,6 +204,11 @@
 			<button class="tv-button" onclick={toggle}>
 				{subscribed ? $_('tv.subscribed') : $_('tv.subscribe')}
 			</button>
+			{#if subscribed}
+				<button class="tv-button" data-bell onclick={nextBell}>
+					{$_('newUi.bell.title')}: {$_(BELL[bellIndex].label)}
+				</button>
+			{/if}
 		{/if}
 	</div>
 	{#if infoStatus === 'ready'}

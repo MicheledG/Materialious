@@ -8,7 +8,8 @@
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openVideo } from './nav';
-	import { LIKED, WATCH_LATER } from './lists';
+	import { findLiked } from '#lib/likedList';
+	import { findWatchLater } from '#lib/watchLaterList';
 
 	let { which }: { which: 'watchLater' | 'liked' } = $props();
 
@@ -18,11 +19,9 @@
 
 	async function load() {
 		status = 'loading';
-		const match = which === 'watchLater' ? WATCH_LATER : LIKED;
 		try {
-			const found = (await getPersonalPlaylists()).find((list) =>
-				match(list.playlistId, list.title)
-			);
+			const lists = await getPersonalPlaylists();
+			const found = which === 'watchLater' ? findWatchLater(lists) : findLiked(lists);
 			if (!found) {
 				status = 'empty';
 				return;

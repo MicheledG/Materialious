@@ -845,6 +845,9 @@
 		}
 	},
 	"tv": {
+		"like": "Like",
+		"unlike": "Remove like",
+		"likeRemoved": "Removed from Liked videos",
 		"home": "Home",
 		"space": "space",
 		"delete": "Delete",
