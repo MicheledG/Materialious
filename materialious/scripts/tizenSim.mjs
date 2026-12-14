@@ -712,8 +712,9 @@ const SCENARIOS = {
 	// Home (docs/TV-PARITY.md, round 2). Each task ends with a check that it was done, and
 	// a budget that a regression would exceed.
 	async tasks() {
+		// Task 11 walks past For you, Continue and two digest shelves to reach Shorts.
 		// Tasks 2 and 10 cost one and two presses more since the chip strip sits between the first card and the rail.
-		const BUDGET = { 1: 1, 2: 30, 3: 6, 4: 7, 5: 8, 6: 9, '6w': 7, 7: 2, 8: 6, 10: 7, 11: 3 };
+		const BUDGET = { 1: 1, 2: 30, 3: 6, 4: 7, 5: 8, 6: 9, '6w': 7, 7: 2, 8: 6, 10: 7, 11: 8 };
 		const watchOpen = () => evaluate(`!!document.querySelector('.tv-watch')`);
 		const leave = async () => {
 			for (let i = 0; i < 6 && (await watchOpen()); i++) {
