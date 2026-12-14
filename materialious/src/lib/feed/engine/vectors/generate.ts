@@ -600,6 +600,86 @@ add(
 	}
 );
 
+/* ---- cold start from the app's own history ---- */
+const appHist = (id: string, title: string, ch: string, daysAgo: number) => ({
+	videoId: id,
+	title,
+	channelId: ch,
+	channelName: ch,
+	at: NOW - daysAgo * DAY_MS
+});
+const shortHistory = [
+	appHist('aaaaaaaaaa1', 'Formula 1 qualifying recap', CH1, 2),
+	appHist('aaaaaaaaaa2', 'Formula 1 race highlights', CH1, 9),
+	appHist('bbbbbbbbbb1', 'Pasta alla carbonara perfetta', CH2, 30),
+	appHist('cccccccccc1', 'Entry without a channel', '', 1)
+];
+add(
+	'cold-start-subscriptions-only',
+	'Fresh install, no Takeout and no history: subscriptions, then trending; nothing is learned yet.',
+	{
+		kind: 'feed',
+		input: {
+			profile: emptyProfile(),
+			candidates: [
+				cand('s1', CH1, 'Formula 1 season preview', 12, 'subscription'),
+				cand('s2', CH2, 'Pasta cacio e pepe', 20, 'subscription'),
+				cand('s3', CH3, 'Gadget unboxing', 5, 'subscription'),
+				cand('n1', 'chNew1', 'Unrelated gadget review', 8, 'trending'),
+				cand('n2', 'chNew2', 'Pasta fresca ripiena', 16, 'trending')
+			],
+			ctx: { now: NOW, limit: 20 }
+		}
+	}
+);
+const historySeeded = runVector({
+	kind: 'historySeed',
+	input: { runs: [{ now: NOW, history: shortHistory }] }
+}) as { profile: Profile };
+add(
+	'cold-start-app-history',
+	'Fresh install with a short app history: the seed leads the profile, the feed leans toward the watched channels.',
+	{
+		kind: 'feed',
+		input: {
+			profile: historySeeded.profile,
+			candidates: [
+				cand('s1', CH1, 'Formula 1 season preview', 12, 'subscription'),
+				cand('s2', CH2, 'Pasta cacio e pepe', 20, 'subscription'),
+				cand('s3', CH3, 'Gadget unboxing', 5, 'subscription'),
+				cand('n1', 'chNew1', 'Formula 1 history of safety', 40, 'trending'),
+				cand('n2', 'chNew2', 'Unrelated gadget review', 8, 'trending')
+			],
+			ctx: { now: NOW, limit: 20 }
+		}
+	}
+);
+add(
+	'history-seed-runs-once',
+	'The seed applies on the first run with history; an empty history does not mark it; a later run with other history changes nothing; a reset profile is never seeded.',
+	{
+		kind: 'historySeed',
+		input: {
+			runs: [
+				{ now: NOW, history: [] },
+				{ now: NOW + HOUR, history: shortHistory },
+				{ now: NOW + 2 * HOUR, history: [appHist('dddddddddd1', 'Another video', CH3, 1)] }
+			]
+		}
+	}
+);
+add(
+	'history-seed-skips-reset-profile',
+	'A profile with a reset epoch (or any learned channel) is not seeded from history.',
+	{
+		kind: 'historySeed',
+		input: {
+			profile: resetLearning(emptyProfile(), NOW - DAY_MS),
+			runs: [{ now: NOW, history: shortHistory }]
+		}
+	}
+);
+
 /* ---- multi-device merge ---- */
 const devA = (() => {
 	let p = emptyProfile();

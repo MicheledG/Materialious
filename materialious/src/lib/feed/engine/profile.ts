@@ -47,6 +47,11 @@ export interface Profile {
 	 * counters and topics of a profile with a lower epoch are discarded. Prefs are not.
 	 */
 	epoch?: number;
+	/**
+	 * Minute (since epoch) the app's own watch history seeded this profile; absent means never.
+	 * A profile carrying it is not seeded again. Merged by max.
+	 */
+	seeded?: number;
 	channels: Record<string, ChannelStats>;
 	/** token -> deviceId -> accumulator. */
 	topics: Record<string, Record<string, TopicEntry>>;
@@ -304,6 +309,8 @@ export function mergeProfiles(a: Profile, b: Profile): Profile {
 	const eb = b.epoch ?? 0;
 	const epoch = Math.max(ea, eb);
 	if (epoch > 0) out.epoch = epoch;
+	const seeded = Math.max(a.seeded ?? 0, b.seeded ?? 0);
+	if (seeded > 0) out.seeded = seeded;
 	// A side that is behind the winning epoch contributes no counters and no topics.
 	const ca = ea === epoch ? a.channels : {};
 	const cb = eb === epoch ? b.channels : {};
@@ -400,9 +407,11 @@ export function parseProfile(text: string): Profile {
 	if (!raw || raw.v !== 1) return emptyProfile();
 	const base = emptyProfile();
 	const epoch = typeof raw.epoch === 'number' && raw.epoch > 0 ? { epoch: raw.epoch } : {};
+	const seeded = typeof raw.seeded === 'number' && raw.seeded > 0 ? { seeded: raw.seeded } : {};
 	return {
 		v: 1,
 		...epoch,
+		...seeded,
 		channels: raw.channels ?? {},
 		topics: raw.topics ?? {},
 		prefs: { ...base.prefs, ...(raw.prefs ?? {}) }

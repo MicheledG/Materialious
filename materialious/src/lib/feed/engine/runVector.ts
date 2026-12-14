@@ -8,7 +8,14 @@ import {
 	recordWatch,
 	type WatchSignal
 } from './signals';
-import { buildTakeoutSeed, type TakeoutInput } from './takeout';
+import {
+	applyHistorySeed,
+	buildTakeoutSeed,
+	seedFromAppHistory,
+	shouldSeedFromHistory,
+	type HistoryEntry,
+	type TakeoutInput
+} from './takeout';
 import { frequentBigrams, tokenize } from './topics';
 import { emptyProfile, canonicalJson } from './profile';
 
@@ -29,6 +36,14 @@ export type VectorCase =
 	  }
 	| { kind: 'merge'; input: { a: Profile; b: Profile } }
 	| { kind: 'takeout'; input: { now: number; files: TakeoutInput } }
+	| {
+			kind: 'historySeed';
+			input: {
+				profile?: Profile;
+				/** Each step is one first-run attempt with the history the app had then. */
+				runs: { now: number; history: HistoryEntry[] }[];
+			};
+	  }
 	| { kind: 'tokenize'; input: { texts: string[]; corpus?: string[] } }
 	| { kind: 'signals'; input: { profile?: Profile; events: VectorEvent[] } };
 
@@ -51,6 +66,16 @@ export function runVector(c: VectorCase): unknown {
 		case 'takeout': {
 			const seed = buildTakeoutSeed(c.input.files, c.input.now);
 			return JSON.parse(canonicalJson(seed));
+		}
+		case 'historySeed': {
+			let p = c.input.profile ?? emptyProfile();
+			const applied: boolean[] = [];
+			for (const run of c.input.runs) {
+				const go = run.history.length > 0 && shouldSeedFromHistory(p);
+				if (go) p = applyHistorySeed(p, seedFromAppHistory(run.history, run.now), run.now);
+				applied.push(go);
+			}
+			return { applied, profile: JSON.parse(canonicalJson(p)) };
 		}
 		case 'tokenize': {
 			const bigrams = frequentBigrams(c.input.corpus ?? []);

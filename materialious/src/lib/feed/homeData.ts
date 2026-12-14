@@ -1,7 +1,6 @@
 // Home's inputs: the subscription feed, the lists the engine draws recommendations from, and the history.
 import {
 	getChannelContent,
-	getPopular,
 	getSubscriptions,
 	getTrending,
 	getVideoPage,
@@ -12,6 +11,9 @@ import { channelView, affinityNorm, type Profile } from './engine/profile';
 import type { Candidate } from './engine/rank';
 import { buildFeed, type FeedContext, type Section } from './engine/shelves';
 import { toCandidate } from './homeModel';
+import { seedProfileFromHistory } from './historySeed';
+import { feedProfileStore, syncProfile, updateProfile } from './profileStore';
+import { get } from 'svelte/store';
 
 type Raw = Record<string, unknown> & { videoId: string };
 
@@ -47,6 +49,13 @@ export function forgetSources(): void {
 /** The history and the recommendation lists; a failing source is an empty one. */
 export async function loadSources(profile: Profile): Promise<HomeSources> {
 	const history = await getWatchHistory().catch(() => [] as VideoWatchHistory[]);
+	// First run without a Takeout: what the app watched stands in for it, once.
+	await seedProfileFromHistory(history, {
+		sync: syncProfile,
+		read: () => get(feedProfileStore),
+		update: updateProfile
+	}).catch(() => false);
+	profile = get(feedProfileStore) ?? profile;
 	const seeds = history
 		.filter((h) => h.lengthSeconds > 0 && h.progress / h.lengthSeconds >= 0.5)
 		.slice(0, SEEDS);
@@ -72,14 +81,14 @@ export async function loadSources(profile: Profile): Promise<HomeSources> {
 			const item = list[i];
 			if (item) add(toCandidate(item, 'relatedRecent', seed.videoId), item);
 		}
-	const [trending, popular, takeout] = await Promise.all([
+	// Popular is not asked for: most instances switch it off (the proxy answers 403 for it), and a
+	// refusal is not remembered, so each Home build would ask again. Trending gives the same shelf.
+	const [trending, takeout] = await Promise.all([
 		cached('trending', () => getTrending(), []),
-		cached('popular', () => getPopular(), []),
 		takeoutChannelVideos(profile)
 	]);
 	for (const item of takeout) add(toCandidate(item, 'takeoutChannel'), item);
 	for (const item of trending) add(toCandidate(item, 'trending'), item);
-	for (const item of popular) add(toCandidate(item, 'popular'), item);
 	return { history, recommendations, at: Date.now() };
 }
 

@@ -1,4 +1,10 @@
-import { DAY_MS, MINUTE_MS, TAKEOUT_COMPLETION, TAKEOUT_DEVICE } from './constants';
+import {
+	DAY_MS,
+	HISTORY_SEED_MAX,
+	MINUTE_MS,
+	TAKEOUT_COMPLETION,
+	TAKEOUT_DEVICE
+} from './constants';
 import { cloneProfile, decay, emptyProfile, r3, type Profile } from './profile';
 import { HtmlHistoryParser, parseHistoryHtml, stripVerb, type HtmlParse } from './htmlHistory';
 import { frequentBigrams, tokenize } from './topics';
@@ -421,6 +427,34 @@ export function applyTakeoutSeed(p: Profile, seed: TakeoutSeed): Profile {
 	}
 	for (const t of Object.keys(out.topics))
 		if (!Object.keys(out.topics[t]).length) delete out.topics[t];
+	return out;
+}
+
+/**
+ * First-run seed from the app's own watch history, for a profile with no Takeout.
+ * Same path as a Takeout: entries decay by watch date, topics come from titles, device `tk`.
+ * Only the HISTORY_SEED_MAX most recent entries count (by `at` descending, then videoId).
+ */
+export function seedFromAppHistory(entries: readonly HistoryEntry[], now: number): TakeoutSeed {
+	const recent = [...entries]
+		.filter((e) => e.channelId && e.videoId)
+		.sort((a, b) => b.at - a.at || (a.videoId < b.videoId ? -1 : a.videoId > b.videoId ? 1 : 0))
+		.slice(0, HISTORY_SEED_MAX);
+	return seedFromParsed(
+		{ watch: recent, searches: [], subscriptions: [], liked: [], skipped: {} },
+		now
+	);
+}
+
+/** True for a profile that never learned anything, was never reset, and was never seeded. */
+export function shouldSeedFromHistory(p: Profile): boolean {
+	return !p.seeded && (p.epoch ?? 0) === 0 && Object.keys(p.channels).length === 0;
+}
+
+/** Applies the seed and marks the profile (in minutes) so the seed runs once. */
+export function applyHistorySeed(p: Profile, seed: TakeoutSeed, now: number): Profile {
+	const out = applyTakeoutSeed(p, seed);
+	out.seeded = Math.max(1, Math.floor(now / MINUTE_MS));
 	return out;
 }
 

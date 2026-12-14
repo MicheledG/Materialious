@@ -48,7 +48,7 @@ profile is a single JSON blob stored through the synced keyValue mechanism
 ## Profile
 
 ```
-Profile  { v: 1, channels, topics, prefs }
+Profile  { v: 1, epoch?, seeded?, channels, topics, prefs }
 channels : channelId -> deviceId -> ChannelEntry
 ChannelEntry = [n, c, l, lastWatchedDay, updatedAtMin, impressions, clicks]
 topics   : token -> deviceId -> [weight, updatedAtMin]
@@ -219,6 +219,28 @@ over titles and queries together. Everything is stored under device `tk` with
 re-importing is idempotent. Output also lists the subscribed channel ids and the
 liked video ids (for the caller to resolve), and `stats` (historyEntries,
 channels, subscriptions, liked, searches).
+
+### Seed from the app's own history (no Takeout)
+
+For a profile with nothing learned, the app's watch history stands in for a
+Takeout, once. `seeded` is the minute (since epoch) it ran; absent means never;
+merge takes the max.
+
+- `shouldSeedFromHistory(p)`: `seeded` absent, `epoch` absent or 0, and no
+  channels. A reset profile (epoch > 0) is never seeded.
+- Caller rule: only when the history is non-empty, and only after the server
+  copy of the profile has been merged in (so a second device does not seed over
+  a profile another device already learned). An empty history leaves `seeded`
+  unset, so a later run with history still seeds.
+- `seedFromAppHistory(entries, now)`: drop entries with no channel id or video
+  id, keep the 200 most recent (time descending, then videoId ascending), and run
+  `seedFromParsed` with no searches, subscriptions or likes. Same decay, same
+  0.7 completion, same topics, same device `tk`.
+- `applyHistorySeed(p, seed, now)`: `applyTakeoutSeed`, then
+  `seeded = max(1, floor(now / 60000))`.
+- Vectors: `cold-start-subscriptions-only` (nothing known), `cold-start-app-history`
+  (short history), `history-seed-runs-once` (empty run, seed, no second seed),
+  `history-seed-skips-reset-profile`.
 
 ### Zip
 

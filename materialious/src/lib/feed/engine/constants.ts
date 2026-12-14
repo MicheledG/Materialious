@@ -14,6 +14,8 @@ export const FRESHNESS_FLOOR = 0.05;
 export const WATCH_MIN_SECONDS = 10;
 /** Completion assumed for a Takeout history entry (Takeout has no progress). */
 export const TAKEOUT_COMPLETION = 0.7;
+/** Most recent entries of the app's own watch history used to seed a profile that has none. */
+export const HISTORY_SEED_MAX = 200;
 
 export const IMPRESSION_MIN_RATIO = 0.5;
 export const IMPRESSION_MIN_MS = 1000;
