@@ -263,9 +263,11 @@
 		if (tvKey(event) !== 'ok' || !press) return;
 		const held = press;
 		press = null;
-		if (!held.fired && held.element.isConnected && document.activeElement === held.element) {
-			held.element.click();
-		}
+		if (held.fired || !held.element.isConnected || document.activeElement !== held.element) return;
+		// A remote that sends no key repeat (a held key reported as one press and one release)
+		// still means a long press: the time between the two says so.
+		if (Date.now() - held.at >= LONG_PRESS) openCardMenu(held.element);
+		else held.element.click();
 	}
 
 	function onKeyDown(event: KeyboardEvent) {
