@@ -2,6 +2,7 @@ import { page } from '$app/state';
 import { get } from 'svelte/store';
 import { z } from 'zod';
 
+import { bindStoreToBackend } from './bindStore';
 import { persistedStores, ensureBackendPersistedStores, type PersistedStore } from './settings';
 
 import { getPublicEnv } from '#lib/env';
@@ -21,11 +22,7 @@ export async function syncSettingsToBackend() {
 	// loading the locally persisted values.
 	await hydrateSettings();
 
-	if (
-		!isMaterialiousAccountActive() ||
-		!get(rawMasterKeyStore) ||
-		get(disableSettingsSyncStore)
-	)
+	if (!isMaterialiousAccountActive() || !get(rawMasterKeyStore) || get(disableSettingsSyncStore))
 		return;
 
 	ensureBackendPersistedStores();
@@ -38,36 +35,13 @@ export async function syncSettingsToBackend() {
 		persistedStores.map(async (store) => {
 			if (store.excludeFromBackendSync || dontAutoSync.includes(store.name)) return;
 
-			getKeyValue(store.name)
-				.then((currentKeyValue) => {
-					if (currentKeyValue !== null && !get(disableSettingsSyncStore)) {
-						const currentKeyValueParsed = parseWithSchema(store.schema, currentKeyValue);
-						if (currentKeyValueParsed !== null && currentKeyValueParsed !== undefined) {
-							store.store.set(currentKeyValueParsed);
-						}
-					}
-				})
-				.catch(() => {
-					// Remote instance unreachable, keep local value.
-				});
-
-			let initialLoad = true;
-			store.store.subscribe((value) => {
-				if (!get(rawMasterKeyStore) || get(disableSettingsSyncStore)) return;
-
-				if (initialLoad) {
-					initialLoad = false;
-					return;
-				}
-
-				if (value === undefined) return;
-
-				return addOrUpdateKeyValue(
-					store.name,
-					store.serialize ? store.serialize(value) : value?.toString()
-				).catch(() => {
-					// Remote instance unreachable while syncing.
-				});
+			return bindStoreToBackend(store.store, {
+				read: () => getKeyValue(store.name),
+				parse: (raw) => parseWithSchema(store.schema, raw),
+				write: (text) => addOrUpdateKeyValue(store.name, text),
+				serialize: (value) =>
+					store.serialize ? store.serialize(value) : (value?.toString() as string),
+				enabled: () => !!get(rawMasterKeyStore) && !get(disableSettingsSyncStore)
 			});
 		})
 	);
