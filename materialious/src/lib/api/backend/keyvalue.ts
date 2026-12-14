@@ -88,3 +88,24 @@ export async function getKeyValues(keys: string[]): Promise<Map<string, KeyValue
 	}
 	return out;
 }
+
+/**
+ * Several keys in one read, for a caller that must tell "nothing stored" from "could not read":
+ * a refused request, an older backend, or a row that does not decrypt all throw, and a key with
+ * no row is absent from the map.
+ */
+export async function getKeyValuesStrict(keys: string[]): Promise<Map<string, KeyValue>> {
+	const resp = await backendFetch('/api/user/keyValue', { method: 'GET' });
+	if (!resp.ok) throw new Error(`keyValue list answered ${resp.status}`);
+	const rows = (await resp.json()) as KeyValueRow[];
+	const byKey = new Map(rows.map((row) => [row.key, row]));
+	const out = new Map<string, KeyValue>();
+	for (const key of keys) {
+		const row = byKey.get(key);
+		if (!row) continue;
+		const value = await decryptWithMasterKey(row.valueNonce, row.valueCipher);
+		if (value === null || value === undefined) throw new Error(`keyValue ${key} did not decrypt`);
+		out.set(key, value);
+	}
+	return out;
+}
