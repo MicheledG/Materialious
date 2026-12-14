@@ -13,20 +13,20 @@ import type { FeedItems } from '#lib/feed';
 import { isAndroidTv } from '#lib/utils';
 import { interleave, mergeShorts, shortsOf } from './shelf';
 
-export const shelvedShorts = derived(
-	[feedCacheStore, interfaceHideShorts, filterContentListStore],
-	([$feed, $hide]) => {
-		// The TV has its own Shorts shelf (lib/tv/Home.svelte).
-		if ($hide || isAndroidTv()) return [];
-		return shortsOf(($feed.subscription ?? []).filter((item) => !isItemFiltered(item)));
-	}
+const feedShorts = derived([feedCacheStore, filterContentListStore], ([$feed]) =>
+	// The TV has its own Shorts shelf (lib/tv/Home.svelte).
+	isAndroidTv() ? [] : shortsOf(($feed.subscription ?? []).filter((item) => !isItemFiltered(item)))
+);
+
+export const shelvedShorts = derived([feedShorts, interfaceHideShorts], ([$shorts, $hide]) =>
+	$hide ? [] : $shorts
 );
 
 // Clips fetched straight from the subscribed channels, for the Shorts page when the feed holds few.
 const channelShorts = writable<object[]>([]);
 
-/** What the Shorts page pages through: the shelf, then the subscribed channels' own Shorts. */
-export const pagerShorts = derived([shelvedShorts, channelShorts], ([$shelf, $extra]) =>
+/** What the Shorts page pages through, whatever Hide Shorts says: the feed's clips, then the subscribed channels' own Shorts. */
+export const pagerShorts = derived([feedShorts, channelShorts], ([$shelf, $extra]) =>
 	mergeShorts($shelf, $extra)
 );
 
@@ -34,8 +34,9 @@ let channelsRequested = false;
 
 /** The Shorts of the first few subscribed channels (this server's InnerTube route backs the tab). */
 export async function ensureChannelShorts(): Promise<void> {
-	if (channelsRequested || get(interfaceHideShorts) || !get(invidiousAuthStore)) return;
-	if (get(shelvedShorts).length >= 10) return;
+	// The setting hides Shorts from the feeds; the Shorts page itself still plays them.
+	if (channelsRequested || !get(invidiousAuthStore)) return;
+	if (get(feedShorts).length >= 10) return;
 	channelsRequested = true;
 	try {
 		const channels = (await getSubscriptions()).slice(0, 8);
