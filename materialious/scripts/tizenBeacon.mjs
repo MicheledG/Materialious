@@ -199,6 +199,127 @@ export function beaconScript(url, build = 'unknown') {
 			send('layout', location.hash + ' | ' + text);
 		}
 	}
+
+	// Remote control of the beacon (debug builds only): the listener queues a
+	// command, this page polls for it, runs it and posts the answer back. dump
+	// reports the focused element, every scrollable box and every element that
+	// spills out of the 1920x1080 safe area; shot renders the DOM with
+	// html2canvas (video frames come out blank) and posts it as a JPEG.
+	var base = url.replace(/\\/log$/, '');
+	function post(path, body) {
+		try {
+			var request = new XMLHttpRequest();
+			request.open('POST', base + path, true);
+			request.setRequestHeader('Content-Type', 'text/plain');
+			request.send(body);
+		} catch (e) {
+			send('post', text(e));
+		}
+	}
+	function describe(element) {
+		if (!element || !element.getBoundingClientRect) return null;
+		var box = element.getBoundingClientRect();
+		return {
+			tag: element.tagName,
+			cls: String(element.className && element.className.baseVal !== undefined ? element.className.baseVal : element.className).slice(0, 80),
+			id: element.id || '',
+			text: (element.innerText || element.textContent || '').replace(/\\s+/g, ' ').slice(0, 60),
+			x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height)
+		};
+	}
+	function dump(name) {
+		var out = { name: name, href: location.href, win: window.innerWidth + 'x' + window.innerHeight };
+		out.focus = describe(document.activeElement);
+		out.scrollers = [];
+		out.overflow = [];
+		out.small = [];
+		var all = document.body ? document.body.getElementsByTagName('*') : [];
+		for (var i = 0; i < all.length && i < 4000; i += 1) {
+			var element = all[i];
+			var style = getComputedStyle(element);
+			if (style.display === 'none' || style.visibility === 'hidden') continue;
+			var box = element.getBoundingClientRect();
+			if (!box.width || !box.height) continue;
+			if (element.scrollHeight > element.clientHeight + 2 && /(auto|scroll)/.test(style.overflowY)) {
+				var d = describe(element);
+				d.scrollTop = element.scrollTop;
+				d.scrollHeight = element.scrollHeight;
+				out.scrollers.push(d);
+			}
+			if (element.scrollWidth > element.clientWidth + 2 && /(auto|scroll)/.test(style.overflowX)) {
+				var e = describe(element);
+				e.scrollLeft = element.scrollLeft;
+				e.scrollWidth = element.scrollWidth;
+				out.scrollers.push(e);
+			}
+			var own = element.children.length === 0 && (element.textContent || '').replace(/\\s/g, '').length > 0;
+			if (own) {
+				var fontSize = parseFloat(style.fontSize);
+				if (fontSize < 20 && out.small.length < 30) {
+					var s2 = describe(element);
+					s2.font = fontSize;
+					out.small.push(s2);
+				}
+				// the text itself sits outside the 5% safe area
+				if ((box.left < 48 || box.top < 27 || box.right > 1872 || box.bottom > 1053) && out.overflow.length < 30) {
+					var o = describe(element);
+					o.reason = 'outside safe area';
+					out.overflow.push(o);
+				}
+			}
+		}
+		post('/state?name=' + encodeURIComponent(name || 'dump'), JSON.stringify(out));
+	}
+	function shot(name) {
+		function run() {
+			try {
+				window.html2canvas(document.body, {
+					width: window.innerWidth, height: window.innerHeight,
+					windowWidth: window.innerWidth, windowHeight: window.innerHeight,
+					foreignObjectRendering: true, useCORS: true, allowTaint: false, logging: false, scale: 1, backgroundColor: '#000'
+				}).then(function (canvas) {
+					post('/shot?name=' + encodeURIComponent(name || 'shot'), canvas.toDataURL('image/jpeg', 0.75));
+				}, function (reason) {
+					send('shot', 'failed ' + text(reason));
+				});
+			} catch (e) {
+				send('shot', 'threw ' + text(e));
+			}
+		}
+		if (window.html2canvas) return run();
+		var script = document.createElement('script');
+		script.src = './html2canvas.min.js';
+		script.onload = run;
+		script.onerror = function () {
+			send('shot', 'html2canvas.min.js did not load');
+		};
+		document.head.appendChild(script);
+	}
+	var busy = false;
+	function poll() {
+		if (busy) return;
+		busy = true;
+		var request = new XMLHttpRequest();
+		request.open('GET', base + '/cmd?t=' + Date.now(), true);
+		request.timeout = 4000;
+		request.onload = function () {
+			busy = false;
+			try {
+				var command = JSON.parse(request.responseText);
+				if (command.op === 'dump') dump(command.name);
+				else if (command.op === 'shot') shot(command.name);
+				else if (command.op === 'both') { dump(command.name); shot(command.name); }
+				else if (command.op === 'eval') send('eval', text(window.eval(command.js)));
+			} catch (e) {
+				if (request.responseText) send('cmd', text(e));
+			}
+		};
+		request.onerror = request.ontimeout = function () {
+			busy = false;
+		};
+		request.send();
+	}
+	setInterval(poll, 1000);
 	setInterval(layout, 2000);
 	setTimeout(probes, 7000);
 	setTimeout(snapshot, 6000);

@@ -3,7 +3,7 @@
 // file:// — its assets relative to it, loading its helpers first — and the
 // route files the Tizen build set aside put back, so the checkout is left as it
 // was found whether this step succeeds or not.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { beaconEnabled, beaconScript, beaconUrl } from './tizenBeacon.mjs';
 
@@ -46,6 +46,9 @@ try {
 			`${site}beacon.js`,
 			beaconScript(beaconUrl(process.env), `${new Date().toISOString()}`)
 		);
+	// Optional, beacon builds only: a html2canvas bundle for the `shot` command.
+	if (beacon && process.env.HTML2CANVAS_JS)
+		copyFileSync(process.env.HTML2CANVAS_JS, `${site}html2canvas.min.js`);
 	writeFileSync(
 		index,
 		page.replace(
