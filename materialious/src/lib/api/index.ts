@@ -228,7 +228,21 @@ export async function getChannelContent(
 	if (typeof options.type === 'undefined') options.type = 'videos';
 
 	if (isYTBackend() || useEngineFallback('ChannelContent')) {
-		return getChannelContentYTjs(channelId, options);
+		if (options.type !== 'shorts') return getChannelContentYTjs(channelId, options);
+		// YouTube.js does not parse every Shorts item YouTube sends; this server's own route does.
+		let content: ChannelContent | undefined;
+		let failure: unknown;
+		try {
+			content = await getChannelContentYTjs(channelId, options);
+		} catch (error) {
+			failure = error;
+		}
+		if (!content || !('videos' in content) || !content.videos?.length) {
+			const fallback = await getChannelShortsFallback(channelId, options.continuation);
+			if (fallback) return fallback as unknown as ChannelContent;
+		}
+		if (content) return content;
+		throw failure;
 	}
 
 	const content = await getChannelContentInvidious(channelId, options, fetchOptions);
