@@ -1269,7 +1269,7 @@ const SCENARIOS = {
 		await openMore();
 		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
 		await after('watch-more');
-		check('More has Watch later, save, subscribe, description and comments', rows.length === 5, rows.join(' | '));
+		check('More has Watch later, save, subscribe, description, comments and Like', rows.length === 6, rows.join(' | '));
 		check('the subscribe row shows the state', /Iscritto/.test(rows[2] || ''), rows[2]);
 		await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[2].focus()`);
 		await press('ok');
@@ -1807,9 +1807,11 @@ SCENARIOS.like = async function like() {
 	};
 	// The mock's Liked list may or may not hold this video: the row says which, and one press flips it.
 	await openMore();
-	const before = (await rows())[0];
-	check('More offers Like or taking it back first', before === 'Mi piace' || before === 'Rimuovi Mi piace', before);
+	const moreRows = await rows();
+	const before = moreRows[moreRows.length - 1];
+	check('More ends with Like or taking it back', before === 'Mi piace' || before === 'Rimuovi Mi piace', before);
 	await after('like-menu');
+	await evaluate(`var r = document.querySelectorAll('.tv-menu .tv-menu-row'); r[r.length - 1].focus()`);
 	await press('ok');
 	await T(1200);
 	const toast = await toastText();
@@ -1819,9 +1821,11 @@ SCENARIOS.like = async function like() {
 		toast
 	);
 	await openMore();
-	const after1 = (await rows())[0];
+	const rows1 = await rows();
+	const after1 = rows1[rows1.length - 1];
 	check('the row flips', after1 === (before === 'Mi piace' ? 'Rimuovi Mi piace' : 'Mi piace'), after1);
 	await after('like-menu-flipped');
+	await evaluate(`var r = document.querySelectorAll('.tv-menu .tv-menu-row'); r[r.length - 1].focus()`);
 	await press('ok');
 	await T(1200);
 	check('and flips back', /Salvato in|Rimosso da/.test(await toastText()) && (await toastText()) !== toast, await toastText());

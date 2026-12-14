@@ -1159,10 +1159,6 @@
 				{:else if menu === 'more'}
 					<div class="tv-menu-title">{$_('tv.more')}</div>
 					{#if signedIn}
-						<button class="tv-menu-row" onclick={() => void likeToggle()}>
-							<span>{liked ? $_('tv.unlike') : $_('tv.like')}</span>
-							{#if liked}<Icon name="check" size={36} />{/if}
-						</button>
 						<button class="tv-menu-row" onclick={() => void saveLater()}>
 							<span>{$_('tv.watchLater')}</span>
 						</button>
@@ -1181,6 +1177,13 @@
 					<button class="tv-menu-row" onclick={() => openMenu('comments')}>
 						<span>{$_('tv.comments')}</span>
 					</button>
+					{#if signedIn}
+						<!-- Last, so the rows people already reach by habit keep their places. -->
+						<button class="tv-menu-row" onclick={() => void likeToggle()}>
+							<span>{liked ? $_('tv.unlike') : $_('tv.like')}</span>
+							{#if liked}<Icon name="check" size={36} />{/if}
+						</button>
+					{/if}
 				{:else if menu === 'speed'}
 					<div class="tv-menu-title">{$_('player.controls.playbackSpeed')}</div>
 					{#each SPEEDS as rate (rate)}
