@@ -150,7 +150,7 @@
 				</p>
 			</div>
 			<div class="flex flex-wrap items-center gap-2">
-				<SubscribeButton authorId={slug} />
+				<SubscribeButton authorId={slug} bell />
 				<ShareMenu
 					iconOnly
 					shares={[

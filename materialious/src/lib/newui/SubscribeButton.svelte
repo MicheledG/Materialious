@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Bell from '@lucide/svelte/icons/bell';
+	import BellOff from '@lucide/svelte/icons/bell-off';
+	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import Star from '@lucide/svelte/icons/star';
 	import { onMount } from 'svelte';
 	import { amSubscribed, deleteUnsubscribe, postSubscribe } from '#lib/api/index';
@@ -7,10 +10,25 @@
 	import { localDb } from '#lib/dexie';
 	import { _ } from '#lib/i18n/index';
 	import { invidiousAuthStore } from '#lib/store';
+	import { priorityOf, type Priority } from '#lib/feed/engine/profile';
+	import { prioritise } from '#lib/feed/feedActions';
+	import { feedProfileStore } from '#lib/feed/profileStore';
 	import { Button } from '#lib/newui/ui/button/index.js';
+	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 	import { loadSubscribedChannels } from './channels';
 
-	let { authorId }: { authorId: string } = $props();
+	let { authorId, bell = false }: { authorId: string; bell?: boolean } = $props();
+
+	// The bell is the channel's weight in Home, as in the native app: All is More, Personalized is
+	// Normal, None is Less.
+	const BELL: { value: Priority; label: string }[] = [
+		{ value: 'more', label: 'newUi.bell.all' },
+		{ value: 'normal', label: 'newUi.bell.personalized' },
+		{ value: 'less', label: 'newUi.bell.none' }
+	];
+	const level = $derived(
+		$feedProfileStore ? priorityOf($feedProfileStore, authorId) : ('normal' as Priority)
+	);
 
 	let subscribed = $state(false);
 	let favourited = $state(false);
@@ -54,6 +72,28 @@
 		<Button variant={subscribed ? 'secondary' : 'default'} onclick={toggleSubscribed}>
 			{subscribed ? $_('unsubscribe') : $_('subscribe')}
 		</Button>
+		{#if bell && subscribed}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="secondary" size="icon" aria-label={$_('newUi.bell.title')}>
+							{#if level === 'more'}<BellRing />{:else if level === 'less'}<BellOff />{:else}<Bell
+								/>{/if}
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="end">
+					<DropdownMenu.RadioGroup
+						value={level === 'never' ? 'less' : level}
+						onValueChange={(value) => prioritise(authorId, value as Priority)}
+					>
+						{#each BELL as entry (entry.value)}
+							<DropdownMenu.RadioItem value={entry.value}>{$_(entry.label)}</DropdownMenu.RadioItem>
+						{/each}
+					</DropdownMenu.RadioGroup>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{/if}
 		{#if window.indexedDB && subscribed}
 			<Button
 				variant={favourited ? 'secondary' : 'outline'}

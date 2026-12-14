@@ -37,6 +37,12 @@
 		"resumedAt": "Ripreso da {{time}}"
 	},
 	"newUi": {
+		"bell": {
+			"title": "Notifiche",
+			"all": "Tutte",
+			"personalized": "Personalizzate",
+			"none": "Nessuna"
+		},
 		"openChannel": "Apri il canale",
 		"autoplay": "Riproduzione automatica",
 		"more": "Altro",

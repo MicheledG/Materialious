@@ -648,6 +648,12 @@
 		"finished": "Playlist exported."
 	},
 	"newUi": {
+		"bell": {
+			"title": "Notifications",
+			"all": "All",
+			"personalized": "Personalized",
+			"none": "None"
+		},
 		"openChannel": "Open channel",
 		"autoplay": "Autoplay",
 		"more": "More",
