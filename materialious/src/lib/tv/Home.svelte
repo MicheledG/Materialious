@@ -189,10 +189,11 @@
 		const fresh = engineRows();
 		const shorts = kept.filter((row) => row.id === 'shorts');
 		const trending = kept.filter((row) => row.id === 'trending');
-		// The first two rows (For you, Continue) lead; the shelves follow; Shorts and Trending close, as before.
-		const lead = fresh.filter((row) => row.id === 'continue' || row.id === 'subs');
+		// As on YouTube TV: For you, Shorts, Continue, the digest shelves, then the rest and Trending.
+		const forYou = fresh.filter((row) => row.id === 'subs');
+		const continuing = fresh.filter((row) => row.id === 'continue');
 		const shelves = fresh.filter((row) => row.id !== 'continue' && row.id !== 'subs');
-		rows = topic ? fresh : [...lead, ...shelves, ...shorts, ...trending];
+		rows = topic ? fresh : [...forYou, ...shorts, ...continuing, ...shelves, ...trending];
 		if (!hero && rows[0]?.items[0]) hero = rows[0].items[0];
 	}
 
@@ -294,15 +295,9 @@
 			}
 			if (items.length === 0) return;
 			const next = rows.filter((row) => row.id !== 'shorts');
-			// After Continue watching, before Trending: the middle of the page, as on YouTube.
-			const at = Math.min(
-				next.length,
-				Math.max(
-					1,
-					next.findIndex((row) => row.id === 'trending')
-				)
-			);
-			next.splice(at, 0, { id: 'shorts', title: $_('tv.shorts'), items });
+			// Right under For you, as on YouTube TV.
+			const forYouAt = next.findIndex((row) => row.id === 'subs');
+			next.splice(forYouAt + 1, 0, { id: 'shorts', title: $_('tv.shorts'), items });
 			rows = next;
 		} catch {
 			// The page is complete without the shelf.

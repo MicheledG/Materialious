@@ -652,10 +652,11 @@ const SCENARIOS = {
 		const room =
 			await evaluate(`(function(){ var t = document.querySelectorAll('.tv-row-title'); var th = document.querySelectorAll('.tv-row')[1].querySelector('.tv-thumb').getBoundingClientRect();
 			var first = document.querySelector('.tv-row').getBoundingClientRect();
-			return { firstRowBottom: first.bottom, heading2: t[1].getBoundingClientRect().top, thumb2Bottom: th.bottom }; })()`);
+			return { firstRowBottom: first.bottom, heading2: t[1].getBoundingClientRect().top, thumb2Bottom: th.bottom, thumb2Top: th.top }; })()`);
 		check(
 			'a whole row, the next heading and its thumbnails fit on the first screen',
-			room.firstRowBottom <= 1080 && room.thumb2Bottom <= 1080,
+			// The second row is the Shorts shelf, whose vertical thumbnails are taller than the screen leaves: its top must show.
+			room.firstRowBottom <= 1080 && room.thumb2Top < 1000,
 			JSON.stringify(room)
 		);
 		const metas = await evaluate(`[].map.call(document.querySelectorAll('.tv-row .tv-card-meta'), function (e) { var age = e.querySelector('.tv-meta-age'); var box = e.getBoundingClientRect(); var ab = age ? age.getBoundingClientRect() : null; return { text: e.textContent.trim(), fits: !!ab && ab.right <= box.right + 1 && age.scrollWidth <= age.clientWidth + 1, shown: getComputedStyle(e).display !== 'none' }; }).filter(function (m) { return m.shown; })`);
@@ -712,9 +713,8 @@ const SCENARIOS = {
 	// Home (docs/TV-PARITY.md, round 2). Each task ends with a check that it was done, and
 	// a budget that a regression would exceed.
 	async tasks() {
-		// Task 11 walks past For you, Continue and two digest shelves to reach Shorts.
 		// Tasks 2 and 10 cost one and two presses more since the chip strip sits between the first card and the rail.
-		const BUDGET = { 1: 1, 2: 30, 3: 6, 4: 7, 5: 8, 6: 9, '6w': 7, 7: 2, 8: 6, 10: 7, 11: 8 };
+		const BUDGET = { 1: 1, 2: 30, 3: 6, 4: 7, 5: 8, 6: 9, '6w': 7, 7: 2, 8: 6, 10: 7, 11: 3 };
 		const watchOpen = () => evaluate(`!!document.querySelector('.tv-watch')`);
 		const leave = async () => {
 			for (let i = 0; i < 6 && (await watchOpen()); i++) {
@@ -955,7 +955,7 @@ const SCENARIOS = {
 		const present = await evaluate(`!!document.querySelector('[data-shorts-row] .tv-card')`);
 		check('Home has a Shorts shelf', present);
 		const titles = await evaluate(`[].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); })`);
-		check('the Shorts shelf sits between Continue watching and Trending', /^Per te\|Continua a guardare\|(.*\|)?Shorts\|In tendenza$/.test(titles.join('|')), titles.join('|'));
+		check('the Shorts shelf sits right under For you, before Continue watching', /^Per te\|Shorts\|Continua a guardare\|(.*\|)?In tendenza$/.test(titles.join('|')), titles.join('|'));
 		const vertical = await evaluate(`(function(){ var b = document.querySelector('[data-shorts-row] .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
 		check('its thumbnails are vertical', vertical);
 		const fits = await evaluate(`(function(){ var row = document.querySelector('[data-shorts-row]').getBoundingClientRect(); var meta = document.querySelector('[data-shorts-row] .tv-card-meta').getBoundingClientRect(); return meta.bottom <= row.bottom - 8; })()`);
