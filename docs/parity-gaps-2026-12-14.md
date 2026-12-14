@@ -73,3 +73,19 @@ profile; do not install without the owner's say). Then, in this order, with what
     Takeout import) on real data.
 11. **Performance.** Hold Right on a 40-card row: no dropped focus or flicker (Chromium 69 on the
     TV's CPU is the limit, not the simulator's).
+
+### Results of the live session (round 13, 2026-12-14)
+
+| # | Item | Result |
+|---|------|--------|
+| 1 | Quality and ABR | Fixed and passed: Auto floors at 720p on TV, no 240p drop over 2 minutes |
+| 2 | Single spinner | Pass: one ring at most |
+| 3 | Home order, first focus | Pass: For you, Continue, two digests, rest (Shorts hidden by setting) |
+| 4 | Shorts | Not testable: the instance's Shorts endpoint returns parse errors |
+| 5 | Topic chips | Pass |
+| 6 | Digest cap | Pass: two shelves |
+| 7 | Like | Pass; undo not run (load budget), one Liked entry left behind |
+| 8 | Bell | Pass, restored |
+| 9 | Press budgets | Not re-walked live; simulator budgets unchanged |
+| 10 | Seek preview, Why this video, history seed | Pass; Home shows digests and topics built from the profile |
+| 11 | Performance | About 8 fps while a key repeats; no drops |

@@ -142,3 +142,47 @@ design, so the check now covers the first twelve.
   desktop and mobile. The gap fixed: no autoplay toggle next to Up next (it lived only in
   Settings); a switch now sits above the list. Not exercised live: seeking and shortcuts on a
   video longer than one second, mini player on navigation (needs a longer load budget).
+
+## Round 13: live session on the real TV (branch `tv-live-13`)
+
+Debug build with the beacon, installed over `tizen.bat`, driven with the HA remote. No volume
+or mute keys. Five video loads in the hour (budget four): the fifth was a key chain that
+opened a Liked item by mistake.
+
+- **Auto quality, measured (the owner's complaint, reproduced).** A 32-minute video, the
+  picture sampled every 6 s from `videoWidth`, the pill from the button. The pill is the
+  rung Shaka has picked for new segments; with a 60 s buffer the picture trails it by a
+  minute. Run 1 (old build): 240p for the first 65 s, 480p, 720p at 80 s, 1080p at 110 s. A
+  pause at 3:15 then dropped the pick to 240p (the SABR server paces a full buffer, the
+  bandwidth estimate collapses) and the next minute played at 240p. Fix: on TV, Auto floors
+  at 720p (or the tallest rung the video has) and the buffering goal is 30 s. Run 2 (new
+  build, resumed video, 2 minutes): 720p at once, 1080p from the 50th second, never below
+  720p, buffer 30 s, 10 dropped frames of 5900. Auto no longer collapses; it still starts at
+  720p, not 1080p, which is the floor not the pick.
+- **Single spinner.** 200 ms samples from the Enter on a card: at most one visible spinner at
+  any time, over the black poster, until playback. No second ring.
+- **Home.** Order live: For you, Continue, two "Because you watched" digest shelves, then
+  DAZN. The digest cap holds (two). Shorts row: hidden by the owner's setting; with the
+  setting off the row still did not appear because the instance's Shorts endpoint answers
+  with parse errors for every channel (`Missing hash key "secondaryText"`, all 48 items of
+  two channels). The code leaves the shelf out silently; order is covered by the simulator.
+- **Topic chips.** Strip at the bottom of the hero (All plus five topics, fits at the TV's
+  font scale). Up from the first card reaches it, Enter on a topic leaves Continue plus one
+  row for it, All restores the shelves.
+- **Like.** More menu, last row "Mi piace" saves, the row turns into "Rimuovi Mi piace" and
+  the video shows in Library, Video piaciuti. The undo was not completed: the budget was
+  gone. The F1 podcast video remains in the owner's Liked list (one entry), and the list
+  already held a doubled entry for another video from earlier tests.
+- **Bell.** On a subscribed channel the button cycles Personalizzate, Tutte, Nessuna and
+  back; left on Personalizzate as found.
+- **Seek preview.** One Right on the hidden controls shows the HUD with a 320x233 storyboard
+  tile (sprite 800x450 loaded).
+- **Why this video.** The card menu opens (a synthetic Menu key; the remote's long press is
+  not reproducible through HA, which sends a plain click) and "Perche questo video" toasts
+  the reason.
+- **Performance.** 30 repeated Right keydowns at 10 Hz on Home: frames of 100 to 131 ms
+  (about 8 fps) while the key repeats, no dropped focus, no flicker. Slow but usable;
+  the focus move plus row scroll costs about 100 ms on this CPU.
+- **Harness notes.** Controls auto-hide after a few seconds: send a focus walk and the Enter
+  in one HA call. `html2canvas` cannot draw the video, the timeline fill (comma decimal in
+  the inline width) or the thumbnails, so the screenshots show them empty; the DOM is right.
