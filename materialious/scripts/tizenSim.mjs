@@ -711,7 +711,8 @@ const SCENARIOS = {
 	// Home (docs/TV-PARITY.md, round 2). Each task ends with a check that it was done, and
 	// a budget that a regression would exceed.
 	async tasks() {
-		const BUDGET = { 1: 1, 2: 29, 3: 6, 4: 7, 5: 8, 6: 9, '6w': 7, 7: 2, 8: 6, 10: 5, 11: 3 };
+		// Tasks 2 and 10 cost one and two presses more since the chip strip sits between the first card and the rail.
+		const BUDGET = { 1: 1, 2: 30, 3: 6, 4: 7, 5: 8, 6: 9, '6w': 7, 7: 2, 8: 6, 10: 7, 11: 3 };
 		const watchOpen = () => evaluate(`!!document.querySelector('.tv-watch')`);
 		const leave = async () => {
 			for (let i = 0; i < 6 && (await watchOpen()); i++) {
@@ -952,15 +953,15 @@ const SCENARIOS = {
 		const present = await evaluate(`!!document.querySelector('[data-shorts-row] .tv-card')`);
 		check('Home has a Shorts shelf', present);
 		const titles = await evaluate(`[].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); })`);
-		check('the Shorts shelf sits between Continue watching and Trending', titles.join('|') === 'Per te|Continua a guardare|Shorts|In tendenza', titles.join('|'));
+		check('the Shorts shelf sits between Continue watching and Trending', /^Per te\|Continua a guardare\|(.*\|)?Shorts\|In tendenza$/.test(titles.join('|')), titles.join('|'));
 		const vertical = await evaluate(`(function(){ var b = document.querySelector('[data-shorts-row] .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
 		check('its thumbnails are vertical', vertical);
 		const fits = await evaluate(`(function(){ var row = document.querySelector('[data-shorts-row]').getBoundingClientRect(); var meta = document.querySelector('[data-shorts-row] .tv-card-meta').getBoundingClientRect(); return meta.bottom <= row.bottom - 8; })()`);
 		check('a Shorts card shows its whole text inside the shelf', fits);
-		await press('down');
-		await press('down');
+		// The fixture's six channels each get a digest shelf, so the shelf is a few rows down.
+		for (let i = 0; i < 12 && !(await evaluate(`!!document.activeElement.closest('[data-shorts-row]')`)); i++) await press('down');
 		await after('homeshorts-row');
-		check('two presses of Down reach the shelf', await evaluate(`!!document.activeElement.closest('[data-shorts-row]')`));
+		check('Down reaches the shelf', await evaluate(`!!document.activeElement.closest('[data-shorts-row]')`));
 		await press('right');
 		await after('homeshorts-right');
 		await press('down');
@@ -1691,7 +1692,8 @@ const SCENARIOS = {
 		await T(800);
 		await after('foryou-hidden');
 		const next = await row();
-		check('the hidden video left the row', next.length === before.length - 1, `${before.length} -> ${next.length}`);
+		// The row refills from the pool, so its length may stay; the hidden card must be gone.
+		check('the hidden video left the row', !next.includes(before[1]), `${before.length} -> ${next.length}`);
 		check('focus is back on a card', await evaluate(`!!document.activeElement && document.activeElement.classList.contains('tv-card')`));
 		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`);
 		await menuKey();

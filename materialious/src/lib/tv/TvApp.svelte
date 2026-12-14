@@ -94,6 +94,8 @@
 			scope.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"]), input')
 		).find((element) => {
 			if (element.closest('.lrud-ignore')) return false;
+			// Home opens on its first card; the topic chips above it are one key press up.
+			if (element.closest('.tv-hero-chips')) return false;
 			const box = element.getBoundingClientRect();
 			return box.width > 0 && box.height > 0;
 		});

@@ -124,3 +124,21 @@ design, so the check now covers the first twelve.
   `cold-start-volume-digest`, `cap-prefers-shorter-list`, `cap-overflow-to-digest`.
 - **Profile sync guard.** Port of the native clobber guard (`feed/syncGuard.ts`).
 - The `.wgt` is staged in `C:\Users\miche\wgt-stage-tv`, not installed.
+
+## Round 5 (tv-live-5)
+
+- **Topic chips (web and TV).** After All, up to eight chips (five on the TV, which has to fit
+  the strip in the hero) from the profile's top topics, bigrams first, title-cased. A chip
+  filters Home to that topic: candidates whose title or keywords carry it, plus search-seeded
+  candidates for it (search API, cached 30 minutes). The Continue shelf still leads. Spec in
+  `docs/home-feed-engine.md`. Vectors added: `topic-chips`, `topic-chip-filter`; none changed.
+  On the TV the strip sits at the bottom of the hero so Home keeps its layout; Home still
+  opens on the first card and the chips are one press up. Simulator: new `chips` scenario.
+- **Why this video.** A dialog on desktop and a bottom sheet on compact screens, with the
+  reason and the two actions, instead of a toast.
+- **Watch page parity (live, owner account, read-only, two loads).** Description expand,
+  chapters, comments, Up next, Save/Share/Download/Queue/Cast, theatre mode, sleep timer and
+  the player shortcuts (k j l m i t < > digits, fullscreen, subtitles) are already there on
+  desktop and mobile. The gap fixed: no autoplay toggle next to Up next (it lived only in
+  Settings); a switch now sits above the list. Not exercised live: seeking and shortcuts on a
+  video longer than one second, mini player on navigation (needs a longer load budget).
