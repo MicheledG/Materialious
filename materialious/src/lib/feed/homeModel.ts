@@ -100,14 +100,17 @@ export function reasonText(reason: string): {
 /** The rows to write for a profile, and the stale chunk rows to delete when it shrank. */
 export function planWrites(
 	serialized: string,
-	previousChunks: number
-): { rows: [string, string][]; remove: string[] } {
+	previousChunks: number,
+	onServer: (key: string) => string | undefined = () => undefined
+): { rows: [string, string][]; remove: string[]; count: number } {
 	const chunks = splitChunks(serialized);
-	const rows: [string, string][] = chunks.map((chunk, i) => [`feedProfile.${i}`, chunk]);
-	rows.push(['feedProfile.n', String(chunks.length)]);
+	const all: [string, string][] = chunks.map((chunk, i) => [`feedProfile.${i}`, chunk]);
+	all.push(['feedProfile.n', String(chunks.length)]);
+	// A row the server already holds as it is would only be written back unchanged.
+	const rows = all.filter(([key, value]) => onServer(key) !== value);
 	const remove: string[] = [];
 	for (let i = chunks.length; i < previousChunks; i++) remove.push(`feedProfile.${i}`);
-	return { rows, remove };
+	return { rows, remove, count: chunks.length };
 }
 
 /** Merges any number of blocks of a keyValue read into one profile text, or null if incomplete. */

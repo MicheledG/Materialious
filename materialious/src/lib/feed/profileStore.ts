@@ -83,10 +83,10 @@ export function syncProfile(): Promise<void> {
 			}
 			const text = serializeProfile(merged, Date.now());
 			feedProfileStore.set(parseProfile(text));
-			const plan = planWrites(text, chunksOnServer);
+			const plan = planWrites(text, chunksOnServer, (key) => read.get(key));
 			for (const [key, value] of plan.rows) await addOrUpdateKeyValue(key, value);
 			for (const key of plan.remove) await deleteKeyValue(key);
-			chunksOnServer = plan.rows.length - 1;
+			chunksOnServer = plan.count;
 		} catch {
 			// Offline or older backend: the next change tries again.
 		} finally {

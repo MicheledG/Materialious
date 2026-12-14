@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { KEYVALUE_CHUNK } from '../src/lib/feed/engine/constants.ts';
 import { test } from 'node:test';
 
 import {
@@ -95,4 +96,19 @@ test('readChunks refuses an incomplete set', () => {
 		readChunks((k) => map.get(k)),
 		null
 	);
+});
+
+test('rows the server already holds as they are are not written back', () => {
+	const text = 'a'.repeat(KEYVALUE_CHUNK) + 'b'.repeat(100);
+	const held = new Map([
+		['feedProfile.0', 'a'.repeat(KEYVALUE_CHUNK)],
+		['feedProfile.n', '2']
+	]);
+	const plan = planWrites(text, 2, (key) => held.get(key));
+	assert.deepEqual(
+		plan.rows.map(([key]) => key),
+		['feedProfile.1']
+	);
+	assert.equal(plan.count, 2);
+	assert.deepEqual(plan.remove, []);
 });
