@@ -58,3 +58,20 @@ test('lock-screen position state is clamped and refuses live or unknown duration
 	assert.equal(mediaPositionState(NaN, 5, 1), null);
 	assert.equal(mediaPositionState(0, 0, 1), null);
 });
+
+import { speedKeyDirection } from '../src/lib/player/shortcuts.ts';
+
+test('the speed keys are the characters > and <, on any layout', () => {
+	// US: Shift+. and Shift+, arrive as the characters.
+	assert.equal(speedKeyDirection({ key: '>' }), 1);
+	assert.equal(speedKeyDirection({ key: '<' }), -1);
+	// Italian: the key beside left Shift types < and, with Shift, >; both reach us as characters.
+	assert.equal(speedKeyDirection({ key: '<', ctrlKey: false }), -1);
+	// A bare . or , is the frame step, and Shift+. on a layout that types : is not a speed key.
+	assert.equal(speedKeyDirection({ key: '.' }), null);
+	assert.equal(speedKeyDirection({ key: ',' }), null);
+	assert.equal(speedKeyDirection({ key: ':' }), null);
+	// Other combinations are not ours.
+	assert.equal(speedKeyDirection({ key: '>', ctrlKey: true }), null);
+	assert.equal(speedKeyDirection({ key: '<', metaKey: true }), null);
+});

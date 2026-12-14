@@ -18,6 +18,24 @@ export function stepPlaybackSpeed(current: number, direction: 1 | -1): number {
 	return lower.length > 0 ? lower[lower.length - 1] : Math.min(first, current);
 }
 
+/**
+ * Which way a key press steps the speed: the `>` character up, the `<` character down, as on
+ * YouTube (Shift+. and Shift+, on a US keyboard; the key beside left Shift on an Italian one,
+ * with and without Shift). It reads the character, never the physical key, so every layout
+ * that can type the character works. Combinations with Ctrl, Alt or Meta are not ours.
+ */
+export function speedKeyDirection(event: {
+	key: string;
+	ctrlKey?: boolean;
+	altKey?: boolean;
+	metaKey?: boolean;
+}): 1 | -1 | null {
+	if (event.ctrlKey || event.altKey || event.metaKey) return null;
+	if (event.key === '>') return 1;
+	if (event.key === '<') return -1;
+	return null;
+}
+
 /** The time a number key jumps to: `0` is the start, `5` the middle, `9` ninety percent. */
 export function digitSeekTime(digit: number, duration: number): number {
 	if (!Number.isFinite(duration) || duration <= 0) return 0;

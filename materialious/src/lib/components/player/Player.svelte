@@ -42,6 +42,7 @@
 		sponsorBlockStore,
 		sponsorBlockUrlStore,
 		keybindStore,
+		activeCaptionTrack,
 		playerMiniplayerEnabled,
 		playerAutoplayNextByDefaultStore,
 		videoQueueStore,
@@ -68,6 +69,7 @@
 	import {
 		digitSeekTime,
 		frameDuration,
+		speedKeyDirection,
 		stepPlaybackSpeed,
 		toggleMuteVolume,
 		mediaPositionState
@@ -1607,7 +1609,33 @@
 		if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
 	}
 
+	// A short line over the video for a key press that has no control to show it.
+	let hint = $state<string | null>(null);
+	let hintTimer: ReturnType<typeof setTimeout> | undefined;
+	function showHint(text: string) {
+		hint = text;
+		clearTimeout(hintTimer);
+		hintTimer = setTimeout(() => (hint = null), 1200);
+	}
+
+	// Shaka holds the rate at 0 while it seeks, so the step starts from the last speed the viewer had.
+	let heldSpeed = 1;
+	function onSpeedKey(event: KeyboardEvent) {
+		const direction = speedKeyDirection(event);
+		if (direction === null || !playerElement || isAndroidTv()) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+		const rate = playerElement.playbackRate;
+		if (rate > 0) heldSpeed = rate;
+		heldSpeed = stepPlaybackSpeed(heldSpeed, direction);
+		playerElement.playbackRate = heldSpeed;
+		showHint(`${heldSpeed}x`);
+		showPlayerUI();
+		event.preventDefault();
+	}
+
 	async function onPlayerKeyDown(event: KeyboardEvent) {
+		onSpeedKey(event);
 		if (
 			event.key !== 'Tab' ||
 			showControls ||
@@ -2186,19 +2214,6 @@
 				return false;
 			});
 
-			Mousetrap.bind('<', () => {
-				if (!playerElement) return;
-				playerElement.playbackRate = stepPlaybackSpeed(playerElement.playbackRate, -1);
-				showPlayerUI();
-				return false;
-			});
-
-			Mousetrap.bind('>', () => {
-				if (!playerElement) return;
-				playerElement.playbackRate = stepPlaybackSpeed(playerElement.playbackRate, 1);
-				showPlayerUI();
-				return false;
-			});
 		}
 
 		Mousetrap.bind($keybindStore.togglePlay, () => {
@@ -2243,7 +2258,9 @@
 		});
 
 		Mousetrap.bind($keybindStore.toggleSubtitles, () => {
+			const wasOn = get(activeCaptionTrack) !== null;
 			toggleSubtitles();
+			showHint($_(wasOn ? 'player.captionsOff' : 'player.captionsOn'));
 			showPlayerUI();
 			return false;
 		});
@@ -2558,7 +2575,8 @@
 			onError={handleEmbedError}
 		/>
 	{:else}
-		<ClosedCaptions video={data.video} {playerElement} showControls={showControls || holdControls} />
+		{#if hint}<div class="shortcut-hint" role="status">{hint}</div>{/if}
+				<ClosedCaptions video={data.video} {playerElement} showControls={showControls || holdControls} />
 		{#if !playerIsPip && !audioOnly && !isAndroidPictureInPicture && !isAndroidTv()}
 			<div id="player-top-controls" class="hide" class:show={showControls} inert={!showControls}>
 				<button
@@ -2829,6 +2847,19 @@
 {/if}
 
 <style>
+	.shortcut-hint {
+		position: absolute;
+		top: 12%;
+		left: 50%;
+		transform: translateX(-50%);
+		padding: 0.5rem 1rem;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.7);
+		color: #fff;
+		font-size: 1rem;
+		pointer-events: none;
+		z-index: 5;
+	}
 	.embedded-video-hidden {
 		display: none;
 	}

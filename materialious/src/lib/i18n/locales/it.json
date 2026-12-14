@@ -7,6 +7,8 @@
 		"playlists": "Playlist"
 	},
 	"player": {
+		"captionsOn": "Sottotitoli attivi",
+		"captionsOff": "Sottotitoli disattivati",
 		"upNextIn": "Prossimo video tra {{count}}",
 		"playNow": "Riproduci ora",
 		"gestures": {
