@@ -27,6 +27,6 @@ test('every icon the manifest lists exists at its declared size', () => {
 
 test('shortcuts point at routes that exist', () => {
 	for (const [, url] of config.matchAll(/url: '(\/[a-z]+)'/g)) {
-		assert.ok(['/subscriptions', '/playlists', '/history'].includes(url), url);
+		assert.ok(['/subscriptions', '/playlists', '/library', '/history'].includes(url), url);
 	}
 });

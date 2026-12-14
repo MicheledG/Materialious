@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { getWatchHistory } from '#lib/api/index';
+	import { getPersonalPlaylists, getWatchHistory, removePlaylistVideo } from '#lib/api/index';
 	import { isMaterialiousPlaylist } from '#lib/api/backend/playlist';
 	import type { VideoWatchHistory } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
@@ -27,6 +27,28 @@
 	$effect(() => {
 		data.streamed.details?.then((result: any) => (playlist = result));
 	});
+
+	// Videos can be taken out of a playlist the viewer owns, in bulk through the Select toggle.
+	let owned = $state(false);
+	$effect(() => {
+		const id = playlist?.info?.playlistId;
+		if (!id) return;
+		getPersonalPlaylists()
+			.then((lists) => (owned = lists.some((list) => list.playlistId === id)))
+			.catch(() => (owned = false));
+	});
+
+	async function removeSelected(items: unknown[]) {
+		const ids = items.flatMap((item) =>
+			item && typeof item === 'object' && 'videoId' in item ? [item.videoId as string] : []
+		);
+		for (const video of playlist.videos.filter((entry: any) => ids.includes(entry.videoId)))
+			await removePlaylistVideo(playlist.info.playlistId, video.indexId);
+		playlist = {
+			...playlist,
+			videos: playlist.videos.filter((video: any) => !ids.includes(video.videoId))
+		};
+	}
 
 	async function playLastWatched() {
 		const videoIds = playlist.videos.map((video: any) => video.videoId);
@@ -86,7 +108,11 @@
 				/>
 			{/if}
 		</div>
-		<ItemGrid items={playlist.videos} playlistId={playlist.info.playlistId} />
+		<ItemGrid
+			items={playlist.videos}
+			playlistId={playlist.info.playlistId}
+			onRemove={owned ? removeSelected : undefined}
+		/>
 	{:else}
 		<Skeleton class="h-8 w-64" />
 		<Skeleton class="h-4 w-40" />

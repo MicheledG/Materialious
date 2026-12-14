@@ -14,10 +14,10 @@ compared against youtube.com yet and may not be a gap at all.
 | 2 | Live chat on streams. | Medium | L | Partly: Invidious has none; YouTube.js can read it, posting needs a YouTube login |
 | 3 | Posting or liking comments, and a real Like or Subscribe on the YouTube account. Likes and Watch later are local playlists by design, so YouTube never learns of them. | Medium | n/a | Yes: no YouTube sign-in in this product |
 | 4 | End screens and info cards. | Low | M | Partly: YouTube.js exposes end screens, Invidious does not |
-| 5 | History search covers only the loaded pages (title or channel). Full-history search needs a server route. | Low | S | No, own backend |
+| 5 | History search covers only the loaded pages. **Done in round 12**: it now reads on through the whole history. | none | done | No |
 | 6 | Push notifications for new uploads (the bell sets Home weight only). | Medium | L | No, but needs web push on the backend and a PWA install |
 | 7 | Mini player, theatre and speed keys are in. Not exercised live: the mini player on a phone, and dragging it. | Low | S | No |
-| 8 | Playlist management (reorder, per-video notes), Save sheet is add and remove only. Not audited. | Low | M | Partly: Invidious cannot reorder |
+| 8 | Playlist management. **Round 12**: videos can be removed from an owned playlist (Select, then Remove). Still missing: reorder and rename on Materialious playlists. | Low | M | Partly: Invidious cannot reorder |
 | 9 | Search: no voice button (accepted), no "Features" filters beyond what Invidious offers. | Low | S | Yes for the filters |
 | 10 | Captions: on-screen indicator and toggle are in; auto-translate captions. Not audited. | Low | M | Partly |
 
@@ -27,7 +27,7 @@ compared against youtube.com yet and may not be a gap at all.
 |---|---|---|---|---|
 | 1 | Offline viewing: downloads are files saved by the browser, not an in-app library that plays offline. | Medium | L | No |
 | 2 | Background playback on a phone (screen off) depends on the browser; Media Session metadata and position are set, but iOS Safari still pauses. | Medium | n/a | Yes, browser policy |
-| 3 | Share target (receive a YouTube link and open it in the app). Not audited. | Low | S | No |
+| 3 | Share target (receive a YouTube link and open it in the app). Present: `/share` handles the system share sheet. | none | done | No |
 | 4 | Web push (see web 6). | Medium | L | No |
 
 ## TV (Tizen, Samsung)

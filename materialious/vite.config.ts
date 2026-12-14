@@ -122,6 +122,11 @@ export default defineConfig({
 							icons: [{ src: 'icon192-any.png', sizes: '192x192', type: 'image/png' }]
 						},
 						{
+							name: 'Library',
+							url: '/library',
+							icons: [{ src: 'icon192-any.png', sizes: '192x192', type: 'image/png' }]
+						},
+						{
 							name: 'History',
 							url: '/history',
 							icons: [{ src: 'icon192-any.png', sizes: '192x192', type: 'image/png' }]
