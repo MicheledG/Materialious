@@ -102,3 +102,25 @@ design, so the check now covers the first twelve.
   (next subscription feed page, then related lists of further watched videos). A fresh
   context made 48 to 72 keyValue writes on every Home load: the feed profile rewrote all its
   chunks; unchanged chunks are now skipped. Needs a deploy to confirm live.
+
+## Round 4 (tv-live-4), the TV off limits
+
+- **Low quality at start.** Root cause in the code: `abr.defaultBandwidthEstimate`, the
+  `useNetworkInformation` override and the screen restriction were set only for Android TV.
+  A Tizen TV ran Shaka's own defaults: a 1 Mbps estimate (144p-240p at the first
+  segments) and the browser's reported downlink in place of it, and a server that paces
+  delivery by the client's estimate keeps it low. Fixed in `Player.svelte` (50 Mbps anchor,
+  network information off, restricted to the screen's 1080p). The TV could not be measured:
+  it was in use, so the cause is from the code and Shaka 5.3.6's defaults, not from a
+  capture.
+- **Quality label.** The pill and the menu's Auto row read "Auto (1080p)" and follow
+  adaptation events.
+- **Two spinners.** The shared player's buffering ring (`TouchControls`) drew over the TV's
+  own. Simulator, slow-start scenario, samples every 100 ms: two spinners for the first
+  second on the old build, exactly one throughout on the new; the TV's one now also covers
+  the start, over the poster.
+- **Engine.** Cold-start volume digest and the never-bent cap (spec updated). Vectors
+  changed: `cold-start-takeout`, `dazn-flood-feed`, `dazn-flood-rank`, `discovery-0`; added:
+  `cold-start-volume-digest`, `cap-prefers-shorter-list`, `cap-overflow-to-digest`.
+- **Profile sync guard.** Port of the native clobber guard (`feed/syncGuard.ts`).
+- The `.wgt` is staged in `C:\Users\miche\wgt-stage-tv`, not installed.
