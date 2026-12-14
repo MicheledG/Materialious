@@ -186,3 +186,19 @@ opened a Liked item by mistake.
 - **Harness notes.** Controls auto-hide after a few seconds: send a focus walk and the Enter
   in one HA call. `html2canvas` cannot draw the video, the timeline fill (comma decimal in
   the inline width) or the thumbnails, so the screenshots show them empty; the DOM is right.
+
+### Round 13 follow-ups
+
+- **Liked list cleaned without a video load.** Playlist API from a debug build: before 3
+  entries (2 distinct, one doubled), removed 2 (the F1 test like and the extra copy), after 1.
+- **Why "Rimuovi Mi piace" failed on the TV.** The backend answered a bodyless DELETE from the
+  `file://` origin with 403 (its cross-site guard refuses an unlabelled request). Every
+  playlist removal from the TV failed the same way. `backendFetch` now labels DELETE, PUT and
+  PATCH as JSON; confirmed live (add a probe entry, remove it, counts back to 1).
+- **TV Shorts shelf.** The TV path already goes through `getChannelContent`, which falls back
+  to the server's `/api/shorts/<channelId>` route. Live, with the Shorts filter bypassed in a
+  debug build only (the stored setting untouched): the first channel has no Shorts tab and
+  throws (caught), the next four return 48 each, the row appears right under For you, one
+  Down reaches it, and a Short opens the vertical player (720x1280, playing). The round-13
+  miss was the owner's hide-Shorts setting, which the backend also restores at boot.
+- Loads in the follow-up: one (a Short, 19:06). Simulator: 710 of 710.
