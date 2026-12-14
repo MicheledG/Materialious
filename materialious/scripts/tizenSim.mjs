@@ -1238,8 +1238,16 @@ const SCENARIOS = {
 		}
 		await evaluate(`document.querySelector('[data-tv-timeline]').focus()`);
 		await press('right');
-		await T(300);
-		const preview = await evaluate(`(function(){ var p = document.querySelector('.tv-preview'); if (!p) return null; var b = p.getBoundingClientRect(); var img = p.querySelector('img'); return { x: b.left, y: b.top, w: b.width, h: b.height, loaded: img.complete && img.naturalWidth > 0, time: p.querySelector('.tv-preview-time').textContent }; })()`);
+		// Wait for the preview and its sprite instead of a fixed pause: the sprite is fetched on the first seek.
+		const readPreview = () => evaluate(`(function(){ var p = document.querySelector('.tv-preview'); if (!p) return null; var b = p.getBoundingClientRect(); var img = p.querySelector('img'); return { x: b.left, y: b.top, w: b.width, h: b.height, loaded: !!img && img.complete && img.naturalWidth > 0, time: p.querySelector('.tv-preview-time').textContent }; })()`);
+		let preview = null;
+		for (let i = 0; i < 40; i++) {
+			preview = await readPreview();
+			if (preview && preview.loaded) break;
+			await T(100);
+			// The preview follows a key press; press again if it went away before the sprite arrived.
+			if (!preview && i % 10 === 9) await press('right');
+		}
 		const live = await cdp('Page.captureScreenshot', { format: 'png' });
 		writeFileSync(path.join(out, 'panels-preview-live.png'), Buffer.from(live.data, 'base64'));
 		check('seeking shows a storyboard preview', !!preview && preview.loaded, JSON.stringify(preview));
