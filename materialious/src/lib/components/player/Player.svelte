@@ -1888,7 +1888,8 @@
 				failureCallback: (error: shaka.util.Error) => {
 					scheduleStreamingRetry(error);
 				},
-				bufferingGoal: 60,
+				// A shorter buffer on TV so a quality change shows up in seconds, not a minute.
+				bufferingGoal: tvPlayer ? 30 : 60,
 				rebufferingGoal: 5,
 				bufferBehind: 300,
 				// Keep Shaka's default threshold. It controls proximity to a
@@ -1923,6 +1924,16 @@
 		}
 
 		player?.addEventListener('error', handlePlayerError);
+		if (tvPlayer) {
+			// Auto never settles below 720p (or the best the video has). With a full
+			// buffer a SABR server paces delivery, the bandwidth estimate collapses and
+			// Auto drops to 240p, then plays a minute of it from the buffer.
+			player?.addEventListener('loaded', () => {
+				const tracks = player?.getVariantTracks() ?? [];
+				const tallest = Math.max(0, ...tracks.map((t) => t.height ?? 0));
+				player?.configure({ abr: { restrictions: { minHeight: Math.min(720, tallest) } } });
+			});
+		}
 
 		playerElement?.addEventListener('volumechange', saveVolumePreference);
 		playerElement?.addEventListener('play', () => (resumeIntent = true));
