@@ -59,3 +59,30 @@ test('the Videos chip drops Shorts by the same rule', () => {
 		['long']
 	);
 });
+
+import { interleave, mergeShorts } from '../src/lib/shorts/shelf.ts';
+
+test('interleave takes one clip per channel in turn', () => {
+	assert.deepEqual(interleave([['a1', 'a2', 'a3'], ['b1'], ['c1', 'c2']], 10), [
+		'a1',
+		'b1',
+		'c1',
+		'a2',
+		'c2',
+		'a3'
+	]);
+	assert.deepEqual(interleave([['a1', 'a2'], ['b1', 'b2']], 3), ['a1', 'b1', 'a2']);
+	assert.deepEqual(interleave([], 5), []);
+});
+
+test('mergeShorts keeps the feed first and each video once', () => {
+	const merged = mergeShorts(
+		[{ videoId: 'f1' }, { videoId: 'f2' }],
+		[{ videoId: 'f2' }, { videoId: 'c1' }, { videoId: '' }]
+	);
+	assert.deepEqual(
+		merged.map((m) => m.videoId),
+		['f1', 'f2', 'c1']
+	);
+	assert.equal(mergeShorts([{ videoId: 'a' }, { videoId: 'b' }], [], 1).length, 1);
+});

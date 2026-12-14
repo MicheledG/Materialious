@@ -29,8 +29,39 @@ export function shortsOf<T extends object>(items: readonly T[], limit = SHELF_MA
 	return found;
 }
 
+/**
+ * The feed's Shorts first, then the clips fetched from the subscribed channels, one list with
+ * each video once. `extra` is already interleaved channel by channel.
+ */
+export function mergeShorts<T extends object>(
+	feed: readonly T[],
+	extra: readonly T[],
+	limit = SHELF_MAX * 2
+): T[] {
+	const seen = new Set<string>();
+	const out: T[] = [];
+	for (const item of [...feed, ...extra] as (T & FeedLike)[]) {
+		if (out.length >= limit) break;
+		if (!item.videoId || seen.has(item.videoId)) continue;
+		seen.add(item.videoId);
+		out.push(item);
+	}
+	return out;
+}
+
+/** Channel by channel, one clip each in turn, so no channel's clips run together. */
+export function interleave<T>(lists: readonly (readonly T[])[], limit: number): T[] {
+	const out: T[] = [];
+	for (let index = 0; out.length < limit && lists.some((list) => index < list.length); index++)
+		for (const list of lists) if (index < list.length && out.length < limit) out.push(list[index]);
+	return out;
+}
+
 /** The feed without the clips that are in the shelf, so a clip is shown once. */
-export function withoutShelved<T extends object>(items: readonly T[], shelf: readonly object[]): T[] {
+export function withoutShelved<T extends object>(
+	items: readonly T[],
+	shelf: readonly object[]
+): T[] {
 	if (shelf.length === 0) return [...items];
 	const shelved = new Set((shelf as FeedLike[]).map((item) => item.videoId));
 	return items.filter((item) => !shelved.has((item as FeedLike).videoId));

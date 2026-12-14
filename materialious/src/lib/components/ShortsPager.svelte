@@ -10,7 +10,7 @@
 	import { newInterfaceActive } from '#lib/newui/state';
 	import { playerState } from '#lib/store';
 	import { startIndex } from '#lib/shorts/shelf';
-	import { ensureSubscriptionFeed, shelvedShorts } from '#lib/shorts/store';
+	import { ensureChannelShorts, ensureSubscriptionFeed, pagerShorts } from '#lib/shorts/store';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import { getWatchDetails } from '#lib/watch';
 	import { canSaveToWatchLater, saveToWatchLater } from '#lib/watchLater';
@@ -20,7 +20,7 @@
 	type Clip = { videoId: string; title: string; author: string; authorId?: string; cover: string };
 
 	const clips = $derived.by<Clip[]>(() => {
-		const list = $shelvedShorts.map((entry) => {
+		const list = $pagerShorts.map((entry) => {
 			const video = entry as ThumbnailVideo;
 			return {
 				videoId: video.videoId,
@@ -147,7 +147,7 @@
 	onMount(() => {
 		// A video on the watch page or in the miniplayer stops: one video plays.
 		playerState.set(undefined);
-		void ensureSubscriptionFeed();
+		void ensureSubscriptionFeed().then(() => ensureChannelShorts());
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') close();
 		};

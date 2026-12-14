@@ -2,8 +2,9 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import Mousetrap from 'mousetrap';
-	import { keybindStore } from '#lib/store';
+	import { interfaceHideShorts, keybindStore } from '#lib/store';
 	import { MediaQuery } from 'svelte/reactivity';
+	import Clapperboard from '@lucide/svelte/icons/clapperboard';
 	import History from '@lucide/svelte/icons/history';
 	import House from '@lucide/svelte/icons/house';
 	import ListVideo from '@lucide/svelte/icons/list-video';
@@ -139,6 +140,9 @@
 
 	const items = $derived([
 		{ id: 'home', icon: House, label: $_('pages.home'), href: '/' },
+		...($interfaceHideShorts
+			? []
+			: [{ id: 'shorts', icon: Clapperboard, label: $_('shorts.title'), href: '/shorts' }]),
 		...(hasSubscriptions
 			? [{ id: 'subs', icon: SquarePlay, label: $_('newUi.subscriptions'), href: '/subscriptions' }]
 			: []),
@@ -148,8 +152,8 @@
 			: []),
 		{ id: 'history', icon: History, label: $_('newUi.history'), href: '/history' }
 	]);
-	// A phone's bottom bar keeps Home and Subscriptions; Search is in the top bar, the rest sits under You.
-	const barItems = $derived(items.filter((item) => item.id === 'home' || item.id === 'subs'));
+	// A phone's bottom bar keeps Home, Shorts and Subscriptions; Search is in the top bar, the rest sits under You.
+	const barItems = $derived(items.filter((item) => item.id === 'home' || item.id === 'shorts' || item.id === 'subs'));
 	const youLinks = $derived(
 		items.filter((item) => item.id === 'playlists' || item.id === 'history')
 	);
