@@ -889,6 +889,9 @@
 	top: 0;
 	width: 100%;
 	height: 100%;
+	/* Over the rail too: the phone-link panel opens inside Settings, beside it. */
+	z-index: 30;
+	background: #0f0f0f;
 }
 
 .tv-root .tv-signin-body {
@@ -1232,6 +1235,10 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	/* The TV's font rises above a 1.15 line box and the clip would cut the capitals; the room is
+	   given back by the negative margin so nothing moves. */
+	padding: 10px 0 4px;
+	margin: -10px 0 -4px;
 }
 
 .tv-root .tv-watch-channel {

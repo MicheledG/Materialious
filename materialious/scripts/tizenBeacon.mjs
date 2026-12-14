@@ -260,8 +260,17 @@ export function beaconScript(url, build = 'unknown') {
 					s2.font = fontSize;
 					out.small.push(s2);
 				}
-				// the text itself sits outside the 5% safe area
-				if ((box.left < 48 || box.top < 27 || box.right > 1872 || box.bottom > 1053) && out.overflow.length < 30) {
+				// The painted text, not its box, sits outside the 5% safe area while
+				// still being on screen (a card scrolled out of a row is not a defect).
+				var range = document.createRange();
+				range.selectNodeContents(element);
+				var t = range.getBoundingClientRect();
+				var onScreen = t.right > 0 && t.left < 1920 && t.bottom > 0 && t.top < 1080;
+				if (
+					onScreen &&
+					(t.left < 48 || t.top < 27 || t.right > 1872 || t.bottom > 1053) &&
+					out.overflow.length < 30
+				) {
 					var o = describe(element);
 					o.reason = 'outside safe area';
 					out.overflow.push(o);

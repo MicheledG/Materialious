@@ -4,8 +4,11 @@
 // A page in a Tizen app does not receive these keys until it asks for them, which
 // is what registerTizenKeys() is for, once, as the app starts.
 
-// The keys the control bar needs beside the arrows, Enter and Back.
+// The keys the control bar needs beside the arrows, Enter and Back, and the Info and Tools buttons
+// that open a card's actions menu (a remote that does not send a held OK as repeats has no other way).
 const KEYS = [
+	'Info',
+	'Tools',
 	'MediaPlayPause',
 	'MediaPlay',
 	'MediaPause',

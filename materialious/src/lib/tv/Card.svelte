@@ -68,7 +68,7 @@
 		{#if item.parts}
 			{@const parts = item.parts}
 			<span class="tv-card-meta tv-card-meta-parts" use:fitMeta
-				><span class="tv-meta-channel">{parts.channel}</span>{#if parts.channel && (parts.views || parts.age)}<span class="tv-meta-dot">&nbsp;·&nbsp;</span>{/if}{#if parts.views}<span class="tv-meta-views">{parts.views}<span class="tv-meta-dot">&nbsp;·&nbsp;</span></span>{/if}<span class="tv-meta-age">{parts.age}</span></span
+				><span class="tv-meta-channel">{parts.channel}</span>{#if parts.channel && parts.age}<span class="tv-meta-dot">&nbsp;·&nbsp;</span>{/if}{#if parts.views}<span class="tv-meta-views">{#if parts.channel && !parts.age}<span class="tv-meta-dot">&nbsp;·&nbsp;</span>{/if}{parts.views}{#if parts.age}<span class="tv-meta-dot">&nbsp;·&nbsp;</span>{/if}</span>{/if}<span class="tv-meta-age">{parts.age}</span></span
 			>
 		{:else}
 			<span class="tv-card-meta">{item.meta}</span>

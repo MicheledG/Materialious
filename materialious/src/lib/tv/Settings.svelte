@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount as onMountBack } from 'svelte';
+	import { onMount as onMountBack, tick } from 'svelte';
 	import { registerBack } from './nav';
 	import { _ } from '#lib/i18n/index';
 	import { unhideAllChannels } from '#lib/feed/feedActions';
@@ -67,6 +67,17 @@
 
 	let linking = $state(false);
 	let pinStage = $state<null | { first?: string }>(null);
+	// The list is unmounted while a panel is open, so closing it leaves focus on the page.
+	let panelWasOpen = false;
+	$effect(() => {
+		const open = linking || !!pinStage;
+		if (panelWasOpen && !open) {
+			void tick().then(() =>
+				document.querySelector<HTMLElement>('.tv-settings .tv-setting')?.focus()
+			);
+		}
+		panelWasOpen = open;
+	});
 	let pinError = $state('');
 
 	async function pinEntered(pin: string) {
