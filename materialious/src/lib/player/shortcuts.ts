@@ -26,6 +26,8 @@ export function stepPlaybackSpeed(current: number, direction: 1 | -1): number {
  */
 export function speedKeyDirection(event: {
 	key: string;
+	code?: string;
+	shiftKey?: boolean;
 	ctrlKey?: boolean;
 	altKey?: boolean;
 	metaKey?: boolean;
@@ -33,6 +35,9 @@ export function speedKeyDirection(event: {
 	if (event.ctrlKey || event.altKey || event.metaKey) return null;
 	if (event.key === '>') return 1;
 	if (event.key === '<') return -1;
+	// Automation and some remappers send the shifted physical key with its unshifted character.
+	if (event.shiftKey && event.key === '.' && event.code === 'Period') return 1;
+	if (event.shiftKey && event.key === ',' && event.code === 'Comma') return -1;
 	return null;
 }
 

@@ -75,3 +75,11 @@ test('the speed keys are the characters > and <, on any layout', () => {
 	assert.equal(speedKeyDirection({ key: '>', ctrlKey: true }), null);
 	assert.equal(speedKeyDirection({ key: '<', metaKey: true }), null);
 });
+
+test('Shift on the physical period or comma key steps the speed even with the unshifted character', () => {
+	assert.equal(speedKeyDirection({ key: '.', code: 'Period', shiftKey: true }), 1);
+	assert.equal(speedKeyDirection({ key: ',', code: 'Comma', shiftKey: true }), -1);
+	assert.equal(speedKeyDirection({ key: '.', code: 'Period', shiftKey: false }), null);
+	// Italian Shift+. types a colon.
+	assert.equal(speedKeyDirection({ key: ':', code: 'Period', shiftKey: true }), null);
+});
