@@ -12,7 +12,8 @@
 
 	let videos = $derived<VideoWatchHistory[]>(data.videos);
 
-	let currentPage = 1;
+	// The server counts pages from 0 and the first one is loaded without a number.
+	let currentPage = 0;
 	async function loadMore(event: InfiniteEvent) {
 		currentPage++;
 		const history = await getWatchHistory({ page: currentPage });

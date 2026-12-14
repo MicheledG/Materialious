@@ -9,7 +9,8 @@
 	let { data } = $props();
 	let multipleActions = $state(false);
 
-	let currentPage = 1;
+	// The server counts pages from 0 and the first one is loaded without a number.
+	let currentPage = 0;
 	async function loadMore(event: InfiniteEvent) {
 		currentPage++;
 

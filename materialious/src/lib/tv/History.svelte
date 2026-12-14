@@ -12,13 +12,14 @@
 
 	let items = $state<TvItem[]>([]);
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
-	let page = 1;
+	// The server counts pages from 0: asking for 1 first skips the newest hundred.
+	let page = 0;
 	let done = false;
 	let loadingMore = false;
 
 	async function load() {
 		status = 'loading';
-		page = 1;
+		page = 0;
 		done = false;
 		try {
 			const history = await getWatchHistory({ page });
