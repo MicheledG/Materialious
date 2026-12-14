@@ -35,7 +35,7 @@ let channelsRequested = false;
 /** The Shorts of the first few subscribed channels (this server's InnerTube route backs the tab). */
 export async function ensureChannelShorts(): Promise<void> {
 	// The setting hides Shorts from the feeds; the Shorts page itself still plays them.
-	if (channelsRequested || !get(invidiousAuthStore)) return;
+	if (channelsRequested) return;
 	if (get(feedShorts).length >= 10) return;
 	channelsRequested = true;
 	try {
