@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
-	import { getChannelContent, getFeed, getPopular, getSubscriptions } from '#lib/api/index';
+	import { getChannelContent, getFeed, getSubscriptions, getTrending } from '#lib/api/index';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { extractUniqueId, type FeedItems } from '#lib/feed';
 	import { activeProfileIdStore } from '#lib/profiles/store';
@@ -184,16 +184,19 @@
 		try {
 			const next: Row[] = [];
 			if (guest) {
-				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(await getPopular()) });
+				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(await getTrending()) });
 			} else {
 				await syncProfile();
-				const [feed, popular] = await Promise.all([getFeed(100, 1), getPopular().catch(() => [])]);
+				const [feed, trending] = await Promise.all([
+					getFeed(100, 1),
+					getTrending().catch(() => [])
+				]);
 				feedList = [...feed.notifications, ...feed.videos];
 				next.push(...engineRows());
 				next.push({
 					id: 'trending',
 					title: $_('tv.trending'),
-					items: unique(popular).map((entry) => ({ ...entry, home: true }))
+					items: unique(trending).map((entry) => ({ ...entry, home: true }))
 				});
 			}
 			rows = next.filter((row) => row.items.length > 0);
