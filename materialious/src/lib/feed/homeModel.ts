@@ -55,7 +55,10 @@ export type Block =
  * The page order: Continue, the top of For you, the shelves (Because you watched, digests, Explore),
  * then the rest of For you. The engine returns For you whole; the shelves would sit below a hundred cards.
  */
-export function layoutSections(sections: readonly Section[], head = 12): Block[] {
+/** Items of For you shown before the first shelf. */
+export const HOME_HEAD = 8;
+
+export function layoutSections(sections: readonly Section[], head = HOME_HEAD): Block[] {
 	const blocks: Block[] = [];
 	const main = sections.filter((s) => s.kind === 'forYou' || s.kind === 'group');
 	const items = main.flatMap((s) => s.items);

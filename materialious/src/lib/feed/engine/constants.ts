@@ -82,6 +82,7 @@ export const BECAUSE_SEED_MIN_COMPLETION = 0.5;
 export const DIGEST_MIN_UPLOADS = 6;
 export const DIGEST_WINDOW_DAYS = 7;
 export const DIGEST_MAX_ITEMS = 12;
+export const DIGEST_MAX_SHELVES = 2;
 export const EXPLORE_MIN_DISCOVERY = 50;
 export const EXPLORE_MIN_ITEMS = 4;
 export const EXPLORE_MAX_ITEMS = 8;

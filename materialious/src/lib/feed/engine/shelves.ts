@@ -12,6 +12,7 @@ import {
 	DAY_MS,
 	DEFAULT_LIMIT,
 	DIGEST_MAX_ITEMS,
+	DIGEST_MAX_SHELVES,
 	DIGEST_MIN_UPLOADS,
 	DIGEST_WINDOW_DAYS,
 	EXPLORE_MAX_ITEMS,
@@ -131,8 +132,7 @@ export function buildFeed(
 		list.push(c);
 		recent.set(c.channelId, list);
 	}
-	const digests: Section[] = [];
-	const digestIds = new Set<string>();
+	const qualified: { channelId: string; volume: number; list: Candidate[] }[] = [];
 	for (const channelId of [...recent.keys()].sort()) {
 		const list = recent.get(channelId)!;
 		if (list.length < DIGEST_MIN_UPLOADS) continue;
@@ -143,6 +143,14 @@ export function buildFeed(
 		// Volume alone decides then: it would take more than the cap of the first slots.
 		const coldFlood = v.imp === 0 && list.length > CHANNEL_CAP;
 		if (!coldFlood && !(ctr < mean)) continue;
+		qualified.push({ channelId, volume: list.length, list });
+	}
+	// At most DIGEST_MAX_SHELVES shelves per page, busiest channels first; the other qualifying
+	// channels keep their videos in the ranking, where the per-channel cap spreads them over later pages.
+	qualified.sort((a, b) => b.volume - a.volume || cmpStr(a.channelId, b.channelId));
+	const digests: Section[] = [];
+	const digestIds = new Set<string>();
+	for (const { channelId, list } of qualified.slice(0, DIGEST_MAX_SHELVES)) {
 		const scored = new Map(scoreCandidates(list, profile, now).map((s) => [s.c.videoId, s]));
 		const items = [...list]
 			.sort((a, b) => (b.publishedMs ?? 0) - (a.publishedMs ?? 0) || cmpStr(a.videoId, b.videoId))
@@ -179,6 +187,8 @@ export function buildFeed(
 				Extract<Section, { kind: 'digest' }> | undefined;
 			// One stray item is not a shelf; it waits for a later page.
 			if (!existing && list.length < 2) continue;
+			// A new shelf needs a free place under the page cap.
+			if (!existing && digests.length >= DIGEST_MAX_SHELVES) continue;
 			const items = [
 				...(existing?.items ?? []),
 				...list.map((c) => ({

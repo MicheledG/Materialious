@@ -356,6 +356,11 @@ no seed); `because:<seedVideoId>`. `continue` is used only by the Continue shelf
    sends them to its digest shelf (merged into its existing digest if it has
    one), newest first, at most 12; a channel with a single leftover and no
    digest of its own gets no shelf, and that item waits for a later page.
+   Shelf cap: at most 2 digest shelves per page (`DIGEST_MAX_SHELVES`). The qualifying
+   channels are ordered by volume (uploads in the window, descending), ties by channel id
+   ascending; the first 2 get a shelf. The others get none: their videos stay in the
+   ranking, where the per-channel cap (2) lets the rest of them through on later pages.
+   The overflow rule above may merge into one of the 2 shelves but never opens a third.
 4. `forYou`: the ranked list.
 5. `because`: from `recentWatches` with completion >= 0.5, newest first; a seed
    gets a shelf (`seed {videoId, title}`) when >= 3 ranked items carry
@@ -365,6 +370,11 @@ no seed); `because:<seedVideoId>`. `continue` is used only by the Continue shelf
 
 Section order in the output: continue, forYou, because, digest, explore (or
 continue, group).
+
+Page layout (client, `layoutSections`): Continue, the first 8 items of For you
+(`HOME_HEAD`), then the shelves (because, digest, explore) in engine order, then the
+rest of For you: shelves interleave instead of stacking above the list. The TV shows
+For you as its first row and the shelves as the following rows.
 
 ## Golden vectors
 
@@ -396,6 +406,11 @@ Tests: `node --import ./test/typescript-source.mjs --test test/feed-engine.test.
 
 Changed: `cold-start-takeout`, `dazn-flood-feed`, `dazn-flood-rank`, `discovery-0`.
 Added: `cold-start-volume-digest`, `cap-prefers-shorter-list`, `cap-overflow-to-digest`.
+
+### Vectors changed or added by the digest shelf cap
+
+Added: `digest-shelf-cap`. Changed: `discovery-0` (its third digest shelf, `chC`, an
+overflow shelf, is gone: the page already holds 2). No other vector changed.
 
 ### Topic chips (`chips.ts`)
 

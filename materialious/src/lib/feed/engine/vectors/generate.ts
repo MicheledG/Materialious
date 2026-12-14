@@ -646,6 +646,30 @@ add(
 	}
 );
 
+/* ---- digest shelf cap: two shelves per page, busiest first ---- */
+const manyDigests = () => {
+	const list: Candidate[] = [];
+	const volumes: [string, number][] = [
+		['chDelta', 6],
+		['chAlpha', 10],
+		['chCharlie', 8],
+		['chBravo', 8]
+	];
+	for (const [channel, count] of volumes)
+		for (let i = 0; i < count; i++)
+			list.push(cand(`${channel}-${i}`, channel, `${channel} upload ${i + 1}`, 3 + i * 14));
+	list.push(cand('calm0', 'chCalm', 'Slow cooking basics', 30));
+	return list;
+};
+add(
+	'digest-shelf-cap',
+	'Four channels qualify for a digest: only the two busiest (volume, then channel id) get a shelf; the others stay in the ranking.',
+	{
+		kind: 'feed',
+		input: { profile: emptyProfile(), candidates: manyDigests(), ctx: { now: NOW, limit: 20 } }
+	}
+);
+
 /* ---- cold-start volume digest and the cap that never bends ---- */
 const floodCands = () => {
 	const list: Candidate[] = [];

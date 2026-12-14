@@ -639,6 +639,7 @@ const SCENARIOS = {
 	async home() {
 		await load();
 		const first = await after('home');
+		if (process.env.SIM_DEBUG) console.log('  row0', await evaluate(`(function(){ var r = document.querySelector('.tv-row'); var t = r.querySelector('.tv-row-track'); return JSON.stringify({ cells: t.children.length, tw: t.offsetWidth, rw: r.clientWidth, tf: t.style.transform, ae: document.activeElement.className, idx: (document.activeElement.closest('.tv-row-cell')||{dataset:{}}).dataset.index }); })()`));
 		check(
 			'the page is 1920x1080 at a device pixel ratio of 1',
 			first.W === 1920 && first.H === 1080 && first.ratio === 1,

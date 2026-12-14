@@ -149,7 +149,13 @@
 
 	async function restoreFocus(was: { row: string; item: string; index: number }) {
 		await tick();
-		if (document.activeElement?.closest('.tv-card')?.isConnected) return;
+		const held = document.activeElement as HTMLElement | null;
+		if (held?.closest('.tv-card')?.isConnected) {
+			// The card may have moved within its row: focusing it again has the row follow it.
+			held.blur();
+			held.focus({ preventScroll: true });
+			return;
+		}
 		const at = rows.findIndex((row) => row.id === was.row);
 		const row = rows[at < 0 ? 0 : at];
 		if (!row) return;
@@ -165,7 +171,16 @@
 	function setEngineRows() {
 		const was = focusedCard();
 		rebuildEngineRows();
-		if (was) void restoreFocus(was);
+		// Until a key has moved focus, it is the screen's own first pick: a re-rank hands it to the
+		// new first card instead of following the old one down the row.
+		if (was && !moved) void tick().then(focusFirstCard);
+		else if (was) void restoreFocus(was);
+	}
+
+	let moved = false;
+
+	function focusFirstCard() {
+		body?.querySelector<HTMLElement>('.tv-row .tv-card')?.focus({ preventScroll: true });
 	}
 
 	function rebuildEngineRows() {
@@ -331,7 +346,13 @@
 	}
 </script>
 
-<div class="tv-home" class:tv-home-scrolled={scrolled} {onfocusin}>
+<div
+	class="tv-home"
+	class:tv-home-scrolled={scrolled}
+	{onfocusin}
+	onkeydown={() => (moved = true)}
+	role="presentation"
+>
 	{#if status === 'ready'}
 		<div class="tv-home-body" bind:this={body}>
 			<div class="tv-hero">
