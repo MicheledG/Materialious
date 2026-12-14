@@ -1,6 +1,8 @@
 // What a card on the TV shows, read from the shapes the API returns. Pure, so it
 // runs under `node --test`.
 
+import { isShortItem } from '../filtering/shorts.js';
+
 type Img = { url: string; width: number; height: number };
 
 export type TvItem = {
@@ -106,7 +108,40 @@ function ageText(
 				? Date.parse(published) / 1000
 				: 0;
 	if (seconds && Number.isFinite(seconds)) return format.ago(seconds, now);
-	return typeof publishedText === 'string' ? publishedText : '';
+	if (typeof publishedText !== 'string') return '';
+	// A related video carries only the server's English "3 months ago": worded again by the UI locale.
+	const approximate = relativeSeconds(publishedText);
+	return approximate ? format.ago(now / 1000 - approximate, now) : publishedText;
+}
+
+const UNIT_SECONDS: Record<string, number> = {
+	s: 1,
+	sec: 1,
+	second: 1,
+	m: 60,
+	min: 60,
+	minute: 60,
+	h: 3600,
+	hr: 3600,
+	hour: 3600,
+	d: 86400,
+	day: 86400,
+	w: 604800,
+	wk: 604800,
+	week: 604800,
+	mo: 2592000,
+	month: 2592000,
+	y: 31536000,
+	yr: 31536000,
+	year: 31536000
+};
+
+/** How long ago an English "3 months ago", "7d ago" or "Streamed 2 weeks ago" says, or 0. */
+export function relativeSeconds(text: string): number {
+	const match = text.trim().match(/^(?:streamed|premiered)?\s*(\d+)\s*([a-z]+?)s?\s+ago$/i);
+	if (!match) return 0;
+	const unit = UNIT_SECONDS[match[2].toLowerCase()];
+	return unit ? Number(match[1]) * unit : 0;
 }
 
 export function compactCount(value: number): string {
@@ -114,6 +149,17 @@ export function compactCount(value: number): string {
 	if (value >= 1e6) return `${(value / 1e6).toFixed(1).replace('.0', '')}M`;
 	if (value >= 1e3) return `${(value / 1e3).toFixed(1).replace('.0', '')}K`;
 	return `${value}`;
+}
+
+/**
+ * Invidious tags every subscription-feed item `shortVideo` (see filtering/shorts.ts), so the tag
+ * alone would open a three-hour stream as a Short. A tagged item with no length (a search result,
+ * the Shorts tab) is one; with a length, the length decides.
+ */
+function isShort(item: Loose): boolean {
+	if (item.type !== 'shortVideo') return false;
+	if (typeof item.lengthSeconds !== 'number') return true;
+	return isShortItem(item as never);
 }
 
 /** A video, a history entry, a playlist entry, a playlist or a channel as one card. */
@@ -193,7 +239,7 @@ export function toItem(
 		meta: [item.author, stats].filter(Boolean).join(' · '),
 		stats,
 		parts: { channel: String(item.author ?? ''), views: shownViews, age },
-		short: item.type === 'shortVideo' ? true : undefined,
+		short: isShort(item) ? true : undefined,
 		historyEntry: history ? true : undefined,
 		thumb: history ? String(item.thumbnail ?? '') : pickThumbnail(item.videoThumbnails as Img[]),
 		duration: live ? '' : clockText(length),

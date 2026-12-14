@@ -132,12 +132,20 @@ test('the meta line is worded by the format it is given, not by the server', () 
 	);
 	assert.equal(item?.meta, 'Marta · 69K visualizzazioni · 3 ore fa');
 	assert.equal(item?.stats, '69K visualizzazioni · 3 ore fa');
-	const playlist = toItem({ type: 'playlist', title: 'Mix', playlistId: 'PL1', author: 'Anna', videoCount: 12 }, NOW, 0, format);
+	const playlist = toItem(
+		{ type: 'playlist', title: 'Mix', playlistId: 'PL1', author: 'Anna', videoCount: 12 },
+		NOW,
+		0,
+		format
+	);
 	assert.equal(playlist?.meta, 'Anna · 12 video');
 });
 
 test('a server text is kept only when there is no timestamp to word', () => {
-	const item = toItem({ type: 'video', videoId: 'v', title: 't', author: 'A', publishedText: '4 ore fa' }, NOW);
+	const item = toItem(
+		{ type: 'video', videoId: 'v', title: 't', author: 'A', publishedText: '4 ore fa' },
+		NOW
+	);
 	assert.equal(item?.meta, 'A · 4 ore fa');
 });
 
@@ -148,18 +156,76 @@ test('a video card keeps its meta line in parts, so a long one can drop the view
 		ago: (_seconds: number, _now: number) => '5 giorni fa'
 	};
 	const item = toItem(
-		{ type: 'video', videoId: 'v', title: 't', author: 'Cucina di Marta', viewCount: 83200, published: NOW / 1000 - 5 * 86400 },
+		{
+			type: 'video',
+			videoId: 'v',
+			title: 't',
+			author: 'Cucina di Marta',
+			viewCount: 83200,
+			published: NOW / 1000 - 5 * 86400
+		},
 		NOW,
 		0,
 		format
 	);
-	assert.deepEqual(item?.parts, { channel: 'Cucina di Marta', views: '83.2K visualizzazioni', age: '5 giorni fa' });
+	assert.deepEqual(item?.parts, {
+		channel: 'Cucina di Marta',
+		views: '83.2K visualizzazioni',
+		age: '5 giorni fa'
+	});
 	const history = toItem(
-		{ type: 'historyVideo', videoId: 'v', title: 't', author: 'A', viewCount: 5, watched: NOW / 1000 - 60, progress: 3, lengthSeconds: 60 },
+		{
+			type: 'historyVideo',
+			videoId: 'v',
+			title: 't',
+			author: 'A',
+			viewCount: 5,
+			watched: NOW / 1000 - 60,
+			progress: 3,
+			lengthSeconds: 60
+		},
 		NOW,
 		0,
 		format
 	);
 	assert.equal(history?.parts?.views, '');
 	assert.equal(history?.historyEntry, true);
+});
+
+test('a feed item tagged shortVideo is a Short only when its length says so', () => {
+	const base = { videoId: 'a', title: 't', author: 'c', authorId: 'u', published: NOW / 1000 };
+	// Invidious tags every subscription-feed item this way, a three-hour stream included.
+	assert.equal(
+		toItem({ ...base, type: 'shortVideo', lengthSeconds: 11084 }, NOW)?.short,
+		undefined
+	);
+	assert.equal(toItem({ ...base, type: 'shortVideo', lengthSeconds: 42 }, NOW)?.short, true);
+	// A search result or the Shorts tab carries no length at all.
+	assert.equal(toItem({ ...base, type: 'shortVideo' }, NOW)?.short, true);
+	assert.equal(toItem({ ...base, type: 'video', lengthSeconds: 42 }, NOW)?.short, undefined);
+});
+
+test('a related video word its English age again in the UI locale', () => {
+	const base = { videoId: 'a', title: 't', author: 'c', authorId: 'u', type: 'video' };
+	const format = {
+		views: (v: string) => v,
+		videos: (n: number) => `${n}`,
+		ago: (seconds: number, now: number) => `ago:${Math.round((now / 1000 - seconds) / 86400)}d`
+	};
+	assert.equal(
+		toItem({ ...base, publishedText: '7d ago' }, NOW, 0, format as never)?.parts?.age,
+		'ago:7d'
+	);
+	assert.equal(
+		toItem({ ...base, publishedText: '3 months ago' }, NOW, 0, format as never)?.parts?.age,
+		'ago:90d'
+	);
+	assert.equal(
+		toItem({ ...base, publishedText: 'Streamed 2 weeks ago' }, NOW, 0, format as never)?.parts?.age,
+		'ago:14d'
+	);
+	assert.equal(
+		toItem({ ...base, publishedText: 'Live' }, NOW, 0, format as never)?.parts?.age,
+		'Live'
+	);
 });
