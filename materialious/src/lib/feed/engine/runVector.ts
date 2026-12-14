@@ -1,3 +1,4 @@
+import { chipLabel, topicChips } from './chips';
 import { buildFeed, type FeedContext, type Section } from './shelves';
 import { mergeProfiles, type Profile } from './profile';
 import { rank, type Candidate, type RankedItem, type RankOptions } from './rank';
@@ -44,6 +45,7 @@ export type VectorCase =
 				runs: { now: number; history: HistoryEntry[] }[];
 			};
 	  }
+	| { kind: 'chips'; input: { profile: Profile; now: number; max?: number } }
 	| { kind: 'tokenize'; input: { texts: string[]; corpus?: string[] } }
 	| { kind: 'signals'; input: { profile?: Profile; events: VectorEvent[] } };
 
@@ -76,6 +78,10 @@ export function runVector(c: VectorCase): unknown {
 				applied.push(go);
 			}
 			return { applied, profile: JSON.parse(canonicalJson(p)) };
+		}
+		case 'chips': {
+			const chips = topicChips(c.input.profile, c.input.now, c.input.max);
+			return { chips, labels: chips.map(chipLabel) };
 		}
 		case 'tokenize': {
 			const bigrams = frequentBigrams(c.input.corpus ?? []);

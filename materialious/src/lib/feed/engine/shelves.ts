@@ -18,6 +18,7 @@ import {
 	EXPLORE_MIN_DISCOVERY,
 	EXPLORE_MIN_ITEMS
 } from './constants';
+import { matchesTopic } from './chips';
 import {
 	activeGroups,
 	channelView,
@@ -52,6 +53,8 @@ export interface RecentWatch {
 	completion: number;
 }
 export interface FeedContext extends RankOptions {
+	/** A topic chip: only candidates carrying this topic token, ranked as a group is. */
+	topic?: string;
 	partial?: PartialWatch[];
 	recentWatches?: RecentWatch[];
 }
@@ -103,6 +106,13 @@ export function buildFeed(
 	if (continueItems.length > 0) sections.push({ kind: 'continue', items: continueItems });
 	const continueIds = new Set(continueItems.map((i) => i.videoId));
 	let pool = candidates.filter((c) => !continueIds.has(c.videoId));
+
+	if (ctx.topic) {
+		const topical = pool.filter((c) => matchesTopic(c, ctx.topic!, profile));
+		const items = rank(topical, profile, { ...ctx, discovery }).map(toItem);
+		sections.push({ kind: 'group', groupId: `topic:${ctx.topic}`, items });
+		return sections;
+	}
 
 	if (group && ctx.groupId) {
 		const items = rank(pool, profile, { ...ctx, discovery }).map(toItem);

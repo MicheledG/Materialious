@@ -6,10 +6,17 @@
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import type { FeedItem, FeedItems } from '#lib/feed';
+	import { chipLabel, topicChips } from '#lib/feed/engine/chips';
 	import { activeGroups, priorityOf } from '#lib/feed/engine/profile';
 	import type { ShelfItem } from '#lib/feed/engine/shelves';
 	import { hideChannel, hideVideo, prioritise } from '#lib/feed/feedActions';
-	import { buildHome, loadMoreSources, loadSources, type HomeSources } from '#lib/feed/homeData';
+	import {
+		buildHome,
+		loadMoreSources,
+		loadSources,
+		loadTopicSources,
+		type HomeSources
+	} from '#lib/feed/homeData';
 	import type { HomeCardActions } from '#lib/feed/homeCard';
 	import { layoutSections, reasonText } from '#lib/feed/homeModel';
 	import { feedProfileStore, syncProfile } from '#lib/feed/profileStore';
@@ -34,10 +41,22 @@
 
 	const feed = $derived(($feedCacheStore.subscription ?? []) as FeedItems);
 	const groups = $derived(activeGroups($feedProfileStore));
+	const chips = $derived(topicChips(snapshot, now));
+	const topic = $derived(groupId.startsWith('topic:') ? groupId.slice(6) : undefined);
+	let topicSources = $state<HomeSources['recommendations']>([]);
+	$effect(() => {
+		const wanted = topic;
+		if (!wanted) return void (topicSources = []);
+		void loadTopicSources(wanted).then((found) => {
+			if (topic === wanted) topicSources = found;
+		});
+	});
 	const result = $derived(
 		buildHome(feed as never[], sources, snapshot, {
 			now,
-			groupId: groupId === 'all' ? undefined : groupId
+			groupId: groupId === 'all' || topic ? undefined : groupId,
+			topic,
+			extra: topicSources
 		})
 	);
 	const blocks = $derived(layoutSections(result.sections));
@@ -210,6 +229,9 @@
 			}}
 		>
 			<ToggleGroup.Item value="all">{$_('newUi.chips.all')}</ToggleGroup.Item>
+			{#each chips as chip (chip)}
+				<ToggleGroup.Item value={`topic:${chip}`}>{chipLabel(chip)}</ToggleGroup.Item>
+			{/each}
 			{#each groups as group (group.id)}
 				<ToggleGroup.Item value={group.id}>{group.name}</ToggleGroup.Item>
 			{/each}

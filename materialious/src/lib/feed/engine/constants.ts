@@ -65,6 +65,8 @@ export const MMR_LAMBDA_PER_POINT = 0.003;
 
 export const CANDIDATE_CAP = 300;
 export const DEFAULT_LIMIT = 100;
+/** Topic chips shown after All on Home. */
+export const CHIP_MAX = 8;
 export const CHANNEL_CAP_WINDOW = 20;
 export const CHANNEL_CAP = 2;
 export const MAX_LIVE = 1;

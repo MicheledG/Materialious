@@ -1,6 +1,7 @@
 // Home's inputs: the subscription feed, the lists the engine draws recommendations from, and the history.
 import {
 	getChannelContent,
+	getSearch,
 	getSubscriptions,
 	getTrending,
 	getVideoPage,
@@ -130,6 +131,27 @@ export async function loadMoreSources(sources: HomeSources): Promise<HomeSources
 	};
 }
 
+/**
+ * Videos the search API finds for a topic chip, remembered for the cache's 30 minutes. They join
+ * the candidates as trending ones: the chip keeps only those that carry the topic.
+ */
+export async function loadTopicSources(topic: string): Promise<HomeSources['recommendations']> {
+	const results = await cached(
+		`topic:${topic}`,
+		async () =>
+			((await getSearch(topic, { type: 'video', sort_by: 'relevance' })) as unknown[]) ?? [],
+		[] as unknown[]
+	);
+	const out: HomeSources['recommendations'] = [];
+	for (const item of results) {
+		const loose = item as { type?: string };
+		if (loose.type !== 'video') continue;
+		const candidate = toCandidate(item as Record<string, unknown>, 'trending');
+		if (candidate) out.push({ candidate, raw: item as Raw });
+	}
+	return out;
+}
+
 /** Latest videos of the channels the Takeout says were watched but that are not subscribed to. */
 async function takeoutChannelVideos(profile: Profile) {
 	const now = Date.now();
@@ -168,7 +190,7 @@ export function buildHome(
 	feed: readonly Record<string, unknown>[],
 	sources: HomeSources | undefined,
 	profile: Profile,
-	options: { now: number; groupId?: string }
+	options: { now: number; groupId?: string; topic?: string; extra?: HomeSources['recommendations'] }
 ): HomeResult {
 	const raw = new Map<string, Raw>();
 	const candidates: Candidate[] = [];
@@ -178,7 +200,10 @@ export function buildHome(
 		if (!raw.has(candidate.videoId)) raw.set(candidate.videoId, item as Raw);
 		candidates.push(candidate);
 	}
-	for (const { candidate, raw: item } of sources?.recommendations ?? []) {
+	for (const { candidate, raw: item } of [
+		...(sources?.recommendations ?? []),
+		...(options.topic ? (options.extra ?? []) : [])
+	]) {
 		if (!raw.has(candidate.videoId)) raw.set(candidate.videoId, item);
 		candidates.push(candidate);
 	}
@@ -229,6 +254,7 @@ export function buildHome(
 	const sections = buildFeed(candidates, profile, {
 		now: options.now,
 		groupId: options.groupId,
+		topic: options.topic,
 		progress,
 		partial,
 		recentWatches

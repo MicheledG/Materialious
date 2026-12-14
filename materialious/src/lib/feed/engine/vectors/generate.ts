@@ -20,7 +20,13 @@ import {
 import type { Candidate, Source } from '../rank';
 import { runVector, type VectorCase, type VectorEvent, type VectorFile } from '../runVector';
 import { block, itDate, page, searched, watched as watchedHtml } from './htmlFixture';
-import { recordClick, recordImpressions, recordLike, recordWatch } from '../signals';
+import {
+	addTopicWeight,
+	recordClick,
+	recordImpressions,
+	recordLike,
+	recordWatch
+} from '../signals';
 
 const NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
 const HOUR = 3_600_000;
@@ -596,6 +602,46 @@ add(
 				cand('n3', 'chNew3', 'Pasta fresca ripiena', 16, 'popular')
 			],
 			ctx: { now: NOW, limit: 20 }
+		}
+	}
+);
+
+/* ---- topic chips ---- */
+const chipsProfile = () => {
+	let p = emptyProfile();
+	// Frequent bigrams are known to a profile through its topics: seed two.
+	addTopicWeight(p, 'd1', 'formula qualifying', 0.5, NOW);
+	addTopicWeight(p, 'd1', 'pasta carbonara', 0.5, NOW);
+	p = watched(p, 'chMoto', 'Formula qualifying recap', 4);
+	p = watched(p, 'chMoto', 'Formula qualifying highlights', 3, 10);
+	p = watched(p, 'chCook', 'Pasta carbonara perfetta', 3, 5);
+	p = watched(p, 'chCook', 'Pasta carbonara light', 2, 12);
+	p = watched(p, 'chTech', 'Mechanical keyboards explained', 1, 20);
+	return p;
+};
+add(
+	'topic-chips',
+	'The strongest topics: bigrams first, unigrams that are a word of a chosen bigram skipped, at most max; labels title-cased.',
+	{ kind: 'chips', input: { profile: chipsProfile(), now: NOW, max: 8 } }
+);
+add(
+	'topic-chip-filter',
+	'A topic chip keeps only candidates carrying the topic token (title or keywords) and ranks them as a group: one group section topic:<token>.',
+	{
+		kind: 'feed',
+		input: {
+			profile: chipsProfile(),
+			candidates: [
+				cand('t1', 'chMoto', 'Formula qualifying: pole lap', 6),
+				cand('t2', 'chNew', 'Formula qualifying explained for beginners', 30, 'trending'),
+				cand('t3', 'chMoto', 'Formula race start analysis', 10),
+				cand('t4', 'chCook', 'Pasta carbonara in 10 minutes', 8),
+				cand('t5', 'chTech', 'Keyboard review', 12, 'subscription', {
+					keywords: ['formula qualifying']
+				}),
+				cand('t6', 'chNew2', 'Unrelated gadget unboxing', 5, 'trending')
+			],
+			ctx: { now: NOW, limit: 20, topic: 'formula qualifying' }
 		}
 	}
 );

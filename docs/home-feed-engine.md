@@ -339,6 +339,10 @@ no seed); `because:<seedVideoId>`. `continue` is used only by the Continue shelf
 1. `continue`: input `partial[]` with progress in [0.05, 0.9), newest `at` first,
    at most 10, never-priority channels and (in group mode) outside-group
    channels removed. Their ids are removed from the candidates.
+1b. Topic mode (`ctx.topic` set, a topic token): only candidates whose tokens
+   (`tokenize(title + keywords, knownBigrams(profile))`) contain the token stay; they
+   are ranked like a group's and returned as one `group` section with
+   `groupId = "topic:<token>"`. Nothing else is returned (no `continue`).
 2. Group mode (`groupId` set): rank only that group's channels and return
    `continue` plus one `group` section. Nothing else.
 3. `digest`: after the filters, a channel with >= 6 uploads published in the
@@ -392,3 +396,20 @@ Tests: `node --import ./test/typescript-source.mjs --test test/feed-engine.test.
 
 Changed: `cold-start-takeout`, `dazn-flood-feed`, `dazn-flood-rank`, `discovery-0`.
 Added: `cold-start-volume-digest`, `cap-prefers-shorter-list`, `cap-overflow-to-digest`.
+
+### Topic chips (`chips.ts`)
+
+`topicChips(profile, now, max = 8)`: the topic tokens with weight > 0 at `now`
+(`topicWeights`). Bigrams (tokens with a space) come first, by weight descending
+then token ascending; then unigrams in the same order, skipping any unigram that
+is a word of a chosen bigram; at most `max` (CHIP_MAX = 8). `chipLabel(token)`:
+each word with its first letter upper-cased.
+
+The client shows the chips after All, before the groups. A chip applies topic
+mode. It also adds the search API's video results for the topic as `trending`
+candidates (cached 30 minutes); the engine only sees them as candidates, so the
+Kotlin port may source them any way it likes.
+
+Vectors added: `topic-chips` (kind `chips`: `{chips, labels}`) and
+`topic-chip-filter` (a feed vector with `ctx.topic`). The vector runner gained the
+`chips` kind. No existing vector changed.
