@@ -358,7 +358,7 @@
 
 		if (
 			!playerElement ||
-			playerElement.paused ||
+			// A paused video still goes to the mini player, as on YouTube.
 			playerElement.ended ||
 			playerElement.currentTime === 0 ||
 			playerElement.readyState <= 2 ||

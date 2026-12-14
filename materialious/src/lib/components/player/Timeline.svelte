@@ -71,6 +71,11 @@
 	let playerScrubbingHoldTime = 0;
 	let playerScrubbingDirection: 1 | -1 = 1;
 	let playerScrubbingIsActive = false;
+	let playerScrubbingStartedAt = 0;
+	let playerScrubbingFromTime = 0;
+	// A key tapped for less than this is a step of TAP_SEEK_SECONDS, as on YouTube; held, it scrubs.
+	const TAP_MS = 250;
+	const TAP_SEEK_SECONDS = 5;
 	let playerScrubbingLastTimestamp: number | null = null;
 	let playerScrubbingPlaybackState: 'paused' | 'playing' | undefined;
 
@@ -249,6 +254,8 @@
 		if (playerScrubbingIsActive) return;
 
 		playerScrubbingDirection = dir;
+		playerScrubbingStartedAt = performance.now();
+		playerScrubbingFromTime = currentTime;
 		playerScrubbingHoldTime = 0;
 		playerScrubbingLastTimestamp = null;
 		playerScrubbingIsActive = true;
@@ -264,6 +271,10 @@
 		playerScrubbingLastTimestamp = null;
 		playerShowTimelineThumbnail = false;
 
+		if (performance.now() - playerScrubbingStartedAt < TAP_MS) {
+			const target = playerScrubbingFromTime + playerScrubbingDirection * TAP_SEEK_SECONDS;
+			currentTime = Math.max(0, Math.min(target, playerMaxKnownTime || target));
+		}
 		playerElement.currentTime = currentTime;
 
 		if (playerScrubbingPlaybackState === 'playing') playerElement?.play();
