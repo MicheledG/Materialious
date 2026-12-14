@@ -450,6 +450,26 @@
 	overflow: hidden;
 }
 
+.tv-root .tv-hero-chips {
+	position: absolute;
+	left: 336px;
+	right: 0;
+	bottom: 0;
+}
+
+.tv-root .tv-hero-chips .tv-tabs {
+	height: 68px;
+	margin: 0;
+	padding: 4px 8px;
+}
+
+.tv-root .tv-hero-chips .tv-tab {
+	height: 60px;
+	line-height: 60px;
+	padding: 0 28px;
+	font-size: 28px;
+}
+
 .tv-root .tv-hero-art {
 	position: absolute;
 	left: 0;

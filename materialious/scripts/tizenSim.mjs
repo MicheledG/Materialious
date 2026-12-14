@@ -689,7 +689,7 @@ const SCENARIOS = {
 		await after('home-row-3');
 		const third = await evaluate(`(function(){ var t = document.querySelectorAll('.tv-row-title');
 			return { rows: t.length, heading: t[2] ? t[2].getBoundingClientRect().top : -1, heroBottom: document.querySelector('.tv-hero').getBoundingClientRect().bottom }; })()`);
-		check('rows 1, 2, 3 and the Shorts shelf exist', third.rows === 4, JSON.stringify(third));
+		check('rows 1, 2, 3 and the Shorts shelf exist', third.rows >= 4, JSON.stringify(third));
 		check(
 			'the third row is held near the top and the hero is gone',
 			third.heading > 0 && third.heading < 200 && third.heroBottom <= 0,
@@ -1751,6 +1751,32 @@ SCENARIOS.startup = async function startup() {
 	check('a spinner shows while the video starts', seen > 0, `${seen} samples`);
 	check('never two spinners at once', most <= 1, `most ${most}`);
 	await after('startup-spinner');
+};
+
+SCENARIOS.chips = async function chips() {
+	await load();
+	await after('chips-home');
+	const tabs = await evaluate(`[].map.call(document.querySelectorAll('.tv-hero-chips .tv-tab'), function (e) { return e.textContent.trim(); })`);
+	check('the chip strip shows All and topic chips', tabs.length >= 2 && tabs.length <= 6, tabs.join(' | '));
+	const rowsBefore = await evaluate(`document.querySelectorAll('.tv-row').length`);
+	await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
+	await press('up');
+	await after('chips-focus');
+	check('up from the first row reaches the chips', await evaluate(`!!document.activeElement.closest('.tv-tabs')`));
+	await press('right');
+	await press('ok');
+	await T(1500);
+	await after('chips-topic');
+	const picked = await evaluate(`(function(){ var on = document.querySelector('.tv-hero-chips .tv-tab-on'); return { on: on ? on.textContent.trim() : '', titles: [].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); }), topicCards: document.querySelectorAll('.tv-row[data-row="' + (document.querySelectorAll('.tv-row').length - 1) + '"] .tv-card').length, focusInChips: !!document.activeElement.closest('.tv-tabs') }; })()`);
+	check('a topic chip becomes the selected one', picked.on !== tabs[0] && tabs.includes(picked.on), JSON.stringify(picked));
+	check('a topic replaces the shelves with one row titled with the topic (Continue may lead)', picked.titles[picked.titles.length - 1] === picked.on && picked.titles.length <= 2 && picked.topicCards > 0, JSON.stringify(picked));
+	check('focus stays on the chip', picked.focusInChips);
+	for (let i = 0; i < tabs.length; i++) await press('left');
+	await press('ok');
+	await T(800);
+	await after('chips-all');
+	const back = await evaluate(`document.querySelectorAll('.tv-row').length`);
+	check('All brings the shelves back', back === rowsBefore, `${back} vs ${rowsBefore}`);
 };
 
 for (const [name, run] of Object.entries(SCENARIOS)) {

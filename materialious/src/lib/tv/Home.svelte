@@ -8,12 +8,14 @@
 	import { get } from 'svelte/store';
 	import { interfaceHideShorts } from '#lib/store';
 	import { isHidden } from '#lib/feed/engine/profile';
-	import { buildHome, loadSources, type HomeSources } from '#lib/feed/homeData';
+	import { buildHome, loadSources, loadTopicSources, type HomeSources } from '#lib/feed/homeData';
+	import { chipLabel, topicChips } from '#lib/feed/engine/chips';
 	import { feedProfileStore, syncProfile } from '#lib/feed/profileStore';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
 	import Avatar from './Avatar.svelte';
 	import Card from './Card.svelte';
 	import Status from './Status.svelte';
+	import Tabs from './Tabs.svelte';
 	import Thumb from './Thumb.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
@@ -36,6 +38,38 @@
 	let sources: HomeSources | undefined;
 	let reasons: Record<string, string> = {};
 
+	// Topic chips: All, then up to five of the profile's top topics (the strip has to fit the screen).
+	// A topic replaces the shelves with one row ranked by that topic.
+	const TV_CHIPS = 5;
+	let chips = $state<string[]>([]);
+	let topic = $state<string | undefined>();
+	let topicSources: HomeSources['recommendations'] = [];
+	let tail: Row[] = [];
+	const tabs = $derived([
+		{ id: 'all', label: $_('newUi.chips.all') },
+		...chips.map((chip) => ({ id: chip, label: chipLabel(chip) }))
+	]);
+
+	async function refocusChip() {
+		await tick();
+		body?.querySelector<HTMLElement>('.tv-tab-on')?.focus();
+	}
+
+	async function pickTopic(id: string) {
+		const next = id === 'all' ? undefined : id;
+		if (next === topic) return;
+		topic = next;
+		topicSources = [];
+		setEngineRows();
+		void refocusChip();
+		if (!next) return;
+		const found = await loadTopicSources(next);
+		if (topic !== next) return;
+		topicSources = found;
+		setEngineRows();
+		void refocusChip();
+	}
+
 	function tvItem(raw: unknown, progressSeconds = 0): TvItem | undefined {
 		const item = toItem(raw, Date.now(), progressSeconds);
 		return item ? { ...item, home: true } : undefined;
@@ -43,7 +77,13 @@
 
 	function engineRows(): Row[] {
 		const profile = get(feedProfileStore);
-		const result = buildHome(feedList as never[], sources, profile, { now: Date.now() });
+		chips = topicChips(profile, Date.now(), TV_CHIPS);
+		if (topic && !chips.includes(topic)) topic = undefined;
+		const result = buildHome(feedList as never[], sources, profile, {
+			now: Date.now(),
+			topic,
+			extra: topic ? topicSources : undefined
+		});
 		const progress: Record<string, number> = {};
 		for (const entry of sources?.history ?? []) progress[entry.videoId] = entry.progress;
 		reasons = {};
@@ -85,10 +125,13 @@
 					title: $_('newUi.home.digest', { name: result.channelNames[section.channelId] ?? '' }),
 					items: cards(section.items)
 				});
+			else if (section.kind === 'group')
+				list.push({ id: 'topic', title: chipLabel(topic ?? ''), items: cards(section.items) });
 			else if (section.kind === 'explore')
 				list.push({ id: 'explore', title: $_('newUi.home.explore'), items: cards(section.items) });
 		}
 		// For you leads (it carries the hero), then Continue, then the shelves.
+		if (topic) return list.filter((row) => row.items.length > 0);
 		const order = (row: Row) => (row.id === 'subs' ? 0 : row.id === 'continue' ? 1 : 2);
 		return list.filter((row) => row.items.length > 0).sort((a, b) => order(a) - order(b));
 	}
@@ -126,14 +169,15 @@
 	}
 
 	function rebuildEngineRows() {
-		const kept = rows.filter((row) => row.id === 'trending' || row.id === 'shorts');
+		if (!topic) tail = rows.filter((row) => row.id === 'trending' || row.id === 'shorts');
+		const kept = tail;
 		const fresh = engineRows();
 		const shorts = kept.filter((row) => row.id === 'shorts');
 		const trending = kept.filter((row) => row.id === 'trending');
 		// The first two rows (For you, Continue) lead; the shelves follow; Shorts and Trending close, as before.
 		const lead = fresh.filter((row) => row.id === 'continue' || row.id === 'subs');
 		const shelves = fresh.filter((row) => row.id !== 'continue' && row.id !== 'subs');
-		rows = [...lead, ...shelves, ...shorts, ...trending];
+		rows = topic ? fresh : [...lead, ...shelves, ...shorts, ...trending];
 		if (!hero && rows[0]?.items[0]) hero = rows[0].items[0];
 	}
 
@@ -270,6 +314,11 @@
 
 	function onfocusin(event: FocusEvent) {
 		const target = event.target as HTMLElement;
+		if (target.closest('.tv-tabs') && body) {
+			setOffset(body, 'y', 0);
+			scrolled = false;
+			return;
+		}
 		const card = target.closest('.tv-card') as HTMLElement | null;
 		if (!card) return;
 		const rowElement = card.closest('.tv-row') as HTMLElement | null;
@@ -298,6 +347,11 @@
 						<div class="tv-hero-meta">
 							{[hero.stats, hero.duration].filter(Boolean).join(' · ')}
 						</div>
+					</div>
+				{/if}
+				{#if chips.length}
+					<div class="tv-hero-chips">
+						<Tabs {tabs} active={topic ?? 'all'} onpick={pickTopic} />
 					</div>
 				{/if}
 			</div>
