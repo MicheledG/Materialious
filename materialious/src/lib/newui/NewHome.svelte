@@ -29,11 +29,14 @@
 	import ItemGrid from './ItemGrid.svelte';
 	import ShortsShelf from './ShortsShelf.svelte';
 	import VideoCard from './VideoCard.svelte';
+	import WhySheet from './WhySheet.svelte';
 	import { loadSubscribedChannels } from './channels';
 
 	let groupId = $state('all');
 	let sources = $state<HomeSources | undefined>();
 	let creating = $state(false);
+	let whyOpen = $state(false);
+	let why = $state<{ video: ThumbnailVideo; text: string } | undefined>();
 	// The ranking reads this copy, so impressions and clicks never reshuffle what is on screen;
 	// an action or a new source refreshes it.
 	let snapshot = $state(get(feedProfileStore));
@@ -153,8 +156,11 @@
 			const reason = reasonText(reasons[v.videoId] ?? 'explore');
 			const value =
 				reason.param === 'video' ? (result.titles[reason.value ?? ''] ?? '') : (reason.value ?? '');
-			const name = v.author;
-			addToast({ data: { text: $_(reason.key, { topic: value, title: value, name }) } });
+			why = {
+				video: v,
+				text: $_(reason.key, { topic: value, title: value, name: v.author })
+			};
+			whyOpen = true;
 		},
 		showMore: (v) => {
 			const channel = 'authorId' in v ? v.authorId : undefined;
@@ -266,5 +272,15 @@
 	{/each}
 	{#if !exhausted}<div bind:this={sentinel} class="h-px" aria-hidden="true"></div>{/if}
 </div>
+
+{#if why}
+	<WhySheet
+		bind:open={whyOpen}
+		title={why.video.title}
+		reason={why.text}
+		onShowLess={() => why && actions.showLess(why.video)}
+		onNotInterested={() => why && actions.notInterested(why.video)}
+	/>
+{/if}
 
 <GroupEditor bind:open={creating} onsaved={(id) => ((groupId = id), refresh())} />
