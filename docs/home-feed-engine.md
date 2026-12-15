@@ -412,6 +412,11 @@ Added: `cold-start-volume-digest`, `cap-prefers-shorter-list`, `cap-overflow-to-
 Added: `digest-shelf-cap`. Changed: `discovery-0` (its third digest shelf, `chC`, an
 overflow shelf, is gone: the page already holds 2). No other vector changed.
 
+### Subscribed channel order
+
+`orderChannels` in `rank.ts` orders the subscribed channel lists from the same profile
+views; the full specification and vectors are in `subscriptions-order.md`.
+
 ### Topic chips (`chips.ts`)
 
 `topicChips(profile, now, max = 8)`: the topic tokens with weight > 0 at `now`

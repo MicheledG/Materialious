@@ -20,6 +20,7 @@ import {
 	MMR_LAMBDA_PER_POINT,
 	PRIORITY_FACTOR,
 	SOURCE_BOOST,
+	SUBS_UNSEEN_BOOST,
 	TOPIC_BOOST_MAX,
 	TOPIC_REASON_MIN_SIM,
 	TOPIC_SIM_SATURATION,
@@ -30,6 +31,7 @@ import {
 	activePhrases,
 	affinityNorm,
 	channelView,
+	type ChannelView,
 	discoveryOf,
 	isHidden,
 	meanCtr,
@@ -39,7 +41,7 @@ import {
 	type Profile
 } from './profile';
 import { knownBigrams } from './signals';
-import { containsPhrase, idfTable, jaccard, tokenize, words } from './topics';
+import { containsPhrase, fold, idfTable, jaccard, tokenize, words } from './topics';
 
 export type Source =
 	'subscription' | 'takeoutChannel' | 'relatedRecent' | 'relatedLiked' | 'trending' | 'popular';
@@ -141,10 +143,18 @@ export function filterCandidates(
 	return out;
 }
 
-function freshness(c: Candidate, now: number): number {
-	if (c.publishedMs === null) return FRESHNESS_UNKNOWN;
-	const ageDays = Math.max(0, now - c.publishedMs) / DAY_MS;
+function freshnessOf(publishedMs: number | null, now: number): number {
+	if (publishedMs === null) return FRESHNESS_UNKNOWN;
+	const ageDays = Math.max(0, now - publishedMs) / DAY_MS;
 	return Math.max(FRESHNESS_FLOOR, Math.pow(0.5, ageDays / FRESHNESS_HALF_LIFE_DAYS));
+}
+function freshness(c: Candidate, now: number): number {
+	return freshnessOf(c.publishedMs, now);
+}
+/** Click-through factor of a channel against the profile mean, clamped. */
+function ctrFactorOf(view: ChannelView, mean: number): number {
+	const ctr = (view.clk + CTR_PRIOR_CLICKS) / (view.imp + CTR_PRIOR_IMPRESSIONS);
+	return Math.min(CTR_FACTOR_MAX, Math.max(CTR_FACTOR_MIN, ctr / mean));
 }
 
 /** Relevance of every candidate that survived the filters. */
@@ -164,8 +174,7 @@ export function scoreCandidates(candidates: Candidate[], profile: Profile, now: 
 		const tokens = tokenLists[i];
 		const view = channelView(profile, c.channelId, now);
 		const affinity = AFFINITY_BASE[c.source] + AFFINITY_SCALE * affinityNorm(view);
-		const ctr = (view.clk + CTR_PRIOR_CLICKS) / (view.imp + CTR_PRIOR_IMPRESSIONS);
-		const ctrFactor = Math.min(CTR_FACTOR_MAX, Math.max(CTR_FACTOR_MIN, ctr / mean));
+		const ctrFactor = ctrFactorOf(view, mean);
 
 		let s = 0;
 		let topToken = '';
@@ -332,4 +341,55 @@ export function rank(
 		reason: s.reason,
 		pool: s.pool
 	}));
+}
+
+/* ------------------------------------------------- subscribed channel order */
+
+export type ChannelOrderMode = 'relevant' | 'new' | 'name';
+
+export interface OrderChannel {
+	id: string;
+	name: string;
+	/** Publication time of the channel's newest known upload, ms since epoch; null when unknown. */
+	latestMs: number | null;
+	/** The channel has an upload its owner has not looked at (the dot in the Subscriptions strip). */
+	unseen: boolean;
+}
+
+const PRIORITY_TIER = { more: 0, normal: 1, less: 2, never: 3 } as const;
+
+/**
+ * The subscribed channels in display order (docs/subscriptions-order.md). Pure: `now` is an input,
+ * the profile is read only through the same views the Home ranker uses.
+ */
+export function orderChannels(
+	channels: readonly OrderChannel[],
+	profile: Profile,
+	now: number,
+	mode: ChannelOrderMode
+): string[] {
+	const latest = (c: OrderChannel) => c.latestMs ?? -1;
+	const byName = (a: OrderChannel, b: OrderChannel) =>
+		cmpStr(fold(a.name), fold(b.name)) || cmpStr(a.name, b.name) || cmpStr(a.id, b.id);
+	const byLatest = (a: OrderChannel, b: OrderChannel) => latest(b) - latest(a) || byName(a, b);
+
+	if (mode === 'name') return [...channels].sort(byName).map((c) => c.id);
+	if (mode === 'new') {
+		return [...channels]
+			.sort((a, b) => Number(b.unseen) - Number(a.unseen) || byLatest(a, b))
+			.map((c) => c.id);
+	}
+	const mean = meanCtr(profile, now);
+	const scored = channels.map((c) => {
+		const view = channelView(profile, c.id, now);
+		const boost = c.unseen ? SUBS_UNSEEN_BOOST * freshnessOf(c.latestMs, now) : 0;
+		return {
+			c,
+			tier: PRIORITY_TIER[priorityOf(profile, c.id)],
+			score: round6(affinityNorm(view) * ctrFactorOf(view, mean) + boost)
+		};
+	});
+	return scored
+		.sort((a, b) => a.tier - b.tier || b.score - a.score || byLatest(a.c, b.c))
+		.map((s) => s.c.id);
 }

@@ -94,3 +94,6 @@ export const KEYVALUE_CHUNK = 2000;
 export const TOPICS_PER_TITLE = 12;
 export const BIGRAM_MIN_COUNT = 3;
 export const TAKEOUT_DEVICE = 'tk';
+
+/** Subscribed channel order: score added for a channel with an unseen upload, times its freshness. */
+export const SUBS_UNSEEN_BOOST = 0.2;

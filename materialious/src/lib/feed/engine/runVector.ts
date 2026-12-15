@@ -1,7 +1,15 @@
 import { chipLabel, topicChips } from './chips';
 import { buildFeed, type FeedContext, type Section } from './shelves';
 import { mergeProfiles, type Profile } from './profile';
-import { rank, type Candidate, type RankedItem, type RankOptions } from './rank';
+import {
+	orderChannels,
+	rank,
+	type Candidate,
+	type ChannelOrderMode,
+	type OrderChannel,
+	type RankedItem,
+	type RankOptions
+} from './rank';
 import {
 	recordClick,
 	recordImpressions,
@@ -35,6 +43,15 @@ export type VectorCase =
 			kind: 'feed';
 			input: { profile: Profile; candidates: Candidate[]; ctx: FeedContext };
 	  }
+	| {
+			kind: 'channelOrder';
+			input: {
+				profile: Profile;
+				channels: OrderChannel[];
+				now: number;
+				mode: ChannelOrderMode;
+			};
+	  }
 	| { kind: 'merge'; input: { a: Profile; b: Profile } }
 	| { kind: 'takeout'; input: { now: number; files: TakeoutInput } }
 	| {
@@ -61,6 +78,10 @@ export function runVector(c: VectorCase): unknown {
 	switch (c.kind) {
 		case 'rank':
 			return { items: rank(c.input.candidates, c.input.profile, c.input.options) as RankedItem[] };
+		case 'channelOrder':
+			return {
+				ids: orderChannels(c.input.channels, c.input.profile, c.input.now, c.input.mode)
+			};
 		case 'feed':
 			return { sections: buildFeed(c.input.candidates, c.input.profile, c.input.ctx) as Section[] };
 		case 'merge':

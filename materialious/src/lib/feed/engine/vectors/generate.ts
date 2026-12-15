@@ -976,6 +976,175 @@ add(
 	}
 );
 
+/* ---- subscribed channel order ---- */
+function oc(id: string, name: string, ageHours: number | null, unseen = false) {
+	return { id, name, latestMs: ageHours === null ? null : NOW - ageHours * HOUR, unseen };
+}
+function order(
+	name: string,
+	description: string,
+	profile: Profile,
+	channels: ReturnType<typeof oc>[],
+	mode: 'relevant' | 'new' | 'name'
+) {
+	add(name, description, { kind: 'channelOrder', input: { profile, channels, now: NOW, mode } });
+}
+
+const coldChannels = [
+	oc('c1', 'Alpha', 200),
+	oc('c2', 'Bravo', 5, true),
+	oc('c3', 'Charlie', null),
+	oc('c4', 'Delta', 30, true),
+	oc('c5', 'Echo', 2),
+	oc('c6', 'Foxtrot', 100, true),
+	oc('c7', 'Golf', null)
+];
+order(
+	'subs-order-cold-start',
+	'No engagement data: Most relevant degrades to New activity (unseen first, newest first), never alphabetic.',
+	emptyProfile(),
+	coldChannels,
+	'relevant'
+);
+order(
+	'subs-order-new-activity',
+	'New activity: unseen channels by newest upload, then the rest by newest upload, unknown last.',
+	emptyProfile(),
+	coldChannels,
+	'new'
+);
+order(
+	'subs-order-name',
+	'A-Z compares folded names by UTF-16 code unit (accents and case ignored), then the raw name, then the id.',
+	emptyProfile(),
+	[
+		oc('n1', 'zeta', null),
+		oc('n2', 'Éden', null),
+		oc('n3', 'eden', null),
+		oc('n4', 'Álamo', null),
+		oc('n5', 'alamo', null),
+		oc('n6', 'Zeta', null),
+		oc('n7', 'Zeta', null),
+		oc('n8', 'Ünder', null),
+		oc('n9', '10 Things', null),
+		oc('n0', '_hidden', null),
+		oc('na', 'Ωmega', null)
+	],
+	'name'
+);
+order(
+	'subs-order-ties',
+	'Equal scores fall back to newest upload, then folded name, then id; unknown upload last.',
+	emptyProfile(),
+	[
+		oc('t1', 'Same', 48),
+		oc('t2', 'Same', 48),
+		oc('t3', 'Aardvark', 48),
+		oc('t4', 'Newer', 24),
+		oc('t5', 'Nodate', null),
+		oc('t0', 'Aaa', null)
+	],
+	'relevant'
+);
+
+let eng = emptyProfile();
+eng = watched(eng, 'e1', 'one', 6, 2);
+eng = watched(eng, 'e2', 'two', 3, 2);
+eng = watched(eng, 'e3', 'three', 1, 2);
+eng = setPriority(eng, 'p-more', 'more', NOW - DAY_MS);
+eng = setPriority(eng, 'p-less', 'less', NOW - DAY_MS);
+eng = setPriority(eng, 'p-never', 'never', NOW - DAY_MS);
+eng = watched(eng, 'p-less', 'less', 10, 1);
+eng = watched(eng, 'p-never', 'never', 10, 1);
+order(
+	'subs-order-priority-tiers',
+	'more first, normal, less, never last; inside a tier the engagement score decides, so a heavily watched less channel stays under an unwatched normal one.',
+	eng,
+	[
+		oc('e3', 'Three', 10),
+		oc('p-never', 'Never', 1, true),
+		oc('e1', 'One', 300),
+		oc('p-less', 'Less', 1, true),
+		oc('quiet', 'Quiet', 20),
+		oc('p-more', 'More', 400),
+		oc('e2', 'Two', 80)
+	],
+	'relevant'
+);
+
+let dec = emptyProfile();
+dec = watched(dec, 'd-now', 'x', 2, 0);
+dec = watched(dec, 'd-90', 'x', 2, 90);
+dec = watched(dec, 'd-180', 'x', 2, 180);
+dec = watched(dec, 'd-400', 'x', 2, 400);
+order(
+	'subs-order-decay-boundary',
+	'Affinity halves every 90 days: now, 90, 180 and 400 days old watches order strictly; the 400 day channel still beats one never watched.',
+	dec,
+	[
+		oc('d-never', 'Never', 1),
+		oc('d-400', 'D400', 1),
+		oc('d-180', 'D180', 1),
+		oc('d-90', 'D90', 1),
+		oc('d-now', 'DNow', 1)
+	],
+	'relevant'
+);
+
+let boost = emptyProfile();
+boost = watched(boost, 'fav', 'x', 8, 2);
+boost = watched(boost, 'mid', 'x', 1, 2);
+boost = watched(boost, 'low', 'x', 1, 60);
+order(
+	'subs-order-unseen-boost',
+	'A fresh unseen upload lifts a channel past slightly more engaged ones but not past a favourite; an old unseen upload barely counts (freshness floor).',
+	boost,
+	[
+		oc('fav', 'Favourite', 300),
+		oc('mid', 'Middle', 300),
+		oc('low', 'Low', 2, true),
+		oc('zero-fresh', 'Zero fresh', 1, true),
+		oc('zero-old', 'Zero old', 2000, true),
+		oc('zero-seen', 'Zero seen', 1)
+	],
+	'relevant'
+);
+
+let ctr = emptyProfile();
+ctr = watched(ctr, 'hot', 'x', 3, 2);
+ctr = watched(ctr, 'flood', 'x', 3, 2);
+ctr = shown(ctr, 'flood', 200, 2);
+ctr = shown(ctr, 'hot', 10, 5);
+order(
+	'subs-order-ctr-demotion',
+	'Same watches, but a channel shown 200 times and clicked twice drops under one that is clicked when shown.',
+	ctr,
+	[oc('flood', 'Flood', 1, true), oc('hot', 'Hot', 100)],
+	'relevant'
+);
+
+let many = emptyProfile();
+const manyChannels: ReturnType<typeof oc>[] = [];
+let subSeed = 12345;
+const rnd = () => (subSeed = (subSeed * 1103515245 + 12345) % 2147483648) / 2147483648;
+for (let i = 0; i < 60; i++) {
+	const id = `m${String(i).padStart(2, '0')}`;
+	const r = rnd();
+	if (r < 0.5) many = watched(many, id, 'x', 1 + Math.floor(rnd() * 5), Math.floor(rnd() * 200));
+	if (r > 0.3 && r < 0.6) many = shown(many, id, 5 + Math.floor(rnd() * 80), Math.floor(rnd() * 4));
+	if (r > 0.9) many = setPriority(many, id, 'more', NOW - DAY_MS);
+	if (r < 0.06) many = setPriority(many, id, 'less', NOW - DAY_MS);
+	const age = rnd() < 0.15 ? null : Math.floor(rnd() * 400);
+	manyChannels.push(oc(id, `Channel ${i % 17}`, age, age !== null && age < 48 && rnd() < 0.6));
+}
+order(
+	'subs-order-many',
+	'Sixty channels with mixed engagement, priorities, unseen uploads, unknown uploads and repeated names.',
+	many,
+	manyChannels,
+	'relevant'
+);
+
 const dir = fileURLToPath(new URL('.', import.meta.url));
 for (const v of out) writeFileSync(`${dir}${v.name}.json`, JSON.stringify(v, null, 1) + '\n');
 console.log(`${out.length} vectors written`);

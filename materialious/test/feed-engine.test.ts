@@ -470,3 +470,18 @@ test('a whole Takeout zip (deflated and stored entries) is imported', async () =
 	assert.deepEqual(seed.subscribedChannelIds, [id]);
 	assert.ok(seed.profile.topics['rust']);
 });
+
+/* ---- subscribed channel order ---- */
+
+test('channel order does not depend on the input order and returns every channel once', () => {
+	const v = JSON.parse(readFileSync(new URL('subs-order-many.json', dir), 'utf8')) as VectorFile;
+	const input = (v.case as { input: { channels: unknown[] } }).input;
+	for (const mode of ['relevant', 'new', 'name'] as const) {
+		const run = (channels: unknown[]) =>
+			(runVector({ ...v.case, input: { ...input, channels, mode } } as never) as { ids: string[] })
+				.ids;
+		const a = run(input.channels);
+		assert.equal(new Set(a).size, input.channels.length);
+		assert.deepEqual(run([...input.channels].reverse()), a);
+	}
+});
