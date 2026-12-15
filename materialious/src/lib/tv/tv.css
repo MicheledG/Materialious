@@ -583,9 +583,9 @@
 }
 
 .tv-root .tv-row {
-	margin: 0 0 16px calc(var(--tv-content-left) - 24px);
+	margin: 0 0 16px calc(var(--tv-content-left) - 30px);
 	height: 357px;
-	padding: 24px 0 24px 24px;
+	padding: 24px 0 24px 30px;
 	overflow: hidden;
 	white-space: nowrap;
 }
@@ -2057,7 +2057,7 @@
 }
 
 .tv-root .tv-row.tv-shelf {
-	margin: 0 0 16px 16px;
+	margin: 0 0 16px 10px;
 	height: 357px;
 }
 
