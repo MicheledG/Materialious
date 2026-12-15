@@ -35,6 +35,7 @@
 
 	import { pwaInfo } from 'virtual:pwa-info';
 	import { onMount } from 'svelte';
+	import { registerOffline, watchConnectivity } from '#lib/offline';
 	import { syncViewportOnRotation } from '#lib/viewportSync';
 	import { startDiagFromQuery } from '#lib/diag/collect';
 	import { Capacitor } from '@capacitor/core';
@@ -170,6 +171,10 @@
 
 	onMount(() => syncViewportOnRotation());
 	onMount(() => startDiagFromQuery());
+	onMount(() => {
+		registerOffline();
+		return watchConnectivity();
+	});
 
 	onMount(async () => {
 		await ui();

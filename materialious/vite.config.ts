@@ -68,7 +68,22 @@ export default defineConfig({
 				...(router ? { router } : {})
 			},
 			{
-				injectRegister: 'inline',
+				// Nothing registers the worker by itself: src/lib/offline.ts does, in the browser
+				// build only. The Tizen build keeps its generated worker, which no page loads.
+				injectRegister: false,
+				...(tizen
+					? {}
+					: {
+							strategies: 'buildSW' as const,
+							filename: 'sw.js',
+							buildSW: {
+								swSrc: 'src/sw.ts',
+								// No pages are prerendered, so the default glob never matches.
+								globStrict: false,
+								globPatterns: ['icon*.png', 'logo.svg', 'manifest.webmanifest'],
+								globIgnores: ['**/node_modules/**/*', 'server/**', 'client/nodejsAndroid/**']
+							}
+						}),
 				maximumFileSizeToCacheInBytes: tizen ? 20000000 : 4000000,
 				generateSW: {
 					// No pages are prerendered, so the default `prerendered/**` glob never matches.
@@ -160,6 +175,10 @@ export default defineConfig({
 		'import.meta.env.FORK_NAME': JSON.stringify(FORK_NAME),
 		'import.meta.env.ANDROID_TV_BUILD': JSON.stringify(process.env.ANDROID_TV_BUILD === 'true'),
 		'import.meta.env.TIZEN_BUILD': JSON.stringify(tizen),
+		// Only the static browser build ships a fallback page for the worker to keep.
+		'import.meta.env.PWA_OFFLINE': JSON.stringify(
+			!tizen && !useSsr && process.env.ELECTRON_BUILD !== 'true'
+		),
 		'import.meta.env.ELECTRON_BUILD': JSON.stringify(process.env.ELECTRON_BUILD === 'true')
 	},
 	server: {
