@@ -36,6 +36,28 @@
 	function backspace() {
 		value = value.slice(0, -1);
 	}
+
+	// A keyboard plugged into the TV (or a phone typing through the remote app) types
+	// straight into the field, so the grid is only for the remote's arrows. Taken in the
+	// capture phase so a Backspace deletes a letter instead of acting as Back.
+	$effect(() => {
+		function typed(event: KeyboardEvent) {
+			if (event.ctrlKey || event.altKey || event.metaKey) return;
+			if (event.key === 'Backspace' && event.keyCode === 8 && value !== '') {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				backspace();
+				return;
+			}
+			if (event.key.length !== 1) return;
+			if (!full && !/^[\p{L}\p{N} '\-.]$/u.test(event.key)) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			press(event.key);
+		}
+		window.addEventListener('keydown', typed, true);
+		return () => window.removeEventListener('keydown', typed, true);
+	});
 </script>
 
 <div class="tv-kbd" data-tv-keyboard>

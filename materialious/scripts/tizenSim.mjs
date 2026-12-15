@@ -1909,6 +1909,26 @@ SCENARIOS.watchkeys = async function watchkeys() {
 };
 
 // The rail is a narrow icon strip that opens over the page, and no row loses its first thumbnail.
+// A keyboard types into the field and Backspace deletes a letter; the remote's keys still navigate.
+SCENARIOS.physkeys = async function physkeys() {
+	await load();
+	await focusRail('Cerca');
+	await press('ok');
+	await T(800);
+	const field = () => evaluate(`document.querySelector('.tv-search-text').textContent`);
+	for (const ch of 'tech') {
+		await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code: 'Key' + ch.toUpperCase(), text: ch, windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
+		await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code: 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
+		await T(120);
+	}
+	await T(300);
+	check('typed letters reach the field', (await field()) === 'tech', await field());
+	await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+	await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+	await T(300);
+	check('Backspace deletes a letter and stays on Search', (await field()) === 'tec' && !!(await evaluate(`document.querySelector('[data-tv-keyboard]')`)), await field());
+};
+
 SCENARIOS.rail = async function rail() {
 	await load();
 	await T(600);
