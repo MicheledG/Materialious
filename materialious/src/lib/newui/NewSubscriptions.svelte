@@ -5,6 +5,7 @@
 	import NewFeed from './NewFeed.svelte';
 	import PullToRefresh from './PullToRefresh.svelte';
 	import SubscriptionChannels from './SubscriptionChannels.svelte';
+	import { rememberLatest } from './uploadsSeen';
 
 	let {
 		videos,
@@ -15,6 +16,8 @@
 		mode?: 'channels' | 'videos';
 		onrefresh?: () => Promise<unknown>;
 	} = $props();
+
+	$effect(() => rememberLatest(videos as never[]));
 </script>
 
 {#snippet body()}

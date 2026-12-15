@@ -14,3 +14,29 @@ export function markChannelSeen(channelId: string, nowSeconds = Math.floor(Date.
 	if (!channelId) return;
 	uploadsSeen.update((seen) => ({ ...seen, [channelId]: nowSeconds }));
 }
+
+/**
+ * The newest upload (seconds) the loaded feed has shown for each channel, kept so the channel
+ * order can use it where the feed is not loaded (the rail, the TV list).
+ */
+export const channelLatest: Writable<Record<string, number>> = persist(
+	writable<Record<string, number>>({}),
+	createStorage(),
+	'channelLatest'
+);
+
+export function rememberLatest(
+	videos: readonly { authorId?: string; published?: number | string }[]
+) {
+	channelLatest.update((known) => {
+		let next = known;
+		for (const video of videos) {
+			if (!video.authorId || typeof video.published !== 'number') continue;
+			if (video.published > (next[video.authorId] ?? 0)) {
+				if (next === known) next = { ...known };
+				next[video.authorId] = video.published;
+			}
+		}
+		return next;
+	});
+}

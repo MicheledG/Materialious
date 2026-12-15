@@ -36,7 +36,7 @@
 	import ShortcutsDialog from './ShortcutsDialog.svelte';
 	import { shortcutsOpen } from './shortcutsState';
 	import { currentId, GUEST_PROFILE_ID, pickerRows, type Book } from './book';
-	import { loadSubscribedChannels, subscribedChannels } from './channels';
+	import { loadSubscribedChannels, orderedChannels, subscribedChannels } from './channels';
 	import { pickerWanted, pinsStore } from './state';
 	import type { ShellTools } from './tools';
 	import './tailwind.css';
@@ -244,7 +244,7 @@
 						<Sidebar.Group>
 							<Sidebar.GroupLabel>{$_('newUi.channels')}</Sidebar.GroupLabel>
 							<Sidebar.Menu>
-								{#each $subscribedChannels as channel (channel.authorId)}
+								{#each $orderedChannels as channel (channel.authorId)}
 									<Sidebar.MenuItem>
 										<Sidebar.MenuButton
 											isActive={page.url.pathname.endsWith(`/channel/${channel.authorId}`)}

@@ -13,10 +13,24 @@
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
 	import { push, unsubscribed } from './nav';
+	import { feedProfileStore } from '#lib/feed/profileStore';
+	import { subscriptionsOrder } from '#lib/stores/interface';
+	import { orderSubscribed } from '#lib/newui/subscriptionChannels';
+	import { channelLatest, rememberLatest, uploadsSeen } from '#lib/newui/uploadsSeen';
 
 	type Chip = { id: string; name: string; thumb: string };
 
-	let chips = $state<Chip[]>([]);
+	let base = $state<Chip[]>([]);
+	const chips = $derived(
+		orderSubscribed(
+			base.map((chip) => ({ author: chip.name, authorId: chip.id, chip })),
+			$subscriptionsOrder,
+			$feedProfileStore,
+			$channelLatest,
+			$uploadsSeen,
+			Date.now()
+		).map((line) => line.chip)
+	);
 	let videos = $state<TvItem[]>([]);
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
 
@@ -35,17 +49,15 @@
 				if (item) list.push(item);
 			}
 			videos = list;
-			const sorted = [...channels].sort((a, b) =>
-				a.author.localeCompare(b.author, undefined, { sensitivity: 'base' })
-			);
-			chips = await Promise.all(
-				sorted.map(async (channel) => ({
+			rememberLatest([...feed.notifications, ...feed.videos] as never[]);
+			base = await Promise.all(
+				channels.map(async (channel) => ({
 					id: channel.authorId,
 					name: channel.author,
 					thumb: ((await avatarFromChannelId(channel.authorId).catch(() => '')) || '') as string
 				}))
 			);
-			status = chips.length || videos.length ? 'ready' : 'empty';
+			status = base.length || videos.length ? 'ready' : 'empty';
 		} catch {
 			status = 'error';
 		}
@@ -55,7 +67,7 @@
 
 	$effect(() => {
 		const gone = $unsubscribed;
-		if (gone) untrack(() => (chips = chips.filter((chip) => chip.id !== gone.id)));
+		if (gone) untrack(() => (base = base.filter((chip) => chip.id !== gone.id)));
 	});
 </script>
 

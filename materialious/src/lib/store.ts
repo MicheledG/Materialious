@@ -48,6 +48,7 @@ export {
 	interfaceAutoExpandComments,
 	interfaceAutoExpandDesc,
 	interfaceHideShorts,
+	subscriptionsOrder,
 	interfaceAutoExpandChapters,
 	interfaceWatchOnYouTubeButton,
 	interfaceAmoledTheme,

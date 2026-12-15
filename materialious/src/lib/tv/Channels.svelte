@@ -7,20 +7,42 @@
 	import Status from './Status.svelte';
 	import type { TvItem } from './items';
 	import { openItem } from './open';
+	import Tabs from './Tabs.svelte';
 	import { unsubscribed } from './nav';
+	import { feedProfileStore } from '#lib/feed/profileStore';
+	import { subscriptionsOrder } from '#lib/stores/interface';
+	import {
+		channelOrders,
+		orderSubscribed,
+		type ChannelOrder
+	} from '#lib/newui/subscriptionChannels';
+	import { channelLatest, uploadsSeen } from '#lib/newui/uploadsSeen';
 
-	let items = $state<TvItem[]>([]);
+	let base = $state<TvItem[]>([]);
+	const items = $derived(
+		orderSubscribed(
+			base.map((entry) => ({ author: entry.title, authorId: entry.id, entry })),
+			$subscriptionsOrder,
+			$feedProfileStore,
+			$channelLatest,
+			$uploadsSeen,
+			Date.now()
+		).map((line) => line.entry)
+	);
+	const labels: Record<ChannelOrder, string> = $derived({
+		relevant: $_('newUi.subs.sortRelevant'),
+		new: $_('newUi.subs.sortRecent'),
+		name: $_('newUi.subs.sortName')
+	});
+	const tabs = $derived(channelOrders.map((id) => ({ id, label: labels[id] })));
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
 
 	async function load() {
 		status = 'loading';
 		try {
 			const channels = await getSubscriptions();
-			const sorted = [...channels].sort((a, b) =>
-				a.author.localeCompare(b.author, undefined, { sensitivity: 'base' })
-			);
-			items = await Promise.all(
-				sorted.map(async (channel) => ({
+			base = await Promise.all(
+				channels.map(async (channel) => ({
 					kind: 'channel' as const,
 					id: channel.authorId,
 					title: channel.author,
@@ -35,7 +57,7 @@
 					channel: channel.author
 				}))
 			);
-			status = items.length ? 'ready' : 'empty';
+			status = base.length ? 'ready' : 'empty';
 		} catch {
 			status = 'error';
 		}
@@ -46,13 +68,18 @@
 	// A channel unsubscribed from in the actions menu leaves the grid.
 	$effect(() => {
 		const gone = $unsubscribed;
-		if (gone) untrack(() => (items = items.filter((entry) => entry.id !== gone.id)));
+		if (gone) untrack(() => (base = base.filter((entry) => entry.id !== gone.id)));
 	});
 </script>
 
 <div class="tv-page">
 	<div class="tv-page-title">{$_('tv.allChannels')}</div>
 	{#if status === 'ready'}
+		<Tabs
+			{tabs}
+			active={$subscriptionsOrder}
+			onpick={(id) => subscriptionsOrder.set(id as ChannelOrder)}
+		/>
 		<Grid {items} columns={6} onselect={(item) => openItem(item)} />
 	{:else}
 		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} />

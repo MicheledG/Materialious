@@ -18,12 +18,12 @@
 	import * as Select from '#lib/newui/ui/select/index.js';
 	import ChannelAvatar from './ChannelAvatar.svelte';
 	import { channelsWithNewVideos } from './feedFilter';
+	import { subscriptionsOrder } from '#lib/stores/interface';
 	import { uploadsSeen } from './uploadsSeen';
-	import { subscribedChannels } from './channels';
+	import { orderedChannels, subscribedChannels } from './channels';
 	import {
+		channelOrders,
 		filterChannels,
-		sortByName,
-		sortByRecent,
 		type ChannelLine,
 		type ChannelOrder
 	} from './subscriptionChannels';
@@ -31,7 +31,6 @@
 	let { videos }: { videos: FeedItems } = $props();
 
 	let query = $state('');
-	let order = $state<ChannelOrder>('name');
 	let adding = $state(false);
 	let addQuery = $state('');
 
@@ -41,18 +40,16 @@
 
 	const priorities: Priority[] = ['more', 'normal', 'less', 'never'];
 
-	const orders: ChannelOrder[] = ['name', 'recent'];
 	const orderLabel = (value: ChannelOrder) =>
-		value === 'name' ? $_('newUi.subs.sortName') : $_('newUi.subs.sortRecent');
+		$_(
+			value === 'relevant'
+				? 'newUi.subs.sortRelevant'
+				: value === 'new'
+					? 'newUi.subs.sortRecent'
+					: 'newUi.subs.sortName'
+		);
 
-	const shown = $derived(
-		filterChannels(
-			order === 'name'
-				? sortByName($subscribedChannels)
-				: sortByRecent($subscribedChannels, videos as never[]),
-			query
-		)
-	);
+	const shown = $derived(filterChannels($orderedChannels, query));
 
 	function put(channel: ChannelLine) {
 		subscribedChannels.update((list) =>
@@ -119,14 +116,14 @@
 		</div>
 		<Select.Root
 			type="single"
-			value={order}
-			onValueChange={(next) => next && (order = next as ChannelOrder)}
+			value={$subscriptionsOrder}
+			onValueChange={(next) => next && subscriptionsOrder.set(next as ChannelOrder)}
 		>
 			<Select.Trigger class="w-auto" aria-label={$_('newUi.subs.sort')}>
-				{orderLabel(order)}
+				{orderLabel($subscriptionsOrder)}
 			</Select.Trigger>
 			<Select.Content>
-				{#each orders as option (option)}
+				{#each channelOrders as option (option)}
 					<Select.Item value={option} label={orderLabel(option)}>{orderLabel(option)}</Select.Item>
 				{/each}
 			</Select.Content>

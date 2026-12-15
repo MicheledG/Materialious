@@ -13,14 +13,8 @@
 	import ShortsShelf from './ShortsShelf.svelte';
 	import { shelvedShorts } from '#lib/shorts/store';
 	import { withoutShelved } from '#lib/shorts/shelf';
-	import { subscribedChannels } from './channels';
-	import {
-		channelsWithNewVideos,
-		feedChips,
-		filterFeed,
-		newFirst,
-		type FeedChip
-	} from './feedFilter';
+	import { orderedChannels, subscribedChannels } from './channels';
+	import { channelsWithNewVideos, feedChips, filterFeed, type FeedChip } from './feedFilter';
 	import { uploadsSeen } from './uploadsSeen';
 
 	let { videos }: { videos: FeedItems } = $props();
@@ -34,7 +28,7 @@
 
 	const now = Math.floor(Date.now() / 1000);
 	const fresh = $derived(channelsWithNewVideos(videos as never[], now, $uploadsSeen));
-	const strip = $derived(newFirst($subscribedChannels, fresh));
+	const strip = $derived($orderedChannels);
 	const shown = $derived.by(() => {
 		const seen = new SvelteSet<string>();
 		const feed = filterFeed(videos as never[], chip, now) as FeedItems;

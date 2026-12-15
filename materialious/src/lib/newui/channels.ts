@@ -1,10 +1,21 @@
-import { writable } from 'svelte/store';
+import { derived, writable } from 'svelte/store';
 import { getSubscriptions } from '#lib/api/index';
 import type { Subscription } from '#lib/api/model';
 import { avatarFromChannelId } from '#lib/thumbnail';
+import { feedProfileStore } from '#lib/feed/profileStore';
+import { subscriptionsOrder } from '#lib/stores/interface';
+import { orderSubscribed } from './subscriptionChannels';
+import { channelLatest, uploadsSeen } from './uploadsSeen';
 
 /** The channels the signed-in account follows: the strip on phones, the rail on desktop. */
 export const subscribedChannels = writable<Subscription[]>([]);
+
+/** The same channels in the order the owner chose (Most relevant by default). */
+export const orderedChannels = derived(
+	[subscribedChannels, subscriptionsOrder, feedProfileStore, channelLatest, uploadsSeen],
+	([channels, mode, profile, latest, seen]) =>
+		orderSubscribed(channels, mode, profile, latest, seen, Date.now())
+);
 
 /**
  * Avatar URL per channel id, from the avatar cache the old interface fills too

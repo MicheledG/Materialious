@@ -6,10 +6,25 @@
 	import NoResults from '#lib/components/NoResults.svelte';
 	import AuthorAvatar from '#lib/components/AuthorAvatar.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { get } from 'svelte/store';
+	import { feedProfileStore } from '#lib/feed/profileStore';
+	import { subscriptionsOrder } from '#lib/stores/interface';
+	import { orderSubscribed } from '#lib/newui/subscriptionChannels';
+	import { channelLatest, uploadsSeen } from '#lib/newui/uploadsSeen';
 
 	let { data } = $props();
 
-	let subscriptions = $state(structuredClone(data.subscriptions));
+	// The owner's chosen order (Most relevant by default), as everywhere else.
+	const inOrder = () =>
+		orderSubscribed(
+			structuredClone(data.subscriptions),
+			get(subscriptionsOrder),
+			get(feedProfileStore),
+			get(channelLatest),
+			get(uploadsSeen),
+			Date.now()
+		);
+	let subscriptions = $state(inOrder());
 
 	let search: string = $state('');
 	let multipleActions = $state(false);
@@ -24,7 +39,7 @@
 
 	function searchSubs() {
 		if (search === '') {
-			subscriptions = structuredClone(data.subscriptions);
+			subscriptions = inOrder();
 		} else {
 			subscriptions = fuse.search(search).map((item) => item.item);
 		}

@@ -13,6 +13,7 @@ import {
 	interfaceAutoExpandComments,
 	interfaceAutoExpandDesc,
 	interfaceHideShorts,
+	subscriptionsOrder,
 	interfaceDefaultPage,
 	interfaceDisplayThumbnailAvatars,
 	interfaceForceCase,
@@ -98,6 +99,7 @@ export const zPlaybackSpeed = z.unknown().transform((value, ctx) => {
 export const zFloat = z.coerce.number().min(0).max(1);
 export const zString = z.string();
 export const zArray = z.array(z.string());
+export const zChannelOrder = z.enum(['relevant', 'new', 'name']);
 export const zChapterMode = z.enum(['automatic', 'manual', 'timeline']);
 export const zChapterModeRecord = z.record(z.string(), zChapterMode.optional());
 export const zAuth = z.object({
@@ -247,6 +249,11 @@ export const persistedStores: PersistedStore<any>[] = [
 		name: 'autoExpandDesc',
 		store: interfaceAutoExpandDesc,
 		schema: zBoolean
+	},
+	{
+		name: 'subscriptionsOrder',
+		store: subscriptionsOrder,
+		schema: zChannelOrder
 	},
 	{
 		name: 'hideShorts',

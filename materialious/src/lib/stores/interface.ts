@@ -2,6 +2,7 @@ import { writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
 import { createStorage } from './storage';
 import { normalizeContentRegion } from '../regions';
+import type { ChannelOrderMode } from '../feed/engine/rank';
 import type { TitleCase } from '../letterCasing';
 import type { CustomPreset } from '../theme/presets';
 import type { ThemeColors } from '../theme/index';
@@ -51,6 +52,12 @@ export const interfaceAutoExpandDesc: Writable<boolean> = persist(
 	writable(false),
 	createStorage(),
 	'autoExpandDesc'
+);
+/** How the subscribed channels are ordered, everywhere they are listed. Synced with the account. */
+export const subscriptionsOrder: Writable<ChannelOrderMode> = persist(
+	writable<ChannelOrderMode>('relevant'),
+	createStorage(),
+	'subscriptionsOrder'
 );
 export const interfaceHideShorts: Writable<boolean> = persist(
 	writable(false),
