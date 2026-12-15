@@ -113,6 +113,7 @@
 		skipTarget,
 		undoTarget
 	} from '#lib/player/sponsorSkip';
+	import { autoMinHeight } from '#lib/player/autoFloor';
 	import PlayerNotice from './PlayerNotice.svelte';
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
@@ -1966,13 +1967,18 @@
 
 		player?.addEventListener('error', handlePlayerError);
 		if (tvPlayer) {
-			// Auto never settles below 720p (or the best the video has). With a full
-			// buffer a SABR server paces delivery, the bandwidth estimate collapses and
-			// Auto drops to 240p, then plays a minute of it from the buffer.
+			// Auto never settles below the screen's height (or the best track that fits the
+			// screen). With a full buffer a SABR server paces delivery, the bandwidth estimate
+			// collapses and Auto drops to 240p, then plays a minute of it from the buffer; and
+			// a 720p start only reached 1080p after about 50 s. Manual choice stays free.
 			player?.addEventListener('loaded', () => {
-				const tracks = player?.getVariantTracks() ?? [];
-				const tallest = Math.max(0, ...tracks.map((t) => t.height ?? 0));
-				player?.configure({ abr: { restrictions: { minHeight: Math.min(720, tallest) } } });
+				const minHeight = autoMinHeight(
+					player?.getVariantTracks() ?? [],
+					screen.width,
+					screen.height,
+					devicePixelRatio
+				);
+				player?.configure({ abr: { restrictions: { minHeight } } });
 			});
 		}
 
