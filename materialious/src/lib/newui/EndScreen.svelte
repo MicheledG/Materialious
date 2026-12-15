@@ -20,7 +20,7 @@
 <div
 	data-slot="end-screen"
 	class="@container absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-hidden p-3"
-	style="z-index: 19; background-color: rgb(0 0 0 / 0.93); color: #fff"
+	style="z-index: 19; background-color: rgb(0 0 0 / 0.88); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); color: #fff"
 	onclick={(event) => event.stopPropagation()}
 >
 	<Button variant="secondary" onclick={onReplay}>
