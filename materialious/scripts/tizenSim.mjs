@@ -615,9 +615,10 @@ async function playing() {
 }
 // The viewer has the bar up, focus on the Play button.
 async function barUp() {
-	if (await evaluate(`!!document.querySelector('.tv-controls-on')`)) return;
-	await tap('ok');
-	await T(400);
+	if (!(await evaluate(`!!document.querySelector('.tv-controls-on')`))) {
+		await tap('ok');
+		await T(400);
+	}
 	// The press only raises the bar now; a slow machine must not let it fall away mid-task, so the clip
 	// is held (a paused video keeps its bar), which is how a viewer who stops to choose sees it too.
 	await evaluate(`document.querySelector('video').pause()`);

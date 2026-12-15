@@ -219,3 +219,7 @@ Branch `tv-live-14`, TV off, nothing installed.
   `watchkeys` scenario. `barUp`, `drawer`, `panels` now pause the video so the five second
   auto-hide cannot flake them on a loaded machine.
 - Simulator: 738 of 738 on a clean build.
+- **Keyboard typing.** A keyboard plugged into the TV (or typed through a phone remote app)
+  types straight into Search and the sign-in fields; Backspace deletes a letter instead of
+  acting as Back while the field has text. `physkeys` scenario. The task 3 to 11 press counts
+  no longer flake: `barUp` pauses the clip on both paths. Simulator: 740 of 740.
