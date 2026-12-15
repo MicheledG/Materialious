@@ -82,10 +82,10 @@ export function reveal(element: HTMLElement) {
 		// A home row runs under the screen's right margin; the player's strip ends at it.
 		const limit = row.clientWidth - (row.classList.contains('tv-upnext') ? 40 : 96);
 		const cells = track.querySelectorAll<HTMLElement>('.tv-row-cell');
-		// Home rows and shelves hold equal cards: they move a card at a time. Chip strips and
-		// the player's strip move by the pixel.
+		// Home rows, shelves and chip strips hold equal cells: they move a cell at a time, so none
+		// is ever left partly cut. The player's strip moves by the pixel.
 		const pitch =
-			cells.length > 1 && !row.classList.contains('tv-strip') && !row.classList.contains('tv-upnext')
+			cells.length > 1 && !row.classList.contains('tv-upnext')
 				? cells[1].offsetLeft - cells[0].offsetLeft
 				: 0;
 		setOffset(
