@@ -318,7 +318,8 @@
 			"pip": "Picture in picture",
 			"fitScreen": "Fit to window"
 		},
-		"resumedAt": "Resumed at {{time}}"
+		"resumedAt": "Resumed at {{time}}",
+		"replay": "Replay"
 	},
 	"quickConnect": {
 		"title": "Quick connect",

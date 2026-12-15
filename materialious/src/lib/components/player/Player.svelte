@@ -65,6 +65,8 @@
 		shouldCountdown,
 		startCountdown
 	} from '#lib/player/autoplayCountdown';
+	import { isItemFiltered } from '#lib/filtering/index';
+	import { newInterfaceActive } from '#lib/newui/state';
 	import { effectivePlaybackSpeed } from '#lib/player/playbackSpeed';
 	import {
 		digitSeekTime,
@@ -426,10 +428,14 @@
 	// Seconds left before the next video starts on its own; undefined when none runs.
 	let autoplayLeft = $state<number | undefined>(undefined);
 	let stopAutoplayCountdown: (() => void) | undefined;
+	// Replay and the related videos the new interface shows when nothing plays on by itself.
+	let endScreen = $state<typeof import('#lib/newui/EndScreen.svelte').default | null>(null);
+	let endScreenOpen = $state(false);
 	function cancelAutoplay() {
 		stopAutoplayCountdown?.();
 		stopAutoplayCountdown = undefined;
 		autoplayLeft = undefined;
+		endScreenOpen = false;
 	}
 	let playerVolume = $state($playerPreferredVolumeStore);
 	// The volume the M key restores.
@@ -2332,15 +2338,24 @@
 				onEnded();
 				return;
 			}
+			const counting = shouldCountdown({
+				live: !!data.video.liveNow,
+				autoplayNext: $playerAutoplayNextByDefaultStore,
+				inPlaylist: !!data.playlistId,
+				queued: $videoQueueStore.length
+			});
 			if (
-				isAndroidTv() ||
-				!shouldCountdown({
-					live: !!data.video.liveNow,
-					autoplayNext: $playerAutoplayNextByDefaultStore,
-					inPlaylist: !!data.playlistId,
-					queued: $videoQueueStore.length
-				})
+				!counting &&
+				!isAndroidTv() &&
+				!data.video.liveNow &&
+				$newInterfaceActive &&
+				!import.meta.env.TIZEN_BUILD
 			) {
+				endScreen ??= (await import('#lib/newui/EndScreen.svelte')).default;
+				endScreenOpen = true;
+				return;
+			}
+			if (isAndroidTv() || !counting) {
 				await goToNextVideo(data.video, data.playlistId);
 				return;
 			}
@@ -2358,6 +2373,7 @@
 		playerElement?.addEventListener('seeking', cancelAutoplay);
 
 		playerElement?.addEventListener('playing', async () => {
+			endScreenOpen = false;
 			playerCurrentPlaybackState = true;
 			playerIsBuffering = false;
 			if (Capacitor.getPlatform() === 'android') {
@@ -2769,6 +2785,18 @@
 					</nav>
 				</nav>
 			</svelte:element>
+		{/if}
+		{#if endScreenOpen && endScreen}
+			{@const EndScreen = endScreen}
+			<EndScreen
+				videos={data.video.recommendedVideos.filter((item) => !isItemFiltered(item))}
+				onReplay={() => {
+					endScreenOpen = false;
+					if (!playerElement) return;
+					playerElement.currentTime = 0;
+					void playerElement.play();
+				}}
+			/>
 		{/if}
 		{#if autoplayLeft !== undefined}
 			<div class="autoplay-countdown" role="status">
