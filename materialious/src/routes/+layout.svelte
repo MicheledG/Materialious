@@ -16,7 +16,6 @@
 	import { tvUiActive, TV_ROUTE } from '#lib/tv/active';
 	import { openAddress } from '#lib/tv/nav';
 	import { routePathname } from '#lib/route';
-	import TvApp from '#lib/tv/TvApp.svelte';
 	import ui from 'beercss';
 	import { closeTopmostDialog } from '#lib/android/backButton';
 	import { App } from '@capacitor/app';
@@ -281,7 +280,10 @@
 </svelte:head>
 
 {#if tvUi}
-	<TvApp />
+	<!-- The TV interface carries the player and YouTube.js: a browser never loads them. -->
+	{#await import('#lib/tv/TvApp.svelte') then { default: TvApp }}
+		<TvApp />
+	{/await}
 {:else if browserCompanionRequired}
 	<BrowserCompanionRequired />
 {:else}

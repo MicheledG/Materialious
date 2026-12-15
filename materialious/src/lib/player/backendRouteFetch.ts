@@ -10,9 +10,9 @@
 // is YouTube.js's, built as its own client builds it; only where it is sent
 // changes.
 import { fetchViaProxy } from '#lib/fetchProxy';
-import { Constants } from 'youtubei.js';
 
-const API_BASE = `${Constants.URLS.API.PRODUCTION_1}v1/`;
+// YouTube.js's Constants.URLS.API.PRODUCTION_1, spelled out so this file does not pull the library in.
+const API_BASE = 'https://www.youtube.com/youtubei/v1/';
 
 /** The request YouTube.js meant to make from `input` and `init`. */
 export interface BuiltRequest {

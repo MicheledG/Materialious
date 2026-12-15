@@ -2,7 +2,7 @@ import { getPublicEnv } from '#lib/env';
 import { normalizeContentRegion } from '#lib/regions';
 import { interfaceRegionStore } from '#lib/store';
 import { get } from 'svelte/store';
-import Innertube, { UniversalCache } from 'youtubei.js';
+import type Innertube from 'youtubei.js';
 import { youTubeJsProxyFetch } from '#lib/player/backendRouteFetch';
 
 let innertube: Innertube | undefined;
@@ -13,6 +13,8 @@ const WEB_USER_AGENT =
 export async function getInnertube(): Promise<Innertube> {
 	if (innertube) return innertube;
 
+	// The library is large and only the first YouTube.js call needs it.
+	const { default: Innertube, UniversalCache } = await import('youtubei.js');
 	innertube = await Innertube.create({
 		// The session never reaches YouTube itself, which answers a browser
 		// page's cross-origin requests with a refusal: every request it makes

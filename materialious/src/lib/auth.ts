@@ -18,7 +18,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { isOwnBackend } from './shared';
 import { Browser } from '@capacitor/browser';
-import { clearFeedYTjs } from './api/youtubejs/subscriptions';
+import { localDb } from '#lib/dexie';
 import { ensureNoTrailingSlash } from './utils';
 import { isFileOrigin, isMaterialiousAccountActive, isYTBackend } from './backend';
 import { deleteKeyValue, getKeyValue, type KeyValue } from './api/backend/keyvalue';
@@ -529,8 +529,12 @@ function tearDownActiveAccount() {
 	// The YouTube.js session holds YouTube cookies and visitor data of the
 	// account that is being left.
 	resetInnertube();
-	void clearFeedYTjs();
+	void clearFeed();
 }
+
+// YouTube.js's cached subscription feed (clearFeedYTjs), cleared here so this file does not pull
+// the library in.
+const clearFeed = () => localDb.subscriptionFeed.clear();
 
 export async function invidiousLogout() {
 	invidiousAuthStore.set(null);
@@ -541,7 +545,7 @@ export async function invidiousLogout() {
 
 export async function materialiousLogout() {
 	if (isYTBackend()) {
-		await clearFeedYTjs();
+		await clearFeed();
 	}
 
 	if (isOwnBackend()?.internalAuth) {

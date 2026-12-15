@@ -1,7 +1,6 @@
 import { get } from 'svelte/store';
 import type { VideoPlay } from '../model';
 import { buildPath, fetchErrorHandle, fetchInvidious } from './request';
-import { getVideoYTjs } from '../youtubejs/video';
 import { playerYouTubeJsFallback } from '#lib/store';
 import { isUnrestrictedPlatform } from '#lib/backend';
 import { associateAvatar } from '#lib/thumbnail';
@@ -19,12 +18,13 @@ export async function getVideoInvidious(
 	try {
 		resp = await fetchInvidious(path, fetchOptions);
 	} catch (error) {
-		if (tryLocalPlayback && isUnrestrictedPlatform()) return getVideoYTjs(videoId);
+		if (tryLocalPlayback && isUnrestrictedPlatform())
+			return (await import('../youtubejs/video')).getVideoYTjs(videoId);
 		throw error;
 	}
 
 	if (!resp.ok && (tryLocalPlayback || get(playerYouTubeJsFallback)) && isUnrestrictedPlatform()) {
-		return await getVideoYTjs(videoId);
+		return await (await import('../youtubejs/video')).getVideoYTjs(videoId);
 	} else {
 		await fetchErrorHandle(resp);
 	}

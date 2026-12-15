@@ -1,5 +1,3 @@
-import { parseChannelRSS, resumeChannelRSS } from '#lib/api/youtubejs/subscriptions';
-import { getChannelYTjs } from '#lib/api/youtubejs/channel';
 import type { ChannelSubscriptions } from '#lib/dexie';
 import { decryptWithMasterKey, encryptWithMasterKey, getRawKey, getSecureHash } from './encryption';
 import { backendFetch } from './request';
@@ -74,7 +72,7 @@ export async function postSubscribeBackend(
 	const internalAuthorId = await getSecureHash(authorId, rawKey);
 
 	if (!authorName) {
-		const channel = await getChannelYTjs(authorId);
+		const channel = await (await import('#lib/api/youtubejs/channel')).getChannelYTjs(authorId);
 		authorName = channel.author;
 	}
 
@@ -92,6 +90,7 @@ export async function postSubscribeBackend(
 	});
 
 	if (resp.ok) {
+		const { parseChannelRSS, resumeChannelRSS } = await import('#lib/api/youtubejs/subscriptions');
 		resumeChannelRSS(authorId);
 		void parseChannelRSS(authorId);
 	}

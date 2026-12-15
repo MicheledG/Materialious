@@ -7,7 +7,6 @@ import {
 	postPersonalPlaylistBackend,
 	removePlaylistVideoBackend
 } from './backend/playlist';
-import { getVideoYTjs, getVideoPageYTjs, continueVideoPlayerYTjs } from '#lib/api/youtubejs/video';
 import { get } from 'svelte/store';
 import {
 	invidiousAuthStore,
@@ -36,25 +35,12 @@ import type {
 	VideoWatchHistory
 } from './model';
 import { commentsSetDefaults, searchSetDefaults, useEngineFallback } from './misc';
-import { getSearchYTjs } from './youtubejs/search';
 import {
 	isMaterialiousAccountActive,
 	isUnrestrictedPlatform,
 	isYTBackend,
 	subscriptionsFromInvidious
 } from '#lib/backend';
-import { getSearchSuggestionsYTjs } from './youtubejs/searchSuggestions';
-import { getResolveUrlYTjs } from './youtubejs/misc';
-import { getCommentsYTjs } from './youtubejs/comments';
-import { getChannelContentYTjs, getChannelYTjs } from './youtubejs/channel';
-import {
-	amSubscribedYTjs,
-	deleteUnsubscribeYTjs,
-	getFeedYTjs,
-	getSubscriptionsYTjs,
-	postSubscribeYTjs
-} from './youtubejs/subscriptions';
-import { getPlaylistYTjs } from './youtubejs/playlist';
 import {
 	buildDownloadURL,
 	getDownloadFormatsElectron,
@@ -144,7 +130,7 @@ export async function getTrending(fetchOptions?: RequestInit): Promise<Video[]> 
 
 export async function getResolveUrl(url: string): Promise<ResolvedUrl> {
 	if (isYTBackend() || useEngineFallback('ResolveUrl')) {
-		return getResolveUrlYTjs(url);
+		return (await import('./youtubejs/misc')).getResolveUrlYTjs(url);
 	}
 
 	return getResolveUrlInvidious(url);
@@ -161,7 +147,7 @@ export async function getVideo(
 		isYTBackend() ||
 		useEngineFallback('Video')
 	) {
-		return getVideoYTjs(videoId);
+		return (await import('#lib/api/youtubejs/video')).getVideoYTjs(videoId);
 	}
 
 	return getVideoInvidious(videoId, local, fetchOptions, tryLocalPlayback);
@@ -177,7 +163,7 @@ export async function getVideoPage(
 		isYTBackend() ||
 		useEngineFallback('Video')
 	) {
-		return getVideoPageYTjs(videoId);
+		return (await import('#lib/api/youtubejs/video')).getVideoPageYTjs(videoId);
 	}
 
 	return getVideoInvidious(videoId, local, fetchOptions, get(playerYouTubeEmbedFallback));
@@ -189,7 +175,7 @@ export async function continueVideoPlayer(videoId: string) {
 		isYTBackend() ||
 		useEngineFallback('Video')
 	) {
-		return continueVideoPlayerYTjs(videoId);
+		return (await import('#lib/api/youtubejs/video')).continueVideoPlayerYTjs(videoId);
 	}
 
 	return null;
@@ -203,7 +189,7 @@ export async function getComments(
 	commentsSetDefaults(options);
 
 	if (isYTBackend() || useEngineFallback('Comments')) {
-		return getCommentsYTjs(videoId, options);
+		return (await import('./youtubejs/comments')).getCommentsYTjs(videoId, options);
 	}
 
 	return getCommentsInvidious(videoId, options, fetchOptions);
@@ -214,7 +200,7 @@ export async function getChannel(
 	fetchOptions?: RequestInit
 ): Promise<ChannelPage> {
 	if (isYTBackend() || useEngineFallback('Channel')) {
-		return getChannelYTjs(channelId);
+		return (await import('./youtubejs/channel')).getChannelYTjs(channelId);
 	}
 
 	return getChannelInvidious(channelId, fetchOptions);
@@ -228,12 +214,15 @@ export async function getChannelContent(
 	if (typeof options.type === 'undefined') options.type = 'videos';
 
 	if (isYTBackend() || useEngineFallback('ChannelContent')) {
-		if (options.type !== 'shorts') return getChannelContentYTjs(channelId, options);
+		if (options.type !== 'shorts')
+			return (await import('./youtubejs/channel')).getChannelContentYTjs(channelId, options);
 		// YouTube.js does not parse every Shorts item YouTube sends; this server's own route does.
 		let content: ChannelContent | undefined;
 		let failure: unknown;
 		try {
-			content = await getChannelContentYTjs(channelId, options);
+			content = await (
+				await import('./youtubejs/channel')
+			).getChannelContentYTjs(channelId, options);
 		} catch (error) {
 			failure = error;
 		}
@@ -272,7 +261,7 @@ export async function getSearchSuggestions(
 	fetchOptions?: RequestInit
 ): Promise<SearchSuggestion> {
 	if (isYTBackend() || useEngineFallback('SearchSuggestions')) {
-		return getSearchSuggestionsYTjs(search);
+		return (await import('./youtubejs/searchSuggestions')).getSearchSuggestionsYTjs(search);
 	}
 
 	return getSearchSuggestionsInvidious(search, fetchOptions);
@@ -293,7 +282,7 @@ export async function getSearch(
 	searchSetDefaults(options);
 
 	if (isYTBackend() || useEngineFallback('Search')) {
-		return getSearchYTjs(search, options);
+		return (await import('./youtubejs/search')).getSearchYTjs(search, options);
 	}
 
 	return getSearchInvidious(search, options, fetchOptions);
@@ -305,7 +294,7 @@ export async function getFeed(
 	fetchOptions: RequestInit = {}
 ): Promise<Feed> {
 	if (isYTBackend() && !subscriptionsFromInvidious()) {
-		return getFeedYTjs(maxResults, page);
+		return (await import('./youtubejs/subscriptions')).getFeedYTjs(maxResults, page);
 	}
 
 	return getFeedInvidious(maxResults, page, fetchOptions);
@@ -329,7 +318,7 @@ export async function getSubscriptions(fetchOptions: RequestInit = {}): Promise<
 			});
 		}
 
-		return getSubscriptionsYTjs();
+		return (await import('./youtubejs/subscriptions')).getSubscriptionsYTjs();
 	}
 
 	return getSubscriptionsInvidious(fetchOptions);
@@ -344,7 +333,7 @@ export async function amSubscribed(
 			return amSubscribedBackend(authorId);
 		}
 
-		return amSubscribedYTjs(authorId);
+		return (await import('./youtubejs/subscriptions')).amSubscribedYTjs(authorId);
 	}
 
 	return amSubscribedInvidious(authorId, fetchOptions);
@@ -360,7 +349,7 @@ export async function postSubscribe(
 			return postSubscribeBackend(authorId, authorName);
 		}
 
-		return postSubscribeYTjs(authorId, authorName);
+		return (await import('./youtubejs/subscriptions')).postSubscribeYTjs(authorId, authorName);
 	}
 
 	return postSubscribeInvidious(authorId, fetchOptions);
@@ -374,7 +363,7 @@ export async function deleteUnsubscribe(authorId: string, fetchOptions: RequestI
 			deleteUnsubscribeBackend(authorId);
 		}
 
-		return deleteUnsubscribeYTjs(authorId);
+		return (await import('./youtubejs/subscriptions')).deleteUnsubscribeYTjs(authorId);
 	}
 
 	return deleteUnsubscribeInvidious(authorId, fetchOptions);
@@ -497,7 +486,7 @@ export async function getPlaylist(
 ): Promise<PlaylistPage> {
 	if (isMaterialiousPlaylist(playlistId)) return getPlaylistBackend(playlistId, page, fetchOptions);
 	if (isYTBackend() || useEngineFallback('Playlist')) {
-		return await getPlaylistYTjs(playlistId);
+		return await (await import('./youtubejs/playlist')).getPlaylistYTjs(playlistId);
 	}
 
 	return getPlaylistInvidious(playlistId, page, fetchOptions);
