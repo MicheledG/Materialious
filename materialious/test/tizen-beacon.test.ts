@@ -25,3 +25,14 @@ test('the beacon script is plain ES5 that parses', () => {
 	assert.doesNotThrow(() => new Function(script));
 	assert.doesNotMatch(script, /=>|\blet\b|\bconst\b|`|\?\./);
 });
+
+test('the beacon reports codec support and the playback sample (variant and dropped frames)', () => {
+	const script = beaconScript(defaultBeaconUrl);
+	assert.match(script, /send\('codecs'/);
+	assert.match(script, /send\('playback'/);
+	assert.match(script, /getVideoPlaybackQuality/);
+	assert.match(script, /droppedVideoFrames/);
+	assert.match(script, /videoCodec/);
+	assert.match(script, /frameRate/);
+	assert.match(script, /window\.__tizenBeacon = true/);
+});

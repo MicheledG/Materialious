@@ -119,7 +119,15 @@
 	const live = $derived(!!data?.video.liveNow);
 	const chapters = $derived(data?.content.timestamps ?? []);
 	const total = $derived(data?.video.lengthSeconds || duration || 0);
-	const position = $derived(seekOffset !== 0 ? clamp(seekBase + seekOffset) : currentTime);
+	// The bar, the times and the chapter name read the playhead only while they can be seen: a
+	// hidden bar would otherwise rewrite its own style and text four times a second under the
+	// video for nothing.
+	let shownTime = $state(0);
+	$effect(() => {
+		const now = currentTime;
+		if (controls || hud || ending !== null) shownTime = now;
+	});
+	const position = $derived(seekOffset !== 0 ? clamp(seekBase + seekOffset) : shownTime);
 	const fraction = $derived(total > 0 ? Math.min(1, Math.max(0, position / total)) : 0);
 	const chapter = $derived(
 		chapters.filter((entry) => entry.time <= position).slice(-1)[0] as
@@ -991,7 +999,12 @@
 			{#key data.video.videoId}
 				<Player
 					bind:playerElement
-					onShakaPlayer={(player) => (shakaPlayer = player)}
+					onShakaPlayer={(player) => {
+						shakaPlayer = player;
+						// The debug beacon (a TIZEN_DEBUG_BEACON build) reads the active variant from it.
+						if ((window as unknown as { __tizenBeacon?: boolean }).__tizenBeacon)
+							(window as unknown as { __tvShaka?: shaka.Player }).__tvShaka = player;
+					}}
 					bind:currentTime
 					bind:userManualSeeking
 					bind:showControls={showControlsBound}

@@ -24,10 +24,19 @@ export function beaconScript(url, build = 'unknown') {
 	var url = ${JSON.stringify(url)};
 	var build = ${JSON.stringify(build)};
 	var sent = 0;
+	var sentPlayback = 0;
+	window.__tizenBeacon = true;
 
 	function send(kind, message) {
-		if (sent > 400) return;
-		sent += 1;
+		// Playback samples have a budget of their own (one an interval for an hour), so a
+		// long film does not use up the room the other reports need.
+		if (kind === 'playback') {
+			if (sentPlayback > 720) return;
+			sentPlayback += 1;
+		} else {
+			if (sent > 400) return;
+			sent += 1;
+		}
 		try {
 			var image = new Image();
 			image.src =
@@ -157,6 +166,87 @@ export function beaconScript(url, build = 'unknown') {
 		styled.push('window=' + window.innerWidth + 'x' + window.innerHeight + ' dpr=' + window.devicePixelRatio + ' sheets=' + document.styleSheets.length);
 		send('style', styled.join(' | '));
 	}
+	// What this engine says about each codec, once: the answer decides which one Shaka may pick.
+	function codecProbe() {
+		var types = [
+			'video/mp4; codecs="avc1.640028"',
+			'video/mp4; codecs="avc1.64002a"',
+			'video/webm; codecs="vp9"',
+			'video/webm; codecs="vp09.00.40.08"',
+			'video/mp4; codecs="vp09.00.40.08"',
+			'video/webm; codecs="av01.0.08M.08"',
+			'video/mp4; codecs="av01.0.08M.08"',
+			'video/mp4; codecs="hvc1.1.6.L120.B0"',
+			'audio/mp4; codecs="mp4a.40.2"',
+			'audio/webm; codecs="opus"'
+		];
+		var probe = document.createElement('video');
+		var out = [];
+		for (var i = 0; i < types.length; i += 1) {
+			var mse = window.MediaSource && MediaSource.isTypeSupported ? MediaSource.isTypeSupported(types[i]) : 'no-mse';
+			out.push(types[i].replace('; codecs=', ' ') + ' mse=' + mse + ' can=' + (probe.canPlayType(types[i]) || 'no'));
+		}
+		var order = '';
+		try {
+			order = localStorage.getItem('tvCodecOrder') || 'default';
+		} catch (e) {
+			order = 'unreadable';
+		}
+		send('codecs', 'order=' + order + ' | ' + out.join(' | '));
+	}
+	// The picture the set is decoding, every five seconds while a video is up: the active
+	// variant (codecs, size, frame rate, bitrate) and the decoder's dropped frames since the
+	// last sample. fps is what reached the compositor, so a 60 fps variant that shows 30 here
+	// is a decoder or compositor limit, not the stream.
+	var lastQuality = null;
+	var lastAt = 0;
+	function playback() {
+		var video = document.querySelector('.tv-watch video');
+		if (!video) {
+			lastQuality = null;
+			return;
+		}
+		var parts = [];
+		var now = Date.now();
+		var q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+		if (q) {
+			var dropped = q.droppedVideoFrames;
+			var total = q.totalVideoFrames;
+			if (lastQuality && total >= lastQuality.total && now > lastAt) {
+				var frames = total - lastQuality.total;
+				var lost = dropped - lastQuality.dropped;
+				parts.push('frames +' + frames + ' dropped +' + lost + ' fps=' + Math.round((frames * 1000) / (now - lastAt)));
+			}
+			parts.push('totals ' + dropped + ' dropped of ' + total);
+			lastQuality = { dropped: dropped, total: total };
+			lastAt = now;
+		}
+		parts.push('picture=' + video.videoWidth + 'x' + video.videoHeight + ' t=' + video.currentTime.toFixed(1) + (video.paused ? ' paused' : ' playing') + ' rate=' + video.playbackRate);
+		var player = window.__tvShaka;
+		if (player) {
+			try {
+				var tracks = player.getVariantTracks();
+				var active = null;
+				for (var i = 0; i < tracks.length; i += 1) if (tracks[i].active) active = tracks[i];
+				if (active) {
+					parts.push('variant video=' + active.videoCodec + ' audio=' + active.audioCodec + ' ' + active.width + 'x' + active.height + ' fps=' + active.frameRate + ' bw=' + Math.round(active.videoBandwidth / 1000) + 'k');
+				}
+				var codecs = {};
+				var rates = {};
+				for (var j = 0; j < tracks.length; j += 1) {
+					codecs[String(tracks[j].videoCodec).split('.')[0]] = 1;
+					rates[String(tracks[j].frameRate)] = 1;
+				}
+				parts.push('offered codecs=' + Object.keys(codecs).join('/') + ' fps=' + Object.keys(rates).join('/'));
+				var stats = player.getStats();
+				parts.push('abr ' + (player.getConfiguration().abr.enabled ? 'auto' : 'manual') + ' est=' + Math.round(stats.estimatedBandwidth / 1000) + 'k buffer=' + Math.round(video.buffered.length ? video.buffered.end(video.buffered.length - 1) - video.currentTime : 0) + 's');
+			} catch (e) {
+				parts.push('shaka ' + text(e));
+			}
+		}
+		send('playback', location.hash.slice(0, 40) + ' | ' + parts.join(' | '));
+	}
+
 	// The TV interface's layout as the TV's engine lays it out: the rectangles of
 	// the hero, the rows, the focused card and its text, sent whenever focus or the
 	// scroll moves (the app is driven by a remote, so a change is a key press).
@@ -331,6 +421,8 @@ export function beaconScript(url, build = 'unknown') {
 	setInterval(poll, 1000);
 	setInterval(layout, 2000);
 	setTimeout(probes, 7000);
+	setTimeout(codecProbe, 8000);
+	setInterval(playback, 5000);
 	setTimeout(snapshot, 6000);
 	setInterval(snapshot, 10000);
 })();

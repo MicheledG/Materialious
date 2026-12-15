@@ -1872,6 +1872,11 @@ SCENARIOS.watchkeys = async function watchkeys() {
 		for (let i = 0; i < 60 && (await evaluate(`!!document.querySelector('.tv-controls-on')`)); i++) await T(250);
 	};
 	await freshVideo();
+	// The Tizen player keeps AV1 out of reach (the set decodes it in software, if at all). The
+	// answers listed are this snapshot's, not the TV's: it has no H.264 and no AV1 of its own.
+	const codecAnswers = await evaluate(`(function(){ var t = ['video/mp4; codecs="avc1.640028"', 'video/webm; codecs="vp09.00.40.08"', 'video/webm; codecs="av01.0.08M.08"', 'video/mp4; codecs="av01.0.08M.08"']; return t.map(function (m) { return m + ' -> ' + MediaSource.isTypeSupported(m); }); })()`);
+	console.log('  isTypeSupported in this engine: ' + codecAnswers.join(' | '));
+	check('AV1 is refused on the TV player (webm and mp4)', codecAnswers.filter((a) => /av01/.test(a)).every((a) => /false$/.test(a)), codecAnswers.join(' | '));
 	for (const key of ['right', 'left', 'ok', 'up', 'down']) {
 		await waitHidden();
 		const before = await state();

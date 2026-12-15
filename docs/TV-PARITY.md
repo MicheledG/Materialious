@@ -168,3 +168,51 @@ Voice search; a caption style editor; Not interested; Share to phone (the relay 
 phone to TV only); posting a comment; Like / Dislike (the fork's API has no rating call);
 feed-style autoplay of unrelated Shorts; a "resumed at" cue; a faster keyboard (suggestions
 first, or T9-style rows).
+
+## Round 17: the open rail, and motion at 1080p
+
+### The open rail
+
+The open rail's backdrop was a gradient the CSS minifier folded into the double-position stop
+`#0f0f0f 0 68%`, which Chromium 69 does not parse: the whole background was dropped and the
+labels were drawn over the hero, the chips and the thumbnails. It is now a solid `#0f0f0f`
+surface 420 px wide and the full height, with a separate two-stop gradient edge. The `rail`
+scenario asserts the computed background is opaque, that it covers every label and runs the
+full height, that the edge is a gradient the engine accepted, and that the collapsed rail has
+no panel. Keep gradients on the TV stylesheet to two stops each: the minifier rewrites a
+repeated colour into that syntax.
+
+### Motion at 1080p: what the code does
+
+- Shaka 5.3 keeps one video codec per resolution and frame rate: the lowest-bandwidth one,
+  then its own efficiency ranking (AV1, VP9, H.264). Nothing in the fork named an order, so a
+  set that answers "yes" to AV1 in `MediaSource.isTypeSupported` would play AV1, and the
+  2019 Samsung sets decode H.264 and VP9 in hardware but not AV1.
+- On Tizen the player now sets `preferredVideo` to H.264 (`avc1`), then VP9 (`vp09`), and
+  makes `isTypeSupported` answer "no" for AV1 (`src/lib/player/tvCodecs.ts`). Frame rates are
+  not restricted anywhere: 60 fps variants stay in play. A stored order overrides the default
+  for a live A/B test: `localStorage.tvCodecOrder = 'vp09,avc1'` (add `av01` to allow AV1).
+- While the controls are hidden the bar, the times and the chapter name no longer re-render on
+  every `timeupdate`, and the end-time chip's `toLocaleTimeString` is skipped on the TV.
+  Nothing else runs per frame: the hidden controls are `visibility: hidden`, the only
+  infinite animations are the buffering spinner and the loading skeletons.
+
+### Live check for the next TV session (about one minute)
+
+Build with `TIZEN_DEBUG_BEACON=1 npm run build:tizen`, listener running
+(`node scripts/tizenBeaconListener.mjs`), install and open any 1080p60 video.
+
+1. Open the video, wait 20 s. In the listener find the `codecs` line: it lists what the set
+   answers to `isTypeSupported` and `canPlayType` for H.264, VP9, AV1 and HEVC. AV1 shows
+   `mse=false` on this build (the guard); the line also shows `order=default` or the stored one.
+2. Find the `playback` lines (one every 5 s): `variant video=avc1... 1920x1080 fps=60`
+   names what Shaka chose, `offered codecs=` and `fps=` what the manifest held. Expect `avc1`
+   and 60 for a 60 fps video; anything else means the order did not apply.
+3. In the same lines read `frames +N dropped +D fps=F`: F is what reached the compositor over
+   the last 5 s. 55 to 60 on a 60 fps video with D near 0 is fluid.
+4. If dropped frames are high or F is low, A/B the codec without a rebuild: in the
+   beacon's `eval` command (or the page's console) run
+   `localStorage.tvCodecOrder='vp09,avc1'`, reopen the video, and compare steps 2 and 3.
+5. If both codecs drop frames at 1080p, force 720p once from the quality menu and
+   compare F: 60 there means the decoder or the compositor, not the stream; then look for
+   what is on screen over the video (the lines `layout` and `screen` of the same minute).

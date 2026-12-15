@@ -118,6 +118,7 @@
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
 	import { isTizenTv } from '#lib/platform';
+import { guardRefusedCodecs, tvCodecOrder, tvVideoPreference } from '#lib/player/tvCodecs';
 	import { getMaterialiousBackendUrl, isUnrestrictedPlatform, isYTBackend } from '#lib/backend';
 	import { isOwnBackend } from '#lib/shared/index';
 	import Settings, { setActiveAudioTrack, setActiveVideoTrack } from './settings/Settings.svelte';
@@ -1885,6 +1886,19 @@
 	}
 
 	onMount(async () => {
+		// A Tizen set decodes H.264 and VP9 in hardware and not AV1: name the order, and keep
+		// AV1 out of reach, before anything asks the engine what it supports.
+		let tizenCodecs: readonly string[] | undefined;
+		if (isTizenTv()) {
+			let stored: string | null = null;
+			try {
+				stored = localStorage.getItem('tvCodecOrder');
+			} catch {
+				/* storage unavailable: the default order */
+			}
+			tizenCodecs = tvCodecOrder(stored);
+			guardRefusedCodecs(tizenCodecs);
+		}
 		shaka.polyfill.installAll();
 		registerHlsTransmuxer();
 		if (!shaka.Player.isBrowserSupported()) {
@@ -1900,6 +1914,8 @@
 		registerSessionBearerFilter(player, buildSessionBearer);
 
 		player.configure({
+			// Codec order only: frame rates are never restricted, so 60 fps variants stay in play.
+			preferredVideo: tizenCodecs ? tvVideoPreference(tizenCodecs) : undefined,
 			abr: {
 				enabled: true,
 				restrictions: {
@@ -2443,6 +2459,8 @@
 				playerMaxKnownTime = Number(playerElement.currentTime);
 			}
 
+			// The TV interface has no end-time chip; the formatter is not worth a call per tick there.
+			if (isTizenTv()) return;
 			const remainingTime = playerMaxKnownTime - playerElement.currentTime;
 			const videoEnds = new Date(Date.now() + remainingTime * 1000);
 
