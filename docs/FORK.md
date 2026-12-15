@@ -147,7 +147,7 @@ Layout on the 1920 x 1080 screen: a row block is 421 px (heading 44, row 357, 16
 - **`aspect-ratio`** (10 declarations), individual `transform` properties (5), `backdrop-filter`, `text-wrap: balance`: dropped; layout falls back to what each element has.
 - **`String.prototype.matchAll`** (one use, in marked's sanitizer) and the **`Intl`** constructors after 69 (`RelativeTimeFormat`, `ListFormat`, `Locale`, `DisplayNames`; five uses in all) are not defined either.
 - **`navigator.share` and `navigator.clipboard`** (Capacitor's plugins) throw where they cannot act; nothing the TV path needs calls them.
-- **Service worker.** The static build registers one; a package starts from `file://`, where it cannot register. It still ships in `build-tizen/` and fails silently.
+- **Service worker.** The browser builds (static and node) register one; a package starts from `file://`, where it cannot register. It still ships in `build-tizen/` and fails silently.
 - **PWA manifest.** Also shipped, though a Tizen app is installed from its `config.xml`.
 - **`/api/config`.** The page's fetch of it cannot answer from `file://`; the app reads that as "no fork backend" and goes on with the instance configured on the TV.
 
