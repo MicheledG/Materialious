@@ -1462,6 +1462,80 @@ async function seedHistory(page) {
 	);
 }
 
+// ---- subscribed channel order (docs/subscriptions-order.md)
+const same = (got, want, what) => {
+	if (JSON.stringify(got) !== JSON.stringify(want))
+		throw new Error(`${what}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+};
+async function seedOrderProfile(page) {
+	const text = serialize({
+		v: 1,
+		channels: {
+			UC_news: { d1: [5, 4.5, 0, Math.floor(Date.now() / 86400000), Math.floor(Date.now() / 60000), 0, 0] }
+		},
+		topics: {},
+		prefs: {
+			priority: { UC_diy: ['more', Date.now()] },
+			groups: {},
+			discovery: null,
+			follow: {},
+			block: {},
+			hiddenVideos: {},
+			hiddenChannels: {}
+		}
+	});
+	await page.evaluate((value) => localStorage.setItem('feedProfile', value), text);
+	await page.reload({ waitUntil: 'domcontentloaded' });
+	await waitPage(page);
+}
+const listNames = (page) =>
+	page.locator('[data-slot=subscription-channels] li a span.truncate.font-medium').allTextContents();
+async function pickOrder(page, label) {
+	await page.getByRole('combobox', { name: /sort/i }).click();
+	await page.getByRole('option', { name: label }).click();
+	await T(400);
+}
+const storedOrder = (page) => page.evaluate(() => localStorage.getItem('subscriptionsOrder'));
+const RELEVANT = ['Workshop Notes', 'Evening Briefing', 'Anna Rossi Cooking', 'Tech Bytes', 'Wild Planet Films', 'Lofi Radio 24/7'];
+SCENARIOS['subs-order-list'] = {
+	url: '/subscriptions',
+	after: async (page) => {
+		await waitPage(page);
+		same(await listNames(page).then((n) => n.slice(0, 2)), ['Anna Rossi Cooking', 'Tech Bytes'], 'cold start is New activity');
+		await seedOrderProfile(page);
+		same(await listNames(page), RELEVANT, 'most relevant');
+		await pickOrder(page, /new activity/i);
+		same(await listNames(page), ['Anna Rossi Cooking', 'Tech Bytes', 'Wild Planet Films', 'Lofi Radio 24/7', 'Workshop Notes', 'Evening Briefing'], 'new activity');
+		await pickOrder(page, /^a-z$/i);
+		same(await listNames(page), ['Anna Rossi Cooking', 'Evening Briefing', 'Lofi Radio 24/7', 'Tech Bytes', 'Wild Planet Films', 'Workshop Notes'], 'a-z');
+		if (!(await storedOrder(page))?.includes('name')) throw new Error('order not stored');
+		await page.reload({ waitUntil: 'domcontentloaded' });
+		await waitPage(page);
+		same((await listNames(page)).slice(0, 2), ['Anna Rossi Cooking', 'Evening Briefing'], 'a-z survives a reload');
+		await pickOrder(page, /most relevant/i);
+		same(await listNames(page), RELEVANT, 'back to most relevant');
+	}
+};
+SCENARIOS['subs-order-strip'] = {
+	url: '/subscriptions',
+	after: async (page) => {
+		await waitPage(page);
+		await seedOrderProfile(page);
+		const phone = (page.viewportSize()?.width ?? 0) < 768;
+		if (phone) {
+			await page.getByRole('tab', { name: /videos/i }).click();
+			await T(800);
+			const strip = (await page.locator('[data-slot=feed] .overflow-x-auto a span').allTextContents()).filter((t) => t.length > 1);
+			same(strip, RELEVANT, 'strip');
+		} else {
+			const rail = (await page
+				.locator('[data-sidebar=sidebar] a[href*="/channel/"] span')
+				.allTextContents()).filter((t) => t.length > 1);
+			same(rail, RELEVANT, 'rail');
+		}
+	}
+};
+
 // ---------------------------------------------------------------------- run
 
 function storageFor() {
