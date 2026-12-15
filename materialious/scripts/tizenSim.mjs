@@ -548,6 +548,7 @@ async function tap(name) {
 	tally.presses++;
 	tally.trail.push(name);
 	await press(name);
+	if (process.env.SIM_TRACE) console.log("   tap", name, await evaluate(`(function(){var a=document.activeElement,b=a.getBoundingClientRect();return (a.getAttribute("aria-label")||a.className).slice(0,30)+" "+Math.round(b.left)+","+Math.round(b.top)+" "+Math.round(b.width)})()`));
 }
 function resetTally() {
 	tally.presses = 0;
@@ -617,6 +618,10 @@ async function barUp() {
 	if (await evaluate(`!!document.querySelector('.tv-controls-on')`)) return;
 	await tap('ok');
 	await T(400);
+	// The press only raises the bar now; a slow machine must not let it fall away mid-task, so the clip
+	// is held (a paused video keeps its bar), which is how a viewer who stops to choose sees it too.
+	await evaluate(`document.querySelector('video').pause()`);
+	await T(200);
 }
 // A video the viewer has just started: playing, bar hidden, focus nowhere in particular.
 async function freshVideo() {
@@ -1852,6 +1857,89 @@ SCENARIOS.bell = async function bell() {
 	await press('ok');
 	await T(300);
 	check('three presses come back to Personalized', /Personalizzate/.test((await label()).trim()), await label());
+};
+
+// The first remote press with the bar hidden only shows it, as on YouTube TV.
+SCENARIOS.watchkeys = async function watchkeys() {
+	const state = () =>
+		evaluate(`(function(){ var v = document.querySelector('video'); return { t: v.currentTime, paused: v.paused, bar: !!document.querySelector('.tv-controls-on'), hud: !!document.querySelector('.tv-hud'), on: !!document.querySelector('.tv-watch') }; })()`);
+	const waitHidden = async () => {
+		for (let i = 0; i < 60 && (await evaluate(`!!document.querySelector('.tv-controls-on')`)); i++) await T(250);
+	};
+	await freshVideo();
+	for (const key of ['right', 'left', 'ok', 'up', 'down']) {
+		await waitHidden();
+		const before = await state();
+		await press(key);
+		await T(400);
+		const now = await state();
+		check(
+			`the first ${key} with the bar hidden only shows the bar`,
+			now.bar && !now.paused && !now.hud && now.t - before.t > -1 && now.t - before.t < 6,
+			JSON.stringify({ before: before.t, now: now.t, paused: now.paused, bar: now.bar })
+		);
+	}
+	// Holding the key that showed the bar does not act either.
+	await waitHidden();
+	const t0 = (await state()).t;
+	await press('right');
+	for (let i = 0; i < 4; i++) await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, which: 39, repeat: true, bubbles: true, cancelable: true }))`);
+	await T(900);
+	const held = await state();
+	check('the repeats of the revealing key do nothing', held.bar && held.t - t0 > -1 && held.t - t0 < 7 && !held.hud, JSON.stringify({ t0, now: held.t }));
+	// With the bar up the next press acts: OK on Play pauses.
+	await press('ok');
+	await T(300);
+	check('the next press acts: OK pauses', (await state()).paused);
+	await press('ok');
+	await T(300);
+	check('and OK resumes', !(await state()).paused);
+	// Back: bar up -> bar away, page stays; bar away -> page left.
+	await press('back');
+	await T(400);
+	const afterFirst = await state();
+	check('Back with the bar up hides the bar and stays', !afterFirst.bar && afterFirst.on);
+	await press('back');
+	await T(800);
+	check('Back with the bar hidden leaves the page', !(await evaluate(`!!document.querySelector('.tv-watch')`)));
+};
+
+// The rail is a narrow icon strip that opens over the page, and no row loses its first thumbnail.
+SCENARIOS.rail = async function rail() {
+	await load();
+	await T(600);
+	const rect = (expression) => evaluate(`(function(){ var e = ${expression}; if (!e) return null; var b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, w: b.width }; })()`);
+	const rail = await rect(`document.querySelector('.tv-rail-btn')`);
+	check('the collapsed rail is an icon strip of at most 112 px', rail && rail.w >= 80 && rail.w <= 112, JSON.stringify(rail));
+	const card = await rect(`document.querySelector('.tv-row .tv-card')`);
+	check('the content starts right after the rail, not a rail and a half away', card && card.l >= rail.r + 40 && card.l <= 230, JSON.stringify({ rail, card }));
+	await evaluate(`document.querySelector('.tv-card').focus()`);
+	await press('left');
+	await T(300);
+	const open = await evaluate(`(function(){ var l = document.querySelector('.tv-rail .tv-rail-label'); var c = document.querySelector('.tv-row .tv-card').getBoundingClientRect(); var b = document.activeElement.getBoundingClientRect(); return { label: !!l && l.offsetWidth > 0, text: l ? l.textContent.trim() : '', btn: b.width, cardLeft: c.left }; })()`);
+	check('focus in the rail opens it with labels', open.label && open.btn > 250, JSON.stringify(open));
+	check('opening the rail does not move the content', Math.abs(open.cardLeft - card.l) < 20, `${open.cardLeft} vs ${card.l}`);
+	await after('rail-open');
+	await press('down');
+	const second = await evaluate(`document.activeElement.className`);
+	check('Down in the open rail stays in the rail', /tv-rail-btn/.test(second), second);
+	await press('right');
+	await T(300);
+	check('Right leaves the rail and closes it', await evaluate(`!document.activeElement.closest('.tv-rail') && document.querySelector('.tv-rail .tv-rail-label').offsetWidth === 0`));
+	// Every row's first card, focused (scaled, ringed), sits fully inside the row's clip.
+	const rows = await evaluate(`document.querySelectorAll('.tv-row').length`);
+	for (let i = 0; i < Math.min(rows, 4); i++) {
+		await evaluate(`document.querySelectorAll('.tv-row')[${i}].querySelector('.tv-card').focus()`);
+		await T(250);
+		const gap = await evaluate(`(function(){ var row = document.querySelectorAll('.tv-row')[${i}]; var c = document.activeElement.getBoundingClientRect(); var r = row.getBoundingClientRect(); return { card: c.left, clip: r.left, gap: c.left - r.left, screen: c.left }; })()`);
+		// 6 px of focus ring beyond the scaled card, and the Tizen overscan margin is far to the left.
+		check(`row ${i + 1}: the first card with its ring is not clipped`, gap.gap >= 16 && gap.screen >= 144, JSON.stringify(gap));
+		// Right a few cards and all the way back.
+		for (let k = 0; k < 5; k++) await press('right');
+		for (let k = 0; k < 5; k++) await press('left');
+		const back = await evaluate(`(function(){ var row = document.querySelectorAll('.tv-row')[${i}]; return document.activeElement.getBoundingClientRect().left - row.getBoundingClientRect().left; })()`);
+		check(`row ${i + 1}: back at the start the first card is whole again`, back >= 16, `${back}`);
+	}
 };
 
 for (const [name, run] of Object.entries(SCENARIOS)) {

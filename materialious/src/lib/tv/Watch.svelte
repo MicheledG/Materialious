@@ -823,6 +823,8 @@
 		return Array.from(rootElement?.querySelectorAll<HTMLElement>('.player-error button') ?? []);
 	}
 
+	let revealKey: TvKey | null = null;
+
 	function handleKey(event: KeyboardEvent, key: TvKey): boolean {
 		if (!data) return false;
 
@@ -877,25 +879,16 @@
 			return true;
 		}
 
+		// As on YouTube TV, the first press with the bar hidden only shows it; the ones after act.
+		// Holding that key does not act either: its repeats are swallowed until it is released.
+		const pressed = key === 'left' || key === 'right' || key === 'up' || key === 'down' || key === 'ok';
+		if (!pressed) return false;
+		if (event.repeat && revealKey === key) return true;
+		if (!event.repeat) revealKey = null;
 		if (!controls) {
-			if (key === 'left' || key === 'right') {
-				seekBy(key === 'right' ? 1 : -1, event.repeat);
-				return true;
-			}
-			if (key === 'ok') {
-				if (!event.repeat) togglePlay();
-				showControls(true);
-				return true;
-			}
-			if (short && (key === 'up' || key === 'down')) {
-				goShort(key === 'down' ? 1 : -1);
-				return true;
-			}
-			if (key === 'up' || key === 'down') {
-				showControls(true);
-				return true;
-			}
-			return false;
+			revealKey = key;
+			showControls(true);
+			return true;
 		}
 
 		// The controls are up: any key keeps them there a while longer.
@@ -956,7 +949,8 @@
 			closeDrawer();
 			return true;
 		}
-		// A short has no bar worth a press of its own: Back leaves it.
+		// Back with the bar up only puts it away; with it hidden, the page is left. A short has no
+		// bar worth a press of its own: Back leaves it.
 		if (controls && !short) {
 			hideControls();
 			return true;
