@@ -60,7 +60,10 @@
 </script>
 
 <div class="flex min-w-0 flex-wrap items-center gap-3">
-	<a href={resolveChannelPath(channel.authorId)} class="pointer-coarse:min-h-11 flex min-w-0 items-center gap-3">
+	<a
+		href={resolveChannelPath(channel.authorId)}
+		class="pointer-coarse:min-h-11 flex min-w-0 flex-1 basis-32 items-center gap-3"
+	>
 		<ChannelAvatar label={channel.author} thumbnails={channel.authorThumbnails} size="lg" />
 		<div class="flex min-w-0 flex-col">
 			<span class="truncate text-sm font-medium">{channel.author}</span>
@@ -70,7 +73,11 @@
 		</div>
 	</a>
 	{#if canSubscribe}
-		<Button variant={subscribed ? 'secondary' : 'default'} onclick={toggleSubscribed}>
+		<Button
+			variant={subscribed ? 'secondary' : 'default'}
+			class="shrink-0"
+			onclick={toggleSubscribed}
+		>
 			{subscribed ? $_('unsubscribe') : $_('subscribe')}
 		</Button>
 		{#if subscribed && window.indexedDB}
@@ -81,6 +88,7 @@
 						{...props}
 						variant={favourited ? 'default' : 'secondary'}
 						size="icon"
+						class="shrink-0"
 						aria-label={label}
 						onclick={toggleFavourited}
 					>

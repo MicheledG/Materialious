@@ -1,12 +1,15 @@
 import { decodeHtmlCharCodes } from './utils';
 import { videoLength } from './numbers';
 import { convertToSeconds, padTime } from './time';
+import { seekableDescription } from './descriptionSeek';
 
 export type Timestamp = { title: string; time: number; timePretty: string; endTime: number };
 export type Timestamps = Timestamp[];
 
 export interface ParsedDescription {
 	description: string;
+	/** The whole description with every time a seek link (the chapter lines stay in). */
+	seekable: string;
 	timestamps: Timestamps;
 }
 
@@ -59,7 +62,8 @@ function cleanTimestampTitle(title: string): string {
 export function parseDescription(
 	videoId: string,
 	content: string,
-	fallbackPatch?: 'youtubejs' | 'piped'
+	fallbackPatch?: 'youtubejs' | 'piped',
+	lengthSeconds = 0
 ): ParsedDescription {
 	let timestamps: Timestamps = [];
 	const lines = content.split('\n');
@@ -133,7 +137,11 @@ export function parseDescription(
 
 	const filteredContent = filteredLines.join('\n');
 
-	return { description: filteredContent, timestamps };
+	return {
+		description: filteredContent,
+		seekable: seekableDescription(content, videoId, lengthSeconds),
+		timestamps
+	};
 }
 
 export function generateChapterWebVTT(timestamps: Timestamp[], videoLengthSeconds: number) {

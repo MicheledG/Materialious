@@ -130,7 +130,12 @@ export async function getWatchPage(
 
 	return {
 		video: video,
-		content: parseDescription(video.videoId, video.descriptionHtml, video.fallbackPatch),
+		content: parseDescription(
+			video.videoId,
+			video.descriptionHtml,
+			video.fallbackPatch,
+			video.lengthSeconds
+		),
 		playlistId: url.searchParams.get('playlist'),
 		streamed: {
 			comments: comments

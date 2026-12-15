@@ -206,7 +206,7 @@
 			</div>
 		</div>
 
-		<Description {video} description={content.description} />
+		<Description {video} description={content.seekable} {onSeek} />
 
 		{#if content.timestamps.length > 0}
 			<Chapters
@@ -216,7 +216,6 @@
 				{onSeek}
 			/>
 		{/if}
-
 	</div>
 
 	<!-- Its own grid item: on a tablet in portrait Up next sits between the description and the comments, on a phone after them. -->

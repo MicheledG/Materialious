@@ -9,11 +9,23 @@
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import * as Collapsible from '#lib/newui/ui/collapsible/index.js';
 
-	let { video, description }: { video: VideoPlay; description: string } = $props();
+	let {
+		video,
+		description,
+		onSeek
+	}: { video: VideoPlay; description: string; onSeek?: (time: number) => void } = $props();
 
 	let open = $state($interfaceAutoExpandDesc);
 
 	// The first lines, as plain text, for the collapsed card.
+	// A time in the text seeks the player instead of following the link.
+	function seekFromText(event: MouseEvent) {
+		const link = (event.target as HTMLElement | null)?.closest<HTMLElement>('a[data-seek]');
+		if (!link || !onSeek) return;
+		event.preventDefault();
+		onSeek(Number(link.dataset.seek));
+	}
+
 	const preview = $derived(
 		typeof DOMParser === 'undefined'
 			? ''
@@ -44,7 +56,9 @@
 		{/if}
 		<Collapsible.Content>
 			<div class="flex flex-col gap-3 px-4 pb-4">
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 				<div
+					onclick={seekFromText}
 					class="max-h-72 overflow-y-auto text-sm break-words whitespace-pre-line [&_a]:text-primary [&_a]:underline"
 				>
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
