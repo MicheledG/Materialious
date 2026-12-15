@@ -1945,6 +1945,17 @@ SCENARIOS.rail = async function rail() {
 	check('focus in the rail opens it with labels', open.label && open.btn > 250, JSON.stringify(open));
 	check('opening the rail does not move the content', Math.abs(open.cardLeft - card.l) < 20, `${open.cardLeft} vs ${card.l}`);
 	await after('rail-open');
+	// The open rail is an opaque, full-height surface: nothing of the page reads through a label.
+	const surface = await evaluate(`(function(){ var rail = document.querySelector('.tv-rail'); var r = rail.getBoundingClientRect(); var b = getComputedStyle(rail, '::before'); var a = getComputedStyle(rail, '::after'); var btns = Array.prototype.slice.call(rail.querySelectorAll('.tv-rail-btn')).map(function (e) { return e.getBoundingClientRect(); }); var ch = b.backgroundColor.match(/[\\d.]+/g) || []; return { color: b.backgroundColor, alpha: ch.length > 3 ? parseFloat(ch[3]) : 1, opacity: b.opacity, left: r.left + parseFloat(b.left), top: r.top + parseFloat(b.top), width: parseFloat(b.width), height: parseFloat(b.height), edge: a.backgroundImage, edgeOpacity: a.opacity, labelsLeft: Math.min.apply(null, btns.map(function (x) { return x.left; })), labelsRight: Math.max.apply(null, btns.map(function (x) { return x.right; })), labelsBottom: Math.max.apply(null, btns.map(function (x) { return x.bottom; })) }; })()`);
+	check('the open rail panel has an opaque background', surface.alpha === 1 && surface.opacity === '1' && surface.color !== 'rgba(0, 0, 0, 0)', JSON.stringify(surface));
+	check('the panel covers every label and runs the full height', surface.left <= surface.labelsLeft && surface.left + surface.width >= surface.labelsRight + 16 && surface.top <= 0 && surface.top + surface.height >= 1080 && surface.labelsBottom < 1080, JSON.stringify(surface));
+	check('the panel ends in a soft edge into the page (a gradient Chromium 69 accepts)', /gradient/.test(surface.edge) && surface.edgeOpacity === '1', surface.edge);
+	await evaluate(`document.activeElement.blur()`);
+	await T(400);
+	const closedLook = await evaluate(`(function(){ var b = getComputedStyle(document.querySelector('.tv-rail'), '::before'); return b.opacity; })()`);
+	check('the collapsed rail has no panel', closedLook === '0', closedLook);
+	await evaluate(`document.querySelector('.tv-rail-btn[aria-label="Home"]').focus()`);
+	await T(300);
 	await press('down');
 	const second = await evaluate(`document.activeElement.className`);
 	check('Down in the open rail stays in the rail', /tv-rail-btn/.test(second), second);

@@ -108,23 +108,39 @@
 	z-index: 5;
 }
 
-/* Focus inside the rail opens it over the content: icons gain labels, the content stays put. */
-.tv-root .tv-rail::before {
+/* Focus inside the rail opens it over the content: icons gain labels, the content stays put.
+   The open rail sits on an opaque full-height surface (::before) that ends in a soft edge
+   (::after), so nothing of the page reads through a label. The edge is a plain two-stop
+   gradient on purpose: the CSS minifier folds a "colour 0, colour 68%" pair into the
+   double-position stop "colour 0 68%", which Chromium 69 rejects, and the whole
+   background then goes with it (the panel was transparent on the TV). */
+.tv-root .tv-rail::before,
+.tv-root .tv-rail::after {
 	content: '';
 	position: absolute;
-	left: -56px;
 	top: -40px;
-	width: 520px;
 	height: 1080px;
-	background: -webkit-linear-gradient(left, #0f0f0f 0, #0f0f0f 68%, rgba(15, 15, 15, 0) 100%);
-	background: linear-gradient(to right, #0f0f0f 0, #0f0f0f 68%, rgba(15, 15, 15, 0) 100%);
 	opacity: 0;
 	pointer-events: none;
 	-webkit-transition: opacity 0.15s;
 	transition: opacity 0.15s;
 }
 
-.tv-root .tv-rail:focus-within::before {
+.tv-root .tv-rail::before {
+	left: -56px;
+	width: 420px;
+	background-color: #0f0f0f;
+}
+
+.tv-root .tv-rail::after {
+	left: 364px;
+	width: 110px;
+	background: -webkit-linear-gradient(left, #0f0f0f, rgba(15, 15, 15, 0));
+	background: linear-gradient(to right, #0f0f0f, rgba(15, 15, 15, 0));
+}
+
+.tv-root .tv-rail:focus-within::before,
+.tv-root .tv-rail:focus-within::after {
 	opacity: 1;
 }
 
