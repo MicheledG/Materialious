@@ -223,3 +223,20 @@ Branch `tv-live-14`, TV off, nothing installed.
   types straight into Search and the sign-in fields; Backspace deletes a letter instead of
   acting as Back while the field has text. `physkeys` scenario. The task 3 to 11 press counts
   no longer flake: `barUp` pauses the clip on both paths. Simulator: 740 of 740.
+
+## Round 15 (tv-live-15, 2026-12-15, real TV)
+
+Beacon build over `tizen.bat`, keys through HA, mute checked after every install, launch and
+video load. Video loads (UTC): 07:14, 07:15 (a key chain that missed the rail opened a card),
+07:21. Three, under the budget of four an hour.
+
+| # | Item | Result |
+|---|------|--------|
+| 1 | Rail width | Pass: `.tv-rail` is 88 px wide at x=56; focusing it opens the 340 px label panel over the page. |
+| 2 | First thumbnail clipped | Reproduced. At first focus nothing is cut (row clip 176, first card 216, focused 202). The cut was a scrolled row: the row moved by the pixel and the card that had scrolled away showed as a 176 px sliver, cut hard at the clip (`/tmp/tvlive15/shots/scrolled.jpg`). Fix: rows move a whole card at a time (`cardOffset` in `tv/scroll.ts`) and the clip starts 30 px left of the first card (previous card ends 32 px before it, so it is fully hidden; the focus ring keeps 16 px, which the simulator's `rail` scenario asserts). Live after the fix: first card at 202 at rest, after 7 Rights the earlier card sits at -156 (hidden), back to 202 on the way left. |
+| 3 | First press only reveals | Pass: with the bar hidden, OK moved the clip from 15.9 s to 18.8 s (not paused, bar shown); Right showed the bar with no 10 s jump (27.9 to 29.8); OK then Back hid the bar and stayed on the video; Back with the bar hidden left to Home. |
+| 4 | Regression pass | Home (rows, chips), Subscriptions (chips, 49 cards), Search (on-screen keyboard, suggestions, 20 results), Channel (tabs, shelves, Notifiche), Library History (watched items listed), Settings (list, PIN row) and Watch all work. Watch: Auto starts at 720p and reaches 1080p, never below 720p; Italian auto captions drew as `roll-line` text; autoplay, quality and caption pills present. Shorts not walked: hidden by the owner's setting. |
+| - | Backend | Around 07:16 the backend answered 502 for about a minute (and `remote/receiver/*/state` 404 afterwards): one video dropped to 144p while segments failed. Server side, not the app. |
+
+Simulator: 740 of 740 on a build rebased onto fork `888d6cd`. The final package is a clean
+(no beacon) build installed on the TV.
