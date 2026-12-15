@@ -1113,6 +1113,8 @@ const SCENARIOS = {
 		);
 		await press('ok');
 		await T(700);
+		// The press only raises the bar; a slow machine must not let it fall away mid-scenario.
+		await evaluate(`document.querySelector('video').pause()`);
 		const state = () =>
 			evaluate(`(function(){
 				var drawer = document.querySelector('.tv-drawer');
@@ -1212,6 +1214,8 @@ const SCENARIOS = {
 		// The card meta drops the views, not the age, when it is too long (Home first).
 		await press('ok');
 		await T(500);
+		// The press only raises the bar; hold the clip so a slow machine does not let the bar fall away.
+		await evaluate(`document.querySelector('video').pause()`);
 		// Turn the Italian captions on from the menu.
 		await evaluate(`document.querySelector('.tv-controls .tv-pill[aria-label="Sottotitoli"]').focus()`);
 		await press('ok');
