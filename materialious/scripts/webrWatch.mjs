@@ -11,15 +11,13 @@ for (const envName of process.argv.includes('--all') ? Object.keys(ENVS) : ['pho
 		.first()
 		.click({ timeout: 5000 });
 	await T(500);
-	const links = await page
-		.locator('a[data-seek]')
-		.evaluateAll((els) =>
-			els.map((e) => ({
-				text: e.textContent,
-				seek: e.dataset.seek,
-				h: Math.round(e.getBoundingClientRect().height)
-			}))
-		);
+	const links = await page.locator('a[data-seek]').evaluateAll((els) =>
+		els.map((e) => ({
+			text: e.textContent,
+			seek: e.dataset.seek,
+			h: Math.round(e.getBoundingClientRect().height)
+		}))
+	);
 	print({ env: envName, check: 'description-links', links, errors });
 	await page.screenshot({ path: file(envName, 'description') });
 	const before = await page.evaluate(() => document.querySelector('video')?.currentTime ?? -1);

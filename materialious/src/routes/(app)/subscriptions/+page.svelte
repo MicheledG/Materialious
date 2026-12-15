@@ -17,6 +17,7 @@
 	import { shelvedShorts } from '#lib/shorts/store';
 	import { withoutShelved } from '#lib/shorts/shelf';
 	import { get } from 'svelte/store';
+	import { loadSubscribedChannels } from '#lib/newui/channels';
 
 	let currentPage = 1;
 	let multipleActions = $state(false);
@@ -26,7 +27,9 @@
 	let NewFeed = $state<typeof import('#lib/newui/NewSubscriptions.svelte').default | null>(null);
 	$effect(() => {
 		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !NewFeed) {
-			void import('#lib/newui/NewSubscriptions.svelte').then((module) => (NewFeed = module.default));
+			void import('#lib/newui/NewSubscriptions.svelte').then(
+				(module) => (NewFeed = module.default)
+			);
 		}
 	});
 	let videos: (VideoBase | Video | PlaylistPageVideo)[] = $derived($feedCacheStore.subscription);
@@ -47,6 +50,15 @@
 		};
 	});
 
+	// Pull to refresh on the phone: the first page again, and the channel list.
+	async function reload() {
+		const feed = await getFeed(100, 1);
+		currentPage = 1;
+		const updated = await _sortVideosByFavourites([...feed.notifications, ...feed.videos]);
+		feedCacheStore.set({ ...get(feedCacheStore), subscription: updated });
+		void loadSubscribedChannels(true);
+	}
+
 	async function loadMore(event: InfiniteEvent) {
 		currentPage++;
 
@@ -65,7 +77,7 @@
 
 {#if $newInterfaceActive}
 	{#if !$feedLoadingStore}
-		{#if NewFeed}<NewFeed videos={videos ?? []} bind:mode />{/if}
+		{#if NewFeed}<NewFeed videos={videos ?? []} bind:mode onrefresh={reload} />{/if}
 		{#if mode === 'videos'}<InfiniteLoading on:infinite={loadMore} />{/if}
 	{:else}
 		<PageLoading />

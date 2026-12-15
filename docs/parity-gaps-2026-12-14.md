@@ -21,6 +21,21 @@ compared against youtube.com yet and may not be a gap at all.
 | 9 | Search: no voice button (accepted), no "Features" filters beyond what Invidious offers. | Low | S | Yes for the filters |
 | 10 | Captions: on-screen indicator and toggle are in; auto-translate captions. Not audited. | Low | M | Partly |
 
+## Web rounds, 2026-12-15 (web-r1 to web-r3)
+
+Overnight rounds on web desktop, mobile web and the installed PWA. Evidence is from Playwright on
+the mocks (`scripts/webr*.mjs`, one JSON line per check) unless a row says live.
+
+| Round | Item | State |
+|---|---|---|
+| 1 | Watch description keeps every time as a seek link (Invidious jump links, watch links, bare `12:30` up to the video length); before, a lone time or one inside a sentence was dropped | Done, click seeks 0 to 60 s |
+| 1 | `?` opens a keyboard shortcuts dialog (also in the profile menu on wide screens); rebound keys show their new caps | Done |
+| 1 | Subscriptions: the new-upload ring clears when the channel page is opened, new channels sort first, the Channels list shows the same dot | Done |
+| 1 | Pull to refresh on Home and Subscriptions on touch devices (the shell scrolls in its own container, so the browser's own never fired) | Done, short pull 0 requests, full pull 1 |
+| 1 | Home skeleton cards while the first feed page and sources load | Done |
+| 1 | Install app entry in the profile menu from `beforeinstallprompt` | Done, prompt fires once |
+| 1 | axe-core on nine pages, phone and desktop: serious or critical 0 (was Search filters, History, Settings list, header tooltip label) | Done; moderate `page-has-heading-one` and `region` remain |
+
 ## PWA
 
 | # | Gap | Impact | Effort | Blocked by |

@@ -25,7 +25,9 @@
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import * as ToggleGroup from '#lib/newui/ui/toggle-group/index.js';
 	import { Button } from '#lib/newui/ui/button/index.js';
+	import CardSkeletons from './CardSkeletons.svelte';
 	import GroupEditor from './GroupEditor.svelte';
+	import PullToRefresh from './PullToRefresh.svelte';
 	import ItemGrid from './ItemGrid.svelte';
 	import ShortsShelf from './ShortsShelf.svelte';
 	import VideoCard from './VideoCard.svelte';
@@ -35,6 +37,10 @@
 	let groupId = $state('all');
 	let sources = $state<HomeSources | undefined>();
 	let creating = $state(false);
+	// Set once the first sources and feed page have answered, whatever they said.
+	let sourcesAnswered = $state(false);
+	let feedAnswered = $state(false);
+	const ready = $derived(sourcesAnswered && feedAnswered);
 	let whyOpen = $state(false);
 	let why = $state<{ video: ThumbnailVideo; text: string } | undefined>();
 	// The ranking reads this copy, so impressions and clicks never reshuffle what is on screen;
@@ -117,6 +123,25 @@
 		observer.observe(sentinel);
 		return () => observer.disconnect();
 	});
+
+	// Pull to refresh: a new first page of the feed and new related sources, then the ranking again.
+	async function reload() {
+		const [first, loaded] = await Promise.all([
+			getFeed(100, 1).catch(() => undefined),
+			loadSources(get(feedProfileStore)).catch(() => undefined)
+		]);
+		if (first) {
+			feedCacheStore.set({
+				...get(feedCacheStore),
+				subscription: [...first.notifications, ...first.videos] as never
+			});
+		}
+		if (loaded) sources = loaded;
+		feedPage = 1;
+		exhausted = false;
+		refresh();
+		void loadSubscribedChannels(true);
+	}
 
 	function refresh() {
 		snapshot = get(feedProfileStore);
@@ -206,72 +231,82 @@
 	onMount(() => {
 		void loadSubscribedChannels();
 		void syncProfile().then(refresh);
-		void loadSources(get(feedProfileStore)).then((loaded) => {
-			sources = loaded;
-			refresh();
-		});
+		void loadSources(get(feedProfileStore))
+			.then((loaded) => {
+				sources = loaded;
+				refresh();
+			})
+			.finally(() => (sourcesAnswered = true));
 		// A page that already holds the subscription feed paints at once.
-		if (get(feedCacheStore).subscription?.length) return;
+		if (get(feedCacheStore).subscription?.length) {
+			feedAnswered = true;
+			return;
+		}
 		void getFeed(100, 1)
 			.then((loaded) => {
 				const list = [...loaded.notifications, ...loaded.videos];
 				feedCacheStore.set({ ...get(feedCacheStore), subscription: list as never });
 				refresh();
 			})
-			.catch(() => undefined);
+			.catch(() => undefined)
+			.finally(() => (feedAnswered = true));
 	});
 </script>
 
-<div data-slot="feed" class="flex flex-col gap-4 p-4">
-	<div class="flex items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none] [&>*]:shrink-0">
-		<ToggleGroup.Root
-			type="single"
-			variant="outline"
-			spacing={2}
-			value={groupId}
-			onValueChange={(value) => {
-				groupId = value || 'all';
-				refresh();
-			}}
-		>
-			<ToggleGroup.Item value="all">{$_('newUi.chips.all')}</ToggleGroup.Item>
-			{#each chips as chip (chip)}
-				<ToggleGroup.Item value={`topic:${chip}`}>{chipLabel(chip)}</ToggleGroup.Item>
-			{/each}
-			{#each groups as group (group.id)}
-				<ToggleGroup.Item value={group.id}>{group.name}</ToggleGroup.Item>
-			{/each}
-		</ToggleGroup.Root>
-		<Button
-			variant="outline"
-			size="icon"
-			aria-label={$_('newUi.home.newGroup')}
-			onclick={() => (creating = true)}
-		>
-			<Plus />
-		</Button>
+<PullToRefresh onrefresh={reload}>
+	<div data-slot="feed" class="flex flex-col gap-4 p-4">
+		<div class="flex items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none] [&>*]:shrink-0">
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
+				spacing={2}
+				value={groupId}
+				onValueChange={(value) => {
+					groupId = value || 'all';
+					refresh();
+				}}
+			>
+				<ToggleGroup.Item value="all">{$_('newUi.chips.all')}</ToggleGroup.Item>
+				{#each chips as chip (chip)}
+					<ToggleGroup.Item value={`topic:${chip}`}>{chipLabel(chip)}</ToggleGroup.Item>
+				{/each}
+				{#each groups as group (group.id)}
+					<ToggleGroup.Item value={group.id}>{group.name}</ToggleGroup.Item>
+				{/each}
+			</ToggleGroup.Root>
+			<Button
+				variant="outline"
+				size="icon"
+				aria-label={$_('newUi.home.newGroup')}
+				onclick={() => (creating = true)}
+			>
+				<Plus />
+			</Button>
+		</div>
+
+		{#if groupId === 'all' && !$interfaceHideShorts}<ShortsShelf />{/if}
+
+		{#if !ready && blocks.length === 0}<CardSkeletons />{/if}
+
+		{#each blocks as block, index (index)}
+			{#if block.kind === 'grid'}
+				<ItemGrid items={shown(block.items)} selectable={false} home={actions} />
+			{:else}
+				<section class="flex flex-col gap-2" aria-label={title(block)}>
+					<h2 class="text-base font-semibold">{title(block)}</h2>
+					<div class="flex gap-4 overflow-x-auto p-1 pb-2">
+						{#each shown(block.items) as item, i (i)}
+							<div class="w-72 shrink-0">
+								<VideoCard video={item as ThumbnailVideo} home={actions} />
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/if}
+		{/each}
+		{#if !exhausted}<div bind:this={sentinel} class="h-px" aria-hidden="true"></div>{/if}
 	</div>
-
-	{#if groupId === 'all' && !$interfaceHideShorts}<ShortsShelf />{/if}
-
-	{#each blocks as block, index (index)}
-		{#if block.kind === 'grid'}
-			<ItemGrid items={shown(block.items)} selectable={false} home={actions} />
-		{:else}
-			<section class="flex flex-col gap-2" aria-label={title(block)}>
-				<h2 class="text-base font-semibold">{title(block)}</h2>
-				<div class="flex gap-4 overflow-x-auto p-1 pb-2">
-					{#each shown(block.items) as item, i (i)}
-						<div class="w-72 shrink-0">
-							<VideoCard video={item as ThumbnailVideo} home={actions} />
-						</div>
-					{/each}
-				</div>
-			</section>
-		{/if}
-	{/each}
-	{#if !exhausted}<div bind:this={sentinel} class="h-px" aria-hidden="true"></div>{/if}
-</div>
+</PullToRefresh>
 
 {#if why}
 	<WhySheet

@@ -44,14 +44,12 @@ for (const envName of envs) {
 			counts,
 			rules: result.violations.map((v) => `${v.impact}:${v.id}:${v.nodes.length}`),
 			detail: serious.flatMap((v) =>
-				v.nodes
-					.slice(0, 3)
-					.map((n) => ({
-						rule: v.id,
-						target: n.target.join(' '),
-						html: n.html.slice(0, 140),
-						why: n.any[0]?.message ?? n.failureSummary?.slice(0, 160)
-					}))
+				v.nodes.slice(0, 3).map((n) => ({
+					rule: v.id,
+					target: n.target.join(' '),
+					html: n.html.slice(0, 140),
+					why: n.any[0]?.message ?? n.failureSummary?.slice(0, 160)
+				}))
 			)
 		});
 	}
