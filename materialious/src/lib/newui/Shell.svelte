@@ -181,6 +181,9 @@
 		return href === '/' ? path === target : path === target || path.startsWith(`${target}/`);
 	}
 
+	// The pages of the list carry no heading of their own; the others (watch, channel, settings) do.
+	const pageHeading = $derived(items.find((item) => isActive(item.href))?.label);
+
 	$effect(() => {
 		if (hasSubscriptions && accountLoggedIn) void loadSubscribedChannels();
 	});
@@ -318,6 +321,7 @@
 		{/if}
 
 		<div class="h-0 flex-1 overflow-y-auto overscroll-y-contain" bind:this={scroller}>
+			{#if pageHeading}<h1 class="sr-only">{pageHeading}</h1>{/if}
 			<div class="beer-content text-foreground bg-transparent! min-h-0! p-0!">
 				{@render content()}
 			</div>

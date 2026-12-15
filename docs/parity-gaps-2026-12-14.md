@@ -35,6 +35,10 @@ the mocks (`scripts/webr*.mjs`, one JSON line per check) unless a row says live.
 | 1 | Home skeleton cards while the first feed page and sources load | Done |
 | 1 | Install app entry in the profile menu from `beforeinstallprompt` | Done, prompt fires once |
 | 1 | axe-core on nine pages, phone and desktop: serious or critical 0 (was Search filters, History, Settings list, header tooltip label) | Done; moderate `page-has-heading-one` and `region` remain |
+| 2 | End of video on the new interface (autoplay off or no next video): a Replay button and up to six related videos over the player, replacing the bare paused frame; the autoplay countdown is unchanged | Done, phone 2 cards, desktop 6, Replay 44 px, replay restarts and closes it |
+| 2 | First load of Home on a throttled phone (4x CPU, 1.6 Mbit/s, 150 ms RTT), production build: the 819 KB gz password word list and the Shaka player were in the first bundle; both load on demand now | FCP 16.4 s to 12.2 s, LCP 18.9 s to 14.5 s, TBT 1171 ms to 915 ms, JS transferred 2468 KB to 1651 KB; Watch LCP 12.8 s, CLS 0.002 |
+| 2 | axe: every page has an h1 (visually hidden on list pages) | Done, phone Home and Watch 0 findings; desktop keeps `region` (9 to 15 nodes, moderate) |
+| 2 | Offline shell: found that the service worker is built but never registered, so the installed app has no offline shell. A plain registration would precache 722 files (18.9 MiB) and the SvelteKit fallback page is not in that list | Not done, reverted; needs an injectManifest worker with a small shell precache and runtime caching |
 
 ## PWA
 
