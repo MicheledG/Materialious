@@ -6,29 +6,16 @@
 	import { REGEXP_ONLY_DIGITS_AND_CHARS } from 'bits-ui';
 	import Check from '@lucide/svelte/icons/check';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { ZxcvbnFactory } from '@zxcvbn-ts/core';
-	import { dictionary as commonDictionary, adjacencyGraphs } from '@zxcvbn-ts/language-common';
-	import { dictionary as enDictionary, translations } from '@zxcvbn-ts/language-en';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import * as Field from '#lib/newui/ui/field/index.js';
+	import { passwordScore } from '#lib/passwordScore';
 	import { Input } from '#lib/newui/ui/input/index.js';
 	import * as InputOTP from '#lib/newui/ui/input-otp/index.js';
 	import { Progress } from '#lib/newui/ui/progress/index.js';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import * as Tabs from '#lib/newui/ui/tabs/index.js';
 
-	// Created on first use: the dictionaries are large and only registering needs them.
-	let zxcvbn: ZxcvbnFactory | undefined;
-	function strengthScore(value: string): number | null {
-		if (!value) return null;
-		zxcvbn ??= new ZxcvbnFactory({
-			dictionary: { ...commonDictionary, ...enDictionary },
-			graphs: adjacencyGraphs,
-			translations
-		});
-		return zxcvbn.check(value).score;
-	}
 	const strengthKeys = ['veryWeak', 'weak', 'fair', 'strong', 'veryStrong'];
 
 	interface Props {
@@ -93,7 +80,20 @@
 	}: Props = $props();
 
 	let codeEntry = $state('');
-	const score = $derived(needToRegister ? strengthScore(password) : null);
+	// The word lists load when registering starts; the score follows a moment after.
+	let score = $state<number | null>(null);
+	$effect(() => {
+		const value = needToRegister ? password : '';
+		if (!value) {
+			score = null;
+			return;
+		}
+		let current = true;
+		void passwordScore(value).then((result) => {
+			if (current) score = result;
+		});
+		return () => (current = false);
+	});
 </script>
 
 <div data-slot="add-profile" class="mx-auto flex w-full max-w-md p-2 sm:p-4">

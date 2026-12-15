@@ -14,7 +14,6 @@
 	import Search from '#lib/components/Search.svelte';
 	import Settings from '#lib/components/settings/Settings.svelte';
 	import Thumbnail from '#lib/components/thumbnail/VideoThumbnail.svelte';
-	import Player from '#lib/components/player/Player.svelte';
 	import { AndroidPictureInPicture } from '#lib/android/plugins/androidPictureInPicture';
 	import { getPages } from '#lib/navPages';
 	import {
@@ -158,6 +157,8 @@
 	let notificationsOpen = $state(false);
 	let notificationsOpened = $state(false);
 	let watchPartyOpen = $state(page.url.searchParams.get('room') !== null);
+	// The player pulls in Shaka (0.4 MB gzipped); every other page waits for a video before paying for it.
+	const loadPlayer = () => import('#lib/components/player/Player.svelte');
 	const loadMiniPlayerDetails = import.meta.env.TIZEN_BUILD
 		? undefined
 		: () => import('#lib/newui/MiniPlayerDetails.svelte');
@@ -992,7 +993,12 @@
 				<div class="pip-info">
 					<div class="player" bind:this={playerActiveArea}>
 						{#key activePlayer.data.video.videoId}
-							<Player data={activePlayer.data} {playerIsPip} {isAndroidPictureInPicture} />
+							<Lazy
+								load={loadPlayer}
+								data={activePlayer.data}
+								{playerIsPip}
+								{isAndroidPictureInPicture}
+							/>
 						{/key}
 						{#if playerIsPip}
 							<a

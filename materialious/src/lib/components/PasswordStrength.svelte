@@ -1,17 +1,6 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
-	import { ZxcvbnFactory } from '@zxcvbn-ts/core';
-	import { dictionary as commonDictionary, adjacencyGraphs } from '@zxcvbn-ts/language-common';
-	import { dictionary as enDictionary, translations } from '@zxcvbn-ts/language-en';
-
-	const zxcvbn = new ZxcvbnFactory({
-		dictionary: {
-			...commonDictionary,
-			...enDictionary
-		},
-		graphs: adjacencyGraphs,
-		translations
-	});
+	import { passwordScore } from '#lib/passwordScore';
 
 	let { password, show = true }: { password: string; show?: boolean } = $props();
 
@@ -32,12 +21,16 @@
 	);
 
 	$effect(() => {
-		if (password) {
-			const result = zxcvbn.check(password);
-			score = result.score;
-		} else {
+		const value = password;
+		if (!value) {
 			score = null;
+			return;
 		}
+		let current = true;
+		void passwordScore(value).then((result) => {
+			if (current) score = result;
+		});
+		return () => (current = false);
 	});
 </script>
 

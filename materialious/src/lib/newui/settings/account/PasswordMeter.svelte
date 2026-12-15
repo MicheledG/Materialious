@@ -1,21 +1,26 @@
 <script lang="ts">
-	import { ZxcvbnFactory } from '@zxcvbn-ts/core';
-	import { dictionary as commonDictionary, adjacencyGraphs } from '@zxcvbn-ts/language-common';
-	import { dictionary as enDictionary, translations } from '@zxcvbn-ts/language-en';
 	import { _ } from '#lib/i18n/index';
+	import { passwordScore } from '#lib/passwordScore';
 	import { Progress } from '#lib/newui/ui/progress/index.js';
 
 	// The same zxcvbn scoring as PasswordStrength.svelte, drawn as a stock Progress.
-	const zxcvbn = new ZxcvbnFactory({
-		dictionary: { ...commonDictionary, ...enDictionary },
-		graphs: adjacencyGraphs,
-		translations
-	});
 	const labels = ['veryWeak', 'weak', 'fair', 'strong', 'veryStrong'];
 
 	let { password }: { password: string } = $props();
 
-	const score = $derived(password ? zxcvbn.check(password).score : null);
+	let score = $state<number | null>(null);
+	$effect(() => {
+		const value = password;
+		if (!value) {
+			score = null;
+			return;
+		}
+		let current = true;
+		void passwordScore(value).then((result) => {
+			if (current) score = result;
+		});
+		return () => (current = false);
+	});
 </script>
 
 {#if score !== null}
