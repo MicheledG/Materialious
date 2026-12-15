@@ -170,6 +170,13 @@
 			focusFirst(scope);
 			return;
 		}
+		// An open rail overlaps the first column of the page: Up and Down stay among its buttons.
+		if ((direction === 'up' || direction === 'down') && active.closest('.tv-rail')) {
+			const buttons = Array.from(root.querySelectorAll<HTMLElement>('.tv-rail .tv-rail-btn'));
+			const to = buttons[buttons.indexOf(active) + (direction === 'down' ? 1 : -1)];
+			to?.focus({ preventScroll: true });
+			return;
+		}
 		let next = getNextFocus(active, ARROW_CODE[direction], scope);
 		if (next instanceof HTMLElement) {
 			const row = next.closest('.tv-row');
@@ -182,6 +189,12 @@
 				const memory = screen ? lastInScreen.get(screen) : undefined;
 				if (memory && memory.isConnected) next = memory;
 			}
+		}
+		// Up from the cards reaches the strip at the chip that is chosen (All, at the start).
+		if (direction === 'up' && next instanceof HTMLElement && !active.closest('.tv-hero-chips')) {
+			const strip = next.closest('.tv-hero-chips');
+			const chosen = strip?.querySelector<HTMLElement>('.tv-tab-on');
+			if (chosen) next = chosen;
 		}
 		// Left from a screen enters the rail at the entry of that screen, as YouTube's sidebar
 		// does, so Search, Library and the profile are a fixed few presses from anywhere.

@@ -40,6 +40,7 @@
 		onclick={() => overlay.set('profiles')}
 	>
 		<Avatar {label} size={64} {guest} />
+		<span class="tv-rail-label">{label}</span>
 	</button>
 	{#each items.filter((entry) => !(guest && entry.guestHidden)) as entry (entry.kind)}
 		<button
@@ -49,6 +50,7 @@
 			onclick={() => setRoot({ kind: entry.kind } as Screen)}
 		>
 			<Icon name={entry.icon} size={44} />
+			<span class="tv-rail-label">{entry.label}</span>
 		</button>
 	{/each}
 </div>
