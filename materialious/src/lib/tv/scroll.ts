@@ -22,6 +22,26 @@ export function nextOffset(
 	return Math.max(0, Math.min(offset, Math.max(0, max)));
 }
 
+/**
+ * Like `nextOffset`, for a row of equal cards `pitch` apart: the offset is always a whole
+ * number of cards, so the left edge of the row shows a whole card (or the gap before the
+ * next), never a sliver of the one that scrolled away. The row moves only when the item
+ * would leave the frame.
+ */
+export function cardOffset(
+	current: number,
+	start: number,
+	end: number,
+	size: number,
+	after: number,
+	pitch: number
+): number {
+	let offset = current;
+	if (start < offset) offset = Math.floor((start + 1) / pitch) * pitch;
+	else if (end - offset > size - after) offset = Math.ceil((end - size + after) / pitch) * pitch;
+	return Math.max(0, offset);
+}
+
 const offsets = new WeakMap<HTMLElement, number>();
 
 export function offsetOf(body: HTMLElement): number {
@@ -61,10 +81,19 @@ export function reveal(element: HTMLElement) {
 		const spot = positionWithin(element, track);
 		// A home row runs under the screen's right margin; the player's strip ends at it.
 		const limit = row.clientWidth - (row.classList.contains('tv-upnext') ? 40 : 96);
+		const cells = track.querySelectorAll<HTMLElement>('.tv-row-cell');
+		// Home rows and shelves hold equal cards: they move a card at a time. Chip strips and
+		// the player's strip move by the pixel.
+		const pitch =
+			cells.length > 1 && !row.classList.contains('tv-strip') && !row.classList.contains('tv-upnext')
+				? cells[1].offsetLeft - cells[0].offsetLeft
+				: 0;
 		setOffset(
 			track,
 			'x',
-			nextOffset(offsetOf(track), spot.left, spot.left + spot.width, limit, SIDE_ROOM, SIDE_ROOM, track.offsetWidth - limit)
+			pitch > 0
+				? cardOffset(offsetOf(track), spot.left, spot.left + spot.width, limit, SIDE_ROOM, pitch)
+				: nextOffset(offsetOf(track), spot.left, spot.left + spot.width, limit, SIDE_ROOM, SIDE_ROOM, track.offsetWidth - limit)
 		);
 	}
 	const frame = element.closest('.tv-vframe') as HTMLElement | null;
