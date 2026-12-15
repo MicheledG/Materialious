@@ -32,7 +32,9 @@
 	export function addToast(options: Parameters<typeof meltToaster.addToast>[0]): void {
 		const loading = sonner();
 		if (!loading) {
-			meltToaster.addToast(options);
+			// One notice at a time, four seconds: a new one replaces the one on screen.
+			for (const toast of [...meltToaster.toasts]) meltToaster.removeToast(toast.id);
+			meltToaster.addToast({ closeDelay: 4000, ...options });
 			return;
 		}
 		void loading.then((module) =>
@@ -135,23 +137,29 @@
 	[data-melt-toaster-toast-content] {
 		position: fixed;
 		bottom: 1rem;
-		right: 1rem;
+		left: 1rem;
 		inline-size: 80%;
 		max-inline-size: 24rem;
 		block-size: auto;
 		z-index: 200;
 		pointer-events: auto;
 		display: flex;
-		background-color: var(--surface-container-low);
-		color: var(--on-surface);
-		box-shadow: none;
-		border: 0.0625rem solid var(--outline-variant);
+		background-color: var(--inverse-surface);
+		color: var(--inverse-on-surface);
+		box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.35);
+		border: 0;
 		padding: 1rem;
 		cursor: pointer;
 		text-align: start;
 		align-items: center;
-		border-radius: 0.25rem;
+		border-radius: 0.5rem;
 		gap: 0.5rem;
+	}
+
+	[data-melt-toaster-toast-content] button {
+		color: var(--inverse-primary);
+		background: transparent;
+		font-weight: 600;
 	}
 
 	@media (max-width: 640px) {

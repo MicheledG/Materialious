@@ -2,6 +2,7 @@ import { writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
 import { createStorage } from './storage';
 import { getPublicEnv } from '../env';
+import { defaultSponsorCategories, type SponsorCategories } from '../player/sponsorSkip';
 
 export const sponsorBlockStore = persist(writable(true), createStorage(), 'sponsorBlock');
 export const sponsorBlockUrlStore: Writable<string | null | undefined> = persist(
@@ -10,9 +11,13 @@ export const sponsorBlockUrlStore: Writable<string | null | undefined> = persist
 	'sponsorBlockUrl'
 );
 
-export const sponsorBlockCategoriesStore: Writable<
-	Record<string, 'automatic' | 'manual' | 'timeline' | undefined>
-> = persist(writable({}), createStorage(), 'sponsorBlockCategoriesv2');
+// Category to mode. Until a device has stored (or synced) a value, sponsor, selfpromo and
+// interaction skip automatically and every other category is off.
+export const sponsorBlockCategoriesStore: Writable<SponsorCategories> = persist(
+	writable(defaultSponsorCategories()),
+	createStorage(),
+	'sponsorBlockCategoriesv2'
+);
 
 export const sponsorBlockDisplayToastStore: Writable<boolean> = persist(
 	writable(false),

@@ -386,7 +386,12 @@
 
 <SearchDialog bind:open={searchOpen} initial={searchText} />
 <ShortcutsDialog />
-<Toaster position="bottom-right" mobileOffset={{ bottom: '5rem', left: '1rem', right: '1rem' }} />
+<Toaster
+	position="bottom-left"
+	visibleToasts={1}
+	duration={4000}
+	mobileOffset={{ bottom: '5rem', left: '1rem', right: '1rem' }}
+/>
 
 {#if pickerOpen}
 	<ProfilePicker onclose={() => (pickerOpen = false)} />

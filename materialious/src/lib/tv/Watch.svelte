@@ -43,6 +43,7 @@
 	import { loadPreviews } from './storyboard';
 	import { WATCH_LATER } from './lists';
 	import { openVideo, pop, registerBack, registerKeys, shorts, showToast } from './nav';
+	import { playerNotice, skipOffer } from '#lib/player/playerNotice';
 	import { ensureLikedIds, likedIds, toggleLike } from '#lib/liked';
 	import { applyLoad, applyQueueCommand, queueItems, tvReceiver } from './remote';
 	import { idleState, type Command, type RemoteState } from '#lib/remote/protocol';
@@ -873,6 +874,16 @@
 
 		if (menu) return false;
 
+		// With the bar away, OK presses what the screen offers: the Skip button of a segment, or
+		// the Undo of a skip. Up and Down from the bar reach the same button by focus.
+		if (!controls && key === 'ok') {
+			const offered = $skipOffer?.run ?? $playerNotice?.action?.run;
+			if (offered) {
+				if (!event.repeat) offered();
+				return true;
+			}
+		}
+
 		// A Shorts shelf: Up and Down turn the page, whatever the controls are doing.
 		if (short && (key === 'up' || key === 'down')) {
 			goShort(key === 'down' ? 1 : -1);
@@ -986,6 +997,7 @@
 					bind:showControls={showControlsBound}
 					bind:segments
 					holdControls={controls}
+					notices={false}
 					isEmbed={true}
 					onEnded={ended}
 					{data}
@@ -994,6 +1006,22 @@
 		</div>
 
 		{#if starting || (buffering && !paused)}<div class="tv-buffering"><span class="tv-spinner"></span></div>{/if}
+
+		{#if $playerNotice}
+			<div class="tv-notice" class:tv-notice-raised={controls} role="status" data-tv-notice>
+				<span>{$playerNotice.text}</span>
+				{#if $playerNotice.action}
+					{@const action = $playerNotice.action}
+					<button class="tv-notice-action" onclick={() => action.run()}>{action.text}</button>
+				{/if}
+			</div>
+		{/if}
+		{#if $skipOffer}
+			{@const offer = $skipOffer}
+			<button class="tv-skip" class:tv-notice-raised={controls} data-tv-skip onclick={() => offer.run()}>
+				{offer.label}
+			</button>
+		{/if}
 
 		<div class="tv-controls" class:tv-controls-on={controls} class:tv-controls-ending={ending !== null} class:tv-controls-seeking={!!previewTile} class:tv-controls-drawer={drawer}>
 			<div class="tv-controls-top">

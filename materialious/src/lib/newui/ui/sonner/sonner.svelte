@@ -25,10 +25,11 @@
 <Sonner
 	{theme}
 	class="toaster group"
-	style="--normal-bg: var(--popover); --normal-text: var(--popover-foreground); --normal-border: var(--border);"
+	style="--normal-bg: var(--foreground); --normal-text: var(--background); --normal-border: var(--foreground);"
 	toastOptions={{
 		classes: {
-			toast: "cn-toast font-sans! text-base!"
+			toast: "cn-toast font-sans! text-base!",
+			actionButton: "bg-transparent! text-background! font-semibold! underline!"
 		},
 	}}
 	{...restProps}

@@ -15,11 +15,18 @@
 	} from '#lib/newui/state';
 	import {
 		captionRules,
+		sponsorBlockCategoriesStore,
 		interfaceHideShorts,
 		playerAutoplayNextByDefaultStore,
 		playerDefaultPlaybackSpeed,
 		playerDefaultQualityStore
 	} from '#lib/store';
+	import {
+		SPONSOR_CATEGORY_IDS,
+		SPONSOR_CATEGORY_LABEL_KEYS,
+		nextSponsorMode,
+		withSponsorMode
+	} from '#lib/player/sponsorSkip';
 	import { forkBuildLine } from '#lib/forkBuild';
 	import Keypad from './Keypad.svelte';
 	import LinkPhone from './LinkPhone.svelte';
@@ -55,6 +62,13 @@
 	const quality = $derived(
 		$playerDefaultQualityStore === 'auto' ? $_('player.controls.auto') : `${$playerDefaultQualityStore}p`
 	);
+
+	const MODE_LABELS = $derived({
+		disabled: $_('layout.sponsors.modeOff'),
+		manual: $_('layout.sponsors.modeManual'),
+		automatic: $_('layout.sponsors.modeAutomatic'),
+		timeline: $_('layout.sponsors.timeline')
+	});
 
 	function rule(match: string, action: string, lang?: string): string {
 		const spoken = match === '*' ? $_('player.captionRuleAny') : match.toUpperCase();
@@ -186,6 +200,25 @@
 			<span class="tv-setting-label">{$_('player.controls.quality')}</span>
 			<span class="tv-setting-value">{quality}</span>
 		</button>
+
+		<div class="tv-setting-group">SponsorBlock</div>
+		{#each SPONSOR_CATEGORY_IDS as category (category)}
+			<button
+				class="tv-setting"
+				data-testid="tv-sponsor-{category}"
+				onclick={() =>
+					sponsorBlockCategoriesStore.set(
+						withSponsorMode(
+							$sponsorBlockCategoriesStore,
+							category,
+							nextSponsorMode($sponsorBlockCategoriesStore[category])
+						)
+					)}
+			>
+				<span class="tv-setting-label">{$_(SPONSOR_CATEGORY_LABEL_KEYS[category])}</span>
+				<span class="tv-setting-value">{MODE_LABELS[$sponsorBlockCategoriesStore[category] ?? 'disabled']}</span>
+			</button>
+		{/each}
 
 		<div class="tv-setting-group">{$_('player.captionRules')}</div>
 		{#each $captionRules.rules as entry, index (index)}

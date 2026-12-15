@@ -60,11 +60,7 @@
 		toggleSubtitles
 	} from '#lib/player/index';
 	import { seekTarget } from '#lib/player/gestures';
-	import {
-		AUTOPLAY_SECONDS,
-		shouldCountdown,
-		startCountdown
-	} from '#lib/player/autoplayCountdown';
+	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { newInterfaceActive } from '#lib/newui/state';
 	import { effectivePlaybackSpeed } from '#lib/player/playbackSpeed';
@@ -110,7 +106,14 @@
 		type StreamFailure
 	} from '#lib/player/streamRecovery';
 	import { corsProxyUrl } from '#lib/fetchProxy';
-	import { addToast } from '#lib/components/Toast.svelte';
+	import { dismissPlayerNotice, showPlayerNotice, skipOffer } from '#lib/player/playerNotice';
+	import {
+		SPONSOR_CATEGORY_LABEL_KEYS,
+		createSkipTracker,
+		skipTarget,
+		undoTarget
+	} from '#lib/player/sponsorSkip';
+	import PlayerNotice from './PlayerNotice.svelte';
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
 	import { isTizenTv } from '#lib/platform';
@@ -156,6 +159,8 @@
 		segments?: Segment[];
 		// The TV interface runs the end of a video itself (its countdown and next video).
 		onEnded?: () => void;
+		// False where the page draws the player's notice and Skip button itself (the TV interface).
+		notices?: boolean;
 		// A Short: always starts from the beginning and plays in a loop.
 		short?: boolean;
 		// TV gets its own control overlay (TvControls) instead of the inline bar.
@@ -175,6 +180,7 @@
 		onYouTubeEmbedChange = undefined,
 		segments = $bindable([]),
 		onEnded = undefined,
+		notices = true,
 		short = false
 	}: Props = $props();
 
@@ -575,48 +581,75 @@
 		return () => Mousetrap.unbind([volumeUp, volumeDown]);
 	});
 
-	function skipSegment(segment: Segment) {
+	const skipTracker = createSkipTracker();
+	let skipTrackerVideoId: string | undefined;
+
+	function seekPlayer(time: number): boolean {
+		if (embed) {
+			if (!embedSeek) return false;
+			embedSeek(time);
+		} else if (playerElement) {
+			playerElement.currentTime = time;
+		} else {
+			return false;
+		}
+		return true;
+	}
+
+	function categoryName(category: string): string {
+		const key = SPONSOR_CATEGORY_LABEL_KEYS[category];
+		return key ? $_(key) : category;
+	}
+
+	function skipSegment(segment: Segment, automatic = false) {
 		const position = embed ? embedCurrentTime : playerElement?.currentTime;
 		if (position === undefined || position < segment.startTime || position > segment.endTime)
 			return;
-		if (embed) {
-			if (!embedSeek) return;
-			embedSeek(segment.endTime + 1);
-		} else if (playerElement) {
-			if (Math.round(position) >= Math.round(playerElement.duration)) return;
-			playerElement.currentTime = segment.endTime + 1;
-		}
+		if (!embed && playerElement && Math.round(position) >= Math.round(playerElement.duration))
+			return;
+		if (!seekPlayer(skipTarget(segment))) return;
 		segmentManualSkip = undefined;
-		if (!get(sponsorBlockDisplayToastStore)) {
-			addToast({ data: { text: `${$_('skipping')} ${segment.category}` } });
+		skipOffer.set(null);
+		if (automatic && !get(sponsorBlockDisplayToastStore)) {
+			showPlayerNotice(
+				$_('layout.sponsors.skipped', {
+					category: categoryName(segment.category),
+					interpolation: { escapeValue: false }
+				}),
+				{
+					text: $_('layout.sponsors.undo'),
+					run: () => {
+						skipTracker.undo(segment);
+						seekPlayer(undoTarget(segment));
+						dismissPlayerNotice();
+					}
+				}
+			);
 		}
 	}
 
 	function checkSponsorSegment(position: number) {
 		if (!$sponsorBlockStore || !$sponsorBlockCategoriesStore) return;
-		const segment = segments.find(({ startTime, endTime, category }) => {
-			const trigger = $sponsorBlockCategoriesStore[category];
-			return (
-				(trigger === 'automatic' || trigger === 'manual') &&
-				position >= startTime &&
-				position <= endTime
-			);
-		});
-		if (!segment) {
+		const decision = skipTracker.decide(position, segments, $sponsorBlockCategoriesStore);
+		if (decision.kind === 'none') {
 			segmentManualSkip = undefined;
+			skipOffer.set(null);
 			return;
 		}
-
-		const trigger = $sponsorBlockCategoriesStore[segment.category];
-		if (trigger === 'automatic') {
-			skipSegment(segment);
-		} else if (trigger === 'manual' && segmentManualSkip?.UUID !== segment.UUID) {
+		const segment = decision.segment as Segment;
+		if (decision.kind === 'skip') {
+			segmentManualSkip = undefined;
+			skipOffer.set(null);
+			skipSegment(segment, true);
+		} else if (segmentManualSkip?.UUID !== segment.UUID) {
 			segmentManualSkip = segment;
-			addToast({
-				data: {
-					text: `${$_('upcomingSegment')} ${segment.category}`,
-					action: { action: () => skipSegment(segment), text: $_('skip') }
-				}
+			skipOffer.set({
+				id: segment.UUID,
+				label: $_('layout.sponsors.skipCategory', {
+					category: categoryName(segment.category),
+					interpolation: { escapeValue: false }
+				}),
+				run: () => skipSegment(segment)
 			});
 		}
 	}
@@ -627,6 +660,10 @@
 		if (!categories.length) return;
 
 		const videoId = data.video.videoId;
+		if (skipTrackerVideoId !== videoId) {
+			skipTracker.reset();
+			skipTrackerVideoId = videoId;
+		}
 		try {
 			const sponsorBlock = new SponsorBlock('', { baseURL: $sponsorBlockUrlStore });
 			const fetched = await sponsorBlock.getSegments(videoId, categories);
@@ -1397,9 +1434,7 @@
 					pendingStartTime = undefined;
 					loadedSource = dashUrl;
 					if (resumed !== undefined && !embed)
-						addToast({
-							data: { text: $_('player.resumedAt', { time: videoLength(resumed) }), icon: 'history' }
-						});
+						showPlayerNotice($_('player.resumedAt', { time: videoLength(resumed) }));
 				}
 
 				if (data.content.timestamps) {
@@ -1995,7 +2030,7 @@
 					$playerAndroidPauseOnNetworkChange
 				) {
 					playerElement?.pause();
-					addToast({ data: { text: $_('player.pauseOnNetworkChange'), icon: 'wifi_off' } });
+					showPlayerNotice($_('player.pauseOnNetworkChange'));
 				}
 			});
 			if (isDestroyed) {
@@ -2183,9 +2218,7 @@
 			// I: into the miniplayer (leave the watch page) and back out of it.
 			Mousetrap.bind('i', () => {
 				if (playerIsPip) {
-					void goto(
-						resolveWatchPath(data.video.videoId, data.playlistId ?? undefined)
-					);
+					void goto(resolveWatchPath(data.video.videoId, data.playlistId ?? undefined));
 				} else if ($playerMiniplayerEnabled) {
 					if (history.length > 1) history.back();
 					else void goto(resolve('/(app)'));
@@ -2230,7 +2263,6 @@
 				showPlayerUI();
 				return false;
 			});
-
 		}
 
 		Mousetrap.bind($keybindStore.togglePlay, () => {
@@ -2467,6 +2499,8 @@
 	onDestroy(async () => {
 		// Invalidate pending recovery before any asynchronous platform cleanup.
 		isDestroyed = true;
+		skipOffer.set(null);
+		dismissPlayerNotice();
 		if (!isEmbed) {
 			noteWatch({
 				authorId: data.video.authorId,
@@ -2516,7 +2550,20 @@
 
 		if (!isAndroidTv()) {
 			Mousetrap.unbind($keybindStore.skipSponsor);
-			Mousetrap.unbind(['j', 'l', 'k', 'm', 'i', 't', 'home', 'end', '<', '>', 'shift+n', 'shift+p']);
+			Mousetrap.unbind([
+				'j',
+				'l',
+				'k',
+				'm',
+				'i',
+				't',
+				'home',
+				'end',
+				'<',
+				'>',
+				'shift+n',
+				'shift+p'
+			]);
 			Mousetrap.unbind(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 		}
 
@@ -2587,6 +2634,7 @@
 		bind:this={playerElement}
 		poster={getBestThumbnail(data.video.videoThumbnails, 9999, 9999)}
 	></video>
+	{#if notices}<PlayerNotice raised={showControls || holdControls} />{/if}
 	{#if embed}
 		<YouTubeEmbed
 			videoId={data.video.videoId}
@@ -2603,7 +2651,11 @@
 		/>
 	{:else}
 		{#if hint}<div class="shortcut-hint" role="status">{hint}</div>{/if}
-				<ClosedCaptions video={data.video} {playerElement} showControls={showControls || holdControls} />
+		<ClosedCaptions
+			video={data.video}
+			{playerElement}
+			showControls={showControls || holdControls}
+		/>
 		{#if !playerIsPip && !audioOnly && !isAndroidPictureInPicture && !isAndroidTv()}
 			<div id="player-top-controls" class="hide" class:show={showControls} inert={!showControls}>
 				<button

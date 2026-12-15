@@ -15,38 +15,38 @@
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import { Input } from '#lib/newui/ui/input/index.js';
 	import { Switch } from '#lib/newui/ui/switch/index.js';
+	import {
+		SPONSOR_CATEGORY_IDS,
+		SPONSOR_CATEGORY_LABEL_KEYS,
+		withSponsorMode,
+		type SponsorMode
+	} from '#lib/player/sponsorSkip';
 
 	let instance = $state(get(sponsorBlockUrlStore));
 
-	const categories = $derived([
-		{ name: $_('layout.sponsors.sponsor'), category: 'sponsor' },
-		{ name: $_('layout.sponsors.unpaidSelfPromotion'), category: 'selfpromo' },
-		{ name: $_('layout.sponsors.interactionReminder'), category: 'interaction' },
-		{ name: $_('layout.sponsors.intermissionIntroAnimation'), category: 'intro' },
-		{ name: $_('layout.sponsors.credits'), category: 'outro' },
-		{ name: $_('layout.sponsors.preViewRecapHook'), category: 'preview' },
-		{ name: $_('layout.sponsors.tangentJokes'), category: 'filler' }
-	]);
+	const categories = $derived(
+		SPONSOR_CATEGORY_IDS.map((category) => ({
+			category,
+			name: $_(SPONSOR_CATEGORY_LABEL_KEYS[category])
+		}))
+	);
 
 	const modes = $derived([
-		{ label: $_('disabled'), value: 'disabled' },
-		{ label: $_('layout.sponsors.automatic'), value: 'automatic' },
-		{ label: $_('layout.sponsors.manual'), value: 'manual' },
-		{ label: $_('layout.sponsors.timeline'), value: 'timeline' }
+		{ label: $_('layout.sponsors.modeOff'), value: 'disabled' },
+		{ label: $_('layout.sponsors.modeManual'), value: 'manual' },
+		{ label: $_('layout.sponsors.modeAutomatic'), value: 'automatic' }
 	]);
 
-	function onSponsorSet(category: string, givenValue: string) {
-		const value = givenValue as 'automatic' | 'manual' | 'timeline' | 'disabled';
+	// A value an older version stored: kept, shown, and replaced by whatever is picked.
+	const optionsFor = (current: string) =>
+		current === 'timeline'
+			? [...modes, { label: $_('layout.sponsors.timeline'), value: 'timeline' }]
+			: modes;
 
-		const current = get(sponsorBlockCategoriesStore);
-
-		if (value !== 'disabled') {
-			current[category] = value;
-		} else {
-			delete current[category];
-		}
-
-		sponsorBlockCategoriesStore.set(current);
+	function onSponsorSet(category: string, value: string) {
+		sponsorBlockCategoriesStore.set(
+			withSponsorMode(get(sponsorBlockCategoriesStore), category, value as SponsorMode | 'disabled')
+		);
 	}
 </script>
 
@@ -120,11 +120,11 @@
 						value={current}
 						onValueChange={(value) => onSponsorSet(sponsor.category, value)}
 					>
-						<Select.Trigger id={`sponsorblock-${sponsor.category}`} class="w-40">
-							{modes.find((mode) => mode.value === current)?.label}
+						<Select.Trigger id={`sponsorblock-${sponsor.category}`} class="w-48">
+							{optionsFor(current).find((mode) => mode.value === current)?.label}
 						</Select.Trigger>
 						<Select.Content>
-							{#each modes as mode (mode.value)}
+							{#each optionsFor(current) as mode (mode.value)}
 								<Select.Item value={mode.value} label={mode.label} />
 							{/each}
 						</Select.Content>

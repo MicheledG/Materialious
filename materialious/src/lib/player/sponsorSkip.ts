@@ -1,0 +1,128 @@
+// SponsorBlock skip modes per category (the synced setting `sponsorBlockCategoriesv2`) and the
+// decision of what to do at a playback position. Pure: the player and the tests drive it.
+
+/** `automatic` skips and shows a notice, `manual` shows a Skip button, `timeline` only draws the bar. */
+export type SponsorMode = 'automatic' | 'manual' | 'timeline';
+export type SponsorCategories = Record<string, SponsorMode | undefined>;
+
+/** Categories in the order the settings list them. */
+export const SPONSOR_CATEGORY_IDS = [
+	'sponsor',
+	'selfpromo',
+	'interaction',
+	'intro',
+	'outro',
+	'preview',
+	'filler',
+	'music_offtopic'
+] as const;
+
+/** The i18n key of each category's name. */
+export const SPONSOR_CATEGORY_LABEL_KEYS: Record<string, string> = {
+	sponsor: 'layout.sponsors.sponsor',
+	selfpromo: 'layout.sponsors.unpaidSelfPromotion',
+	interaction: 'layout.sponsors.interactionReminder',
+	intro: 'layout.sponsors.intermissionIntroAnimation',
+	outro: 'layout.sponsors.credits',
+	preview: 'layout.sponsors.preViewRecapHook',
+	filler: 'layout.sponsors.tangentJokes',
+	music_offtopic: 'layout.sponsors.musicOffTopic'
+};
+
+/** What a device uses until the setting has been stored (also what the Android app uses). */
+export function defaultSponsorCategories(): SponsorCategories {
+	return { sponsor: 'automatic', selfpromo: 'automatic', interaction: 'automatic' };
+}
+
+const MODES: readonly string[] = ['automatic', 'manual', 'timeline'];
+
+/**
+ * A stored value read back as categories: anything that is not a category to mode object is the
+ * default, entries with an unknown mode are dropped. An empty object stays empty (all off).
+ */
+export function parseSponsorCategories(raw: unknown): SponsorCategories {
+	let value = raw;
+	if (typeof value === 'string') {
+		try {
+			value = JSON.parse(value);
+		} catch {
+			return defaultSponsorCategories();
+		}
+	}
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		return defaultSponsorCategories();
+	}
+	const result: SponsorCategories = {};
+	for (const [category, mode] of Object.entries(value)) {
+		if (typeof mode === 'string' && MODES.includes(mode)) result[category] = mode as SponsorMode;
+	}
+	return result;
+}
+
+/** A copy of `current` with `category` set to `mode`; `disabled` removes the entry. */
+export function withSponsorMode(
+	current: SponsorCategories,
+	category: string,
+	mode: SponsorMode | 'disabled'
+): SponsorCategories {
+	const next = { ...current };
+	if (mode === 'disabled') delete next[category];
+	else next[category] = mode;
+	return next;
+}
+
+/** What a press on a category's row does where there is no menu (the TV): off, button, automatic. */
+export function nextSponsorMode(current: SponsorMode | undefined): SponsorMode | 'disabled' {
+	if (current === 'manual') return 'automatic';
+	if (current === 'automatic' || current === 'timeline') return 'disabled';
+	return 'manual';
+}
+
+export interface SkipSegment {
+	category: string;
+	startTime: number;
+	endTime: number;
+	UUID?: string;
+}
+
+export type SkipDecision =
+	| { kind: 'none' }
+	| { kind: 'skip'; segment: SkipSegment }
+	| { kind: 'offer'; segment: SkipSegment };
+
+export const segmentKey = (segment: SkipSegment): string =>
+	segment.UUID ?? `${segment.category}:${segment.startTime}-${segment.endTime}`;
+
+/** Where playback lands after a skip, and where an undo returns to. */
+export const skipTarget = (segment: SkipSegment): number => segment.endTime + 1;
+export const undoTarget = (segment: SkipSegment): number => segment.startTime;
+
+/** Remembers the segments the viewer undid, so they are not skipped a second time. */
+export function createSkipTracker() {
+	const undone = new Set<string>();
+	return {
+		decide(
+			position: number,
+			segments: readonly SkipSegment[],
+			categories: SponsorCategories
+		): SkipDecision {
+			const segment = segments.find(
+				(candidate) =>
+					(categories[candidate.category] === 'automatic' ||
+						categories[candidate.category] === 'manual') &&
+					position >= candidate.startTime &&
+					position <= candidate.endTime
+			);
+			if (!segment) return { kind: 'none' };
+			if (categories[segment.category] === 'manual') return { kind: 'offer', segment };
+			if (undone.has(segmentKey(segment))) return { kind: 'none' };
+			return { kind: 'skip', segment };
+		},
+		undo(segment: SkipSegment) {
+			undone.add(segmentKey(segment));
+		},
+		reset() {
+			undone.clear();
+		}
+	};
+}

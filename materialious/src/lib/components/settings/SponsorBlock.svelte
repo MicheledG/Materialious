@@ -10,31 +10,24 @@
 		sponsorBlockUrlStore
 	} from '../../store';
 	import ComboBox from '../ComboBox.svelte';
+	import {
+		SPONSOR_CATEGORY_IDS,
+		SPONSOR_CATEGORY_LABEL_KEYS,
+		withSponsorMode,
+		type SponsorMode
+	} from '#lib/player/sponsorSkip';
 
 	let sponsorBlockInstance = $state(get(sponsorBlockUrlStore));
 
-	const sponsorCategories = [
-		{ name: $_('layout.sponsors.sponsor'), category: 'sponsor' },
-		{ name: $_('layout.sponsors.unpaidSelfPromotion'), category: 'selfpromo' },
-		{ name: $_('layout.sponsors.interactionReminder'), category: 'interaction' },
-		{ name: $_('layout.sponsors.intermissionIntroAnimation'), category: 'intro' },
-		{ name: $_('layout.sponsors.credits'), category: 'outro' },
-		{ name: $_('layout.sponsors.preViewRecapHook'), category: 'preview' },
-		{ name: $_('layout.sponsors.tangentJokes'), category: 'filler' }
-	];
+	const sponsorCategories = SPONSOR_CATEGORY_IDS.map((category) => ({
+		category,
+		name: $_(SPONSOR_CATEGORY_LABEL_KEYS[category])
+	}));
 
-	function onSponsorSet(category: string, givenValue: string) {
-		const value = givenValue as 'automatic' | 'manual' | 'timeline' | 'disabled';
-
-		const categories = get(sponsorBlockCategoriesStore);
-
-		if (value !== 'disabled') {
-			categories[category] = value;
-		} else {
-			delete categories[category];
-		}
-
-		sponsorBlockCategoriesStore.set(categories);
+	function onSponsorSet(category: string, value: string) {
+		sponsorBlockCategoriesStore.set(
+			withSponsorMode(get(sponsorBlockCategoriesStore), category, value as SponsorMode | 'disabled')
+		);
 	}
 </script>
 
@@ -119,10 +112,12 @@
 			</div>
 			<ComboBox
 				options={[
-					{ label: $_('disabled'), value: 'disabled' },
-					{ label: $_('layout.sponsors.automatic'), value: 'automatic' },
-					{ label: $_('layout.sponsors.manual'), value: 'manual' },
-					{ label: $_('layout.sponsors.timeline'), value: 'timeline' }
+					{ label: $_('layout.sponsors.modeOff'), value: 'disabled' },
+					{ label: $_('layout.sponsors.modeManual'), value: 'manual' },
+					{ label: $_('layout.sponsors.modeAutomatic'), value: 'automatic' },
+					...(currentCategoryTrigger === 'timeline'
+						? [{ label: $_('layout.sponsors.timeline'), value: 'timeline' }]
+						: [])
 				]}
 				defaultValue={currentCategoryTrigger ?? 'disabled'}
 				onChange={(value) => onSponsorSet(sponsor.category, value)}

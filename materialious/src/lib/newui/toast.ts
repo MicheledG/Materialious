@@ -15,7 +15,9 @@ export interface SonnerToast {
 const ERROR_ICONS = new Set(['error', 'wifi_off', 'close']);
 const SUCCESS_ICONS = new Set(['done', 'download_done']);
 
+// One notice at a time: a new one replaces the one on screen.
 export function showSonner(data: SonnerToast): void {
+	toast.dismiss();
 	const options = {
 		id: data.id,
 		duration: data.closeDelay === 0 ? Number.POSITIVE_INFINITY : data.closeDelay,

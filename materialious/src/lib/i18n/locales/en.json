@@ -523,8 +523,8 @@
 			"disableToast": "Disable toast",
 			"disableTimeline": "Disable segments on timeline",
 			"Catagories": "Categories",
-			"unpaidSelfPromotion": "Unpaid/Self Promotion",
-			"interactionReminder": "Interaction Reminder (Subscribe)",
+			"unpaidSelfPromotion": "Unpaid/self promotion",
+			"interactionReminder": "Interaction reminder (subscribe)",
 			"intermissionIntroAnimation": "Intermission/Intro Animation",
 			"credits": "Endcards/Credits",
 			"preViewRecapHook": "Preview/Recap/Hook",
@@ -532,7 +532,13 @@
 			"musicOffTopic": "Non-musical segment",
 			"automatic": "Auto skip",
 			"manual": "Manual skip",
-			"timeline": "Timeline only"
+			"timeline": "Seek bar only",
+			"modeOff": "Off",
+			"modeManual": "Show skip button",
+			"modeAutomatic": "Skip automatically",
+			"skipped": "Skipped: {{category}}",
+			"skipCategory": "Skip: {{category}}",
+			"undo": "Undo"
 		},
 		"filter": {
 			"title": "Content Filters",

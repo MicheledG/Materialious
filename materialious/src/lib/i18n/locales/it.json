@@ -336,7 +336,25 @@
 	"password": "Password",
 	"username": "Nome utente",
 	"layout": {
-		"hideShorts": "Nascondi Shorts"
+		"hideShorts": "Nascondi Shorts",
+		"sponsors": {
+			"sponsor": "Sponsor",
+			"Catagories": "Categorie",
+			"unpaidSelfPromotion": "Autopromozione",
+			"interactionReminder": "Promemoria di interazione (iscriviti)",
+			"intermissionIntroAnimation": "Intermezzo/animazione introduttiva",
+			"credits": "Schermate finali/crediti",
+			"preViewRecapHook": "Anteprima/riepilogo/aggancio",
+			"tangentJokes": "Divagazioni/battute",
+			"musicOffTopic": "Parte non musicale",
+			"modeOff": "Disattivato",
+			"modeManual": "Mostra pulsante Salta",
+			"modeAutomatic": "Salta automaticamente",
+			"timeline": "Solo barra di avanzamento",
+			"skipped": "Saltato: {{category}}",
+			"skipCategory": "Salta: {{category}}",
+			"undo": "Annulla"
+		}
 	},
 	"thumbnail": {
 		"live": "LIVE"
