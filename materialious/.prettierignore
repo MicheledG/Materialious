@@ -13,3 +13,4 @@ src/lib/newui/ui/
 src/lib/newui/hooks/
 src/lib/newui/utils.ts
 src/lib/newui/tailwind.css
+src/lib/qr/qrcode-generator.js

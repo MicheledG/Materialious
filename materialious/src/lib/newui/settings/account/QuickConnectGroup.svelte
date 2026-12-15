@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
 	import Send from '@lucide/svelte/icons/send';
@@ -14,6 +14,9 @@
 		sendToQuickConnectDevice
 	} from '#lib/api/backend/quickconnect';
 	import { addToast } from '#lib/components/Toast.svelte';
+	import CodeWithQr from '#lib/components/CodeWithQr.svelte';
+	import { pageHidden, whenVisible } from '#lib/qr/linkOrigin';
+	import { startRenewal, type Renewal } from '#lib/qr/renewal';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Field from '#lib/newui/ui/field/index.js';
 	import { Input } from '#lib/newui/ui/input/index.js';
@@ -26,38 +29,53 @@
 	let code = $state('');
 	let expiresAt = $state(0);
 	let receiverPublicKey = $state<string | null>(null);
-	let now = $state(Date.now());
 
 	let tvCode = $state('');
 	let tvStatus = $state<'idle' | 'sending' | 'sent' | 'unknown' | 'failed'>('idle');
 
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
-	let clockTimer: ReturnType<typeof setInterval> | undefined;
+	let renewal: Renewal | undefined;
 
-	const remainingSeconds = $derived(Math.max(0, Math.ceil((expiresAt - now) / 1000)));
-
-	async function generate() {
-		const session = await createQuickConnectSession();
-		if (!session) {
-			errorMessage = $_('quickConnect.generateFailed');
-			phase = 'error';
-			return;
-		}
-
-		code = session.code;
-		expiresAt = new Date(session.expires).getTime();
-		receiverPublicKey = null;
-		errorMessage = '';
-		phase = 'showing';
-
-		startClock();
-		startPolling();
+	// A code for another device to enter or scan. While nobody has joined it, a
+	// new one replaces it as it runs out.
+	function generate() {
+		renewal?.stop();
+		renewal = startRenewal({
+			mint: async () => {
+				const session = await createQuickConnectSession();
+				if (!session) return null;
+				return { code: session.code, expires: new Date(session.expires).getTime() };
+			},
+			onCode: (minted) => {
+				if (code) void cancelQuickConnectSession(code);
+				code = minted.code;
+				expiresAt = minted.expires;
+				receiverPublicKey = null;
+				errorMessage = '';
+				phase = 'showing';
+				startPolling();
+			},
+			onDiscard: (late) => void cancelQuickConnectSession(late.code),
+			onFail: () => {
+				if (!code) {
+					errorMessage = $_('quickConnect.generateFailed');
+					phase = 'error';
+				}
+			},
+			hidden: pageHidden,
+			leadMs: 1500
+		});
 	}
+
+	onMount(() => whenVisible(() => renewal?.wake()));
 
 	async function poll() {
 		if (!code) return;
 
-		if (Date.now() > expiresAt) {
+		if (pageHidden()) return;
+
+		// A device has joined: this code is the one to finish, so it is not replaced.
+		if (phase === 'awaiting-send' && Date.now() > expiresAt) {
 			await cancel();
 			errorMessage = $_('quickConnect.expired');
 			phase = 'error';
@@ -66,6 +84,10 @@
 
 		const status = await getQuickConnectStatus(code);
 		if (!status) {
+			if (phase === 'showing') {
+				renewal?.renewNow();
+				return;
+			}
 			await cancel();
 			errorMessage = $_('quickConnect.expired');
 			phase = 'error';
@@ -81,6 +103,7 @@
 		if (status.receiverPublicKey) {
 			receiverPublicKey = status.receiverPublicKey;
 			phase = 'awaiting-send';
+			renewal?.stop();
 		}
 	}
 
@@ -119,7 +142,7 @@
 
 	async function cancel() {
 		stopPolling();
-		stopClock();
+		renewal?.stop();
 		if (code) await cancelQuickConnectSession(code);
 		code = '';
 		receiverPublicKey = null;
@@ -139,24 +162,11 @@
 		}
 	}
 
-	function startClock() {
-		stopClock();
-		now = Date.now();
-		clockTimer = setInterval(() => {
-			now = Date.now();
-		}, 1000);
-	}
-
-	function stopClock() {
-		if (clockTimer) {
-			clearInterval(clockTimer);
-			clockTimer = undefined;
-		}
-	}
-
 	onDestroy(() => {
 		stopPolling();
-		stopClock();
+		renewal?.stop();
+		if (code && (phase === 'showing' || phase === 'awaiting-send'))
+			void cancelQuickConnectSession(code);
 	});
 </script>
 
@@ -204,18 +214,22 @@
 				{/if}
 			</form>
 		{:else if phase === 'showing' || phase === 'awaiting-send'}
-			<p class="font-mono text-3xl font-semibold tracking-[0.25em] break-all" data-testid="qc-code">
-				{code}
-			</p>
+			<div class="flex justify-start">
+				<CodeWithQr
+					{code}
+					expires={expiresAt}
+					kind="q"
+					qrSize={208}
+					codeSize={32}
+					testid="qc-code"
+				/>
+			</div>
 			<p class="text-sm">
 				{$_(
 					phase === 'awaiting-send'
 						? 'quickConnect.deviceConnected'
 						: 'quickConnect.waitingForDevice'
 				)}
-			</p>
-			<p class="text-muted-foreground text-sm">
-				{$_('quickConnect.expiresIn', { seconds: remainingSeconds })}
 			</p>
 			<div
 				class="flex flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-9 [&>button]:max-w-full [&>button]:py-1.5 [&>button]:whitespace-normal"

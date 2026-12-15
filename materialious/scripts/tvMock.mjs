@@ -254,6 +254,7 @@ export const BACKEND_CONFIG = {
 };
 
 const reply = (body, status = 200) => ({ body, status });
+let pairingCount = 0;
 
 /** The JSON answer for an API path (`p`, `parsed` its URL), or a 404 and a note in `seen`. */
 export function answer(method, p, parsed, seen) {
@@ -265,6 +266,9 @@ export function answer(method, p, parsed, seen) {
 		return reply({ id: 'u1', username: 'anna', passwordSalt: 'AAAAAAAAAAAAAAAAAAAAAA' });
 	if (p === '/api/user/quickConnect/pair' || (p === '/api/user/quickConnect' && method === 'POST'))
 		return reply({ code: 'K7M2QX9P', expires: new Date(Date.now() + 300_000).toISOString() });
+	// The phone-link code a TV shows: a different one each time, as the server mints.
+	if (/^\/api\/user\/remote\/receiver\/[^/]+\/pairing$/.test(p) && method === 'POST')
+		return reply({ code: `K7M2${String(++pairingCount).padStart(4, '0')}`, expires: Date.now() + 300_000 });
 	if (p.startsWith('/api/user/quickConnect/') && p.endsWith('/credentials')) return reply({}, 404);
 	if (p.startsWith('/api/user/quickConnect/')) return reply({ status: 'pending' });
 	if (p.startsWith('/api/user/') && p.endsWith('/public'))

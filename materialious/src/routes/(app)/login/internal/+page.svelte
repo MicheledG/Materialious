@@ -27,6 +27,7 @@
 	import { PinInput } from 'melt/builders';
 	import { USERNAME_TAKEN } from '#lib/auth/userCreateError';
 	import { newInterfaceActive } from '#lib/newui/state';
+	import { takePendingLink } from '#lib/qr/pendingLink';
 	import { get } from 'svelte/store';
 
 	const registrationAllowed = $derived(!!isOwnBackend()?.registrationAllowed);
@@ -193,7 +194,7 @@
 				// browser, so a fresh device has to read it back after signing in.
 				registerAccount();
 				await syncAuthTokenFromCloud();
-				await goto(resolve('/(app)'), { replace: true });
+				await goAfterSignIn();
 				return;
 			}
 			if (result === 'two_factor_required') twoFactorRequired = true;
@@ -217,7 +218,15 @@
 	}
 
 	function onQuickConnected() {
-		goto(resolve('/(app)'), { replace: true });
+		void goAfterSignIn();
+	}
+
+	/** Home, or the `/link` address that was opened before signing in. */
+	function goAfterSignIn() {
+		const pending = takePendingLink();
+		return goto(`${pending ? resolve('/(app)/link') : resolve('/(app)')}${pending ?? ''}`, {
+			replace: true
+		});
 	}
 </script>
 

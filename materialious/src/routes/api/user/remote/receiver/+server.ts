@@ -9,7 +9,9 @@ export function GET({ locals, url, getClientAddress }) {
 	const name = url.searchParams.get('name') ?? '';
 	if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) throw error(400, 'Invalid device id');
 
-	return eventStream<ReceiverEvent>(getClientAddress(), (send) =>
-		relay.registerReceiver(userId, id, name, send)
+	return eventStream<ReceiverEvent>(
+		getClientAddress(),
+		(send) => relay.registerReceiver(userId, id, name, send),
+		{ userId, sessionId: locals.sessionId }
 	);
 }

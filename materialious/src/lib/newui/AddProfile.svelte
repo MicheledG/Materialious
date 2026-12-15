@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
+	import CodeWithQr from '#lib/components/CodeWithQr.svelte';
 	import QuickConnectDisplay from '#lib/components/QuickConnectDisplay.svelte';
 	import QuickConnectReceiver from '#lib/components/QuickConnectReceiver.svelte';
 	import type { CaptchaPayload, QuickConnectCredentials } from '#lib/api/backend/quickconnect';
@@ -180,10 +181,10 @@
 							</QuickConnectReceiver>
 						{:else if tab === 'code'}
 							<QuickConnectDisplay onConnected={onconnected}>
-								{#snippet view({ phase, code })}
+								{#snippet view({ phase, code, expires })}
 									<div class="flex min-h-12 items-center justify-center">
 										{#if phase === 'showing'}
-											<p class="text-center font-mono text-xl tracking-wider break-all">{code}</p>
+											<CodeWithQr {code} {expires} kind="q" qrSize={208} codeSize={28} />
 										{:else if phase === 'error'}
 											<p class="text-destructive text-sm">{$_('quickConnect.generateFailed')}</p>
 										{:else}

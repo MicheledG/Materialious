@@ -11,56 +11,68 @@
 		type QuickConnectCredentials
 	} from '#lib/api/backend/quickconnect';
 	import { completeSignIn, syncAuthTokenFromCloud } from '#lib/auth';
+	import { pageHidden, whenVisible } from '#lib/qr/linkOrigin';
+	import { startRenewal, type Renewal } from '#lib/qr/renewal';
+	import CodeWithQr from './CodeWithQr.svelte';
 
 	// The sign-in for a device nobody types on (the TV app): it shows a code of
 	// its own, a signed-in device sends the credentials to it, and it opens them
-	// with the key it made for that code.
+	// with the key it made for that code. The code is replaced by a fresh one
+	// when it runs out, with nobody asking; the QR code beside it opens the same
+	// sign-in on a phone (`/link`).
 	interface Props {
 		onConnected?: (credentials: QuickConnectCredentials) => void;
 		/** Draws the code instead of the default markup; the pairing logic stays here. */
-		view?: Snippet<[{ phase: 'starting' | 'showing' | 'success' | 'error'; code: string }]>;
+		view?: Snippet<
+			[{ phase: 'starting' | 'showing' | 'success' | 'error'; code: string; expires: number }]
+		>;
 	}
 
 	let { onConnected = () => {}, view }: Props = $props();
 
 	let phase = $state<'starting' | 'showing' | 'success' | 'error'>('starting');
 	let code = $state('');
+	let expires = $state(0);
 
-	let keypair: { publicKey: Uint8Array; privateKey: Uint8Array } | null = null;
-	let deadline = 0;
+	type Pairing = {
+		code: string;
+		expires: number;
+		keypair: { publicKey: Uint8Array; privateKey: Uint8Array };
+	};
+
+	let keypair: Pairing['keypair'] | null = null;
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
-	let retryTimer: ReturnType<typeof setTimeout> | undefined;
-	let destroyed = false;
+	let renewal: Renewal | undefined;
 	let polling = false;
+	let done = false;
 
-	async function start() {
-		stopPolling();
-		phase = 'starting';
-		code = '';
-		keypair = null;
-
+	async function mint(): Promise<Pairing | null> {
 		const result = await createQuickConnectPairing();
-		if (destroyed) return;
-		if (result.status !== 'ok') return fail();
-
-		code = result.code;
-		keypair = result.keypair;
-		deadline = new Date(result.expires).getTime();
-		phase = 'showing';
-		pollTimer = setInterval(() => void poll(), 2500);
+		if (result.status !== 'ok') return null;
+		return {
+			code: result.code,
+			keypair: result.keypair,
+			expires: new Date(result.expires).getTime()
+		};
 	}
 
-	function fail() {
-		phase = 'error';
-		clearTimeout(retryTimer);
-		retryTimer = setTimeout(() => void start(), 5000);
+	function show(next: Pairing) {
+		// The code being replaced is no longer on screen: it must not stay open.
+		if (code) void cancelQuickConnectSession(code);
+		code = next.code;
+		keypair = next.keypair;
+		expires = next.expires;
+		phase = 'showing';
+		startPolling();
 	}
 
 	async function poll() {
-		if (polling || !keypair) return;
+		if (polling || !keypair || done || pageHidden()) return;
 		polling = true;
+		const polled = code;
 		try {
-			const cipher = await fetchQuickConnectCredentials(code);
+			const cipher = await fetchQuickConnectCredentials(polled);
+			if (polled !== code) return;
 			if (cipher) {
 				const credentials = await openQuickConnectCredentials(
 					cipher,
@@ -68,7 +80,9 @@
 					keypair.privateKey
 				);
 				if (credentials) {
+					done = true;
 					stopPolling();
+					renewal?.stop();
 					phase = 'success';
 					applyQuickConnectCredentials(credentials);
 					completeSignIn();
@@ -78,11 +92,17 @@
 				}
 			}
 
-			const status = Date.now() > deadline ? null : await getQuickConnectStatus(code);
-			if (!status && !destroyed) void start();
+			// The server forgot the code before its time: another one is needed now.
+			const status = await getQuickConnectStatus(polled);
+			if (!status && polled === code && !done) renewal?.renewNow();
 		} finally {
 			polling = false;
 		}
+	}
+
+	function startPolling() {
+		stopPolling();
+		pollTimer = setInterval(() => void poll(), 2500);
 	}
 
 	function stopPolling() {
@@ -90,28 +110,37 @@
 		pollTimer = undefined;
 	}
 
-	onMount(() => void start());
+	onMount(() => {
+		renewal = startRenewal({
+			mint,
+			onCode: show,
+			onDiscard: (late) => void cancelQuickConnectSession(late.code),
+			onFail: () => {
+				if (!code) phase = 'error';
+			},
+			hidden: pageHidden,
+			leadMs: 1500
+		});
+		const stopWatching = whenVisible(() => renewal?.wake());
+		return stopWatching;
+	});
 
 	onDestroy(() => {
-		destroyed = true;
+		done = true;
 		stopPolling();
-		clearTimeout(retryTimer);
+		renewal?.stop();
 		if (code && phase === 'showing') void cancelQuickConnectSession(code);
 	});
 </script>
 
 {#if view}
-	{@render view({ phase, code })}
+	{@render view({ phase, code, expires })}
 {:else}
 	<div class="space"></div>
 
 	<div class="center-align">
 		{#if phase === 'showing'}
-			<div class="code" aria-live="polite">
-				{#each code.split('') as char, index (index)}
-					<span class="code-char">{char}</span>
-				{/each}
-			</div>
+			<CodeWithQr {code} {expires} kind="q" qrSize={220} codeSize={32} />
 		{:else if phase === 'success'}
 			<div class="status">
 				<i class="primary-text">check_circle</i>
@@ -129,27 +158,6 @@
 {/if}
 
 <style>
-	.code {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		margin-bottom: 1rem;
-	}
-
-	.code-char {
-		display: inline-block;
-		width: 2.5rem;
-		margin: 0.25rem;
-		padding: 0.5rem 0;
-		text-align: center;
-		font-size: 2rem;
-		font-family: monospace;
-		border: 0.0625rem solid var(--outline-variant);
-		border-radius: var(--border-radius);
-		background-color: var(--surface-container-highest);
-		color: var(--on-surface);
-	}
-
 	.status {
 		text-align: center;
 	}

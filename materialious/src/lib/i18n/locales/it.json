@@ -256,7 +256,8 @@
 		"sendFailed": "Impossibile inviare i dati di accesso. Riprova.",
 		"sent": "Dati di accesso inviati.",
 		"expiresIn": "Scade tra {{seconds}} secondi",
-		"done": "Fatto"
+		"done": "Fatto",
+		"qrLabel": "Codice QR per l'accesso"
 	},
 	"tv": {
 		"like": "Mi piace",
@@ -355,7 +356,12 @@
 			"skipped": "Saltato: {{category}}",
 			"skipCategory": "Salta: {{category}}",
 			"undo": "Annulla"
-		}
+		},
+		"logoutOthers": "Esci dagli altri dispositivi",
+		"logoutOthersTitle": "Uscire da tutti gli altri dispositivi?",
+		"logoutOthersBody": "Ogni altro dispositivo che usa questo account dovrà accedere di nuovo. Questo resta connesso.",
+		"logoutOthersDone": "Altri dispositivi disconnessi",
+		"logoutOthersFailed": "Impossibile disconnettere gli altri dispositivi. Riprova."
 	},
 	"thumbnail": {
 		"live": "LIVE"
@@ -418,5 +424,13 @@
 		"pause": "Pausa",
 		"play": "Riproduci",
 		"empty": "Nessuno Short nelle tue iscrizioni"
+	},
+	"link": {
+		"signInTitle": "Far accedere l'altro dispositivo?",
+		"signInBody": "Avrà accesso completo al tuo account finché non lo disconnetti.",
+		"remoteTitle": "Collegare questo dispositivo alla TV?",
+		"confirmSignIn": "Accedi",
+		"confirmLink": "Collega",
+		"alreadySignedIn": "Questo dispositivo ha già eseguito l'accesso."
 	}
 }

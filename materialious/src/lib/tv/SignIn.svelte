@@ -10,10 +10,10 @@
 	import { loginUserBackend, type DerivePassword } from '#lib/api/backend/index';
 	import { backendFetch } from '#lib/api/backend/request';
 	import { cancelAddingAccount, completeSignIn, syncAuthTokenFromCloud } from '#lib/auth';
+	import CodeWithQr from '#lib/components/CodeWithQr.svelte';
 	import QuickConnectDisplay from '#lib/components/QuickConnectDisplay.svelte';
 	import { isOwnBackend } from '#lib/shared/index';
 	import { markChosen } from '#lib/newui/state';
-	import CodeClock from './CodeClock.svelte';
 	import Keyboard from './Keyboard.svelte';
 	import Keypad from './Keypad.svelte';
 	import MarkLogo from './MarkLogo.svelte';
@@ -184,11 +184,18 @@
 		<div class="tv-signin-body">
 			<div class="tv-signin-title">{adding ? $_('newUi.addProfile') : $_('newUi.signIn')}</div>
 			<QuickConnectDisplay onConnected={connected}>
-				{#snippet view({ phase, code })}
+				{#snippet view({ phase, code, expires })}
 					{#if phase === 'showing'}
-						<div class="tv-code" aria-live="polite">{code}</div>
-						<div class="tv-signin-line"><CodeClock {code} /></div>
-						<div class="tv-signin-line tv-muted">{$_('tv.codeHint')}</div>
+						<CodeWithQr
+							tv
+							{code}
+							{expires}
+							kind="q"
+							qrSize={440}
+							codeSize={120}
+							ringSize={56}
+							testid="tv-signin-code"
+						/>
 					{:else if phase === 'error'}
 						<div class="tv-signin-line tv-error">{$_('quickConnect.generateFailed')}</div>
 					{:else if phase === 'success'}

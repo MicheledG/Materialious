@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import {
 		cancelQuickConnectSession,
 		createQuickConnectSession,
@@ -10,6 +10,9 @@
 		sendToQuickConnectDevice
 	} from '#lib/api/backend/quickconnect';
 	import { addToast } from '#lib/components/Toast.svelte';
+	import CodeWithQr from '#lib/components/CodeWithQr.svelte';
+	import { pageHidden, whenVisible } from '#lib/qr/linkOrigin';
+	import { startRenewal, type Renewal } from '#lib/qr/renewal';
 
 	let phase = $state<'idle' | 'showing' | 'awaiting-send' | 'sent' | 'error'>('idle');
 	let errorMessage = $state('');
@@ -17,38 +20,53 @@
 	let code = $state('');
 	let expiresAt = $state(0);
 	let receiverPublicKey = $state<string | null>(null);
-	let now = $state(Date.now());
 
 	let tvCode = $state('');
 	let tvStatus = $state<'idle' | 'sending' | 'sent' | 'unknown' | 'failed'>('idle');
 
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
-	let clockTimer: ReturnType<typeof setInterval> | undefined;
+	let renewal: Renewal | undefined;
 
-	const remainingSeconds = $derived(Math.max(0, Math.ceil((expiresAt - now) / 1000)));
-
-	async function generate() {
-		const session = await createQuickConnectSession();
-		if (!session) {
-			errorMessage = $_('quickConnect.generateFailed');
-			phase = 'error';
-			return;
-		}
-
-		code = session.code;
-		expiresAt = new Date(session.expires).getTime();
-		receiverPublicKey = null;
-		errorMessage = '';
-		phase = 'showing';
-
-		startClock();
-		startPolling();
+	// A code for another device to enter or scan. While nobody has joined it, a
+	// new one replaces it as it runs out.
+	function generate() {
+		renewal?.stop();
+		renewal = startRenewal({
+			mint: async () => {
+				const session = await createQuickConnectSession();
+				if (!session) return null;
+				return { code: session.code, expires: new Date(session.expires).getTime() };
+			},
+			onCode: (minted) => {
+				if (code) void cancelQuickConnectSession(code);
+				code = minted.code;
+				expiresAt = minted.expires;
+				receiverPublicKey = null;
+				errorMessage = '';
+				phase = 'showing';
+				startPolling();
+			},
+			onDiscard: (late) => void cancelQuickConnectSession(late.code),
+			onFail: () => {
+				if (!code) {
+					errorMessage = $_('quickConnect.generateFailed');
+					phase = 'error';
+				}
+			},
+			hidden: pageHidden,
+			leadMs: 1500
+		});
 	}
+
+	onMount(() => whenVisible(() => renewal?.wake()));
 
 	async function poll() {
 		if (!code) return;
 
-		if (Date.now() > expiresAt) {
+		if (pageHidden()) return;
+
+		// A device has joined: this code is the one to finish, so it is not replaced.
+		if (phase === 'awaiting-send' && Date.now() > expiresAt) {
 			await cancel();
 			errorMessage = $_('quickConnect.expired');
 			phase = 'error';
@@ -57,6 +75,10 @@
 
 		const status = await getQuickConnectStatus(code);
 		if (!status) {
+			if (phase === 'showing') {
+				renewal?.renewNow();
+				return;
+			}
 			await cancel();
 			errorMessage = $_('quickConnect.expired');
 			phase = 'error';
@@ -72,6 +94,7 @@
 		if (status.receiverPublicKey) {
 			receiverPublicKey = status.receiverPublicKey;
 			phase = 'awaiting-send';
+			renewal?.stop();
 		}
 	}
 
@@ -114,7 +137,7 @@
 
 	async function cancel() {
 		stopPolling();
-		stopClock();
+		renewal?.stop();
 		if (code) await cancelQuickConnectSession(code);
 		code = '';
 		receiverPublicKey = null;
@@ -134,24 +157,11 @@
 		}
 	}
 
-	function startClock() {
-		stopClock();
-		now = Date.now();
-		clockTimer = setInterval(() => {
-			now = Date.now();
-		}, 1000);
-	}
-
-	function stopClock() {
-		if (clockTimer) {
-			clearInterval(clockTimer);
-			clockTimer = undefined;
-		}
-	}
-
 	onDestroy(() => {
 		stopPolling();
-		stopClock();
+		renewal?.stop();
+		if (code && (phase === 'showing' || phase === 'awaiting-send'))
+			void cancelQuickConnectSession(code);
 	});
 </script>
 
@@ -194,11 +204,7 @@
 	<div class="quick-connect">
 		<div class="small-space"></div>
 		{#if phase === 'showing' || phase === 'awaiting-send'}
-			<div class="pin-input">
-				{#each code.split('') as char, index (index)}
-					<span class="code-char">{char}</span>
-				{/each}
-			</div>
+			<CodeWithQr {code} expires={expiresAt} kind="q" qrSize={208} codeSize={28} testid="qc-code" />
 
 			<p class="small-text no-margin">
 				{$_(
@@ -206,10 +212,6 @@
 						? 'quickConnect.deviceConnected'
 						: 'quickConnect.waitingForDevice'
 				)}
-			</p>
-
-			<p class="small-text no-margin">
-				{$_('quickConnect.expiresIn', { seconds: remainingSeconds })}
 			</p>
 
 			<nav class="no-space no-margin qc-actions">
@@ -266,28 +268,6 @@
 		flex-direction: column;
 		gap: 1rem;
 		align-items: flex-start;
-	}
-
-	.pin-input {
-		display: flex;
-		gap: 0.5rem;
-		width: 100%;
-	}
-
-	.code-char {
-		flex: 1 1 0;
-		min-width: 0;
-		max-width: 3rem;
-		aspect-ratio: 1;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 1.5rem;
-		font-family: monospace;
-		border: 0.0625rem solid var(--outline-variant);
-		border-radius: var(--border-radius);
-		background-color: var(--surface-container-highest);
-		color: var(--on-surface);
 	}
 
 	.error-text {

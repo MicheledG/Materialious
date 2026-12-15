@@ -61,6 +61,8 @@ export default ts.config(
 			'src/lib/newui/ui/**',
 			'src/lib/newui/hooks/**',
 			'src/lib/newui/utils.ts',
+			// vendored QR encoder, as published
+			'src/lib/qr/qrcode-generator.js',
 			'node_modules',
 			'/build',
 			'**/.svelte-kit/*',

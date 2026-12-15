@@ -344,7 +344,8 @@
 		"sendFailed": "Couldn't send sign-in details. Try again.",
 		"sent": "Sign-in details sent.",
 		"expiresIn": "Expires in {{seconds}} seconds",
-		"done": "Done"
+		"done": "Done",
+		"qrLabel": "QR code for signing in"
 	},
 	"layout": {
 		"interface": "Interface",
@@ -571,7 +572,12 @@
 			"title": "DeArrow",
 			"thumbnailInstanceUrl": "Thumbnail instance URL",
 			"titleOnly": "Title only"
-		}
+		},
+		"logoutOthers": "Sign out other devices",
+		"logoutOthersTitle": "Sign out all other devices?",
+		"logoutOthersBody": "Every other device using this account has to sign in again. This one stays signed in.",
+		"logoutOthersDone": "Other devices signed out",
+		"logoutOthersFailed": "Couldn't sign out the other devices. Try again."
 	},
 	"subscribe": "Subscribe",
 	"subscribeFailed": "Failed to subscribe",
@@ -954,5 +960,13 @@
 		"pause": "Pause",
 		"play": "Play",
 		"empty": "No Shorts in your subscriptions"
+	},
+	"link": {
+		"signInTitle": "Sign in the other device?",
+		"signInBody": "It gets full access to your account until you sign it out.",
+		"remoteTitle": "Link this device to the TV?",
+		"confirmSignIn": "Sign in",
+		"confirmLink": "Link",
+		"alreadySignedIn": "This device is already signed in."
 	}
 }

@@ -49,13 +49,36 @@ const SSE_HEADERS = {
 	'X-Accel-Buffering': 'no'
 };
 
+// Open streams by the session that opened them. A stream is only checked when
+// it opens, so ending a session has to end its streams too, or a signed-out
+// TV would keep receiving commands.
+interface OwnedStream {
+	userId: string;
+	sessionId: string | undefined;
+	kick: () => void;
+}
+const owned = new Set<OwnedStream>();
+
+/** Ends every stream of `userId` that a session other than `keepSessionId` opened. */
+export function closeOtherStreams(userId: string, keepSessionId: string | undefined): number {
+	let closed = 0;
+	for (const stream of [...owned]) {
+		if (stream.userId === userId && stream.sessionId !== keepSessionId) {
+			stream.kick();
+			closed++;
+		}
+	}
+	return closed;
+}
+
 /**
  * A server-sent event stream. `open` is given `send` and returns a close
  * function; the stream ends when the client goes (cancel) or `send` fails.
  */
 export function eventStream<T>(
 	address: string,
-	open: (send: (event: T) => void) => { close: () => void } | null
+	open: (send: (event: T) => void) => { close: () => void } | null,
+	owner?: { userId: string; sessionId: string | undefined }
 ): Response {
 	if (!acquireStream(address)) throw error(429, 'Too many connections');
 
@@ -66,9 +89,12 @@ export function eventStream<T>(
 	let stopped = false;
 	const pending: T[] = [];
 
+	let entry: OwnedStream | undefined;
+
 	const stop = () => {
 		if (stopped) return;
 		stopped = true;
+		if (entry) owned.delete(entry);
 		if (heartbeat) clearInterval(heartbeat);
 		handle?.close();
 		releaseStream(address);
@@ -91,6 +117,22 @@ export function eventStream<T>(
 	if (!handle) {
 		releaseStream(address);
 		throw error(404, 'Not found');
+	}
+
+	if (owner) {
+		entry = {
+			userId: owner.userId,
+			sessionId: owner.sessionId,
+			kick: () => {
+				stop();
+				try {
+					controller?.close();
+				} catch {
+					// Already closed.
+				}
+			}
+		};
+		owned.add(entry);
 	}
 
 	const stream = new ReadableStream<Uint8Array>({

@@ -839,9 +839,25 @@ const SCENARIOS = {
 		await tap('ok');
 		await T(900);
 		check('task 8 shows the link-phone panel', await evaluate(`!!document.querySelector('.tv-link, .tv-linkphone, [data-tv-modal]')`));
+		// The code, its QR code and its countdown, big enough to read from the sofa.
+		const qrSize = await evaluate(`(function(){var q=document.querySelector('[data-testid="qr-code"]');if(!q)return 0;var r=q.getBoundingClientRect();return Math.min(r.width,r.height)})()`);
+		check('task 8 QR code is at least 420 px', qrSize >= 420, String(qrSize));
+		const digits = await evaluate(`(function(){var c=document.querySelector('[data-testid="tv-link-code"]');return c?parseFloat(getComputedStyle(c).fontSize):0})()`);
+		check('task 8 code digits are at least 96 px', digits >= 96, String(digits));
+		const linkCode = await evaluate(`(document.querySelector('[data-testid="tv-link-code"]')||{textContent:''}).textContent.trim()`);
+		check('task 8 shows a code in two groups', /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(linkCode), linkCode);
+		const qrText = await evaluate(`(document.querySelector('[data-testid="qr-code"]')||{dataset:{}}).dataset.qrText||''`);
+		check('task 8 QR code carries the link address with that code', new RegExp('/link\\?c=' + linkCode.replace('-', '') + '&k=p$').test(qrText), qrText);
+		const countdown = await evaluate(`(function(){var c=document.querySelector('[data-testid="code-countdown"]');return c?{left:Number(c.getAttribute('data-left')),text:c.textContent.trim()}:null})()`);
+		check('task 8 counts the code down from 5:00', !!countdown && countdown.left > 290 && /^[0-5]:\d\d$/.test(countdown.text), JSON.stringify(countdown));
 		report(8);
 		budget(8);
 		await after('tasks-8-link', { safeArea: false });
+		// New code, on the focused button: outside the task's press budget.
+		await tap('ok');
+		await T(900);
+		const renewed = await evaluate(`(document.querySelector('[data-testid="tv-link-code"]')||{textContent:''}).textContent.trim()`);
+		check('task 8 New code replaces the code', /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(renewed) && renewed !== linkCode, renewed);
 		await press('back');
 		await T(400);
 

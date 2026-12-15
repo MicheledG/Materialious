@@ -30,6 +30,7 @@
 	import { forkBuildLine } from '#lib/forkBuild';
 	import Keypad from './Keypad.svelte';
 	import LinkPhone from './LinkPhone.svelte';
+	import LogoutOthers from './LogoutOthers.svelte';
 	import { overlay } from './nav';
 
 	const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -80,11 +81,12 @@
 	}
 
 	let linking = $state(false);
+	let loggingOutOthers = $state(false);
 	let pinStage = $state<null | { first?: string }>(null);
 	// The list is unmounted while a panel is open, so closing it leaves focus on the page.
 	let panelWasOpen = false;
 	$effect(() => {
-		const open = linking || !!pinStage;
+		const open = linking || loggingOutOthers || !!pinStage;
 		if (panelWasOpen && !open) {
 			void tick().then(() =>
 				document.querySelector<HTMLElement>('.tv-settings .tv-setting')?.focus()
@@ -115,6 +117,10 @@
 			linking = false;
 			return true;
 		}
+		if (loggingOutOthers) {
+			loggingOutOthers = false;
+			return true;
+		}
 		if (pinStage) {
 			pinStage = null;
 			return true;
@@ -127,6 +133,8 @@
 
 {#if linking}
 	<LinkPhone onclose={() => (linking = false)} />
+{:else if loggingOutOthers}
+	<LogoutOthers onclose={() => (loggingOutOthers = false)} />
 {:else if pinStage}
 	<div class="tv-center-stage">
 		<Keypad
@@ -230,6 +238,13 @@
 		{#if !guest}
 			<button class="tv-setting" onclick={() => void signOut()}>
 				<span class="tv-setting-label">{$_('newUi.signOutName', { name })}</span>
+			</button>
+			<button
+				class="tv-setting"
+				data-testid="tv-logout-others"
+				onclick={() => (loggingOutOthers = true)}
+			>
+				<span class="tv-setting-label">{$_('layout.logoutOthers')}</span>
 			</button>
 		{/if}
 		<div class="tv-setting tv-setting-plain tv-muted">{forkBuildLine(import.meta.env.FORK_BUILD) ?? ''}</div>

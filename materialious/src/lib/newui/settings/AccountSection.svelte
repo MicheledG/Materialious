@@ -33,6 +33,7 @@
 	import CodeInput from './account/CodeInput.svelte';
 	import PasswordMeter from './account/PasswordMeter.svelte';
 	import ProfilesGroup from './account/ProfilesGroup.svelte';
+	import LogoutOthersGroup from './account/LogoutOthersGroup.svelte';
 	import QuickConnectGroup from './account/QuickConnectGroup.svelte';
 	import TwoFactorGroup from './account/TwoFactorGroup.svelte';
 
@@ -285,6 +286,11 @@
 
 	<Separator />
 	<ProfilesGroup />
+
+	{#if canLogout && isOwnBackend()?.internalAuth}
+		<Separator />
+		<LogoutOthersGroup />
+	{/if}
 
 	<Separator />
 	<div

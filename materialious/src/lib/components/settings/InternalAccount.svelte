@@ -7,6 +7,7 @@
 		type DerivePassword
 	} from '#lib/api/backend/index';
 	import PasswordStrength from '#lib/components/PasswordStrength.svelte';
+	import LogoutOthers from './LogoutOthers.svelte';
 	import QuickConnect from './QuickConnect.svelte';
 	import TwoFactor from './TwoFactor.svelte';
 	import { isOwnBackend } from '#lib/shared/index';
@@ -151,6 +152,11 @@
 	<div class="divider"></div>
 	<div class="space"></div>
 {/if}
+
+<LogoutOthers />
+<div class="space"></div>
+<div class="divider"></div>
+<div class="space"></div>
 
 {#if isOwnBackend()?.twoFactorAuth && derivePassword}
 	{#key $materialiousBackendStore}

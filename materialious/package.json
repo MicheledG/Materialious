@@ -18,7 +18,8 @@
 		"format": "prettier --write .",
 		"patch:shaka": "node ./scripts/patchShaka.mjs",
 		"postinstall": "patch-package --error-on-fail && npm run patch:shaka",
-		"test:e2e:remote": "node --test e2e/remote.e2e.mjs"
+		"test:e2e:remote": "node --test e2e/remote.e2e.mjs",
+		"test:e2e:qrlink": "node --test e2e/qrlink.e2e.mjs"
 	},
 	"devDependencies": {
 		"@capacitor/assets": "^4.0.0",

@@ -1,54 +1,57 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { _ } from '#lib/i18n/index';
+	import CodeWithQr from '#lib/components/CodeWithQr.svelte';
+	import { pageHidden, whenVisible } from '#lib/qr/linkOrigin';
+	import { startRenewal, type Renewal } from '#lib/qr/renewal';
 	import { registerBack } from './nav';
 	import MarkLogo from './MarkLogo.svelte';
 	import { tvReceiver } from './remote';
 
-	// A code another account types into the phone's remote to control this TV. The
-	// phones of this TV's own account need none.
+	// A code another account types into the phone's remote to control this TV, or
+	// scans: the QR code opens the same link on the phone. The phones of this TV's
+	// own account need none. A new code replaces the old one when it runs out.
 	let { onclose }: { onclose: () => void } = $props();
 
 	const receiver = tvReceiver();
 	const status = receiver.status;
 
 	let code = $state('');
-	let left = $state(0);
+	let expires = $state(0);
 	let failed = $state(false);
-	let timer: ReturnType<typeof setInterval> | undefined;
 	let panel: HTMLElement | undefined = $state();
-
-	async function mint() {
-		failed = false;
-		const minted = await receiver.pairingCode();
-		if (!minted) {
-			failed = true;
-			code = '';
-			return;
-		}
-		code = minted.code.slice(0, 4) + '-' + minted.code.slice(4);
-		left = Math.max(0, Math.round((minted.expires - Date.now()) / 1000));
-	}
+	let renewal: Renewal | undefined;
 
 	onMount(() => {
-		void mint();
+		renewal = startRenewal({
+			mint: () => receiver.pairingCode(),
+			onCode: (minted) => {
+				failed = false;
+				code = minted.code;
+				expires = minted.expires;
+			},
+			onFail: () => {
+				failed = true;
+				code = '';
+			},
+			hidden: pageHidden,
+			leadMs: 1000
+		});
+		const stopWatching = whenVisible(() => renewal?.wake());
 		// The row that opened this is gone: focus has to land on the panel.
-		void tick().then(() => panel?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }));
-		timer = setInterval(() => {
-			left = Math.max(0, left - 1);
-			if (code && left === 0) void mint();
-		}, 1000);
+		void tick().then(() =>
+			panel?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+		);
 		const release = registerBack(() => {
 			onclose();
 			return true;
 		});
 		return () => {
-			if (timer) clearInterval(timer);
+			renewal?.stop();
+			stopWatching();
 			release();
 		};
 	});
-
-	const clock = $derived(`${Math.floor(left / 60)}:${left % 60 < 10 ? '0' : ''}${left % 60}`);
 </script>
 
 <div class="tv-signin" data-tv-modal bind:this={panel}>
@@ -57,14 +60,22 @@
 		<div class="tv-signin-title">{$_('remote.linkPhone')}</div>
 		{#if failed}
 			<div class="tv-signin-line tv-error">{$_('remote.codeFailed')}</div>
-		{:else}
-			<div class="tv-code" aria-live="polite" data-testid="tv-link-code">{code}</div>
-			<div class="tv-signin-line">{code ? clock : ''}</div>
-			<div class="tv-signin-line tv-muted">{$_('remote.linkHint')}</div>
+		{:else if code}
+			<CodeWithQr
+				tv
+				dashed
+				{code}
+				{expires}
+				kind="p"
+				qrSize={440}
+				codeSize={120}
+				ringSize={56}
+				testid="tv-link-code"
+			/>
 		{/if}
 		<div class="tv-signin-line">{$_('remote.linked', { count: $status.links })}</div>
 		<div class="tv-actions">
-			<button class="tv-button" onclick={() => void mint()}>{$_('remote.newCode')}</button>
+			<button class="tv-button" onclick={() => renewal?.renewNow()}>{$_('remote.newCode')}</button>
 			{#if $status.links > 0}
 				<button class="tv-button tv-button-quiet" onclick={() => void receiver.unlinkAll()}>
 					{$_('remote.unlink')}

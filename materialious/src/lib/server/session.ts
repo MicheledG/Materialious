@@ -76,8 +76,8 @@ export async function revokeSession(sessionId: string) {
 }
 
 // Used after credential changes so other devices have to sign in again.
-export async function revokeOtherSessions(userId: string, keepSessionId?: string) {
-	await getSequelize().SessionTable.destroy({
+export async function revokeOtherSessions(userId: string, keepSessionId?: string): Promise<number> {
+	return await getSequelize().SessionTable.destroy({
 		where: {
 			UserId: userId,
 			...(keepSessionId ? { id: { [Op.ne]: keepSessionId } } : {})

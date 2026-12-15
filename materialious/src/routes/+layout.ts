@@ -130,7 +130,10 @@ export async function load({ url }) {
 	const isLoginPage =
 		pathname.endsWith('/login/internal') ||
 		pathname.endsWith('/login/invidious') ||
-		pathname.endsWith('/login/invidious/callback');
+		pathname.endsWith('/login/invidious/callback') ||
+		// A scanned code lands here signed out: the page decides what to do with it,
+		// and a redirect would lose the code.
+		pathname.endsWith('/link');
 	const isSetupPage = pathname.endsWith('/setup');
 
 	if (!isLoginPage) {

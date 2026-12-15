@@ -1,6 +1,7 @@
 import { isOwnBackend } from '#lib/shared/index';
 import { getSequelize } from '#lib/server/database';
 import { runSequelizeMigrations } from '#lib/server/migrations';
+import { assetLinksResponse } from '#lib/server/assetLinks';
 import { getSessionCookie, resolveSession, setSessionCookie } from '#lib/server/session';
 
 import {
@@ -97,6 +98,14 @@ async function rateLimited(event: Parameters<typeof strictLimiter.isLimited>[0])
 }
 
 export async function handle({ event, resolve }) {
+	// Android reads this to let the native app open `/link` addresses (QR codes) itself.
+	if (
+		event.url.pathname === '/.well-known/assetlinks.json' &&
+		(event.request.method === 'GET' || event.request.method === 'HEAD')
+	) {
+		return assetLinksResponse();
+	}
+
 	// Rate limits apply whether or not internal auth is enabled.
 	const limitedResponse = await rateLimited(event);
 	if (limitedResponse) return limitedResponse;
