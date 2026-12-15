@@ -34,7 +34,9 @@ const adapter = useSsr
 		: adapterStatic({ fallback: 'index.html', pages: 'build' });
 
 // Undefined outside the Tizen build, where both keep SvelteKit's defaults.
-const paths = tizenPaths(process.env);
+// The node build has no fallback file: the worker keeps `/`, which is the same page for every route
+// only if its assets and base are absolute (SvelteKit's default there is relative to the route's depth).
+const paths = tizenPaths(process.env) ?? (useSsr ? { relative: false } : undefined);
 const router = tizenRouter(process.env);
 
 export default defineConfig({
@@ -175,10 +177,8 @@ export default defineConfig({
 		'import.meta.env.FORK_NAME': JSON.stringify(FORK_NAME),
 		'import.meta.env.ANDROID_TV_BUILD': JSON.stringify(process.env.ANDROID_TV_BUILD === 'true'),
 		'import.meta.env.TIZEN_BUILD': JSON.stringify(tizen),
-		// Only the static browser build ships a fallback page for the worker to keep.
-		'import.meta.env.PWA_OFFLINE': JSON.stringify(
-			!tizen && !useSsr && process.env.ELECTRON_BUILD !== 'true'
-		),
+		// The browser builds, static and node: not the Tizen TV (file://, no worker) nor Electron.
+		'import.meta.env.PWA_OFFLINE': JSON.stringify(!tizen && process.env.ELECTRON_BUILD !== 'true'),
 		'import.meta.env.ELECTRON_BUILD': JSON.stringify(process.env.ELECTRON_BUILD === 'true')
 	},
 	server: {

@@ -21,7 +21,10 @@ export function offlineSupported(): boolean {
 export function registerOffline(): void {
 	if (!offlineSupported()) return;
 	const start = async () => {
-		const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+		const registration = await navigator.serviceWorker.register('/sw.js', {
+			scope: '/',
+			updateViaCache: 'none'
+		});
 		const worker = (await navigator.serviceWorker.ready).active ?? registration.active;
 		// The offline toast is a lazy chunk; having it loaded once keeps it for the first time it is needed.
 		if (!import.meta.env.TIZEN_BUILD) void import('#lib/newui/toast').catch(() => undefined);

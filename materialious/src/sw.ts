@@ -27,7 +27,9 @@ const API = 'mat-api-v1';
 const KEEP = new Set([SHELL, IMMUTABLE, THUMBS, API]);
 const LIMITS = { [IMMUTABLE]: 500, [THUMBS]: 300, [API]: 60 } as const;
 const NAVIGATION_TIMEOUT = 4000;
-const FALLBACK = '/index.html';
+// The start page, which the static host answers with its SPA fallback (`index.html`) and the node
+// build with the client-only shell (ssr is off for every route): the same page for any address.
+const FALLBACK = '/';
 const FONT = '/inter.ttf';
 
 // Small static files named by the build; the page list is read from the fallback page itself.
@@ -44,11 +46,16 @@ async function precache(): Promise<void> {
 	const page = await fetch(FALLBACK, { cache: 'reload' });
 	if (!page.ok) throw new Error(`fallback page ${page.status}`);
 	const text = await page.clone().text();
+	// Only the app's own shell is kept: not a sign-in page a proxy answered with, which would
+	// replace every offline start.
+	if (page.redirected || !text.includes('__sveltekit_'))
+		throw new Error('fallback page is not the app shell');
 	await cache.put(FALLBACK, page);
 	const assets = new Set<string>(STATIC.map((url) => new URL(url, self.location.origin).pathname));
 	assets.add('/_app/env.js');
 	assets.add(FONT);
-	for (const match of text.matchAll(/(?:href|src)="(\/_app\/[^"]+)"/g)) assets.add(match[1]);
+	for (const match of text.matchAll(/(?:(?:href|src)=|import\()"(\/_app\/[^"]+)"/g))
+		assets.add(match[1]);
 	const immutable = await caches.open(IMMUTABLE);
 	await Promise.all(
 		[...assets]
