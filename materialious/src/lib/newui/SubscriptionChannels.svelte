@@ -17,6 +17,8 @@
 	import { feedProfileStore } from '#lib/feed/profileStore';
 	import * as Select from '#lib/newui/ui/select/index.js';
 	import ChannelAvatar from './ChannelAvatar.svelte';
+	import { channelsWithNewVideos } from './feedFilter';
+	import { uploadsSeen } from './uploadsSeen';
 	import { subscribedChannels } from './channels';
 	import {
 		filterChannels,
@@ -32,6 +34,10 @@
 	let order = $state<ChannelOrder>('name');
 	let adding = $state(false);
 	let addQuery = $state('');
+
+	const fresh = $derived(
+		channelsWithNewVideos(videos as never[], Math.floor(Date.now() / 1000), $uploadsSeen)
+	);
 
 	const priorities: Priority[] = ['more', 'normal', 'less', 'never'];
 
@@ -144,7 +150,16 @@
 						class="focus-visible:ring-ring/50 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md focus-visible:ring-[3px] focus-visible:outline-none"
 						href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
 					>
-						<ChannelAvatar label={channel.author} channelId={channel.authorId} />
+						<span class="relative shrink-0">
+							<ChannelAvatar label={channel.author} channelId={channel.authorId} />
+							{#if fresh.has(channel.authorId)}
+								<span
+									class="bg-primary ring-background absolute end-0 top-0 size-2.5 rounded-full ring-2"
+									role="img"
+									aria-label={$_('newUi.subs.newUploads')}
+								></span>
+							{/if}
+						</span>
 						<span class="flex min-w-0 flex-col">
 							<span class="truncate text-sm font-medium">{channel.author}</span>
 							{#if priorityOf($feedProfileStore, channel.authorId) !== 'normal'}

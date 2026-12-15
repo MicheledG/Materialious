@@ -122,7 +122,7 @@
 					disabled={!refinable}
 					onValueChange={(value) => setOption(filter.key, value)}
 				>
-					<Select.Trigger size="sm" class="w-auto">
+					<Select.Trigger size="sm" class="w-auto" aria-label={$_(filter.title)}>
 						{current ? $_(`newUi.filter.${current}`) : $_(filter.title)}
 					</Select.Trigger>
 					<Select.Content>

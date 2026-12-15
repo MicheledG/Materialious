@@ -32,6 +32,8 @@
 	import HeaderTools from './HeaderTools.svelte';
 	import ProfilePicker from './ProfilePicker.svelte';
 	import SearchDialog from './SearchDialog.svelte';
+	import ShortcutsDialog from './ShortcutsDialog.svelte';
+	import { shortcutsOpen } from './shortcutsState';
 	import { currentId, GUEST_PROFILE_ID, pickerRows, type Book } from './book';
 	import { loadSubscribedChannels, subscribedChannels } from './channels';
 	import { pickerWanted, pinsStore } from './state';
@@ -110,6 +112,15 @@
 		return () => Mousetrap.unbind(keys);
 	});
 
+	// "?" lists the keyboard shortcuts, as on YouTube.
+	$effect(() => {
+		Mousetrap.bind('?', () => {
+			shortcutsOpen.update((open) => !open);
+			return false;
+		});
+		return () => Mousetrap.unbind('?');
+	});
+
 	onMount(() => {
 		pickerOpen = pickerWanted();
 	});
@@ -155,9 +166,13 @@
 		{ id: 'history', icon: History, label: $_('newUi.history'), href: '/history' }
 	]);
 	// A phone's bottom bar keeps Home, Shorts and Subscriptions; Search is in the top bar, the rest sits under You.
-	const barItems = $derived(items.filter((item) => item.id === 'home' || item.id === 'shorts' || item.id === 'subs'));
+	const barItems = $derived(
+		items.filter((item) => item.id === 'home' || item.id === 'shorts' || item.id === 'subs')
+	);
 	const youLinks = $derived(
-		items.filter((item) => item.id === 'library' || item.id === 'playlists' || item.id === 'history')
+		items.filter(
+			(item) => item.id === 'library' || item.id === 'playlists' || item.id === 'history'
+		)
 	);
 
 	function isActive(href: string): boolean {
@@ -341,6 +356,7 @@
 {/snippet}
 
 <SearchDialog bind:open={searchOpen} initial={searchText} />
+<ShortcutsDialog />
 <Toaster position="bottom-right" mobileOffset={{ bottom: '5rem', left: '1rem', right: '1rem' }} />
 
 {#if pickerOpen}

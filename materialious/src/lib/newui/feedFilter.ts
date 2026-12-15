@@ -38,20 +38,37 @@ export function filterFeed<T extends FeedVideo>(
 	}
 }
 
-/** Channels with something new in the last two days, for the ring in the strip. */
+/**
+ * Channels with an upload from the last two days that the owner has not seen yet, for the ring in
+ * the strip. `seen` maps a channel to the time (seconds) its page was last opened; an upload
+ * older than that is seen.
+ */
 export function channelsWithNewVideos(
 	items: readonly FeedVideo[],
-	nowSeconds: number
+	nowSeconds: number,
+	seen: Readonly<Record<string, number>> = {}
 ): Set<string> {
 	const ids = new Set<string>();
 	for (const item of items) {
 		if (
 			item.authorId &&
 			typeof item.published === 'number' &&
-			nowSeconds - item.published < 2 * DAY_SECONDS
+			nowSeconds - item.published < 2 * DAY_SECONDS &&
+			item.published > (seen[item.authorId] ?? 0)
 		) {
 			ids.add(item.authorId);
 		}
 	}
 	return ids;
+}
+
+/** The channels with something new first, each group in its given order. */
+export function newFirst<T extends { authorId: string }>(
+	channels: readonly T[],
+	fresh: ReadonlySet<string>
+): T[] {
+	return [
+		...channels.filter((channel) => fresh.has(channel.authorId)),
+		...channels.filter((channel) => !fresh.has(channel.authorId))
+	];
 }

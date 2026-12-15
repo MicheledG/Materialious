@@ -807,7 +807,8 @@
 			"empty": "No subscriptions yet",
 			"unsubscribedFrom": "Unsubscribed from {{name}}",
 			"channelName": "Channel name",
-			"search": "Search"
+			"search": "Search",
+			"newUploads": "New videos"
 		},
 		"why": {
 			"subscribed": "You subscribe to this channel",
@@ -842,7 +843,25 @@
 			"imported": "Imported",
 			"reset": "Reset recommendations profile",
 			"resetBody": "Applies to all your devices."
-		}
+		},
+		"shortcuts": {
+			"title": "Keyboard shortcuts",
+			"playback": "Playback",
+			"navigation": "Navigation",
+			"back10": "Back 10 seconds",
+			"forward10": "Forward 10 seconds",
+			"digits": "Jump to 0% to 90%",
+			"start": "Start of the video",
+			"end": "End of the video",
+			"mute": "Mute",
+			"theatre": "Theatre mode",
+			"miniplayer": "Miniplayer",
+			"next": "Next video",
+			"previous": "Previous video",
+			"help": "Keyboard shortcuts",
+			"seeking": "Seeking"
+		},
+		"installApp": "Install app"
 	},
 	"tv": {
 		"like": "Like",

@@ -83,7 +83,7 @@
 <div data-slot="settings" class="text-foreground mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
 	{#if compact.current && !selected}
 		<h1 class="text-xl font-semibold">{$_('layout.settings')}</h1>
-		<Item.Group>
+		<Item.Group role="group" aria-label={$_('layout.settings')}>
 			{#each tabs as tab (tab.id)}
 				{@const Icon = icons[tab.id]}
 				<Item.Root variant="outline" size="sm" class="mb-2">

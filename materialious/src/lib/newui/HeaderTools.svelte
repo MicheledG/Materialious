@@ -21,7 +21,7 @@
 					variant="ghost"
 					size="icon"
 					class="relative"
-					aria-label={label}
+					aria-label={count ? `${label} ${countLabel(count)}` : label}
 					{onclick}
 				>
 					{@const Icon = icon}

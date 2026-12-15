@@ -16,7 +16,7 @@ import {
 	switchInBook,
 	type Book
 } from '../src/lib/newui/book.js';
-import { filterFeed, channelsWithNewVideos } from '../src/lib/newui/feedFilter.js';
+import { filterFeed, channelsWithNewVideos, newFirst } from '../src/lib/newui/feedFilter.js';
 
 const BACKEND = 'https://backend.example';
 const pin = { salt: 'aa', hash: 'bb', iterations: 1 };
@@ -183,4 +183,33 @@ test('the feed chips filter by day, live and shorts', () => {
 		['a', 'b', 'd']
 	);
 	assert.deepEqual([...channelsWithNewVideos(items, now)].sort(), ['a', 'c', 'd']);
+});
+
+test('an upload the owner has already looked at no longer rings its channel', () => {
+	const now = 1_000_000;
+	const items = [
+		{ authorId: 'a', published: now - 3600 },
+		{ authorId: 'b', published: now - 7200 }
+	];
+	assert.deepEqual([...channelsWithNewVideos(items, now, { a: now - 1800 })], ['b']);
+	assert.deepEqual([...channelsWithNewVideos(items, now, { a: now - 7200 })].sort(), ['a', 'b']);
+	// Opening the page later than the upload clears it, a newer upload brings it back.
+	assert.deepEqual([...channelsWithNewVideos(items, now, { a: now, b: now })], []);
+	assert.deepEqual(
+		[
+			...channelsWithNewVideos([...items, { authorId: 'a', published: now + 10 }], now + 20, {
+				a: now,
+				b: now
+			})
+		],
+		['a']
+	);
+});
+
+test('channels with something new come first and keep their order', () => {
+	const channels = [{ authorId: 'a' }, { authorId: 'b' }, { authorId: 'c' }, { authorId: 'd' }];
+	assert.deepEqual(
+		newFirst(channels, new Set(['c', 'b'])).map((c) => c.authorId),
+		['b', 'c', 'a', 'd']
+	);
 });

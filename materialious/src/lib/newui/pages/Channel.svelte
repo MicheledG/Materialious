@@ -20,6 +20,7 @@
 	import Infinite from '#lib/newui/Infinite.svelte';
 	import ItemGrid from '#lib/newui/ItemGrid.svelte';
 	import ShareMenu from '#lib/newui/ShareMenu.svelte';
+	import { markChannelSeen } from '#lib/newui/uploadsSeen';
 	import SubscribeButton from '#lib/newui/SubscribeButton.svelte';
 
 	type Tab = ChannelContentTypes | 'about';
@@ -37,6 +38,11 @@
 	const slug = $derived(page.params.slug as string);
 	const cached = $derived($channelCacheStore[slug]);
 	const channel = $derived(cached?.channel);
+
+	// Opening the page counts as seeing what the channel uploaded so far.
+	$effect(() => {
+		markChannelSeen(slug);
+	});
 
 	$effect(() => {
 		if (cached) displayContent = cached.displayContent.videos;

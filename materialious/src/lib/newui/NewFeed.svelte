@@ -14,7 +14,14 @@
 	import { shelvedShorts } from '#lib/shorts/store';
 	import { withoutShelved } from '#lib/shorts/shelf';
 	import { subscribedChannels } from './channels';
-	import { channelsWithNewVideos, feedChips, filterFeed, type FeedChip } from './feedFilter';
+	import {
+		channelsWithNewVideos,
+		feedChips,
+		filterFeed,
+		newFirst,
+		type FeedChip
+	} from './feedFilter';
+	import { uploadsSeen } from './uploadsSeen';
 
 	let { videos }: { videos: FeedItems } = $props();
 
@@ -26,7 +33,8 @@
 	});
 
 	const now = Math.floor(Date.now() / 1000);
-	const fresh = $derived(channelsWithNewVideos(videos as never[], now));
+	const fresh = $derived(channelsWithNewVideos(videos as never[], now, $uploadsSeen));
+	const strip = $derived(newFirst($subscribedChannels, fresh));
 	const shown = $derived.by(() => {
 		const seen = new SvelteSet<string>();
 		const feed = filterFeed(videos as never[], chip, now) as FeedItems;
@@ -43,7 +51,7 @@
 <div data-slot="feed" class="flex flex-col gap-4 p-4">
 	{#if $subscribedChannels.length > 0}
 		<div class="flex gap-4 overflow-x-auto p-1 md:hidden">
-			{#each $subscribedChannels as channel (channel.authorId)}
+			{#each strip as channel (channel.authorId)}
 				<a
 					class="flex w-16 shrink-0 flex-col items-center gap-1 rounded-md focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none"
 					href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}

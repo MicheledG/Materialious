@@ -10,6 +10,8 @@
 	import ListMusic from '@lucide/svelte/icons/list-music';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Download from '@lucide/svelte/icons/download';
+	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Tv from '@lucide/svelte/icons/tv';
 	import Users from '@lucide/svelte/icons/users';
@@ -38,6 +40,8 @@
 		unlockedProfiles,
 		waitSeconds
 	} from './state';
+	import { canInstall, installApp } from './install';
+	import { shortcutsOpen } from './shortcutsState';
 	import { countLabel, type ShellTools } from './tools';
 	import type { Snippet } from 'svelte';
 
@@ -187,6 +191,14 @@
 		<DropdownMenu.Group>
 			<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/settings'))}>
 				<Settings />{$_('newUi.settings')}
+			</DropdownMenu.Item>
+			{#if $canInstall}
+				<DropdownMenu.Item onSelect={() => void installApp()}>
+					<Download />{$_('newUi.installApp')}
+				</DropdownMenu.Item>
+			{/if}
+			<DropdownMenu.Item class="max-md:hidden" onSelect={() => shortcutsOpen.set(true)}>
+				<Keyboard />{$_('newUi.shortcuts.title')}
 			</DropdownMenu.Item>
 			{#if accountLoggedIn && !guestActive}
 				<DropdownMenu.Item onSelect={() => signOut()}>

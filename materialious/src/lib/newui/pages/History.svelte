@@ -99,7 +99,7 @@
 	<ItemGrid items={shown} onRemove={removeSelected}>
 		{#snippet actions()}
 			{#if videos.length > 0}
-				<Button variant="outline" onclick={deleteAll}>
+				<Button variant="outline" aria-label={$_('deleteAllHistory')} onclick={deleteAll}>
 					<Trash2 />
 					<span class="hidden sm:inline">{$_('deleteAllHistory')}</span>
 				</Button>
