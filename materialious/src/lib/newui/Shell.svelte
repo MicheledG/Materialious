@@ -4,6 +4,7 @@
 	import Mousetrap from 'mousetrap';
 	import { interfaceHideShorts, keybindStore } from '#lib/store';
 	import { MediaQuery } from 'svelte/reactivity';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Clapperboard from '@lucide/svelte/icons/clapperboard';
 	import History from '@lucide/svelte/icons/history';
 	import LibraryIcon from '@lucide/svelte/icons/library';
@@ -208,58 +209,30 @@
 <Sidebar.Provider bind:open={sidebarOpen} class="text-foreground h-svh">
 	{#if !chromeHidden}
 		<Sidebar.Root collapsible="icon">
-			<Sidebar.Header>
-				<Sidebar.Menu>
-					<Sidebar.MenuItem>
-						<Sidebar.MenuButton size="lg" tooltipContent="Materialious">
-							{#snippet child({ props })}
-								<a {...props} href={resolvePath(homeHref)} aria-label="Materialious">
-									<MarkLogo size={24} />
-								</a>
-							{/snippet}
-						</Sidebar.MenuButton>
-					</Sidebar.MenuItem>
-				</Sidebar.Menu>
-			</Sidebar.Header>
-			<Sidebar.Content>
-				<Sidebar.Group>
+			<nav class="contents" aria-label={$_('newUi.menu')}>
+				<Sidebar.Header>
 					<Sidebar.Menu>
-						{#each items as item (item.id)}
-							<Sidebar.MenuItem>
-								<Sidebar.MenuButton isActive={isActive(item.href)} tooltipContent={item.label}>
-									{#snippet child({ props })}
-										<a {...props} href={resolvePath(item.href)}>
-											<item.icon />
-											<span>{item.label}</span>
-										</a>
-									{/snippet}
-								</Sidebar.MenuButton>
-							</Sidebar.MenuItem>
-						{/each}
+						<Sidebar.MenuItem>
+							<Sidebar.MenuButton size="lg" tooltipContent="Materialious">
+								{#snippet child({ props })}
+									<a {...props} href={resolvePath(homeHref)} aria-label="Materialious">
+										<MarkLogo size={24} />
+									</a>
+								{/snippet}
+							</Sidebar.MenuButton>
+						</Sidebar.MenuItem>
 					</Sidebar.Menu>
-				</Sidebar.Group>
-				{#if $subscribedChannels.length > 0}
+				</Sidebar.Header>
+				<Sidebar.Content>
 					<Sidebar.Group>
-						<Sidebar.GroupLabel>{$_('newUi.channels')}</Sidebar.GroupLabel>
 						<Sidebar.Menu>
-							{#each $subscribedChannels as channel (channel.authorId)}
+							{#each items as item (item.id)}
 								<Sidebar.MenuItem>
-									<Sidebar.MenuButton
-										isActive={page.url.pathname.endsWith(`/channel/${channel.authorId}`)}
-										tooltipContent={channel.author}
-									>
+									<Sidebar.MenuButton isActive={isActive(item.href)} tooltipContent={item.label}>
 										{#snippet child({ props })}
-											<a
-												{...props}
-												href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
-											>
-												<ChannelAvatar
-													label={channel.author}
-													channelId={channel.authorId}
-													size="sm"
-													class="-ms-1"
-												/>
-												<span>{channel.author}</span>
+											<a {...props} href={resolvePath(item.href)}>
+												<item.icon />
+												<span>{item.label}</span>
 											</a>
 										{/snippet}
 									</Sidebar.MenuButton>
@@ -267,15 +240,65 @@
 							{/each}
 						</Sidebar.Menu>
 					</Sidebar.Group>
-				{/if}
-			</Sidebar.Content>
+					{#if $subscribedChannels.length > 0}
+						<Sidebar.Group>
+							<Sidebar.GroupLabel>{$_('newUi.channels')}</Sidebar.GroupLabel>
+							<Sidebar.Menu>
+								{#each $subscribedChannels as channel (channel.authorId)}
+									<Sidebar.MenuItem>
+										<Sidebar.MenuButton
+											isActive={page.url.pathname.endsWith(`/channel/${channel.authorId}`)}
+											tooltipContent={channel.author}
+										>
+											{#snippet child({ props })}
+												<a
+													{...props}
+													href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
+												>
+													<ChannelAvatar
+														label={channel.author}
+														channelId={channel.authorId}
+														size="sm"
+														class="-ms-1"
+													/>
+													<span>{channel.author}</span>
+												</a>
+											{/snippet}
+										</Sidebar.MenuButton>
+									</Sidebar.MenuItem>
+								{/each}
+							</Sidebar.Menu>
+						</Sidebar.Group>
+					{/if}
+				</Sidebar.Content>
+			</nav>
 		</Sidebar.Root>
 	{/if}
 
 	<Sidebar.Inset class="min-w-0">
 		{#if !chromeHidden && !(compact.current && onWatch)}
 			<div class="flex h-14 shrink-0 items-center gap-2 border-b px-3">
-				{#if compact.current}
+				{#if compact.current && searchText}
+					<!-- The results page keeps its query in the bar, as YouTube's phone app does. -->
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={$_('newUi.back')}
+						onclick={() => history.back()}
+					>
+						<ArrowLeft />
+					</Button>
+					<Input
+						type="search"
+						readonly
+						value={searchText}
+						placeholder={$_('searchPlaceholder')}
+						aria-label={$_('newUi.search')}
+						class="h-11 min-w-0 flex-1 rounded-full"
+						onfocus={() => (searchOpen = true)}
+						onclick={() => (searchOpen = true)}
+					/>
+				{:else if compact.current}
 					<Button
 						variant="ghost"
 						size="icon"
@@ -304,14 +327,16 @@
 				{/if}
 				<div class="ms-auto flex items-center gap-1">
 					{#if compact.current}
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={$_('newUi.search')}
-							onclick={() => (searchOpen = true)}
-						>
-							<Search />
-						</Button>
+						{#if !searchText}
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label={$_('newUi.search')}
+								onclick={() => (searchOpen = true)}
+							>
+								<Search />
+							</Button>
+						{/if}
 					{:else}
 						{#if tools}<HeaderTools {tools} />{/if}
 						<ProfileMenu {accountLoggedIn} {onLogin} trigger={avatarTrigger} />
