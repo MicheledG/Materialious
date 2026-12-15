@@ -38,7 +38,13 @@ the mocks (`scripts/webr*.mjs`, one JSON line per check) unless a row says live.
 | 2 | End of video on the new interface (autoplay off or no next video): a Replay button and up to six related videos over the player, replacing the bare paused frame; the autoplay countdown is unchanged | Done, phone 2 cards, desktop 6, Replay 44 px, replay restarts and closes it |
 | 2 | First load of Home on a throttled phone (4x CPU, 1.6 Mbit/s, 150 ms RTT), production build: the 819 KB gz password word list and the Shaka player were in the first bundle; both load on demand now | FCP 16.4 s to 12.2 s, LCP 18.9 s to 14.5 s, TBT 1171 ms to 915 ms, JS transferred 2468 KB to 1651 KB; Watch LCP 12.8 s, CLS 0.002 |
 | 2 | axe: every page has an h1 (visually hidden on list pages) | Done, phone Home and Watch 0 findings; desktop keeps `region` (9 to 15 nodes, moderate) |
-| 2 | Offline shell: found that the service worker is built but never registered, so the installed app has no offline shell. A plain registration would precache 722 files (18.9 MiB) and the SvelteKit fallback page is not in that list | Not done, reverted; needs an injectManifest worker with a small shell precache and runtime caching |
+| 2 | Offline shell: found that the service worker is built but never registered, so the installed app has no offline shell. A plain registration would precache 722 files (18.9 MiB) and the SvelteKit fallback page is not in that list | Not done in round 2; done in round 3 (below) |
+| 3 | End screen scrim: the controls (seek bar, buttons, stats text) showed through the 0.93 black on a bright frame. Now 88 % black with an 18 px backdrop blur | Done, phone and 1440 px shots show no control ghosts, Replay 44 px on phone, 200 % text unchanged |
+| 3 | Offline shell for the installed web app: custom worker `src/sw.ts` (shell page, entry chunks, settings and font precached; hashed chunks cache-first; thumbnails stale-while-revalidate, 300 max, CORS refetch; Invidious API reads network-first, 60 max, never `/auth/`; no video, ranges or manifests). skipWaiting and clients.claim: navigations go to the network first and assets are hashed, SvelteKit reloads on a missing old chunk. Browser build only (not Tizen, Electron, Capacitor, Node build). An Offline toast shows while offline | Done: Playwright offline mode, shell and a second route load with the network cut, recover when back, an updated worker activates with no waiting state (`scripts/webrOffline.mjs`). Install precaches 8 shell entries plus the chunks the first visit loaded (about 190 files) instead of 722 files |
+| 3 | First load: the root layout imported the Tizen TV app (player, YouTube.js), so every browser loaded them. Now dynamic; YouTube.js is imported on the first session | Throttled phone, prod build, median of 3: Home FCP 12.3 s to 8.6 s, LCP 14.4 s to 10.7 s, JS 1651 to 1002 KB; Watch FCP 12.3 s to 8.6 s, LCP 12.7 s to 11.1 s, TBT 862 to 504 ms, JS 1670 to 1197 KB. Home, Library and Settings no longer fetch YouTube.js (raw JS on Home 5.2 MB to 3.0 MB) |
+| 3 | Mini player: swipe sideways to close (40 % of its width or a flick; short swipe snaps back). Swipe down on the watch page docks it (already in; now covered by a script) | Done, touch events: dock, snap back at 70 px, dismiss at 210 px (`scripts/webrMini.mjs`) |
+| 3 | Search results on a phone: the top bar keeps the query (back arrow and pill) as YouTube's app does. Filter row already 44 px, 0 controls under 44 px at 100 % and 200 % | Done, shots `/tmp/webr/s3/phone-search.png` |
+| 3 | axe `region` on desktop: the sidebar is a labelled navigation landmark | Done, 0 findings on Home, Watch, Search and Library, phone and 1440 px |
 
 ## PWA
 
@@ -108,3 +114,16 @@ profile; do not install without the owner's say). Then, in this order, with what
 | 9 | Press budgets | Not re-walked live; simulator budgets unchanged |
 | 10 | Seek preview, Why this video, history seed | Pass; Home shows digests and topics built from the profile |
 | 11 | Performance | About 8 fps while a key repeats; no drops |
+
+### Remaining after web-r3, ranked
+
+1. Install the build on the real host and run the offline check live (installed app on the owner's
+   phone: airplane mode, then back); `scripts/webrOffline.mjs` only proves it on mocks.
+2. Watch still fetches YouTube.js (690 KB raw) before the video can start; splitting the PO-token
+   and SABR path from the page's first render is the next First Load win on Watch (LCP 11 s on the
+   throttled phone).
+3. The entry chunk is still 1.46 MB raw (app code plus bundled locales); loading non-active locales
+   on demand is the next cut on Home.
+4. Offline feed: authenticated endpoints are deliberately not cached (a cached response is not
+   keyed by profile); a per-profile cache would give an offline Subscriptions page.
+5. Desktop touch targets: toolbar controls are 32 to 36 px at 1440 px (mouse); fine on phone.
