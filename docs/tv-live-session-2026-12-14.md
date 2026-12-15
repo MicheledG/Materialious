@@ -202,3 +202,20 @@ opened a Liked item by mistake.
   Down reaches it, and a Short opens the vertical player (720x1280, playing). The round-13
   miss was the owner's hide-Shorts setting, which the backend also restores at boot.
 - Loads in the follow-up: one (a Short, 19:06). Simulator: 710 of 710.
+
+## Round 14 (overnight, simulator only)
+
+Branch `tv-live-14`, TV off, nothing installed.
+
+- **Icon rail.** The rail is 88 px of round icons (`--tv-content-left` 216 px, was 336).
+  Focusing it opens a 340 px panel with labels over the page; the content does not move.
+  Up and Down stay in the rail while open, Right closes it. Up from the cards lands on the
+  chosen hero chip. `rail` scenario asserts widths, content offset, labels, and that the first
+  card of four rows keeps at least 16 px inside its clip before and after scrolling.
+- **First card cut on the left.** Not reproducible in the simulator; row padding is now 40 px
+  and the rail/content sit far from the overscan edge. Needs a look on the real TV.
+- **Watch keys.** First arrow or OK with the bar hidden only shows it; a repeat of that key
+  does nothing; the next press acts. Back with the bar up hides it, with it hidden leaves.
+  `watchkeys` scenario. `barUp`, `drawer`, `panels` now pause the video so the five second
+  auto-hide cannot flake them on a loaded machine.
+- Simulator: 738 of 738 on a clean build.

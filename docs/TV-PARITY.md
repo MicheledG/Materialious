@@ -69,6 +69,7 @@ node scripts/tvShots.mjs --file build-tizen/index.html --out /tmp/tv-shots
 | Settings | partial | Autoplay, speed, quality, captions rules, PIN, sign out; no caption style editor | `settings` |
 | Link with phone / remote pairing | done | First row of Settings: the code, its countdown, linked accounts; focus lands on the panel. The phone's cast arrives with a "Playing from <phone>" toast (`docs/REMOTE-AND-CAST.md`) | `tasks` (8), `e2e/remote.e2e.mjs` |
 | Left into the rail | done | Left from a screen enters the rail at that screen's own entry, so Search is Left, Up and the profile Left, Up, Up | `tasks` (2, 10) |
+| Icon rail | done | 88 px icon rail at 1920; focusing it opens labels over the page without moving the content; Right closes it; first card of every row stays whole | `rail`, `home` |
 | Watch: the bar at the start | done | The bar greets a starting video with focus on Play; before this round arrows and OK did nothing until it hid (five seconds); now arrows seek and OK pauses | `tasks`, `watch` |
 | Back behaviour | done | Menu, then controls, then screen; Home asks twice before exit; a short leaves at once | `tabs`, `panels`, `cardmenu`, `watch` |
 | Focus memory: per row | done | Up / Down return to the card a row was left from | `memory`, `subscriptions` |
