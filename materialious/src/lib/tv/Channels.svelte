@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getSubscriptions } from '#lib/api/index';
 	import { avatarFromChannelId } from '#lib/thumbnail';
@@ -68,7 +68,16 @@
 	// A channel unsubscribed from in the actions menu leaves the grid.
 	$effect(() => {
 		const gone = $unsubscribed;
-		if (gone) untrack(() => (base = base.filter((entry) => entry.id !== gone.id)));
+		if (!gone) return;
+		untrack(() => {
+			const at = items.findIndex((entry) => entry.id === gone.id);
+			base = base.filter((entry) => entry.id !== gone.id);
+			// The sort tabs come before the grid, so focus would fall on them: stay on the grid.
+			void tick().then(() => {
+				const cards = document.querySelectorAll<HTMLElement>('.tv-screen-top .tv-card');
+				cards[Math.min(Math.max(at, 0), cards.length - 1)]?.focus({ preventScroll: true });
+			});
+		});
 	});
 </script>
 

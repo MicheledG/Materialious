@@ -1444,8 +1444,28 @@ const SCENARIOS = {
 		await after('subs-all');
 		const title = await evaluate(`document.querySelector('.tv-screen-top .tv-page-title').textContent`);
 		check('"All" opens the full list of channels', title.trim() === 'Tutte le iscrizioni', title);
+		// The sort tabs sit above the grid and move with the D-pad; the order follows the pick.
+		const gridNames = () =>
+			evaluate(`Array.from(document.querySelectorAll('.tv-screen-top .tv-card-title')).map(function (n) { return n.textContent.trim(); }).join('|')`);
+		const cold = await gridNames();
+		const alpha = cold.split('|').slice().sort().join('|');
+		check('cold start lists the channels by activity, not alphabetically', cold !== alpha && cold.split('|').length === 6, cold);
+		await press('up');
+		check('Up from the grid reaches the sort tabs', await evaluate(`document.activeElement.classList.contains('tv-tab')`));
+		for (let i = 0; i < 3 && !(await evaluate(`document.activeElement.textContent.trim() === 'A-Z'`)); i++) await press('right');
+		await press('ok');
+		await T(600);
+		await after('subs-all-az');
+		const sorted = await gridNames();
+		check('A-Z reorders the grid', sorted === alpha, sorted);
+		const stored = await evaluate(`localStorage.getItem('subscriptionsOrder')`);
+		check('the sort is stored under the synced setting key', /name/.test(stored || ''), stored);
+		await press('down');
 		await press('back');
 		await T(400);
+		const strip2 = await evaluate(`Array.from(document.querySelectorAll('.tv-screen-top .tv-chip-name')).map(function (n) { return n.textContent.trim(); }).slice(0, 6).join('|')`);
+		check('the Subscriptions strip follows the saved order', strip2 === alpha, strip2);
+		await evaluate(`localStorage.removeItem('subscriptionsOrder')`);
 		const again = await evaluate(`document.querySelector('.tv-screen-top .tv-page-title').textContent`);
 		check('Back returns to Subscriptions', again.trim() === 'Iscrizioni', again);
 		check('focus is back on the "All" chip it left', await evaluate(`document.activeElement.classList.contains('tv-chip') && /Tutte/.test(document.activeElement.textContent)`));
