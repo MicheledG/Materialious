@@ -16,7 +16,7 @@
 
 	// The owner's chosen order (Most relevant by default), as everywhere else.
 	const inOrder = () =>
-		orderSubscribed(
+		orderSubscribed<(typeof data.subscriptions)[number]>(
 			structuredClone(data.subscriptions),
 			get(subscriptionsOrder),
 			get(feedProfileStore),

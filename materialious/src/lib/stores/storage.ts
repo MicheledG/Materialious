@@ -235,6 +235,7 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'autoExpandComments',
 	'autoExpandDesc',
 	'hideShorts',
+	'subscriptionsOrder',
 	'autoExpandChapters',
 	'watchOnYouTubeButton',
 	'disableThumbnailAvatars',
@@ -297,7 +298,8 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'filterContentUrl',
 	'filterContentUrlAutoUpdate',
 	'feedProfile',
-	'feedDevice'
+	'feedDevice',
+	'channelLatest'
 ];
 
 /**
