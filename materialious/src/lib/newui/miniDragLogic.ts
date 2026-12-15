@@ -5,6 +5,8 @@ export type MiniDragMode = 'full' | 'mini';
 
 export interface DragSample {
 	y: number;
+	/** Horizontal position; only the miniplayer's sideways dismissal reads it. */
+	x?: number;
 	/** Milliseconds. */
 	t: number;
 }
@@ -16,6 +18,28 @@ export function dragVelocity(samples: readonly DragSample[], windowMs = 100): nu
 	const first = samples.find((sample) => last.t - sample.t <= windowMs) ?? last;
 	const dt = last.t - first.t;
 	return dt > 0 ? (last.y - first.y) / dt : 0;
+}
+
+/** Horizontal speed in px/ms over the last `windowMs` of the samples; positive is to the right. */
+export function dragVelocityX(samples: readonly DragSample[], windowMs = 100): number {
+	return dragVelocity(
+		samples.map((sample) => ({ y: sample.x ?? 0, t: sample.t })),
+		windowMs
+	);
+}
+
+/** A sideways drag starts when the finger has gone horizontally further than the slop and mostly horizontally. */
+export function startsHorizontal(dx: number, dy: number, slop = 8): boolean {
+	return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2;
+}
+
+/** Whether a sideways drag of the miniplayer dismisses it: past 40 % of its width, or a flick. */
+export function shouldDismiss(dx: number, velocity: number, width: number): boolean {
+	const travel = Math.abs(dx);
+	const sameWay = Math.sign(dx) === Math.sign(velocity);
+	return (
+		travel > width * 0.4 || (sameWay && Math.abs(velocity) > FLICK_SPEED && travel > FLICK_MIN_PX)
+	);
 }
 
 /** Pixels the player moves for a finger travel of `dy`: the way it can go follows 1:1, the other resists. */
@@ -38,7 +62,10 @@ export function shouldSwitch(
 	const travel = mode === 'full' ? dy : -dy;
 	const speed = mode === 'full' ? velocity : -velocity;
 	if (travel <= 0) return false;
-	return travel > height * (mode === 'full' ? 0.3 : 0.4) || (speed > FLICK_SPEED && travel > FLICK_MIN_PX);
+	return (
+		travel > height * (mode === 'full' ? 0.3 : 0.4) ||
+		(speed > FLICK_SPEED && travel > FLICK_MIN_PX)
+	);
 }
 
 /** How long the settling animation lasts: the faster the finger, the shorter, within bounds. */

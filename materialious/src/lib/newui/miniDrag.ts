@@ -6,6 +6,9 @@
 
 import {
 	dragVelocity,
+	dragVelocityX,
+	shouldDismiss,
+	startsHorizontal,
 	directionAllowed,
 	followDistance,
 	settleDuration,
@@ -24,6 +27,8 @@ export interface MiniDragOptions {
 	onMinimise: () => void;
 	/** Dragged up far enough: back to the watch page. */
 	onExpand: () => void;
+	/** The miniplayer was swiped away sideways: stop the video and close it. */
+	onDismiss?: () => void;
 }
 
 // Controls inside the player keep their own touches (seek bar, buttons, menus).
@@ -35,9 +40,11 @@ export function miniDrag(node: HTMLElement, options: MiniDragOptions) {
 	let startX = 0;
 	let startY = 0;
 	let engaged = false;
+	let axis: 'y' | 'x' = 'y';
 	let mode: MiniDragMode = 'full';
 	let samples: DragSample[] = [];
 	let height = 1;
+	let width = 1;
 	let suppressClick = false;
 	let clearTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -53,7 +60,37 @@ export function miniDrag(node: HTMLElement, options: MiniDragOptions) {
 		const moved = followDistance(dy, mode);
 		node.style.transform = `translateY(${moved}px)`;
 		// Dimming only hints at the way out; the other way would otherwise fade a player that stays.
-		node.style.opacity = String(mode === 'full' ? Math.max(0.55, 1 - Math.max(0, moved) / (height * 1.4)) : 1);
+		node.style.opacity = String(
+			mode === 'full' ? Math.max(0.55, 1 - Math.max(0, moved) / (height * 1.4)) : 1
+		);
+	}
+
+	function applyX(dx: number) {
+		node.style.transform = `translateX(${dx}px)`;
+		node.style.opacity = String(Math.max(0.3, 1 - Math.abs(dx) / (width * 1.2)));
+	}
+
+	function settleX(dx: number, velocity: number) {
+		const leave = !!opts.onDismiss && shouldDismiss(dx, velocity, width);
+		const to = leave ? Math.sign(dx || velocity) * width * 1.1 : 0;
+		const duration = settleDuration(to - dx, velocity);
+		node.style.transition = `transform ${duration}ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity ${duration}ms ease-out`;
+		node.style.transform = `translateX(${to}px)`;
+		node.style.opacity = leave ? '0' : '1';
+		let finished = false;
+		const done = () => {
+			if (finished) return;
+			finished = true;
+			node.removeEventListener('transitionend', done);
+			if (leave) {
+				opts.onDismiss?.();
+				clearTimer = setTimeout(clear, 700);
+			} else {
+				clear();
+			}
+		};
+		node.addEventListener('transitionend', done);
+		setTimeout(done, duration + 80);
 	}
 
 	function settle(dy: number, velocity: number) {
@@ -88,16 +125,18 @@ export function miniDrag(node: HTMLElement, options: MiniDragOptions) {
 		const target = event.target as Element | null;
 		const ownTouch = target?.closest(OWN_TOUCH);
 		const link = target?.closest('a');
-		if (ownTouch && !(current === 'mini' && link?.classList.contains('pip-video-link')))
-			return;
+		if (ownTouch && !(current === 'mini' && link?.classList.contains('pip-video-link'))) return;
 		clear();
 		pointer = event.pointerId;
 		mode = current;
 		startX = event.clientX;
 		startY = event.clientY;
-		samples = [{ y: event.clientY, t: event.timeStamp }];
+		samples = [{ y: event.clientY, x: event.clientX, t: event.timeStamp }];
+		axis = 'y';
 		engaged = false;
-		height = Math.max(node.getBoundingClientRect().height, 120);
+		const box = node.getBoundingClientRect();
+		height = Math.max(box.height, 120);
+		width = Math.max(box.width, 120);
 	}
 
 	function move(event: PointerEvent) {
@@ -105,10 +144,15 @@ export function miniDrag(node: HTMLElement, options: MiniDragOptions) {
 		const dx = event.clientX - startX;
 		const dy = event.clientY - startY;
 		if (!engaged) {
-			if (!startsVertical(dx, dy)) return;
-			if (!directionAllowed(dy, mode)) {
-				pointer = undefined;
-				return;
+			if (mode === 'mini' && opts.onDismiss && startsHorizontal(dx, dy)) {
+				axis = 'x';
+			} else {
+				if (!startsVertical(dx, dy)) return;
+				if (!directionAllowed(dy, mode)) {
+					pointer = undefined;
+					return;
+				}
+				axis = 'y';
 			}
 			engaged = true;
 			node.style.willChange = 'transform';
@@ -118,9 +162,10 @@ export function miniDrag(node: HTMLElement, options: MiniDragOptions) {
 				// The pointer may already be gone.
 			}
 		}
-		samples.push({ y: event.clientY, t: event.timeStamp });
+		samples.push({ y: event.clientY, x: event.clientX, t: event.timeStamp });
 		if (samples.length > 12) samples.shift();
-		apply(dy);
+		if (axis === 'x') applyX(dx);
+		else apply(dy);
 		event.preventDefault();
 		event.stopPropagation();
 	}
@@ -133,7 +178,8 @@ export function miniDrag(node: HTMLElement, options: MiniDragOptions) {
 		suppressClick = true;
 		setTimeout(() => (suppressClick = false), 350);
 		const dy = event.clientY - startY;
-		settle(dy, dragVelocity(samples));
+		if (axis === 'x') settleX(event.clientX - startX, dragVelocityX(samples));
+		else settle(dy, dragVelocity(samples));
 		event.stopPropagation();
 	}
 
@@ -142,7 +188,8 @@ export function miniDrag(node: HTMLElement, options: MiniDragOptions) {
 		pointer = undefined;
 		if (engaged) {
 			engaged = false;
-			settle(0, 0);
+			if (axis === 'x') settleX(0, 0);
+			else settle(0, 0);
 		}
 	}
 

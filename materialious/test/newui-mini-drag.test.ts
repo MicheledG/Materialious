@@ -81,3 +81,20 @@ test('startup marks keep stage order and ignore a video that has not begun', () 
 	startupMarkOnce('abc', 'two');
 	assert.deepEqual(startupMarks('abc').map((mark) => mark.stage), ['one', 'two']);
 });
+
+test('a sideways drag of the miniplayer dismisses it past 40 % of its width or on a flick', async () => {
+	const { dragVelocityX, shouldDismiss, startsHorizontal } = await import(
+		'../src/lib/newui/miniDragLogic.ts'
+	);
+	assert.equal(startsHorizontal(12, 2), true);
+	assert.equal(startsHorizontal(12, 12), false);
+	assert.equal(startsHorizontal(4, 0), false);
+	assert.equal(dragVelocityX([{ y: 0, x: 0, t: 0 }, { y: 0, x: -60, t: 50 }]), -1.2);
+	// 360 px wide: 144 px is 40 %.
+	assert.equal(shouldDismiss(-100, -0.1, 360), false);
+	assert.equal(shouldDismiss(-150, -0.1, 360), true);
+	assert.equal(shouldDismiss(150, 0.1, 360), true);
+	assert.equal(shouldDismiss(-40, -0.8, 360), true);
+	// A flick back the other way does not dismiss.
+	assert.equal(shouldDismiss(-40, 0.8, 360), false);
+});

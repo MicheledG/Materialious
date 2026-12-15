@@ -987,7 +987,8 @@
 					mode: playerDragMode,
 					blocked: () => !!document.fullscreenElement,
 					onMinimise: minimisePlayer,
-					onExpand: expandPlayer
+					onExpand: expandPlayer,
+					onDismiss: () => playerState.set(undefined)
 				}}
 			>
 				<div class="pip-info">
