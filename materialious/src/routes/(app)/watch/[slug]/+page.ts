@@ -10,7 +10,7 @@ export function load({ params, url }) {
 		// so the player (Shaka, 300 KB over the wire) is fetched in those gaps.
 		void import('#lib/components/player/Player.svelte');
 	}
-	const page = getWatchPage(videoId, url);
+	const page = getWatchPage(videoId, url, { progressive: true });
 
 	return {
 		streamed: {

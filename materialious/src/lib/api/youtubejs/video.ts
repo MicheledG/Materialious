@@ -51,10 +51,36 @@ export interface VideoIntermediate {
 
 const videoIntermediateCache = new Map<string, VideoIntermediate>();
 
-export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
+export interface VideoPageOptions {
+	/**
+	 * Answer as soon as the backend's plain streams are in hand, with what the
+	 * lookup already knows, and let the page's own `/player` and `/next` follow
+	 * (`takeVideoDetailsYTjs`). Only the watch page asks for this: its player
+	 * starts from the plain streams, and its metadata fills in as it arrives.
+	 */
+	progressive?: boolean;
+}
+
+/** The playback half of an answer already in hand, for a progressive page (see `VideoPageOptions`). */
+const earlyPlaybackCache = new Map<string, PlaybackResult>();
+/** The full page of a progressive video, still on its way. */
+const pendingDetails = new Map<string, Promise<VideoPlay>>();
+
+type PlaybackResult = Awaited<ReturnType<typeof continueVideoPlayerYTjs>>;
+type CaptionTokenRequest = Promise<{ token?: string; mintedAt?: number }>;
+type PlainOk = Extract<PlainAnswer, { source: 'plain' }>;
+
+export async function getVideoPageYTjs(
+	videoId: string,
+	options: VideoPageOptions = {}
+): Promise<VideoPlay> {
 	if (!isUnrestrictedPlatform()) {
 		throw new Error('Platform not supported');
 	}
+
+	// A stale half of an earlier progressive load must not answer this one.
+	earlyPlaybackCache.delete(videoId);
+	pendingDetails.delete(videoId);
 
 	const clientPlaybackNonce = Utils.generateRandomString(16);
 
@@ -71,23 +97,125 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	// The captions of a plain video want a playback token, which takes a
 	// BotGuard run: it starts as soon as the answer lists captions, while the
 	// page's own responses are still on their way.
-	const captionToken: Promise<{ token?: string; mintedAt?: number }> = plainRequest.then(
-		async (answer) => {
-			if (answer.source !== 'plain' || !answer.captionTracks?.length) return {};
-			try {
-				const token = await mintPoTokenForVideo(videoId, false);
-				startupMark(videoId, 'caption-token');
-				return { token, mintedAt: Date.now() };
-			} catch {
-				console.warn('[Plain] No playback token for the captions', { videoId });
-				return {};
-			}
+	const captionToken: CaptionTokenRequest = plainRequest.then(async (answer) => {
+		if (answer.source !== 'plain' || !answer.captionTracks?.length) return {};
+		try {
+			const token = await mintPoTokenForVideo(videoId, false);
+			startupMark(videoId, 'caption-token');
+			return { token, mintedAt: Date.now() };
+		} catch {
+			console.warn('[Plain] No playback token for the captions', { videoId });
+			return {};
 		}
-	);
+	});
 
 	// The backend's lookup does not need this page's session, so it is already
 	// on its way while the session is made (a cold start fetches visitor data).
-	const innertube = await getInnertube();
+	// One session for the page and the captions both: two calls would make two.
+	const innertubeRequest = getInnertube();
+	innertubeRequest.catch(() => {});
+	const full = loadFullPage(
+		videoId,
+		clientPlaybackNonce,
+		innertubeRequest,
+		plainRequest,
+		captionToken
+	);
+	full.catch(() => {});
+
+	if (options.progressive) {
+		const answer = await plainRequest;
+		const plain = answer.source === 'plain' ? plainPlaybackFrom(videoId, answer, 0) : null;
+		if (answer.source === 'plain' && plain) {
+			earlyPlaybackCache.set(
+				videoId,
+				earlyPlaybackResult(videoId, answer, plain, captionToken, innertubeRequest)
+			);
+			const details = full.then(({ page, intermediate }) => ({
+				...page,
+				ytjs: {
+					innertube: intermediate.innertube,
+					video: intermediate.video,
+					clientPlaybackNonce,
+					rawApiResponse: intermediate.rawPlayerResponse
+				}
+			}));
+			details.catch(() => {});
+			pendingDetails.set(videoId, details);
+			startupMark(videoId, 'plain-early');
+			return progressiveStub(videoId, answer);
+		}
+	}
+
+	const { page, intermediate } = await full;
+	videoIntermediateCache.set(videoId, intermediate);
+	return page;
+}
+
+/**
+ * The page's own responses of a progressive video (`VideoPageOptions`): the
+ * whole page, ready to take the place of the stub. Taken once; undefined for a
+ * video that was not answered progressively.
+ */
+export function takeVideoDetailsYTjs(videoId: string): Promise<VideoPlay> | undefined {
+	const details = pendingDetails.get(videoId);
+	pendingDetails.delete(videoId);
+	return details;
+}
+
+/** What a plain answer says of the video, as a page that the page's own responses will complete. */
+function progressiveStub(videoId: string, answer: PlainOk): VideoPlay {
+	const details = answer.details ?? {};
+	return {
+		type: 'video',
+		videoId,
+		title: details.title ?? '',
+		videoThumbnails: (details.thumbnails ?? []) as Thumbnail[],
+		author: details.author ?? '',
+		authorId: details.channelId ?? '',
+		authorUrl: details.channelId ? `/channel/${details.channelId}` : '',
+		authorVerified: false,
+		lengthSeconds: answer.lengthSeconds ?? 0,
+		viewCountText: '',
+		viewCount: details.viewCount ?? 0,
+		description: '',
+		descriptionHtml: '',
+		published: 0,
+		publishedText: '',
+		liveNow: false,
+		premium: false,
+		isUpcoming: false,
+		keywords: [],
+		likeCount: 0,
+		dislikeCount: 0,
+		rating: 0,
+		subCountText: '',
+		allowRatings: false,
+		isListed: 0,
+		isFamilyFriendly: true,
+		allowedRegions: [],
+		genre: '',
+		genreUrl: '',
+		adaptiveFormats: [],
+		formatStreams: [],
+		recommendedVideos: [],
+		authorThumbnails: [],
+		captions: [],
+		storyboards: [],
+		fallbackPatch: 'youtubejs',
+		detailsPending: true
+	};
+}
+
+/** The page's own `/player` and `/next`, and everything built from them. */
+async function loadFullPage(
+	videoId: string,
+	clientPlaybackNonce: string,
+	innertubeRequest: Promise<Innertube>,
+	plainRequest: Promise<PlainAnswer>,
+	captionToken: CaptionTokenRequest
+): Promise<{ page: VideoPlay; intermediate: VideoIntermediate }> {
+	const innertube = await innertubeRequest;
 
 	const watchEndpoint = new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } });
 	// YouTube sometimes answers /player without formats or a stream address;
@@ -136,7 +264,11 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	// A walled /player leaves basic_info empty: the owner row and the primary info of /next fill in.
 	const microformat = (
 		rawPlayerResponse.data as
-			| { microformat?: { playerMicroformatRenderer?: { publishDate?: string; uploadDate?: string } } }
+			| {
+					microformat?: {
+						playerMicroformatRenderer?: { publishDate?: string; uploadDate?: string };
+					};
+			  }
 			| undefined
 	)?.microformat?.playerMicroformatRenderer;
 	const meta = watchMetaOf(video, microformat?.publishDate ?? microformat?.uploadDate);
@@ -188,10 +320,9 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		captionToken
 	};
 
-	videoIntermediateCache.set(videoId, intermediate);
 	startupMark(videoId, 'page-ready');
 
-	return {
+	const page: VideoPlay = {
 		type: 'video',
 		title: video.primary_info?.title?.toString() || '',
 		viewCount: meta.viewCount,
@@ -237,6 +368,7 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		ytjs: undefined,
 		fallbackPatch: 'youtubejs'
 	};
+	return { page, intermediate };
 }
 
 function safeLocalStorage(key: string): string | null {
@@ -324,6 +456,82 @@ export async function mintPoTokenForVideo(
 }
 
 /**
+ * A plain video's caption tracks as the player takes them. They want a
+ * playback token, which takes a BotGuard run (about ten seconds on a cold
+ * backend): the video does not wait for it. The tracks are handed over when
+ * the token is in, and a failed mint costs the captions, not the video.
+ */
+function captionsReadyFor(
+	videoId: string,
+	tracks: { base_url: string; name: string; language_code: string }[],
+	earlyToken: CaptionTokenRequest | undefined,
+	clientName: Promise<string>
+): Promise<Captions[]> | undefined {
+	if (tracks.length === 0) return undefined;
+	const tokenRequest = (earlyToken ?? Promise.resolve({} as { token?: string })).then(
+		async (early): Promise<{ token?: string; mintedAt?: number }> => {
+			if (early.token) return early;
+			try {
+				return { token: await mintPoTokenForVideo(videoId, false), mintedAt: Date.now() };
+			} catch {
+				console.warn('[Plain] No playback token for the captions', { videoId });
+				return {};
+			}
+		}
+	);
+	return Promise.all([tokenRequest, clientName]).then(([{ token }, name]) =>
+		tracks.map((caption) => {
+			const url = new URL(caption.base_url);
+			if (token) {
+				url.searchParams.set('potc', '1');
+				url.searchParams.set('pot', token);
+			}
+			url.searchParams.set('c', name);
+			url.searchParams.set('fmt', 'vtt');
+			url.searchParams.delete('xosf');
+			return {
+				label: caption.name,
+				language_code: caption.language_code,
+				url: url.toString()
+			};
+		})
+	);
+}
+
+/**
+ * What the player gets for a progressive video (`VideoPageOptions`): the
+ * plain manifest and the captions the plain answer lists, with no page
+ * response of its own to wait for. The session comes later, with the details.
+ */
+function earlyPlaybackResult(
+	videoId: string,
+	answer: PlainOk,
+	plain: { dashUri: string; client: string },
+	captionToken: CaptionTokenRequest,
+	innertubeRequest: Promise<Innertube>
+): PlaybackResult {
+	const tracks = (answer.captionTracks ?? []).map((track) => ({
+		base_url: track.baseUrl,
+		name: track.name,
+		language_code: track.languageCode
+	}));
+	return {
+		dashUrl: plain.dashUri,
+		adaptiveFormats: [],
+		captions: [],
+		captionsReady: captionsReadyFor(
+			videoId,
+			tracks,
+			captionToken,
+			innertubeRequest.then((innertube) => innertube.session.context.client.clientName)
+		),
+		hlsUrl: undefined,
+		plain: { client: plain.client },
+		audioLanguage: originalAudioLanguage(answer.formats)
+	};
+}
+
+/**
  * What the player gets for a video that plays over plain streams: the
  * backend's manifest in place of SABR's, with the captions the page's own
  * response lists. The caption addresses still want a playback token, which is
@@ -353,47 +561,18 @@ async function plainPlaybackResult(
 			});
 		}
 	}
-	// The captions want a playback token, which takes a BotGuard run (about ten
-	// seconds on a cold backend): the video does not wait for it. The tracks are
-	// handed over when the token is in, through `captionsReady`.
-	const tokenRequest: Promise<{ token?: string; mintedAt?: number }> =
-		tracks.length === 0
-			? Promise.resolve({})
-			: (
-					intermediate.captionToken ?? Promise.resolve<{ token?: string; mintedAt?: number }>({})
-				).then(async (early): Promise<{ token?: string; mintedAt?: number }> => {
-					if (early.token) return early;
-					try {
-						return { token: await mintPoTokenForVideo(videoId, false), mintedAt: Date.now() };
-					} catch {
-						console.warn('[Plain] No playback token for the captions', { videoId });
-						return {};
-					}
-				});
-
-	const captionsFor = (poToken: string | undefined): Captions[] =>
-		tracks.map((caption) => {
-			const url = new URL(caption.base_url);
-			if (poToken) {
-				url.searchParams.set('potc', '1');
-				url.searchParams.set('pot', poToken);
-			}
-			url.searchParams.set('c', innertube.session.context.client.clientName);
-			url.searchParams.set('fmt', 'vtt');
-			url.searchParams.delete('xosf');
-			return {
-				label: caption.name,
-				language_code: caption.language_code,
-				url: url.toString()
-			};
-		});
-	const captionsReady = tokenRequest.then(({ token }) => captionsFor(token));
+	const captionsReady = captionsReadyFor(
+		videoId,
+		tracks,
+		intermediate.captionToken,
+		Promise.resolve(innertube.session.context.client.clientName)
+	);
 
 	return {
 		dashUrl: plain.dashUri,
 		adaptiveFormats: [],
 		captions: [],
-		captionsReady: tracks.length > 0 ? captionsReady : undefined,
+		captionsReady,
 		hlsUrl: undefined,
 		plain: { client: plain.client },
 		audioLanguage:
@@ -423,8 +602,16 @@ export async function continueVideoPlayerYTjs(
 	hlsUrl?: string;
 	plain?: { client: string };
 	audioLanguage?: string;
-	ytjs: import('#lib/api/model.js').Ytjs;
+	/** Missing for a progressive video (`VideoPageOptions`) until its details are in. */
+	ytjs?: import('#lib/api/model.js').Ytjs;
 }> {
+	const early = earlyPlaybackCache.get(videoId);
+	if (early) {
+		earlyPlaybackCache.delete(videoId);
+		startupMark(videoId, 'plain-ready');
+		return early;
+	}
+
 	const intermediate = videoIntermediateCache.get(videoId);
 	if (!intermediate) {
 		const full = await getVideoYTjs(videoId, refreshPoToken);

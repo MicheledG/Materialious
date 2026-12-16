@@ -130,6 +130,12 @@ export interface VideoPlay extends Video {
 	ytjs?: Ytjs;
 	fallbackPatch?: FallbackPatches;
 	playbackUnavailable?: true;
+	/**
+	 * Set on a watch page that starts from the plain streams alone: the title,
+	 * channel, description and recommendations fill in when the page's own
+	 * responses arrive (`getVideoDetails`).
+	 */
+	detailsPending?: true;
 	/** Set when the video plays over plain streams (docs/PLAYBACK-CLIENTS.md) instead of SABR. */
 	plain?: { client: string };
 	/** Language of the video's own audio (the original track of a dubbed video), when known. */

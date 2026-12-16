@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { getComments } from '#lib/api/index';
-	import type { Captions, Comments, PlaylistPage } from '#lib/api/model';
+	import type { Captions, Comments, PlaylistPage, VideoPlay } from '#lib/api/model';
 	import Transcript from '#lib/components/watch/Transcript.svelte';
 	import { getBestThumbnail } from '#lib/images';
 	import { letterCase } from '#lib/letterCasing';
@@ -37,6 +37,7 @@
 	import { humanizeSeconds, relativeTimestamp } from '#lib/time';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { getWatchPage } from '#lib/watch';
+	import { mergeWatchDetails } from '#lib/watchDetails';
 	import { page } from '$app/state';
 	import Share from '#lib/components/Share.svelte';
 	import Playlist from '#lib/components/watch/Playlist.svelte';
@@ -204,6 +205,24 @@
 
 	let playerReady = $state(false);
 
+	/**
+	 * Replaces the video the page and the player hold with `update` of it, as a new
+	 * object: the player and the page read it from props, and a field written into
+	 * the old object is not seen.
+	 */
+	function commitVideo(update: (current: VideoPlay) => VideoPlay, content?: typeof data.content) {
+		const held = $playerState;
+		const holding = held && held.data.video.videoId === data.video?.videoId;
+		const video = update(holding ? held.data.video : data.video);
+		data = { ...data, video, ...(content ? { content } : {}) };
+		if (holding) {
+			playerState.set({
+				...held,
+				data: { ...held.data, video, ...(content ? { content } : {}) }
+			});
+		}
+	}
+
 	const playerStream = data.streamed.player;
 	const pageStream = data.streamed.page;
 
@@ -214,6 +233,13 @@
 
 		data.streamed.comments?.then((streamedComments: Comments) => {
 			comments = streamedComments;
+		});
+
+		// A video that started from its plain streams alone gets its title, channel,
+		// description and recommendations here, without touching what the player holds.
+		data.streamed.details?.then((details: { video: VideoPlay; content: typeof data.content }) => {
+			if (data.video?.videoId !== details.video.videoId) return;
+			commitVideo((current) => mergeWatchDetails(current, details.video), details.content);
 		});
 
 		if (hasPremiere()) {
@@ -250,13 +276,13 @@
 				data.video.adaptiveFormats = playerResult.playerData.adaptiveFormats;
 				data.video.captions = playerResult.playerData.captions;
 				data.video.hlsUrl = playerResult.playerData.hlsUrl ?? data.video.hlsUrl;
-				data.video.ytjs = playerResult.playerData.ytjs;
+				data.video.ytjs = playerResult.playerData.ytjs ?? data.video.ytjs;
 				data.video.plain = playerResult.playerData.plain;
 				data.video.audioLanguage = playerResult.playerData.audioLanguage;
 				// A plain video's captions follow the stream (they wait for a playback token).
 				const lateFor = data.video.videoId;
 				void playerResult.playerData.captionsReady?.then((captions: Captions[]) => {
-					if (data.video?.videoId === lateFor) data.video.captions = captions;
+					if (data.video?.videoId === lateFor) commitVideo((current) => ({ ...current, captions }));
 				});
 			}
 
@@ -533,12 +559,16 @@
 
 			<div class="video-meta">
 				<div class="video-author">
-					<Author channel={data.video} />
+					{#if !data.video.detailsPending}
+						<Author channel={data.video} />
+					{/if}
 				</div>
 				<div class="video-actions">
 					<div class="video-actions-row">
 						<div class="video-likes">
-							<LikesDislikes video={data.video} {returnYTDislikes} />
+							{#if !data.video.detailsPending}
+								<LikesDislikes video={data.video} {returnYTDislikes} />
+							{/if}
 						</div>
 
 						<div class="video-buttons">
@@ -639,9 +669,11 @@
 				</div>
 			</div>
 
-			<article class="border">
-				<Description video={data.video} description={data.content.description} />
-			</article>
+			{#if !data.video.detailsPending}
+				<article class="border">
+					<Description video={data.video} description={data.content.description} />
+				</article>
+			{/if}
 
 			{#if data.content.timestamps.length > 0}
 				<article class="border">

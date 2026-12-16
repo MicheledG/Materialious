@@ -134,7 +134,7 @@
 	import { ScreenOrientation, type ScreenOrientationResult } from '@capacitor/screen-orientation';
 	import { Motion } from '@capacitor/motion';
 	import ClosedCaptions from './ClosedCaptions.svelte';
-	import { getVideo, getVideoWatchHistory, updateWatchHistory } from '#lib/api/index';
+	import { getVideo, getVideoWatchHistoryPrefetched, updateWatchHistory } from '#lib/api/index';
 	import { goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
 	import { resolve } from '$app/paths';
@@ -205,6 +205,26 @@
 		) {
 			audioOnlyOverride = null;
 		}
+	});
+
+	// A video that starts from its plain streams alone gets its title and artwork
+	// later: the browser's media controls follow.
+	$effect(() => {
+		const { title, author, videoThumbnails } = data.video;
+		untrack(() => {
+			if (Capacitor.getPlatform() === 'android' || !('mediaSession' in navigator)) return;
+			const current = navigator.mediaSession.metadata;
+			if (!current || (current.title === title && current.artist === author)) return;
+			navigator.mediaSession.metadata = new MediaMetadata({
+				title,
+				artist: author,
+				artwork: (videoThumbnails ?? []).map((thumbnail) => ({
+					type: 'image/jpeg',
+					sizes: `${thumbnail.width}x${thumbnail.height}`,
+					src: thumbnail.url
+				}))
+			});
+		});
 	});
 
 	let segmentManualSkip: Segment | undefined = $state();
@@ -1299,6 +1319,30 @@
 		}
 	}
 
+	// The chapters are in the description, which a video that starts from its plain
+	// streams alone only gets later: the track is added when both the stream and the
+	// chapters are in, whichever comes last.
+	let chaptersAdded: unknown;
+	let chaptersLoadable = $state(false);
+	function addChapters() {
+		const timestamps = data.content?.timestamps;
+		if (!chaptersLoadable || !player || !timestamps?.length || chaptersAdded === timestamps) return;
+		try {
+			player.addChaptersTrack(
+				`data:text/vtt;base64,${btoa(generateChapterWebVTT(timestamps, playerMaxKnownTime))}`,
+				get(playerDefaultLanguage)
+			);
+			chaptersAdded = timestamps;
+		} catch {
+			// Continue regardless
+		}
+	}
+	$effect(() => {
+		void data.content?.timestamps;
+		void chaptersLoadable;
+		untrack(addChapters);
+	});
+
 	async function loadVideo(resumeTime?: number) {
 		if (isDestroyed || embed) return;
 		if (data.video.playbackUnavailable) {
@@ -1385,6 +1429,7 @@
 
 		// Forget the previous video's source so a stale manifest is never cast.
 		loadedSource = undefined;
+		chaptersLoadable = false;
 
 		try {
 			if (!data.video.liveNow) {
@@ -1445,16 +1490,9 @@
 						showPlayerNotice($_('player.resumedAt', { time: videoLength(resumed) }));
 				}
 
-				if (data.content.timestamps) {
-					try {
-						player.addChaptersTrack(
-							`data:text/vtt;base64,${btoa(generateChapterWebVTT(data.content.timestamps, playerMaxKnownTime))}`,
-							get(playerDefaultLanguage)
-						);
-					} catch {
-						// Continue regardless
-					}
-				}
+				chaptersAdded = undefined;
+				chaptersLoadable = !controller.signal.aborted;
+				addChapters();
 			} else {
 				if (data.video.fallbackPatch === 'youtubejs') {
 					if (!data.video.dashUrl) {
@@ -1918,6 +1956,17 @@
 		// Manifests and segments of an instance behind the backend's gate carry
 		// the session where the WebView has no cookie for it.
 		registerSessionBearerFilter(player, buildSessionBearer);
+		// Where the time between the load call and the manifest goes: the first media
+		// request (the stream's index) and its answer, through the backend's proxy.
+		const networking = player.getNetworkingEngine();
+		networking?.registerRequestFilter((type) => {
+			if (type === shaka.net.NetworkingEngine.RequestType.SEGMENT)
+				startupMarkOnce(data.video.videoId, 'first-segment-request');
+		});
+		networking?.registerResponseFilter((type) => {
+			if (type === shaka.net.NetworkingEngine.RequestType.SEGMENT)
+				startupMarkOnce(data.video.videoId, 'first-segment-response');
+		});
 
 		player.configure({
 			// Codec order only: frame rates are never restricted, so 60 fps variants stay in play.
@@ -2502,7 +2551,7 @@
 
 		let toSetTime = 0;
 
-		const watchHistory = await getVideoWatchHistory(data.video.videoId);
+		const watchHistory = await getVideoWatchHistoryPrefetched(data.video.videoId);
 		if (watchHistory && watchHistory.progress < playerMaxKnownTime - 10) {
 			toSetTime = watchHistory.progress;
 			resumedFromHistory = true;

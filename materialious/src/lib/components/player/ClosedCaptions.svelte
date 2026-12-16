@@ -163,7 +163,8 @@
 		return { kind: 'cues', parsed };
 	}
 
-	const ruleTracks = () => tracks.map(({ url, label, language_code }) => ({ url, label, language_code }));
+	const ruleTracks = () =>
+		tracks.map(({ url, label, language_code }) => ({ url, label, language_code }));
 	// The spoken language is the original audio's first (a dubbed video also lists a caption track per dub).
 	const spoken = () => spokenLanguage(ruleTracks(), video.audioLanguage);
 
@@ -268,9 +269,13 @@
 		};
 	});
 
+	// The video's details can arrive while it plays (a new object, the same video): only
+	// another video resets the captions.
+	const videoId = $derived(video.videoId);
+
 	$effect(() => {
 		// Reset on navigation even when the player component is reused.
-		void video.videoId;
+		void videoId;
 		generation++;
 		lastTrack = '';
 		appliedFor = '';
@@ -288,7 +293,7 @@
 
 	$effect(() => {
 		// The caption rules pick a track once per video, as soon as it has tracks.
-		const id = video.videoId;
+		const id = videoId;
 		if (!renderer || tracks.length === 0) return;
 		untrack(() => {
 			if (appliedFor === id || userChose) return;

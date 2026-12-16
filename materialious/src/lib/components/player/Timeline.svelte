@@ -6,14 +6,14 @@
 	import { Slider } from 'melt/builders';
 	import { _ } from '#lib/i18n/index';
 	import { ImageCache } from '#lib/images';
-	import type { VideoPlay } from '#lib/api/model';
+	import type { StoryBoard, VideoPlay } from '#lib/api/model';
 	import {
 		generateThumbnailWebVTT,
 		drawTimelineThumbnail,
 		storyboardThumbnails,
 		type TimelineThumbnail
 	} from '#lib/player/thumbnails';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { pickStoryboard } from '#lib/player/storyboard';
 	import { videoLength } from '#lib/numbers';
 	import { isAndroidTv, truncate } from '#lib/utils';
@@ -151,8 +151,12 @@
 
 			playerBufferedTo = buffered.length > 0 ? buffered.end(0) : 0;
 		});
+	});
 
-		const selectedStoryboard = pickStoryboard(video.storyboards ?? []);
+	let storyboardsLoaded: StoryBoard[] | undefined;
+
+	async function loadStoryboard(storyboards: StoryBoard[]) {
+		const selectedStoryboard = pickStoryboard(storyboards);
 		if (selectedStoryboard) {
 			let thumbnailVTT: string | undefined;
 
@@ -186,6 +190,15 @@
 				}
 			}
 		}
+	}
+
+	// The storyboards come with the page's own response, which a video that starts from
+	// its plain streams alone only gets later: the thumbnails follow when they arrive.
+	$effect(() => {
+		const storyboards = video.storyboards ?? [];
+		if (storyboards.length === 0 || storyboards === storyboardsLoaded) return;
+		storyboardsLoaded = storyboards;
+		untrack(() => void loadStoryboard(storyboards));
 	});
 
 	function releaseSlider() {

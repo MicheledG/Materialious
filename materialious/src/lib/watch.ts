@@ -2,6 +2,8 @@ import {
 	getComments,
 	getPersonalPlaylists,
 	getVideoPage,
+	getVideoDetails,
+	prefetchVideoWatchHistory,
 	continueVideoPlayer,
 	saveWatchHistory
 } from '#lib/api/index';
@@ -66,10 +68,93 @@ export function unavailablePlaybackVideo(videoId: string): VideoPlay | undefined
 	};
 }
 
+/** The title DeArrow's community gave the video, when it has one worth showing. */
+async function withDeArrowTitle(video: VideoPlay): Promise<VideoPlay> {
+	if (!get(deArrowEnabledStore)) return video;
+	try {
+		// The title is an extra: the page (and the player behind it) waits a
+		// moment for it, never for a slow DeArrow server.
+		const deArrow = await Promise.race([
+			getDeArrow(video.videoId, { priority: 'low' }),
+			new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 800))
+		]);
+		for (const title of deArrow.titles) {
+			if (title.locked || title.votes > 0 || !title.original) {
+				return { ...video, title: title.title.replace('>', '') };
+			}
+		}
+	} catch {
+		// Continue regardless of error.
+	}
+	return video;
+}
+
+/**
+ * The rest of a page that started from the plain streams alone
+ * (`VideoPlay.detailsPending`): the page's own responses, with the watch
+ * history entry and DeArrow title that wait for them. A failure leaves the
+ * video playing with what the stub knew.
+ */
+const detailsRequests = new Map<string, ReturnType<typeof completeWatchDetails>>();
+
+/** One request per video: a page opened again before the first one finished shares it. */
+function watchDetailsFor(videoId: string, stub: VideoPlay) {
+	let request = detailsRequests.get(videoId);
+	if (!request) {
+		request = completeWatchDetails(videoId, stub);
+		detailsRequests.set(videoId, request);
+		const forget = () => detailsRequests.delete(videoId);
+		request.then(forget, forget);
+	}
+	return request;
+}
+
+async function completeWatchDetails(
+	videoId: string,
+	stub: VideoPlay
+): Promise<{ video: VideoPlay; content: ReturnType<typeof parseDescription> }> {
+	let full: VideoPlay | undefined;
+	try {
+		full = await getVideoDetails(videoId);
+	} catch (failure) {
+		console.warn('[Watch] The page details did not arrive', {
+			videoId,
+			error: failure instanceof Error ? failure.message : String(failure)
+		});
+	}
+	if (!full) {
+		const video: VideoPlay = { ...stub, title: stub.title || videoId, detailsPending: undefined };
+		void saveWatchHistory(video);
+		return {
+			video,
+			content: parseDescription(videoId, '', video.fallbackPatch, video.lengthSeconds)
+		};
+	}
+	const video = await withDeArrowTitle({
+		...full,
+		lengthSeconds: full.lengthSeconds || stub.lengthSeconds
+	});
+	void saveWatchHistory(video);
+	startupMark(videoId, 'details-ready');
+	return {
+		video,
+		content: parseDescription(
+			videoId,
+			video.descriptionHtml,
+			video.fallbackPatch,
+			video.lengthSeconds
+		)
+	};
+}
+
 export async function getWatchPage(
 	videoId: string,
 	url: SearchParamsSource,
-	options: { comments?: boolean } = {}
+	options: {
+		comments?: boolean;
+		/** Start from the plain streams and let the page's own responses follow (`streamed.details`). */
+		progressive?: boolean;
+	} = {}
 ) {
 	const playerStateRetrieved = get(playerState);
 
@@ -79,7 +164,12 @@ export async function getWatchPage(
 		video = playerStateRetrieved.data.video;
 	} else {
 		try {
-			video = await getVideoPage(videoId, get(playerProxyVideosStore), { priority: 'high' });
+			video = await getVideoPage(
+				videoId,
+				get(playerProxyVideosStore),
+				{ priority: 'high' },
+				{ progressive: options.progressive }
+			);
 		} catch (errorMessage: any) {
 			const unavailable = unavailablePlaybackVideo(videoId);
 			if (!unavailable) error(500, errorMessage);
@@ -87,34 +177,22 @@ export async function getWatchPage(
 				video: unavailable,
 				content: parseDescription(videoId, ''),
 				playlistId: url.searchParams.get('playlist'),
-				streamed: { comments: null }
+				streamed: { comments: null, details: null }
 			};
 		}
 	}
 
 	startupMark(videoId, 'video-page');
-	saveWatchHistory(video);
+	// The player waits for the saved position before it loads: asked now, it is in by then.
+	if (options.progressive) prefetchVideoWatchHistory(videoId);
 
-	if (get(deArrowEnabledStore)) {
-		try {
-			// The title is an extra: the page (and the player behind it) waits a
-			// moment for it, never for a slow DeArrow server.
-			const deArrow = await Promise.race([
-				getDeArrow(videoId, { priority: 'low' }),
-				new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 800))
-			]);
-			for (const title of deArrow.titles) {
-				if (title.locked || title.votes > 0 || !title.original) {
-					video = {
-						...video,
-						title: title.title.replace('>', '')
-					};
-					break;
-				}
-			}
-		} catch {
-			// Continue regardless of error.
-		}
+	// A page that is still waiting for its details has no title worth saving
+	// or replacing yet: both follow the details.
+	const details = video.detailsPending ? watchDetailsFor(videoId, video) : null;
+	details?.catch(() => {});
+	if (!details) {
+		saveWatchHistory(video);
+		video = await withDeArrowTitle(video);
 	}
 
 	startupMark(videoId, 'watch-page-ready');
@@ -138,7 +216,8 @@ export async function getWatchPage(
 		),
 		playlistId: url.searchParams.get('playlist'),
 		streamed: {
-			comments: comments
+			comments: comments,
+			details
 		}
 	};
 }
@@ -206,7 +285,7 @@ export async function getWatchDetails(
 		page.video.adaptiveFormats = player.playerData.adaptiveFormats;
 		page.video.captions = player.playerData.captions;
 		page.video.hlsUrl = player.playerData.hlsUrl ?? page.video.hlsUrl;
-		page.video.ytjs = player.playerData.ytjs;
+		page.video.ytjs = player.playerData.ytjs ?? page.video.ytjs;
 		page.video.plain = player.playerData.plain;
 		page.video.audioLanguage = player.playerData.audioLanguage;
 		void player.playerData.captionsReady?.then((captions) => {

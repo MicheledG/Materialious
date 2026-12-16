@@ -156,17 +156,23 @@ export async function getVideo(
 export async function getVideoPage(
 	videoId: string,
 	local: boolean = false,
-	fetchOptions?: RequestInit
+	fetchOptions?: RequestInit,
+	options: { progressive?: boolean } = {}
 ): Promise<VideoPlay> {
 	if (
 		(get(playerYouTubeJsAlways) && isUnrestrictedPlatform()) ||
 		isYTBackend() ||
 		useEngineFallback('Video')
 	) {
-		return (await import('#lib/api/youtubejs/video')).getVideoPageYTjs(videoId);
+		return (await import('#lib/api/youtubejs/video')).getVideoPageYTjs(videoId, options);
 	}
 
 	return getVideoInvidious(videoId, local, fetchOptions, get(playerYouTubeEmbedFallback));
+}
+
+/** The rest of a page that `getVideoPage` answered with `detailsPending`; taken once. */
+export async function getVideoDetails(videoId: string): Promise<VideoPlay | undefined> {
+	return (await import('#lib/api/youtubejs/video')).takeVideoDetailsYTjs(videoId);
 }
 
 export async function continueVideoPlayer(videoId: string) {
@@ -421,6 +427,38 @@ export async function getVideoWatchHistory(
 	}
 
 	return await localDb.watchHistory.get(videoId);
+}
+
+const watchHistoryPrefetched = new Map<
+	string,
+	{ at: number; request: Promise<VideoWatchHistory | undefined> }
+>();
+const PREFETCHED_HISTORY_MAX_AGE_MS = 30_000;
+
+/**
+ * Asks for the saved position of a video ahead of the player, which waits for
+ * it before it loads (a signed-in account's history is a backend round trip).
+ */
+export function prefetchVideoWatchHistory(videoId: string): void {
+	const request = getVideoWatchHistory(videoId);
+	request.catch(() => {});
+	watchHistoryPrefetched.set(videoId, { at: Date.now(), request });
+}
+
+/** The saved position, from the prefetch when one is fresh (it is used once). */
+export async function getVideoWatchHistoryPrefetched(
+	videoId: string
+): Promise<VideoWatchHistory | undefined> {
+	const prefetched = watchHistoryPrefetched.get(videoId);
+	watchHistoryPrefetched.delete(videoId);
+	if (prefetched && Date.now() - prefetched.at < PREFETCHED_HISTORY_MAX_AGE_MS) {
+		try {
+			return await prefetched.request;
+		} catch {
+			// Asked again below.
+		}
+	}
+	return getVideoWatchHistory(videoId);
 }
 
 export async function deleteWatchHistory() {

@@ -16,6 +16,7 @@
 	} from '#lib/store';
 	import { humanizeSeconds } from '#lib/time';
 	import { Button } from '#lib/newui/ui/button/index.js';
+	import { Skeleton } from '#lib/newui/ui/skeleton/index.js';
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import ActionTip from './ActionTip.svelte';
 	import Chapters from './Chapters.svelte';
@@ -123,13 +124,23 @@
 			</Card.Root>
 		{/if}
 
-		<h1 class="text-xl font-semibold break-words">{letterCase(video.title)}</h1>
+		{#if video.detailsPending && !video.title}
+			<Skeleton class="h-7 w-2/3" />
+		{:else}
+			<h1 class="text-xl font-semibold break-words">{letterCase(video.title)}</h1>
+		{/if}
 
 		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-			<ChannelRow channel={video} />
+			{#if video.detailsPending}
+				<Skeleton class="h-11 w-56" />
+			{:else}
+				<ChannelRow channel={video} />
+			{/if}
 			<div class="flex flex-wrap items-center gap-2">
-				<LikeButton {video} />
-				<LikeCounts {video} {returnYTDislikes} />
+				{#if !video.detailsPending}
+					<LikeButton {video} />
+					<LikeCounts {video} {returnYTDislikes} />
+				{/if}
 				<div class="hidden @4xl:block">
 					<ActionTip label={$_('player.theatreMode')}>
 						{#snippet trigger({ props })}
@@ -206,7 +217,11 @@
 			</div>
 		</div>
 
-		<Description {video} description={content.seekable} {onSeek} />
+		{#if video.detailsPending}
+			<Skeleton class="h-24 w-full" />
+		{:else}
+			<Description {video} description={content.seekable} {onSeek} />
+		{/if}
 
 		{#if content.timestamps.length > 0}
 			<Chapters
@@ -257,6 +272,11 @@
 						: undefined}
 				/>
 			{/key}
+			{#if video.detailsPending && !(playlistId && playlistId in $playlistCacheStore)}
+				{#each [0, 1, 2, 3, 4, 5] as row (row)}
+					<Skeleton class="h-20 w-full" />
+				{/each}
+			{/if}
 		</div>
 	{/if}
 </div>
