@@ -28,6 +28,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PHONE_UA =
 	'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 const PASSWORD_HASH = 'a'.repeat(64);
+// Throwaway account the sign-in legs create and then use through the real form.
+const linkUser = `linkuser${Math.random().toString(36).slice(2, 8)}`;
+const linkPassword = `e2e-${Math.random().toString(36).slice(2)}-Zq7!vL9#xT`;
 const SHOTS = process.env.QRLINK_E2E_SHOTS;
 
 let server;
@@ -190,6 +193,7 @@ async function device(token, { kind }) {
 				body: JSON.stringify({
 					...BACKEND_CONFIG,
 					internalAuth: true,
+					registrationAllowed: true,
 					requireAuth: true,
 					version: '1.0.0',
 					backend: 'materialious'
@@ -335,8 +339,9 @@ describe('QR link sign-in', () => {
 		try {
 			await tv.page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
 			await tvCode(tv.page);
-			const code = await codeOf(tv.page, 'tv-signin-code');
-			assert.match(code, /^[0-9A-Z]{8}$/);
+			const shown = await codeOf(tv.page, 'tv-signin-code');
+			assert.match(shown, /^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+			const code = shown.replace('-', '');
 
 			// Sizes on a 1920x1080 screen.
 			const qr = await tv.page.getByTestId('qr-code').boundingBox();
@@ -396,6 +401,56 @@ describe('QR link sign-in', () => {
 			await phone.context.close();
 		}
 	});
+
+	for (const leg of ['register', 'login']) {
+		it(`a signed-out phone that opens a TV's link, then ${leg === 'register' ? 'creates an account' : 'logs in'}, comes back to the link and signs the TV in`, async () => {
+			const tv = await device(null, { kind: 'tv' });
+			const phone = await device(null, { kind: 'phone' });
+			try {
+				await tv.page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+				await tvCode(tv.page);
+				const code = (await codeOf(tv.page, 'tv-signin-code')).replace('-', '');
+				const url = await scanQr(tv.page);
+
+				await phone.page.goto(url, { waitUntil: 'domcontentloaded' });
+				await phone.page.waitForURL(/\/login\/internal/, { timeout: 20000 });
+				await phone.page.locator('#username').waitFor({ timeout: 20000 });
+				if (leg === 'register') {
+					await phone.page.getByRole('button', { name: 'I need to register' }).click();
+				}
+				await phone.page.locator('#username').fill(linkUser);
+				await phone.page.locator('#password').fill(linkPassword);
+				await shot(phone.page, `phone-pending-${leg}`);
+				await phone.page
+					.getByRole('button', {
+						name: leg === 'register' ? 'Create account' : 'Login',
+						exact: true
+					})
+					.click();
+
+				// Back on the link, with the pending query consumed.
+				await phone.page.waitForURL(/\/link\?/, { timeout: 60000 });
+				assert.equal(new URL(phone.page.url()).search, new URL(url).search);
+				await phone.page.getByTestId('link-confirm').waitFor({ timeout: 30000 });
+				assert.equal(await phone.page.evaluate(() => sessionStorage.getItem('pendingLink')), null);
+				assert.equal(
+					(await phone.page.getByTestId('link-code').textContent()).trim(),
+					`${code.slice(0, 4)}-${code.slice(4)}`
+				);
+				await shot(phone.page, `phone-pending-${leg}-confirm`);
+				await phone.page.getByTestId('link-confirm').click();
+				await phone.page.getByText('Sign-in details sent.').waitFor({ timeout: 10000 });
+				await until(
+					async () => (await tv.page.locator('.tv-signin').count()) === 0,
+					'the TV to sign in',
+					30000
+				);
+			} finally {
+				await tv.context.close();
+				await phone.context.close();
+			}
+		});
+	}
 
 	it('the code is replaced by a new one when it runs out, and the old one stops working', async () => {
 		const tv = await device(null, { kind: 'tv' });
@@ -586,7 +641,11 @@ describe('QR link sign-in', () => {
 			await T(300);
 			await shot(phone.page, 'phone-logout-others');
 			await phone.page.getByTestId('logout-others-confirm').click();
-			await phone.page.getByText('Other devices signed out').waitFor({ timeout: 10000 });
+			// The toast carries the count the request returned: at least tokenB and tokenC.
+			const toast = phone.page.getByText(/^\d+ other devices signed out$/);
+			await toast.waitFor({ timeout: 10000 });
+			assert.ok(Number.parseInt(await toast.innerText(), 10) >= 2);
+			await shot(phone.page, 'phone-logout-others-toast');
 		} finally {
 			await phone.context.close();
 		}

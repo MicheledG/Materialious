@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
-	import { logoutOtherDevices } from '#lib/api/backend/devices';
+	import { logoutOtherDevices, logoutOthersMessage } from '#lib/api/backend/devices';
 	import { addToast } from '#lib/components/Toast.svelte';
 
 	let busy = $state(false);
 
 	async function confirm() {
 		busy = true;
-		const done = await logoutOtherDevices();
+		const ended = await logoutOtherDevices();
 		busy = false;
 		addToast({
-			data: { text: $_(done ? 'layout.logoutOthersDone' : 'layout.logoutOthersFailed') }
+			data: { text: $_(...logoutOthersMessage(ended)) }
 		});
 	}
 </script>

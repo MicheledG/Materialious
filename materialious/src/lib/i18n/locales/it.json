@@ -360,7 +360,9 @@
 		"logoutOthers": "Esci dagli altri dispositivi",
 		"logoutOthersTitle": "Uscire da tutti gli altri dispositivi?",
 		"logoutOthersBody": "Ogni altro dispositivo che usa questo account dovrà accedere di nuovo. Questo resta connesso.",
-		"logoutOthersDone": "Altri dispositivi disconnessi",
+		"logoutOthersDone": "1 altro dispositivo disconnesso",
+		"logoutOthersDoneMany": "{{count}} altri dispositivi disconnessi",
+		"logoutOthersNone": "Nessun altro dispositivo era connesso",
 		"logoutOthersFailed": "Impossibile disconnettere gli altri dispositivi. Riprova."
 	},
 	"thumbnail": {

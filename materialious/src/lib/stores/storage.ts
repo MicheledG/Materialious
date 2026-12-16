@@ -299,7 +299,8 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'filterContentUrlAutoUpdate',
 	'feedProfile',
 	'feedDevice',
-	'channelLatest'
+	'channelLatest',
+	'uploadsSeen'
 ];
 
 /**

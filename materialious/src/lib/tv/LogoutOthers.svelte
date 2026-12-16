@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { _ } from '#lib/i18n/index';
-	import { logoutOtherDevices } from '#lib/api/backend/devices';
+	import { logoutOtherDevices, logoutOthersMessage } from '#lib/api/backend/devices';
 	import { registerBack } from './nav';
 	import MarkLogo from './MarkLogo.svelte';
 
@@ -10,6 +10,7 @@
 
 	let panel: HTMLElement | undefined = $state();
 	let stage = $state<'ask' | 'busy' | 'done' | 'failed'>('ask');
+	let ended = $state<number | null>(null);
 
 	onMount(() => {
 		void tick().then(() =>
@@ -23,7 +24,8 @@
 
 	async function confirm() {
 		stage = 'busy';
-		stage = (await logoutOtherDevices()) ? 'done' : 'failed';
+		ended = await logoutOtherDevices();
+		stage = ended === null ? 'failed' : 'done';
 	}
 </script>
 
@@ -32,7 +34,7 @@
 	<div class="tv-signin-body">
 		<div class="tv-signin-title">{$_('layout.logoutOthersTitle')}</div>
 		<div class="tv-signin-line" data-testid="tv-logout-others-line">
-			{#if stage === 'done'}{$_('layout.logoutOthersDone')}
+			{#if stage === 'done'}{$_(...logoutOthersMessage(ended))}
 			{:else if stage === 'failed'}{$_('layout.logoutOthersFailed')}
 			{:else}{$_('layout.logoutOthersBody')}{/if}
 		</div>

@@ -10,7 +10,15 @@ import { profileDbName } from '../src/lib/dexie.js';
 // browser), so read where they persist and compare with the list of keys the
 // profile namespace deletes when a profile is removed.
 
-const storesDir = new URL('../src/lib/stores/', import.meta.url).pathname;
+const libDir = new URL('../src/lib/', import.meta.url).pathname;
+
+function sourceFiles(dir: string): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return sourceFiles(path);
+		return entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts') ? [path] : [];
+	});
+}
 
 // What belongs to the device rather than to an account: which server to talk
 // to, transport capabilities, updates. These keep one storage across profiles.
@@ -34,13 +42,12 @@ test('the profile namespace covers every per-account key the stores persist', ()
 	const missing: string[] = [];
 	const found: string[] = [];
 
-	for (const file of readdirSync(storesDir)) {
-		if (!file.endsWith('.ts')) continue;
-
-		for (const key of persistedKeys(readFileSync(join(storesDir, file), 'utf8'))) {
+	for (const file of sourceFiles(libDir)) {
+		for (const key of persistedKeys(readFileSync(file, 'utf8'))) {
 			found.push(key);
 			if (deviceKeys.has(key)) continue;
-			if (!profilesNamespaceKeys.includes(key)) missing.push(`${file}: ${key}`);
+			if (!profilesNamespaceKeys.includes(key))
+				missing.push(`${file.slice(libDir.length)}: ${key}`);
 		}
 	}
 

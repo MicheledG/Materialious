@@ -576,7 +576,9 @@
 		"logoutOthers": "Sign out other devices",
 		"logoutOthersTitle": "Sign out all other devices?",
 		"logoutOthersBody": "Every other device using this account has to sign in again. This one stays signed in.",
-		"logoutOthersDone": "Other devices signed out",
+		"logoutOthersDone": "1 other device signed out",
+		"logoutOthersDoneMany": "{{count}} other devices signed out",
+		"logoutOthersNone": "No other devices were signed in",
 		"logoutOthersFailed": "Couldn't sign out the other devices. Try again."
 	},
 	"subscribe": "Subscribe",

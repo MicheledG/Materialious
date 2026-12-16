@@ -1,7 +1,7 @@
 <script lang="ts">
 	import DevicesIcon from '@lucide/svelte/icons/monitor-off';
 	import { _ } from '#lib/i18n/index';
-	import { logoutOtherDevices } from '#lib/api/backend/devices';
+	import { logoutOtherDevices, logoutOthersMessage } from '#lib/api/backend/devices';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import * as AlertDialog from '#lib/newui/ui/alert-dialog/index.js';
 	import { Button } from '#lib/newui/ui/button/index.js';
@@ -13,11 +13,11 @@
 
 	async function confirm() {
 		busy = true;
-		const done = await logoutOtherDevices();
+		const ended = await logoutOtherDevices();
 		busy = false;
 		open = false;
 		addToast({
-			data: { text: $_(done ? 'layout.logoutOthersDone' : 'layout.logoutOthersFailed') }
+			data: { text: $_(...logoutOthersMessage(ended)) }
 		});
 	}
 </script>
