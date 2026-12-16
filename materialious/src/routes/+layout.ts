@@ -29,6 +29,7 @@ import { bootTarget } from '#lib/tv/nav';
 import { loadContentFilterFromURL } from '#lib/filtering/index';
 import { configBackend } from '#lib/api/backend/index';
 import { configBackendCache } from '#lib/stores/backend';
+import { preloadNewInterface } from '#lib/newui/preload';
 
 // The app renders in the browser only, and no page is prerendered: the
 // `+layout.server.ts` beside this file says so. Without it SvelteKit loads this
@@ -37,6 +38,10 @@ import { configBackendCache } from '#lib/stores/backend';
 
 export async function load({ url }) {
 	if (browser) {
+		const base = resolve('/(app)');
+		const route = routePathname(url);
+		preloadNewInterface(route.startsWith(base) ? route.slice(base.length) : route);
+
 		installHasMain();
 		await initI18n();
 	}

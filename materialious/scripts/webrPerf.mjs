@@ -8,7 +8,7 @@
 import { args, T, launch, open, print } from './webrHarness.mjs';
 import { serveBuild } from './webrStatic.mjs';
 
-const { base, close } = await serveBuild(args.build ?? 'build', 5612);
+const { base, close } = await serveBuild(args.build ?? 'build', 5612, { h2: args.h2 === '1' });
 
 const MOCK = 'http://mock.invidious';
 const now = Math.floor(Date.now() / 1000);
@@ -138,11 +138,11 @@ for (const name of only) {
 			if (await page.evaluate(() => window.__perf.fcp > 0)) break;
 		}
 		await T(Number(args.settle ?? 5000));
-		const m = await page.evaluate(() => {
+		const m = await page.evaluate((origin) => {
 			const { lcp, cls, longtasks, fcp, ttff, title } = window.__perf;
 			const resources = performance
 				.getEntriesByType('resource')
-				.filter((r) => r.name.startsWith('http://127.0.0.1'));
+				.filter((r) => r.name.startsWith(origin));
 			const bytes = (type) =>
 				resources
 					.filter((r) => r.name.match(type))
@@ -162,9 +162,14 @@ for (const name of only) {
 				load: Math.round(nav.loadEventEnd),
 				jsKB: Math.round(bytes(/\.js(\?|$)/) / 1024),
 				cssKB: Math.round(bytes(/\.css(\?|$)/) / 1024),
-				requests: resources.length
+				requests: resources.length,
+				...Object.fromEntries(
+					Object.values(window.__startup ?? {})
+						.flat()
+						.map(({ stage, ms }) => [`s_${stage}`, ms])
+				)
 			};
-		});
+		}, base);
 		if (run === 0 && args.trace) {
 			const timeline = await page.evaluate(() =>
 				performance

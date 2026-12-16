@@ -39,9 +39,20 @@ const adapter = useSsr
 const paths = tizenPaths(process.env) ?? (useSsr ? { relative: false } : undefined);
 const router = tizenRouter(process.env);
 
+// The app never draws Shaka's own controls, so every build takes the library without its UI (a
+// third smaller over the wire). Browsers get the ES2021 build; the TV runs Chromium 69 and the
+// Android TV WebView may be old, so those keep the lowered one.
+const shakaBuild =
+	tizen || process.env.ANDROID_TV_BUILD === 'true'
+		? 'shaka-player.compiled'
+		: 'shaka-player.compiled-es2021';
+
 export default defineConfig({
 	resolve: {
 		alias: {
+			'shaka-player/dist/shaka-player.ui': path.resolve(
+				`./node_modules/shaka-player/dist/${shakaBuild}.js`
+			),
 			'#lib/android/tvUpdater': path.resolve(
 				process.env.ANDROID_TV_BUILD === 'true'
 					? './src/lib/android/tvUpdater.ts'
@@ -187,7 +198,16 @@ export default defineConfig({
 				// Each Lucide icon is a module of its own and the first screens use dozens: one chunk
 				// replaces dozens of requests, each a round trip on a slow link.
 				codeSplitting: {
-					groups: [{ name: 'icons', test: /node_modules[\\/]@lucide[\\/]svelte[\\/]/ }]
+					groups: [
+						{ name: 'icons', test: /node_modules[\\/]@lucide[\\/]svelte[\\/]/ },
+						// The component kit the shell and every dialog share: dozens of one-kilobyte
+						// modules that each cost a request and a gzip header of their own.
+						{
+							name: 'ui-kit',
+							test: /node_modules[\\/](bits-ui|svelte-toolbelt|runed|svelte-sonner)[\\/]|src[\\/]lib[\\/]newui[\\/]ui[\\/]/,
+							minShareCount: 2
+						}
+					]
 				}
 			}
 		}

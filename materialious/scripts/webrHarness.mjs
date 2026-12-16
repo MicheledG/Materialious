@@ -44,7 +44,16 @@ const executablePath =
 			.at(-1),
 		'chrome-linux64/chrome'
 	);
-export const launch = () => chromium.launch({ executablePath });
+// `--h2 1` serves over TLS (webrStatic.mjs): the self-signed certificate is accepted and the mocked
+// plain-http API (a mixed-content fetch from an https page) is let through.
+export const launch = () =>
+	chromium.launch({
+		executablePath,
+		args:
+			args.h2 === '1'
+				? ['--allow-running-insecure-content', '--disable-features=PrivateNetworkAccessChecks']
+				: []
+	});
 
 /**
  * A page in `envName` with the mocked API. `routes` maps an Invidious api path (`auth/feed`) to
@@ -57,6 +66,7 @@ export async function open(browser, envName, { routes = {}, entries = {}, scale 
 		viewport: { width: env.w, height: env.h },
 		hasTouch: env.touch,
 		locale: 'en-US',
+		ignoreHTTPSErrors: true,
 		...(process.env.WEBR_NOSW ? { serviceWorkers: 'block' } : {})
 	});
 	await context.addInitScript(

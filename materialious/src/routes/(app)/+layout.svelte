@@ -46,7 +46,6 @@
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import { materialiousLogout } from '#lib/auth';
 	import { backendFetch } from '#lib/api/backend/request';
-	import { playerChunkGate } from '#lib/newui/playerGate';
 	import PlayerPip from '#lib/components/player/PlayerPip.svelte';
 	import Toast, { addToast } from '#lib/components/Toast.svelte';
 	import { HTTPError } from '#lib/api/invidious/request';
@@ -158,9 +157,8 @@
 	let notificationsOpen = $state(false);
 	let notificationsOpened = $state(false);
 	let watchPartyOpen = $state(page.url.searchParams.get('room') !== null);
-	// The player pulls in Shaka (0.4 MB gzipped); every other page waits for a video before paying for it.
-	const loadPlayer = () =>
-		playerChunkGate().then(() => import('#lib/components/player/Player.svelte'));
+	// The player pulls in Shaka (0.3 MB gzipped); every other page waits for a video before paying for it.
+	const loadPlayer = () => import('#lib/components/player/Player.svelte');
 	const loadMiniPlayerDetails = import.meta.env.TIZEN_BUILD
 		? undefined
 		: () => import('#lib/newui/MiniPlayerDetails.svelte');

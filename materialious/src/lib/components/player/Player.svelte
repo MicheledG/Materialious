@@ -49,8 +49,6 @@
 		invidiousInstanceStore
 	} from '#lib/store';
 	import { setStatusBarColor } from '#lib/theme/index';
-	import { getVideoYTjs } from '#lib/api/youtubejs/video';
-	import { resetInnertube } from '#lib/api/youtubejs';
 	import {
 		goToNextVideo,
 		goToPreviousVideo,
@@ -73,7 +71,7 @@
 		mediaPositionState
 	} from '#lib/player/shortcuts';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
-	import { injectSabr, type SabrSession } from '#lib/player/sabr/index';
+	import type { SabrSession } from '#lib/player/sabr/index';
 	import { plainRefusalAction, reportPlain } from '#lib/player/plain';
 	import { describePlayerResponse, rawPlayerData } from '#lib/player/sabr/playerResponseRetry';
 	import {
@@ -117,7 +115,7 @@
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
 	import { isTizenTv } from '#lib/platform';
-import { guardRefusedCodecs, tvCodecOrder, tvVideoPreference } from '#lib/player/tvCodecs';
+	import { guardRefusedCodecs, tvCodecOrder, tvVideoPreference } from '#lib/player/tvCodecs';
 	import { getMaterialiousBackendUrl, isUnrestrictedPlatform, isYTBackend } from '#lib/backend';
 	import { isOwnBackend } from '#lib/shared/index';
 	import Settings, { setActiveAudioTrack, setActiveVideoTrack } from './settings/Settings.svelte';
@@ -1340,18 +1338,24 @@ import { guardRefusedCodecs, tvCodecOrder, tvVideoPreference } from '#lib/player
 		muxedFallbackActive = false;
 
 		try {
-			const adapter = await injectSabr(
-				data.video,
-				player,
-				controller.signal,
-				(active) => {
-					if (controller.signal.aborted) return;
-					sabrSegmentActive = active;
-				},
-				() => {
-					if (!controller.signal.aborted) sabrMediaDeliveredAt = performance.now();
-				}
-			);
+			// Only a YouTube.js video has a SABR session. Its module (YouTube.js, about 170 KB over the
+			// wire) is already loaded by then; any other video never fetches it.
+			const adapter = !data.video.ytjs
+				? null
+				: await (
+						await import('#lib/player/sabr/index')
+					).injectSabr(
+						data.video,
+						player,
+						controller.signal,
+						(active) => {
+							if (controller.signal.aborted) return;
+							sabrSegmentActive = active;
+						},
+						() => {
+							if (!controller.signal.aborted) sabrMediaDeliveredAt = performance.now();
+						}
+					);
 			if (controller.signal.aborted) {
 				adapter?.dispose();
 				return;
@@ -1549,12 +1553,12 @@ import { guardRefusedCodecs, tvCodecOrder, tvVideoPreference } from '#lib/player
 		// A rebuild of a SABR session starts a whole new one: a new YouTube
 		// session (so a new visitor), a new player response and a token minted
 		// for that visitor. Nothing of the one that failed is carried over.
-		if (refreshPoToken) resetInnertube();
+		if (refreshPoToken) (await import('#lib/api/youtubejs')).resetInnertube();
 
 		try {
 			const video =
 				forceYoutubeJs || data.video.fallbackPatch === 'youtubejs' || !!data.video.ytjs
-					? await getVideoYTjs(videoId, refreshPoToken)
+					? await (await import('#lib/api/youtubejs/video')).getVideoYTjs(videoId, refreshPoToken)
 					: await getVideo(videoId);
 			if (isDestroyed || embed || data.video.videoId !== videoId) return;
 			data.video = video;
