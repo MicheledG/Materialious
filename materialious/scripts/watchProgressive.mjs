@@ -20,6 +20,9 @@
 // --answer sabr makes the backend answer SABR (the page's own path, no plain streams).
 // --answer sabr makes the backend answer SABR (the page's own path, no plain streams).
 // --settle MS waits that long after the page is complete before the final check.
+// --account 1 signs in a Materialious account (a made-up master key) and answers
+// GET /api/user/history/* with an encrypted entry after --history MS (default 0) at
+// --historyProgress SECONDS (default 60); it reports when the player's time first moves there.
 // A private browser profile is used: no account or synced setting is touched.
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -52,6 +55,46 @@ const delays = {
 	token: Number(args.token ?? 7600)
 };
 const runs = Number(args.runs ?? 1);
+const account = args.account === '1';
+const historyDelay = Number(args.history ?? 0);
+const historyProgress = Number(args.historyProgress ?? 60);
+const sodiumLib = account
+	? (
+			await import(
+				path.resolve(
+					'node_modules/libsodium-wrappers-sumo/dist/modules-sumo-esm/libsodium-wrappers.mjs'
+				)
+			).catch(() => import('libsodium-wrappers-sumo'))
+		).default
+	: undefined;
+if (sodiumLib) await sodiumLib.ready;
+const accountKey = sodiumLib ? sodiumLib.randombytes_buf(32) : undefined;
+function historyBody() {
+	const seal = (text) => {
+		const nonce = sodiumLib.randombytes_buf(sodiumLib.crypto_secretbox_NONCEBYTES);
+		const cipher = sodiumLib.crypto_secretbox_easy(
+			new TextEncoder().encode(text),
+			nonce,
+			accountKey
+		);
+		return [sodiumLib.to_base64(nonce), sodiumLib.to_base64(cipher)];
+	};
+	const field = (name, text) => {
+		const [nonce, cipher] = seal(text);
+		return { [`${name}Nonce`]: nonce, [`${name}Cipher`]: cipher };
+	};
+	return {
+		...field('author', 'jawed'),
+		...field('authorId', 'UC4QobU6STFB0P71PMvOGN5A'),
+		...field('title', 'Me at the zoo'),
+		...field('thumbnail', 'https://i.ytimg.com/vi/x/default.jpg'),
+		...field('videoId', video),
+		watched: new Date().toISOString(),
+		lengthSeconds: 19,
+		id: 'x',
+		progress: historyProgress
+	};
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const executablePath =
@@ -186,7 +229,7 @@ function plainAnswer() {
 		source: 'plain',
 		client: 'VISIONOS',
 		videoId: video,
-		lengthSeconds: media.seconds,
+		lengthSeconds: Number(args.length ?? media.seconds),
 		expiresInSeconds: 21540,
 		details: {
 			title: 'Me at the zoo',
@@ -213,6 +256,26 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 
 async function installMock(page, log) {
 	const t0 = () => Date.now();
+	if (account) {
+		// The account's other routes answer "nothing there", so the app keeps the signed-in state.
+		await page.route('**/api/user/**', (route) =>
+			route.fulfill({ status: 404, contentType: 'application/json', body: '{}' })
+		);
+		await page.route('**/api/user/isLoggedIn', (route) =>
+			route.fulfill({ status: 200, contentType: 'application/json', body: 'true' })
+		);
+	}
+	if (account)
+		await page.route('**/api/user/history/**', async (route) => {
+			log(`history ${route.request().method()}`);
+			if (route.request().method() !== 'GET') return route.fulfill({ status: 200, body: '{}' });
+			await sleep(historyDelay);
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify(historyBody())
+			});
+		});
 	await page.route('**/api/plainPlayer/report', (route) =>
 		route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
 	);
@@ -368,7 +431,37 @@ async function once(runIndex) {
 			youTubeJsAlways: serialize(true)
 		}
 	);
+	if (account) {
+		// Sign in through the app's own store, so the key is stored in the format it reads.
+		const boot = await context.newPage();
+		await installMock(boot, () => {});
+		await boot.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+		await boot.evaluate(async (key) => {
+			const { rawMasterKeyStore, authTokenStore } = await import('/src/lib/store.ts');
+			rawMasterKeyStore.set(key);
+			authTokenStore.set('t');
+		}, sodiumLib.to_base64(accountKey));
+		await boot.close();
+	}
 	const page = await context.newPage();
+	if (args.dbgStorage)
+		await page.addInitScript(() => {
+			const remove = Storage.prototype.removeItem;
+			Storage.prototype.removeItem = function (key) {
+				if (key === 'rawMasterKey')
+					console.log(
+						'[DBG] removeItem rawMasterKey',
+						new Error().stack.split('\n').slice(2, 6).join(' | ')
+					);
+				return remove.call(this, key);
+			};
+			const set = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (key, value) {
+				if (key === 'rawMasterKey')
+					console.log('[DBG] setItem rawMasterKey', String(value).slice(0, 8));
+				return set.call(this, key, value);
+			};
+		});
 	if (Number(args.cpu ?? 1) > 1) {
 		const client = await context.newCDPSession(page);
 		await client.send('Emulation.setCPUThrottlingRate', { rate: Number(args.cpu) });
@@ -389,6 +482,12 @@ async function once(runIndex) {
 			for (const entry of list.getEntries()) window.__lt.push([entry.startTime, entry.duration]);
 		}).observe({ type: 'longtask', buffered: true });
 		window.__shifts = [];
+		window.__resumed = null;
+		setInterval(() => {
+			const video = document.querySelector('video');
+			if (!window.__resumed && document.body?.innerText.includes('Resumed at'))
+				window.__resumed = { notice: true, time: video?.currentTime };
+		}, 50);
 		new PerformanceObserver((list) => {
 			for (const entry of list.getEntries())
 				if (!entry.hadRecentInput) window.__shifts.push(entry.value);
@@ -454,6 +553,7 @@ async function once(runIndex) {
 			return {
 				readyState: element?.readyState,
 				time: element?.currentTime,
+				resumedNotice: window.__resumed,
 				error: element?.error?.code ?? null,
 				h1: document.querySelector('h1:not(.sr-only)')?.textContent?.trim().slice(0, 40),
 				related: document.querySelectorAll('[data-slot="watch"] a[href*="/watch/"]').length,

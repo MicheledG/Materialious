@@ -20,6 +20,7 @@ import {
 	type CorsOriginInput
 } from '#lib/server/corsPolicy';
 import sodium from 'libsodium-wrappers-sumo';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 
 let captchaKey = '';
 let captchaSignature = '';
@@ -28,7 +29,44 @@ sodium.ready.then(() => {
 	captchaSignature = sodium.to_base64(sodium.randombytes_buf(32));
 });
 
-let sequelizeAuthenticated = false;
+// The schema sync and migrations run once per process. The first request used to run them
+// itself, and every request that arrived meanwhile ran them too (the flag was only set at the
+// end), so a request right after a restart waited on all of it. One shared promise, started when
+// the server starts, takes that off the first visitor.
+let databaseReady: Promise<void> | undefined;
+
+function ensureDatabase(): Promise<void> {
+	databaseReady ??= (async () => {
+		const began = performance.now();
+		const sequelize = getSequelize();
+		await sequelize.sequelize.sync();
+		await sequelize.sequelize.authenticate();
+		await runSequelizeMigrations(sequelize.sequelize);
+		console.info(`[Server] database ready in ${Math.round(performance.now() - began)} ms`);
+	})().catch((error) => {
+		databaseReady = undefined;
+		throw error;
+	});
+	return databaseReady;
+}
+
+/** Runs when the server starts, before the first request. */
+export async function init() {
+	if (!isOwnBackend()?.internalAuth || !DATABASE_CONNECTION_URI) return;
+	try {
+		await ensureDatabase();
+	} catch (error) {
+		// The first request tries again and reports the failure itself.
+		console.error('[Server] database setup failed at start', error);
+	}
+}
+
+// Longest event-loop stall in the last 10 s: tells a slow request that waited on a busy
+// server from one that was slow itself.
+const loopDelay = monitorEventLoopDelay({ resolution: 20 });
+loopDelay.enable();
+setInterval(() => loopDelay.reset(), 10_000).unref();
+const SLOW_REQUEST_MS = 1500;
 
 const strictLimiter = new RateLimiter({
 	IP: [10, 'm']
@@ -126,7 +164,16 @@ export async function handle({ event, resolve }) {
 		});
 	}
 
+	const began = performance.now();
 	const authenticated = await authenticate(event, resolve);
+	const took = performance.now() - began;
+	if (took > SLOW_REQUEST_MS) {
+		// Route pattern only: the address itself can carry a per-user hash.
+		console.warn(
+			`[Server] slow ${event.request.method} ${event.route.id ?? 'unmatched'} ${authenticated.status}`,
+			`${Math.round(took)} ms, longest event-loop stall in the last 10 s ${Math.round(loopDelay.max / 1e6)} ms`
+		);
+	}
 	return cors ? withCors(authenticated, cors) : authenticated;
 }
 
@@ -167,13 +214,7 @@ async function authenticate(event: HandleEvent, resolve: Resolve): Promise<Respo
 	event.locals.captchaSignature = captchaSignature;
 
 	if (DATABASE_CONNECTION_URI) {
-		const sequelize = getSequelize();
-		if (!sequelizeAuthenticated) {
-			await sequelize.sequelize.sync();
-			await sequelize.sequelize.authenticate();
-			await runSequelizeMigrations(sequelize.sequelize);
-			sequelizeAuthenticated = true;
-		}
+		await ensureDatabase();
 
 		if (!COOKIE_SECRET) {
 			throw new Error('Cookie secret must be set');

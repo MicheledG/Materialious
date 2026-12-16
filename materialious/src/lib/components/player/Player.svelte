@@ -1371,6 +1371,7 @@ import {
 		// runs before player.load() finishes resumes there, not at 0.
 		pendingStartTime = data.video.liveNow ? undefined : resumeTime;
 		userSeekedSinceLoad = false;
+		lastPlayedTime = 0;
 		latePositionPending = false;
 		// A new stream is being loaded; discard any pending retry from the
 		// previous one and give streaming failures a fresh budget.
@@ -1390,6 +1391,12 @@ import {
 			sabrAdapter = null;
 		}
 		muxedFallbackActive = false;
+
+		// The wait for the saved position starts with the load, not when the load reaches
+		// player.load(): whatever else comes first (the SABR session, the manifest fetch, which
+		// goes through the server) then counts against the same 300 ms.
+		const startTimePromise =
+			resumeTime === undefined && !data.video.liveNow ? getPlaybackHistory(controller) : undefined;
 
 		try {
 			// Only a YouTube.js video has a SABR session. Its module (YouTube.js, about 170 KB over the
@@ -1483,7 +1490,8 @@ import {
 					dashUrl = await manifestDomainInclusion(dashUrl);
 				}
 
-				const startTime = resumeTime ?? (await getPlaybackHistory(controller));
+				startupMarkOnce(data.video.videoId, 'load-prepared');
+				const startTime = resumeTime ?? (await startTimePromise ?? 0);
 				startupMarkOnce(data.video.videoId, 'history-ready');
 				if (controller.signal.aborted) return;
 				pendingStartTime = startTime;
@@ -2503,8 +2511,14 @@ import {
 		});
 
 		playerElement?.addEventListener('seeking', cancelAutoplay);
+		// A jump of more than a moment is the viewer's; the player's own start-up and
+		// gap seeks stay within it.
+		playerElement?.addEventListener('timeupdate', () => {
+			if (playerElement && !playerElement.seeking) lastPlayedTime = playerElement.currentTime;
+		});
 		playerElement?.addEventListener('seeking', () => {
-			if (!lateSeekOwn) userSeekedSinceLoad = true;
+			if (!lateSeekOwn && playerElement && Math.abs(playerElement.currentTime - lastPlayedTime) > 1.5)
+				userSeekedSinceLoad = true;
 		});
 
 		playerElement?.addEventListener('playing', async () => {
@@ -2569,6 +2583,7 @@ import {
 	let latePositionPending = false;
 	let userSeekedSinceLoad = false;
 	let lateSeekOwn = false;
+	let lastPlayedTime = 0;
 	const POSITION_TIMED_OUT = Symbol('position-timed-out');
 
 	async function applyLatePosition(
