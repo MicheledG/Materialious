@@ -52,8 +52,16 @@ const only = (args.pages ?? 'home,watch').split(',');
 const runs = Number(args.runs ?? 3);
 
 const observe = () => {
-	window.__perf = { lcp: 0, cls: 0, longtasks: [], fcp: 0, ttff: 0 };
+	window.__perf = { lcp: 0, cls: 0, longtasks: [], fcp: 0, ttff: 0, title: 0 };
 	// Time to first frame: the first moment a video has played past 0.1 s.
+	// Time to title: the first moment the page has its heading text (the watch page's title).
+	const heading = setInterval(() => {
+		const h1 = document.querySelector('h1:not(.sr-only)');
+		if (h1 && h1.textContent.trim().length > 3 && h1.getBoundingClientRect().height > 0) {
+			window.__perf.title = performance.now();
+			clearInterval(heading);
+		}
+	}, 50);
 	const frame = setInterval(() => {
 		const video = document.querySelector('video');
 		if (video && video.currentTime > 0.1) {
@@ -131,7 +139,7 @@ for (const name of only) {
 		}
 		await T(Number(args.settle ?? 5000));
 		const m = await page.evaluate(() => {
-			const { lcp, cls, longtasks, fcp, ttff } = window.__perf;
+			const { lcp, cls, longtasks, fcp, ttff, title } = window.__perf;
 			const resources = performance
 				.getEntriesByType('resource')
 				.filter((r) => r.name.startsWith('http://127.0.0.1'));
@@ -143,6 +151,7 @@ for (const name of only) {
 			return {
 				fcp: Math.round(fcp),
 				lcp: Math.round(lcp),
+				title: Math.round(title),
 				ttff: Math.round(ttff),
 				cls: Math.round(cls * 1000) / 1000,
 				tbt: Math.round(
