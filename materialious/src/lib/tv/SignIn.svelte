@@ -191,6 +191,7 @@
 							{code}
 							{expires}
 							kind="q"
+							dashed
 							qrSize={440}
 							codeSize={120}
 							ringSize={56}
