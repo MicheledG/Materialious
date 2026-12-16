@@ -177,27 +177,39 @@
 	}
 }
 
-/* Touch: every control that takes a finger has a 44 px hit area (iOS and Material both ask for it).
-   Stock sizes stay for a mouse; this applies only where the primary pointer is coarse. In the
-   utilities layer so it lands after the `all: revert-layer` reset above. */
+/* Every control has a 44 px hit area: a finger needs it (iOS and Material both ask for it) and
+   YouTube's desktop toolbar is 40 px, never smaller. Menu rows keep the stock height for a mouse
+   and take 44 px only where the primary pointer is coarse. In the utilities layer so it lands
+   after the `all: revert-layer` reset above. */
 @layer utilities {
-	@media (pointer: coarse) {
-		:is(
-			[data-slot='button'],
-			[data-slot='toggle'],
-			[data-slot='toggle-group-item'],
-			[data-slot='select-trigger'],
-			[data-slot='tabs-trigger'],
-			[data-slot='sidebar-trigger'],
-			/* A Button rendered as a trigger (tooltip, menu, dialog, popover) carries the trigger's
-			   data-slot, not "button". */
-			[data-slot$='-trigger'],
-			input[data-slot='input']
-		) {
-			min-block-size: 2.75rem;
-			min-inline-size: 2.75rem;
-		}
+	:is(
+		[data-slot='button'],
+		[data-slot='toggle'],
+		[data-slot='toggle-group-item'],
+		[data-slot='select-trigger'],
+		[data-slot='tabs-trigger'],
+		[data-slot='sidebar-trigger'],
+		/* A Button rendered as a trigger (tooltip, menu, dialog, popover) carries the trigger's
+		   data-slot, not "button". */
+		[data-slot$='-trigger'],
+		input[data-slot='input']
+	) {
+		min-block-size: 2.75rem;
+		min-inline-size: 2.75rem;
+	}
 
+	[data-slot='sidebar-menu-button'],
+	[data-sidebar='menu-button'] {
+		min-block-size: 2.75rem;
+		min-inline-size: 2.75rem;
+	}
+
+	/* The icon rail is 3 rem wide with 0.5 rem either side: 2 rem of button. A touch needs 2.75. */
+	[data-slot='sidebar-wrapper'] {
+		--sidebar-width-icon: 3.75rem !important;
+	}
+
+	@media (pointer: coarse) {
 		:is(
 			[data-slot='dropdown-menu-item'],
 			[data-slot='dropdown-menu-checkbox-item'],
@@ -207,17 +219,6 @@
 			[data-slot='command-item']
 		) {
 			min-block-size: 2.75rem;
-		}
-
-		[data-slot='sidebar-menu-button'],
-		[data-sidebar='menu-button'] {
-			min-block-size: 2.75rem;
-			min-inline-size: 2.75rem;
-		}
-
-		/* The icon rail is 3 rem wide with 0.5 rem either side: 2 rem of button. A touch needs 2.75. */
-		[data-slot='sidebar-wrapper'] {
-			--sidebar-width-icon: 3.75rem !important;
 		}
 	}
 }

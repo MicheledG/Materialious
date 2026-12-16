@@ -354,7 +354,7 @@
 
 		{#if !chromeHidden && compact.current}
 			<div
-				class="flex shrink-0 justify-around border-t"
+				class="grid shrink-0 auto-cols-fr grid-flow-col border-t"
 				role="navigation"
 				aria-label={$_('newUi.menu')}
 			>
@@ -363,12 +363,12 @@
 						variant="ghost"
 						href={resolvePath(item.href)}
 						class={[
-							'h-auto flex-col gap-1 rounded-none px-2 py-2 text-xs',
+							'h-auto min-w-0 flex-col gap-1 rounded-none px-1 py-2 text-xs',
 							isActive(item.href) && 'text-primary'
 						]}
 					>
 						<item.icon />
-						<span class="sr-only min-[22rem]:not-sr-only">{item.label}</span>
+						<span class="max-w-full truncate max-[21.99rem]:sr-only">{item.label}</span>
 					</Button>
 				{/each}
 				<ProfileMenu {accountLoggedIn} {onLogin} {tools} links={youLinks} trigger={youTrigger} />
@@ -378,9 +378,13 @@
 </Sidebar.Provider>
 
 {#snippet youTrigger({ props }: { props: Record<string, unknown> })}
-	<Button {...props} variant="ghost" class="h-auto flex-col gap-1 rounded-none px-2 py-2 text-xs">
+	<Button
+		{...props}
+		variant="ghost"
+		class="h-auto min-w-0 flex-col gap-1 rounded-none px-1 py-2 text-xs"
+	>
 		<User />
-		<span class="sr-only min-[22rem]:not-sr-only">{$_('newUi.you')}</span>
+		<span class="max-w-full truncate max-[21.99rem]:sr-only">{$_('newUi.you')}</span>
 	</Button>
 {/snippet}
 

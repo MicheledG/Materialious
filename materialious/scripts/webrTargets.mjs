@@ -3,7 +3,10 @@
 // boxes that cut their text (a clipped box with no ellipsis) or reach past the window.
 //
 //   npx vite build && node scripts/webrTargets.mjs [--envs d1440,phone] [--scales 1,2]
-//        [--pages home,watch] [--detail] [--build build]
+//        [--pages home,watch] [--detail 1] [--shots 1] [--build build]
+// Scale 2 sets the root font size to 200 % (media queries keep their size, as on a phone). Scale
+// 0.5 halves the window instead, which is what a desktop browser's 200 % default font size does
+// to rem media queries.
 import { args, T, launch, open, print, waitPage } from './webrHarness.mjs';
 import { serveBuild } from './webrStatic.mjs';
 
@@ -43,6 +46,8 @@ const MEASURE = () => {
 		if (!visible(el)) continue;
 		const r = el.getBoundingClientRect();
 		if (Math.min(r.width, r.height) >= 43.5) continue;
+		// A switch draws 32x18 and takes its hit area from an ::after box (56x46).
+		if (el.matches('[data-slot=switch]')) continue;
 		// A stretched link that covers its card is the card, not a small target.
 		const card = el.closest('article,[data-slot=card]');
 		if (card && el.tagName === 'A') {
@@ -83,7 +88,13 @@ const MEASURE = () => {
 const browser = await launch();
 for (const envName of envs) {
 	for (const scale of scales) {
-		const { page } = await open(browser, envName, { scale });
+		const { page } = await open(browser, envName, { scale: scale === 0.5 ? 1 : scale });
+		if (scale === 0.5) {
+			await page.setViewportSize({
+				width: Math.round(page.viewportSize().width / 2),
+				height: Math.round(page.viewportSize().height / 2)
+			});
+		}
 		for (const name of only) {
 			await page.goto(`${base}${PAGES[name]}`, { waitUntil: 'domcontentloaded' });
 			await waitPage(page, 3500);

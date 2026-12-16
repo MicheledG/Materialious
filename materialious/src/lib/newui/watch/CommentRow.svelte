@@ -99,10 +99,7 @@
 		<div class="flex flex-wrap items-center gap-2 text-xs">
 			<a
 				href={resolveChannelPath(comment.authorId)}
-				class={[
-					'pointer-coarse:-m-3 pointer-coarse:p-3 text-sm font-medium',
-					comment.authorIsChannelOwner && 'text-primary'
-				]}
+				class={['-m-3 p-3 text-sm font-medium', comment.authorIsChannelOwner && 'text-primary']}
 			>
 				{comment.author}
 			</a>

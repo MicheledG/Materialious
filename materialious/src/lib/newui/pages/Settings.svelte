@@ -86,7 +86,7 @@
 		<Item.Group role="group" aria-label={$_('layout.settings')}>
 			{#each tabs as tab (tab.id)}
 				{@const Icon = icons[tab.id]}
-				<Item.Root variant="outline" size="sm" class="mb-2">
+				<Item.Root variant="outline" size="sm" class="mb-2 min-h-11">
 					{#snippet child({ props })}
 						<a
 							{...props}
