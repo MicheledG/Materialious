@@ -2577,7 +2577,10 @@ import {
 	) {
 		const videoId = data.video.videoId;
 		try {
-			const watchHistory = await history;
+			// A request that never settles must not hold history saves back for the whole video.
+			const settled = await waitAtMost(history, 15_000, POSITION_TIMED_OUT);
+			if (settled === POSITION_TIMED_OUT) return;
+			const watchHistory = settled as Awaited<typeof history>;
 			startupMarkOnce(videoId, 'history-late');
 			const position = watchHistory?.progress ?? 0;
 			if (
