@@ -154,15 +154,24 @@ async function proxyRequest(
 	// part that streams (UMP media chunks), and it is passed on as a stream.
 	const body = await readProxyBody(request);
 
-	const { response } = await proxyFetchFollowingRedirects(
-		urlToProxyObj,
-		request.method,
-		body,
-		requestHeaders,
-		backendRestrictions,
-		userId,
-		{ signal: AbortSignal.timeout(10000), sid: sid ?? undefined }
-	);
+	let response: Awaited<ReturnType<typeof proxyFetchFollowingRedirects>>['response'];
+	try {
+		({ response } = await proxyFetchFollowingRedirects(
+			urlToProxyObj,
+			request.method,
+			body,
+			requestHeaders,
+			backendRestrictions,
+			userId,
+			{ signal: AbortSignal.timeout(10000), sid: sid ?? undefined }
+		));
+	} catch (err) {
+		// The upstream did not answer in time: a gateway timeout, not a fault of ours.
+		if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+			throw error(504, 'Upstream did not answer in time');
+		}
+		throw err;
+	}
 
 	const responseHeaders = proxiedResponseHeaders(response);
 

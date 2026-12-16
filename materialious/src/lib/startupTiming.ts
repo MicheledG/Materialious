@@ -8,10 +8,35 @@ const marks = new Map<string, { stage: string; ms: number }[]>();
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
+let currentVideo: string | undefined;
+let longTasksWatched = false;
+
+// A stretch where the page's own thread could not run: every wait that ends together with
+// one (a timer, a response already in) is blocked by it, not by the network.
+function watchLongTasks(): void {
+	if (longTasksWatched || typeof PerformanceObserver === 'undefined') return;
+	longTasksWatched = true;
+	try {
+		new PerformanceObserver((list) => {
+			for (const entry of list.getEntries()) {
+				if (entry.duration < 200 || !currentVideo) continue;
+				startupMark(
+					currentVideo,
+					`longtask ${Math.round(entry.duration)}ms from ${Math.round(entry.startTime)}`
+				);
+			}
+		}).observe({ type: 'longtask', buffered: true });
+	} catch {
+		// longtask entries are not offered here
+	}
+}
+
 /** Starts (or restarts) the clock for a video. */
 export function startupBegin(videoId: string): void {
 	starts.set(videoId, now());
 	marks.set(videoId, []);
+	currentVideo = videoId;
+	watchLongTasks();
 }
 
 /** Records a stage at the time since `startupBegin`; ignored without a start. */

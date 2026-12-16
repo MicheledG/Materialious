@@ -50,15 +50,27 @@ function ensureDatabase(): Promise<void> {
 	return databaseReady;
 }
 
+// An endpoint's module, and what it imports, loads on the first request that reaches it. That
+// load is synchronous: the poToken endpoint pulls in jsdom, about half a second here and several
+// seconds on a small NAS, during which the server answers nothing, a watch page's history and
+// chunk requests included. Loading them all at start moves that off the first visitor.
+const endpointModules = import.meta.glob('./routes/api/**/+server.ts');
+
 /** Runs when the server starts, before the first request. */
 export async function init() {
-	if (!isOwnBackend()?.internalAuth || !DATABASE_CONNECTION_URI) return;
-	try {
-		await ensureDatabase();
-	} catch (error) {
-		// The first request tries again and reports the failure itself.
-		console.error('[Server] database setup failed at start', error);
+	const began = performance.now();
+	if (isOwnBackend()?.internalAuth && DATABASE_CONNECTION_URI) {
+		try {
+			await ensureDatabase();
+		} catch (error) {
+			// The first request tries again and reports the failure itself.
+			console.error('[Server] database setup failed at start', error);
+		}
 	}
+	await Promise.allSettled(Object.values(endpointModules).map((load) => load()));
+	console.info(
+		`[Server] endpoints loaded in ${Math.round(performance.now() - began)} ms (database included)`
+	);
 }
 
 // Longest event-loop stall in the last 10 s: tells a slow request that waited on a busy
@@ -67,6 +79,18 @@ const loopDelay = monitorEventLoopDelay({ resolution: 20 });
 loopDelay.enable();
 setInterval(() => loopDelay.reset(), 10_000).unref();
 const SLOW_REQUEST_MS = 1500;
+
+/** The proxied host and the first two path segments: no query string, no ids, no hashes. */
+function proxiedTargetLabel(event: { params: Record<string, string | undefined> }): string {
+	const target = event.params.urlToProxy;
+	if (!target) return '';
+	try {
+		const url = new URL(target);
+		return ` -> ${url.host}/${url.pathname.split('/').filter(Boolean).slice(0, 2).join('/')}`;
+	} catch {
+		return ' -> (unparsable address)';
+	}
+}
 
 const strictLimiter = new RateLimiter({
 	IP: [10, 'm']
@@ -170,7 +194,7 @@ export async function handle({ event, resolve }) {
 	if (took > SLOW_REQUEST_MS) {
 		// Route pattern only: the address itself can carry a per-user hash.
 		console.warn(
-			`[Server] slow ${event.request.method} ${event.route.id ?? 'unmatched'} ${authenticated.status}`,
+			`[Server] slow ${event.request.method} ${event.route.id ?? 'unmatched'}${proxiedTargetLabel(event)} ${authenticated.status}`,
 			`${Math.round(took)} ms, longest event-loop stall in the last 10 s ${Math.round(loopDelay.max / 1e6)} ms`
 		);
 	}

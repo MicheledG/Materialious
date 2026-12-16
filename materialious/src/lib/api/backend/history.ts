@@ -61,6 +61,21 @@ async function decryptWatchHistory(
 	};
 }
 
+/** Where the position request spent its time: queued in the browser, at the server, or on the wire. */
+function markRequestTiming(videoId: string): void {
+	if (typeof performance === 'undefined') return;
+	const entry = performance
+		.getEntriesByType('resource')
+		.filter((resource) => resource.name.includes('/api/user/history/'))
+		.at(-1) as PerformanceResourceTiming | undefined;
+	if (!entry) return;
+	const ms = (value: number) => Math.round(value);
+	startupMarkOnce(
+		videoId,
+		`history-net queued ${ms(entry.requestStart - entry.startTime)}ms, server ${ms(entry.responseStart - entry.requestStart)}ms, body ${ms(entry.responseEnd - entry.responseStart)}ms, ${entry.nextHopProtocol || 'unknown'}`
+	);
+}
+
 export async function getVideoWatchHistoryBackend(
 	videoId: string
 ): Promise<VideoWatchHistory | undefined> {
@@ -80,7 +95,10 @@ export async function getVideoWatchHistoryBackend(
 
 	if (!resp.ok) return;
 
-	const decrypted = await decryptWatchHistory(await resp.json());
+	const payload = await resp.json();
+	// A resource entry exists once the body has been read.
+	markRequestTiming(videoId);
+	const decrypted = await decryptWatchHistory(payload);
 	startupMarkOnce(videoId, 'history-decrypted');
 	return decrypted;
 }

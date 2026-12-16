@@ -1422,6 +1422,7 @@ import {
 				return;
 			}
 			sabrAdapter = adapter;
+			startupMarkOnce(data.video.videoId, 'sabr-ready');
 		} catch (error) {
 			if (controller.signal.aborted) return;
 			reportPlaybackError('sabr', error);
@@ -1488,6 +1489,7 @@ import {
 					!data.video.fallbackPatch
 				) {
 					dashUrl = await manifestDomainInclusion(dashUrl);
+					startupMarkOnce(data.video.videoId, 'manifest-fetched');
 				}
 
 				startupMarkOnce(data.video.videoId, 'load-prepared');
