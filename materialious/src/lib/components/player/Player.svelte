@@ -1358,6 +1358,9 @@ import {
 		return url.startsWith('blob:') ? 'application/dash+xml' : undefined;
 	}
 
+	const START_REBUFFERING_GOAL = 1;
+	const REBUFFERING_GOAL = 5;
+
 	async function loadVideo(resumeTime?: number) {
 		if (isDestroyed || embed) return;
 		if (data.video.playbackUnavailable) {
@@ -1369,6 +1372,7 @@ import {
 			return;
 		}
 		stopStallWatchdog();
+		player.configure({ streaming: { rebufferingGoal: START_REBUFFERING_GOAL } });
 		loadController?.abort();
 		const controller = new AbortController();
 		loadController = controller;
@@ -2042,7 +2046,10 @@ import {
 				},
 				// A shorter buffer on TV so a quality change shows up in seconds, not a minute.
 				bufferingGoal: tvPlayer ? 30 : 60,
-				rebufferingGoal: 5,
+				// Playback starts once this much is buffered. Five seconds meant fetching a
+				// second segment of both streams before the first frame; one second starts on the
+				// first. The usual goal is restored once the video plays (see 'playing').
+				rebufferingGoal: START_REBUFFERING_GOAL,
 				bufferBehind: 300,
 				// Keep Shaka's default threshold. It controls proximity to a
 				// buffered edge, not the maximum size of a gap jump.
@@ -2536,6 +2543,8 @@ import {
 		});
 
 		playerElement?.addEventListener('playing', async () => {
+			// After the first frame, a stall is protected as before.
+			player?.configure({ streaming: { rebufferingGoal: REBUFFERING_GOAL } });
 			endScreenOpen = false;
 			playerCurrentPlaybackState = true;
 			playerIsBuffering = false;
