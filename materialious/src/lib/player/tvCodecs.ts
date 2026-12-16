@@ -27,9 +27,20 @@ export function parseCodecOrder(stored: string | null | undefined): string[] | u
 	return order.length > 0 ? order : undefined;
 }
 
+/**
+ * Shaka matches a preference against the start of a track's codec string, and YouTube's DASH
+ * spells VP9 `vp9` where its format list says `vp09.00.40.08`: a `vp09` entry alone matched
+ * nothing on the Q60 and the A/B test silently kept H.264. Both spellings are named, in place.
+ */
+export function withCodecAliases(order: readonly string[]): string[] {
+	const named: string[] = [];
+	for (const codec of order) named.push(...(codec === 'vp09' ? ['vp09', 'vp9'] : [codec]));
+	return named;
+}
+
 /** Shaka's `preferredVideo` entries, highest priority first. */
 export function tvVideoPreference(order: readonly string[]) {
-	return order.map((codec) => ({
+	return withCodecAliases(order).map((codec) => ({
 		label: '',
 		role: '',
 		language: '',

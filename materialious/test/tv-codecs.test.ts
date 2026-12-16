@@ -7,15 +7,24 @@ import {
 	parseCodecOrder,
 	TIZEN_CODEC_ORDER,
 	tvCodecOrder,
-	tvVideoPreference
+	tvVideoPreference,
+	withCodecAliases
 } from '../src/lib/player/tvCodecs.ts';
 
 test('the default order puts the hardware codecs first and leaves AV1 out', () => {
 	assert.deepEqual([...TIZEN_CODEC_ORDER], ['avc1', 'vp09']);
 	assert.deepEqual(
 		tvVideoPreference(TIZEN_CODEC_ORDER).map((entry) => entry.codec),
-		['avc1', 'vp09']
+		['avc1', 'vp09', 'vp9']
 	);
+});
+
+test('a VP9 entry also names the spelling YouTube writes in its DASH manifest', () => {
+	assert.deepEqual(
+		tvVideoPreference(['vp09', 'avc1']).map((entry) => entry.codec),
+		['vp09', 'vp9', 'avc1']
+	);
+	assert.deepEqual(withCodecAliases(['av01']), ['av01']);
 });
 
 test('a stored order is read, unknown names are dropped, empty falls back', () => {
