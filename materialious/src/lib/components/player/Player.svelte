@@ -110,7 +110,6 @@
 	import {
 		SPONSOR_CATEGORY_LABEL_KEYS,
 		createSkipTracker,
-		skipTarget,
 		undoTarget
 	} from '#lib/player/sponsorSkip';
 	import { autoMinHeight } from '#lib/player/autoFloor';
@@ -609,10 +608,13 @@ import { guardRefusedCodecs, tvCodecOrder, tvVideoPreference } from '#lib/player
 			return;
 		if (!embed && playerElement && Math.round(position) >= Math.round(playerElement.duration))
 			return;
-		if (!seekPlayer(skipTarget(segment))) return;
+		const target = skipTracker.skipTarget(segment, Date.now());
+		if (target === null || !seekPlayer(target)) return;
 		segmentManualSkip = undefined;
 		skipOffer.set(null);
-		if (automatic && !get(sponsorBlockDisplayToastStore)) {
+		// The TV always says what it skipped: the notice carries the only Undo a remote can reach,
+		// and the "disable toast" setting is a desktop choice the TV settings do not show.
+		if (automatic && (isTizenTv() || !get(sponsorBlockDisplayToastStore))) {
 			showPlayerNotice(
 				$_('layout.sponsors.skipped', {
 					category: categoryName(segment.category),
@@ -1987,15 +1989,20 @@ import { guardRefusedCodecs, tvCodecOrder, tvVideoPreference } from '#lib/player
 			// screen). With a full buffer a SABR server paces delivery, the bandwidth estimate
 			// collapses and Auto drops to 240p, then plays a minute of it from the buffer; and
 			// a 720p start only reached 1080p after about 50 s. Manual choice stays free.
-			player?.addEventListener('loaded', () => {
+			// Set when the manifest is parsed, before the first segment is chosen: on 'loaded' alone
+			// a slow first segment let a low bandwidth estimate pick 144p for the first half minute
+			// (measured live). 'loaded' stays as the second chance for a manifest that changes.
+			const floorAuto = () => {
 				const minHeight = autoMinHeight(
 					player?.getVariantTracks() ?? [],
 					screen.width,
 					screen.height,
 					devicePixelRatio
 				);
-				player?.configure({ abr: { restrictions: { minHeight } } });
-			});
+				if (minHeight > 0) player?.configure({ abr: { restrictions: { minHeight } } });
+			};
+			player?.addEventListener('manifestparsed', floorAuto);
+			player?.addEventListener('loaded', floorAuto);
 		}
 
 		playerElement?.addEventListener('volumechange', saveVolumePreference);

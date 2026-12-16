@@ -97,10 +97,36 @@ export const segmentKey = (segment: SkipSegment): string =>
 export const skipTarget = (segment: SkipSegment): number => segment.endTime + 1;
 export const undoTarget = (segment: SkipSegment): number => segment.startTime;
 
+/**
+ * A set that decodes from the keyframe before a seek can report that earlier time once the seek
+ * is done (a Samsung TV did: a skip to 394.5 s came back as 390.9 s, inside the segment again,
+ * and the skip ran in a loop). A skip that lands back inside its segment within this window is
+ * retried a little further on, never twice at the same target.
+ */
+const RETRY_WINDOW_MS = 4000;
+const RETRY_EXTRA_SECONDS = [0, 1.5, 3.5, 6];
+
 /** Remembers the segments the viewer undid, so they are not skipped a second time. */
 export function createSkipTracker() {
 	const undone = new Set<string>();
+	const recent = new Map<string, { at: number; attempts: number }>();
 	return {
+		/**
+		 * Where to seek for a skip of `segment` made at `now` (milliseconds), or null when the
+		 * set kept landing back inside it: the segment is then left to play.
+		 */
+		skipTarget(segment: SkipSegment, now: number): number | null {
+			const key = segmentKey(segment);
+			const last = recent.get(key);
+			const attempts = last && now - last.at < RETRY_WINDOW_MS ? last.attempts + 1 : 0;
+			if (attempts >= RETRY_EXTRA_SECONDS.length) {
+				undone.add(key);
+				recent.delete(key);
+				return null;
+			}
+			recent.set(key, { at: now, attempts });
+			return skipTarget(segment) + RETRY_EXTRA_SECONDS[attempts];
+		},
 		decide(
 			position: number,
 			segments: readonly SkipSegment[],
@@ -123,6 +149,7 @@ export function createSkipTracker() {
 		},
 		reset() {
 			undone.clear();
+			recent.clear();
 		}
 	};
 }

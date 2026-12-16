@@ -112,3 +112,24 @@ test('undo returns to the segment start and the segment is not skipped again', (
 	tracker.reset();
 	assert.equal(tracker.decide(12, [sponsor], categories).kind, 'skip');
 });
+
+test('a skip that lands back inside its segment retries further on, then gives up', () => {
+	const tracker = createSkipTracker();
+	const categories = { sponsor: 'automatic' } as const;
+	// A set that rewinds to its keyframe after the seek: the playhead is inside the segment again.
+	assert.equal(tracker.skipTarget(sponsor, 1000), 21);
+	assert.equal(tracker.skipTarget(sponsor, 1400), 22.5);
+	assert.equal(tracker.skipTarget(sponsor, 1800), 24.5);
+	assert.equal(tracker.skipTarget(sponsor, 2200), 27);
+	assert.equal(tracker.skipTarget(sponsor, 2600), null);
+	// Given up: the segment is left to play and is not skipped again on this video.
+	assert.equal(tracker.decide(12, [sponsor], categories).kind, 'none');
+	tracker.reset();
+	assert.equal(tracker.decide(12, [sponsor], categories).kind, 'skip');
+});
+
+test('a skip long after the last one starts from the segment end again', () => {
+	const tracker = createSkipTracker();
+	assert.equal(tracker.skipTarget(sponsor, 1000), 21);
+	assert.equal(tracker.skipTarget(sponsor, 1000 + 60_000), 21);
+});
