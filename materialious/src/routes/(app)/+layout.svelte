@@ -46,6 +46,7 @@
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import { materialiousLogout } from '#lib/auth';
 	import { backendFetch } from '#lib/api/backend/request';
+	import { playerChunkGate } from '#lib/newui/playerGate';
 	import PlayerPip from '#lib/components/player/PlayerPip.svelte';
 	import Toast, { addToast } from '#lib/components/Toast.svelte';
 	import { HTTPError } from '#lib/api/invidious/request';
@@ -158,7 +159,8 @@
 	let notificationsOpened = $state(false);
 	let watchPartyOpen = $state(page.url.searchParams.get('room') !== null);
 	// The player pulls in Shaka (0.4 MB gzipped); every other page waits for a video before paying for it.
-	const loadPlayer = () => import('#lib/components/player/Player.svelte');
+	const loadPlayer = () =>
+		playerChunkGate().then(() => import('#lib/components/player/Player.svelte'));
 	const loadMiniPlayerDetails = import.meta.env.TIZEN_BUILD
 		? undefined
 		: () => import('#lib/newui/MiniPlayerDetails.svelte');
@@ -1238,6 +1240,17 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		border-radius: var(--border-radius);
+	}
+
+	/* The player chunk can arrive after the page: its area keeps the placeholder's size until then.
+	   Its own rule: a browser without :has (the TV) drops the whole rule, not the placeholder's. */
+	:not(.pip) > .pip-info > .player:not(:has(*)) {
+		aspect-ratio: 16 / 9;
+		max-height: 80vh;
+		max-width: calc(80vh * 16 / 9);
+		width: 100%;
+		background-color: black;
 		border-radius: var(--border-radius);
 	}
 </style>

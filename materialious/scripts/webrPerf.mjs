@@ -52,13 +52,35 @@ const only = (args.pages ?? 'home,watch').split(',');
 const runs = Number(args.runs ?? 3);
 
 const observe = () => {
-	window.__perf = { lcp: 0, cls: 0, longtasks: [], fcp: 0 };
+	window.__perf = { lcp: 0, cls: 0, longtasks: [], fcp: 0, ttff: 0 };
+	// Time to first frame: the first moment a video has played past 0.1 s.
+	const frame = setInterval(() => {
+		const video = document.querySelector('video');
+		if (video && video.currentTime > 0.1) {
+			window.__perf.ttff = performance.now();
+			clearInterval(frame);
+		}
+	}, 50);
 	new PerformanceObserver((list) => {
-		for (const entry of list.getEntries()) window.__perf.lcp = entry.startTime;
+		for (const entry of list.getEntries()) {
+			window.__perf.lcp = entry.startTime;
+			window.__perf.lcpEl = `${entry.element?.tagName ?? '?'} ${(entry.url || '').slice(-40)} ${(entry.element?.textContent || '').slice(0, 30)}`;
+		}
 	}).observe({ type: 'largest-contentful-paint', buffered: true });
 	new PerformanceObserver((list) => {
 		for (const entry of list.getEntries())
-			if (!entry.hadRecentInput) window.__perf.cls += entry.value;
+			if (!entry.hadRecentInput) {
+				window.__perf.cls += entry.value;
+				(window.__perf.shifts ??= []).push(
+					`${Math.round(entry.startTime)} ${entry.value.toFixed(3)} ${(entry.sources || [])
+						.map(
+							(s) =>
+								s.node?.nodeName + '.' + (s.node?.className?.baseVal ?? s.node?.className ?? '')
+						)
+						.join(',')
+						.slice(0, 120)}`
+				);
+			}
 	}).observe({ type: 'layout-shift', buffered: true });
 	new PerformanceObserver((list) => {
 		for (const entry of list.getEntries())
@@ -107,9 +129,9 @@ for (const name of only) {
 			await T(1000);
 			if (await page.evaluate(() => window.__perf.fcp > 0)) break;
 		}
-		await T(5000);
+		await T(Number(args.settle ?? 5000));
 		const m = await page.evaluate(() => {
-			const { lcp, cls, longtasks, fcp } = window.__perf;
+			const { lcp, cls, longtasks, fcp, ttff } = window.__perf;
 			const resources = performance
 				.getEntriesByType('resource')
 				.filter((r) => r.name.startsWith('http://127.0.0.1'));
@@ -121,6 +143,7 @@ for (const name of only) {
 			return {
 				fcp: Math.round(fcp),
 				lcp: Math.round(lcp),
+				ttff: Math.round(ttff),
 				cls: Math.round(cls * 1000) / 1000,
 				tbt: Math.round(
 					longtasks
@@ -133,6 +156,20 @@ for (const name of only) {
 				requests: resources.length
 			};
 		});
+		if (run === 0 && args.trace) {
+			const timeline = await page.evaluate(() =>
+				performance
+					.getEntriesByType('resource')
+					.filter((r) => r.name.includes('/_app/'))
+					.map(
+						(r) =>
+							`${Math.round(r.startTime)}-${Math.round(r.responseEnd)} ${Math.round(r.transferSize / 1024)}KB ${r.name.split('/').pop()}`
+					)
+			);
+			console.error('LCP element:', await page.evaluate(() => window.__perf.lcpEl));
+			console.error('shifts:', await page.evaluate(() => window.__perf.shifts));
+			console.error(timeline.join('\n'));
+		}
 		if (run === 0) await page.screenshot({ path: `/tmp/webr/shots/perf-${name}.png` });
 		if (run === 0 && errors.length) console.error(name, errors.slice(0, 3));
 		samples.push({ ...m, errors: errors.length });

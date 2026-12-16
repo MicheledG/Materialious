@@ -49,6 +49,7 @@
 	import { getPlatform } from '#lib/platform.ts';
 	import { newInterfaceActive } from '#lib/newui/state';
 	import Lazy from '#lib/newui/Lazy.svelte';
+	import { holdPlayerChunk } from '#lib/newui/playerGate';
 
 	let { data = $bindable() }: { data: any } = $props();
 
@@ -203,6 +204,10 @@
 	}
 
 	let playerReady = $state(false);
+
+	// Title and details first: the chrome starts loading with the page and the player stack waits for it.
+	if (!import.meta.env.TIZEN_BUILD && get(newInterfaceActive))
+		holdPlayerChunk(import('#lib/newui/watch/WatchChrome.svelte'));
 
 	const playerStream = data.streamed.player;
 	const pageStream = data.streamed.page;

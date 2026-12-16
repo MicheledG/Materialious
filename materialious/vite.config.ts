@@ -181,6 +181,17 @@ export default defineConfig({
 		'import.meta.env.PWA_OFFLINE': JSON.stringify(!tizen && process.env.ELECTRON_BUILD !== 'true'),
 		'import.meta.env.ELECTRON_BUILD': JSON.stringify(process.env.ELECTRON_BUILD === 'true')
 	},
+	build: {
+		rolldownOptions: {
+			output: {
+				// Each Lucide icon is a module of its own and the first screens use dozens: one chunk
+				// replaces dozens of requests, each a round trip on a slow link.
+				codeSplitting: {
+					groups: [{ name: 'icons', test: /node_modules[\\/]@lucide[\\/]svelte[\\/]/ }]
+				}
+			}
+		}
+	},
 	server: {
 		fs: {
 			allow: ['static/inter.ttf']
