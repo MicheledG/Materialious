@@ -6,13 +6,26 @@ import type Innertube from 'youtubei.js';
 import { youTubeJsProxyFetch } from '#lib/player/backendRouteFetch';
 
 let innertube: Innertube | undefined;
+/** The session being made: callers that arrive meanwhile share it, since each one analyses the player script (seconds of CPU). */
+let creating: Promise<Innertube> | undefined;
 
 const WEB_USER_AGENT =
 	'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-export async function getInnertube(): Promise<Innertube> {
-	if (innertube) return innertube;
+export function getInnertube(): Promise<Innertube> {
+	if (innertube) return Promise.resolve(innertube);
+	if (!creating) {
+		const request = createInnertube();
+		creating = request;
+		const done = () => {
+			if (creating === request) creating = undefined;
+		};
+		request.then(done, done);
+	}
+	return creating;
+}
 
+async function createInnertube(): Promise<Innertube> {
 	// The library is large and only the first YouTube.js call needs it.
 	const { default: Innertube, UniversalCache } = await import('youtubei.js');
 	innertube = await Innertube.create({
@@ -39,4 +52,5 @@ export async function getInnertube(): Promise<Innertube> {
  */
 export function resetInnertube(): void {
 	innertube = undefined;
+	creating = undefined;
 }

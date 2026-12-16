@@ -128,6 +128,7 @@
 	import FullscreenToggle from './settings/FullscreenToggle.svelte';
 	import Timeline from './Timeline.svelte';
 	import { startupMark, startupMarkOnce } from '#lib/startupTiming';
+	import { openDetailsGate } from '#lib/player/detailsGate';
 	import TouchControls from './TouchControls.svelte';
 	import YouTubeEmbed from './YouTubeEmbed.svelte';
 	import { Network, type ConnectionStatus } from '@capacitor/network';
@@ -807,6 +808,8 @@
 	 * crashing on an unhandled rejection.
 	 */
 	function reportPlaybackError(source: PlaybackErrorSource, error: unknown) {
+		// A video that failed to start must not keep its page waiting for a first frame.
+		openDetailsGate(data.video.videoId);
 		if (isDestroyed || embed || (localFallbackInProgress && source === 'invidious')) return;
 		if (source === 'sabr') {
 			const detail =
@@ -1474,15 +1477,21 @@
 				}
 
 				const startTime = resumeTime ?? (await getPlaybackHistory());
+				startupMarkOnce(data.video.videoId, 'history-ready');
 				if (controller.signal.aborted) return;
 				pendingStartTime = startTime;
 				startupMark(data.video.videoId, 'player-load');
-				(playerElement as HTMLVideoElement | undefined)?.requestVideoFrameCallback?.(() =>
-					startupMarkOnce(data.video.videoId, 'first-frame')
-				);
+				(playerElement as HTMLVideoElement | undefined)?.requestVideoFrameCallback?.(() => {
+					startupMarkOnce(data.video.videoId, 'first-frame');
+					openDetailsGate(data.video.videoId);
+				});
 				const resumed = resumeNoticeTime(startTime, resumeTime === undefined && resumedFromHistory);
 				await player.load(dashUrl, startTime);
 				startupMark(data.video.videoId, 'manifest-loaded');
+				// The page's own responses follow the first frame; a video that shows none in
+				// three seconds (paused by autoplay rules, say) does not hold them back.
+				const gatedVideoId = data.video.videoId;
+				setTimeout(() => openDetailsGate(gatedVideoId), 3000);
 				if (!controller.signal.aborted) {
 					pendingStartTime = undefined;
 					loadedSource = dashUrl;
@@ -1930,6 +1939,7 @@
 	}
 
 	onMount(async () => {
+		startupMarkOnce(data.video.videoId, 'player-mounted');
 		// A Tizen set decodes H.264 and VP9 in hardware and not AV1: name the order, and keep
 		// AV1 out of reach, before anything asks the engine what it supports.
 		let tizenCodecs: readonly string[] | undefined;
@@ -2031,6 +2041,7 @@
 
 		try {
 			if (playerElement) await player.attach(playerElement);
+			startupMarkOnce(data.video.videoId, 'shaka-attached');
 		} catch (error) {
 			reportPlaybackError(currentPlaybackErrorSource(), error);
 			return;

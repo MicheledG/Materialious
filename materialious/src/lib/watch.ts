@@ -24,6 +24,7 @@ import { getDislikesRYD } from './api/ytd';
 import { getDeArrow } from './api/dearrow';
 import type { VideoPlay } from './api/model';
 import { startupMark } from '#lib/startupTiming';
+import { detailsGate, detailsGateClosed } from '#lib/player/detailsGate';
 
 type SearchParamsSource = { searchParams: Pick<URLSearchParams, 'get'> };
 
@@ -198,10 +199,14 @@ export async function getWatchPage(
 	startupMark(videoId, 'watch-page-ready');
 	let comments;
 	try {
+		// The comments need the YouTube.js session too: they wait behind the player's start with the details.
+		const fetchComments = () => getComments(videoId, { sort_by: 'top' }, { priority: 'low' });
 		comments =
 			video.liveNow || options.comments === false
 				? null
-				: getComments(videoId, { sort_by: 'top' }, { priority: 'low' });
+				: details && detailsGateClosed(videoId)
+					? detailsGate(videoId).then(fetchComments)
+					: fetchComments();
 	} catch {
 		comments = null;
 	}

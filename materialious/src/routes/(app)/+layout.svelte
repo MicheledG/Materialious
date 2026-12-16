@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { startupMarkOnce } from '#lib/startupTiming';
 	import { invalidatePersonalPlaylists } from '#lib/api/index';
 	import { resolve } from '$app/paths';
 	import { resolvePath, resolveWatchPath } from '#lib/paths';
@@ -995,7 +996,14 @@
 					<div class="player" bind:this={playerActiveArea}>
 						{#key activePlayer.data.video.videoId}
 							<Lazy
-								load={loadPlayer}
+								load={() => {
+									const id = activePlayer.data.video.videoId;
+									startupMarkOnce(id, 'player-chunk-requested');
+									return loadPlayer().then((module) => {
+										startupMarkOnce(id, 'player-chunk');
+										return module;
+									});
+								}}
 								data={activePlayer.data}
 								{playerIsPip}
 								{isAndroidPictureInPicture}

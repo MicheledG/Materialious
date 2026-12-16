@@ -15,6 +15,7 @@
 // Options: --video ID, --fixtures DIR (default /tmp/r8/fixtures), --plain MS (plain answer
 // delay, 650), --details MS (the page's own /player and /next, 9000), --media MS (one
 // proxied media request, 350), --token MS (the caption playback token, 7600).
+// --cpu N slows the page's CPU N times (a phone, or a busy laptop).
 // --early MS [--earlyShot FILE] saves a screenshot that long after the page opened.
 // --answer sabr makes the backend answer SABR (the page's own path, no plain streams).
 // --answer sabr makes the backend answer SABR (the page's own path, no plain streams).
@@ -368,6 +369,10 @@ async function once(runIndex) {
 		}
 	);
 	const page = await context.newPage();
+	if (Number(args.cpu ?? 1) > 1) {
+		const client = await context.newCDPSession(page);
+		await client.send('Emulation.setCPUThrottlingRate', { rate: Number(args.cpu) });
+	}
 	const logs = [];
 	const log = (message) => logs.push(`${Date.now() - began} ${message}`);
 	let began = Date.now();
@@ -379,6 +384,10 @@ async function once(runIndex) {
 	if (mode === 'mock') await installMock(page, log);
 	else await capture(page);
 	await page.addInitScript(() => {
+		window.__lt = [];
+		new PerformanceObserver((list) => {
+			for (const entry of list.getEntries()) window.__lt.push([entry.startTime, entry.duration]);
+		}).observe({ type: 'longtask', buffered: true });
 		window.__shifts = [];
 		new PerformanceObserver((list) => {
 			for (const entry of list.getEntries())
@@ -457,6 +466,7 @@ async function once(runIndex) {
 							Math.round(area.height)
 						]
 					: null,
+				longTasksMs: Math.round(window.__lt.reduce((sum, [, d]) => sum + d, 0)),
 				shift: Math.round(window.__shifts.reduce((sum, value) => sum + value, 0) * 1000) / 1000
 			};
 		})

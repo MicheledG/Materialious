@@ -31,6 +31,7 @@ import { isBotWall } from '#lib/youtube/botWall';
 import { watchMetaOf } from './watchMeta';
 import { evalPlayerScript } from './lowerScript';
 import { startupMark } from '#lib/startupTiming';
+import { detailsGate } from '#lib/player/detailsGate';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => evalPlayerScript(data.output);
 
@@ -68,6 +69,8 @@ const pendingDetails = new Map<string, Promise<VideoPlay>>();
 
 type PlaybackResult = Awaited<ReturnType<typeof continueVideoPlayerYTjs>>;
 type CaptionTokenRequest = Promise<{ token?: string; mintedAt?: number }>;
+/** The client every YouTube.js session of this app is made as. */
+const WEB_CLIENT_NAME = 'WEB';
 type PlainOk = Extract<PlainAnswer, { source: 'plain' }>;
 
 export async function getVideoPageYTjs(
@@ -109,37 +112,42 @@ export async function getVideoPageYTjs(
 		}
 	});
 
-	// The backend's lookup does not need this page's session, so it is already
-	// on its way while the session is made (a cold start fetches visitor data).
-	// One session for the page and the captions both: two calls would make two.
-	const innertubeRequest = getInnertube();
-	innertubeRequest.catch(() => {});
-	const full = loadFullPage(
-		videoId,
-		clientPlaybackNonce,
-		innertubeRequest,
-		plainRequest,
-		captionToken
-	);
-	full.catch(() => {});
+	// The page's own responses, which need a YouTube.js session. Making one
+	// analyses the player script (seconds of main thread on a cold cache), so
+	// it is a cost of its own: shared by the page and the captions, never made twice.
+	const startFull = () => {
+		startupMark(videoId, 'details-start');
+		const full = loadFullPage(
+			videoId,
+			clientPlaybackNonce,
+			getInnertube(),
+			plainRequest,
+			captionToken
+		);
+		full.catch(() => {});
+		return full;
+	};
 
 	if (options.progressive) {
+		// The session is not started before the plain answer is in: when the
+		// streams are usable, the player starts first and the session follows
+		// its first frame (`detailsGate`), instead of both competing for the
+		// main thread. Any other answer starts it now.
 		const answer = await plainRequest;
 		const plain = answer.source === 'plain' ? plainPlaybackFrom(videoId, answer, 0) : null;
 		if (answer.source === 'plain' && plain) {
-			earlyPlaybackCache.set(
-				videoId,
-				earlyPlaybackResult(videoId, answer, plain, captionToken, innertubeRequest)
-			);
-			const details = full.then(({ page, intermediate }) => ({
-				...page,
-				ytjs: {
-					innertube: intermediate.innertube,
-					video: intermediate.video,
-					clientPlaybackNonce,
-					rawApiResponse: intermediate.rawPlayerResponse
-				}
-			}));
+			earlyPlaybackCache.set(videoId, earlyPlaybackResult(videoId, answer, plain, captionToken));
+			const details = detailsGate(videoId)
+				.then(startFull)
+				.then(({ page, intermediate }) => ({
+					...page,
+					ytjs: {
+						innertube: intermediate.innertube,
+						video: intermediate.video,
+						clientPlaybackNonce,
+						rawApiResponse: intermediate.rawPlayerResponse
+					}
+				}));
 			details.catch(() => {});
 			pendingDetails.set(videoId, details);
 			startupMark(videoId, 'plain-early');
@@ -147,6 +155,7 @@ export async function getVideoPageYTjs(
 		}
 	}
 
+	const full = startFull();
 	const { page, intermediate } = await full;
 	videoIntermediateCache.set(videoId, intermediate);
 	return page;
@@ -507,8 +516,7 @@ function earlyPlaybackResult(
 	videoId: string,
 	answer: PlainOk,
 	plain: { dashUri: string; client: string },
-	captionToken: CaptionTokenRequest,
-	innertubeRequest: Promise<Innertube>
+	captionToken: CaptionTokenRequest
 ): PlaybackResult {
 	const tracks = (answer.captionTracks ?? []).map((track) => ({
 		base_url: track.baseUrl,
@@ -523,7 +531,8 @@ function earlyPlaybackResult(
 			videoId,
 			tracks,
 			captionToken,
-			innertubeRequest.then((innertube) => innertube.session.context.client.clientName)
+			// The session's client is the WEB one (`getInnertube`), and the captions must not wait for the session.
+			Promise.resolve(WEB_CLIENT_NAME)
 		),
 		hlsUrl: undefined,
 		plain: { client: plain.client },
