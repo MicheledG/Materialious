@@ -23,10 +23,10 @@
 	import { resolve } from '$app/paths';
 	import '#lib/css/global.css';
 	import 'beercss';
-	import 'material-dynamic-colors';
 
 	import {
 		clearThemeColors,
+		loadDynamicColors,
 		setAmoledTheme,
 		setStatusBarColor,
 		setTheme,
@@ -84,6 +84,7 @@
 
 	themeColorStore.subscribe(async (hex) => {
 		if (!hex || Object.keys($interfaceAdvancedThemingStore).length > 0) return;
+		await loadDynamicColors();
 		await ui('theme', hex);
 	});
 
@@ -196,6 +197,7 @@
 					const colorPalette = await colorTheme.getColorPalette();
 					const colorAsHex = convertToHexColorCode(colorPalette.primary);
 					themeColorStore.set(colorAsHex);
+					await loadDynamicColors();
 					await ui('theme', colorAsHex);
 				} catch {
 					// Continue regardless of error

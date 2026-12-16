@@ -13,7 +13,6 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import PageLoading from '#lib/components/PageLoading.svelte';
 	import Search from '#lib/components/Search.svelte';
-	import Settings from '#lib/components/settings/Settings.svelte';
 	import Thumbnail from '#lib/components/thumbnail/VideoThumbnail.svelte';
 	import { AndroidPictureInPicture } from '#lib/android/plugins/androidPictureInPicture';
 	import { getPages } from '#lib/navPages';
@@ -176,6 +175,9 @@
 	const loadRemoteSheet = import.meta.env.TIZEN_BUILD
 		? undefined
 		: () => import('#lib/newui/remote/RemoteSheet.svelte');
+	// The old interface's settings dialog, with the pickers, import parsers and country lists
+	// behind it, loads once the page is up rather than before it.
+	const loadOldSettings = () => import('#lib/components/settings/Settings.svelte');
 	const loadRemoteBar = import.meta.env.TIZEN_BUILD
 		? undefined
 		: () => import('#lib/newui/remote/RemoteBar.svelte');
@@ -843,7 +845,7 @@
 
 {#snippet dialogs()}
 	{#if !isAndroidTv() && !$newInterfaceActive}
-		<Settings />
+		<Lazy load={loadOldSettings} />
 	{/if}
 
 	<dialog class="right surface-container" id="dialog-notifications">

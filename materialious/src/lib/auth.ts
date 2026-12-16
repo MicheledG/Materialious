@@ -22,7 +22,6 @@ import { localDb } from '#lib/dexie';
 import { ensureNoTrailingSlash } from './utils';
 import { isFileOrigin, isMaterialiousAccountActive, isYTBackend } from './backend';
 import { deleteKeyValue, getKeyValue, type KeyValue } from './api/backend/keyvalue';
-import semver from 'semver';
 import { configBackend } from './api/backend';
 import { backendFetch } from './api/backend/request';
 import { configBackendCache } from './stores/backend';
@@ -543,6 +542,16 @@ export async function invidiousLogout() {
 	signOutActiveProfile();
 }
 
+// Dotted numbers only, which is what a backend reports; a pre-release suffix is ignored.
+function versionAtLeast(version: string, minimum: [number, number, number]): boolean {
+	const parts = version.split(/[.+-]/).slice(0, 3).map(Number);
+	for (let i = 0; i < 3; i++) {
+		const part = Number.isFinite(parts[i]) ? parts[i] : 0;
+		if (part !== minimum[i]) return part > minimum[i];
+	}
+	return true;
+}
+
 export async function materialiousLogout() {
 	if (isYTBackend()) {
 		await clearFeed();
@@ -599,7 +608,7 @@ export async function setMaterialiousBackend(
 		if (config?.backend !== 'materialious' || !config?.internalAuth) {
 			return false;
 		}
-		if (!config?.version || !semver.gte(config.version, '1.17.15')) {
+		if (!config?.version || !versionAtLeast(config.version, [1, 17, 15])) {
 			return false;
 		}
 	} catch {

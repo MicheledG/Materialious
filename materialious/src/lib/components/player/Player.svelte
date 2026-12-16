@@ -2419,7 +2419,7 @@ import {
 
 		Mousetrap.bind($keybindStore.toggleSubtitles, () => {
 			const wasOn = get(activeCaptionTrack) !== null;
-			toggleSubtitles();
+			void toggleSubtitles();
 			showHint($_(wasOn ? 'player.captionsOff' : 'player.captionsOn'));
 			showPlayerUI();
 			return false;

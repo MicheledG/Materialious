@@ -45,7 +45,16 @@ export type ThemeKey =
 
 export type ThemeColors = Partial<Record<ThemeKey, string>>;
 
+/**
+ * The colour library beercss builds a theme with (about 17 KB gzipped). Only a theme made from
+ * a colour needs it, so it is fetched when one is applied, not with the first page.
+ */
+export function loadDynamicColors(): Promise<unknown> {
+	return import('material-dynamic-colors');
+}
+
 export async function getDynamicTheme(mode?: string): Promise<ThemeColors> {
+	await loadDynamicColors();
 	const givenSettings = await ui('theme');
 
 	if (typeof givenSettings !== 'object') return {};

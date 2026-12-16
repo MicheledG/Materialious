@@ -1,4 +1,3 @@
-import { decode } from 'he';
 import { Capacitor } from '@capacitor/core';
 export { isAndroidTv } from '#lib/platform';
 
@@ -21,8 +20,29 @@ export function truncate(value: string, maxLength: number = 50): string {
 	return value.length > maxLength ? `${value.substring(0, maxLength)}...` : value;
 }
 
+// The HTML parser knows every named entity; a library carrying the table cost 27 KB gzipped
+// on the first load. Text only ever reaches a textarea's value, so nothing is executed.
+let entityDecoder: HTMLTextAreaElement | undefined;
+
+function decodeEntities(str: string): string {
+	if (!str.includes('&')) return str;
+	if (typeof document === 'undefined') {
+		return str
+			.replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+			.replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+			.replace(/&quot;/g, '"')
+			.replace(/&apos;/g, "'")
+			.replace(/&lt;/g, '<')
+			.replace(/&gt;/g, '>')
+			.replace(/&amp;/g, '&');
+	}
+	entityDecoder ??= document.createElement('textarea');
+	entityDecoder.innerHTML = str;
+	return entityDecoder.value;
+}
+
 export function decodeHtmlCharCodes(str: string): string {
-	return decode(str);
+	return decodeEntities(str);
 }
 
 export function unsafeRandomItem(array: any[]): any {

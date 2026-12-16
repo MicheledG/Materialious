@@ -3,10 +3,17 @@ import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { Clipboard } from '@capacitor/clipboard';
 import { FileSharer } from '@capgo/capacitor-file-sharer';
-import { Buffer } from 'buffer';
 import { interfaceAndroidUseNativeShare } from '#lib/store';
 import { addToast } from './components/Toast.svelte';
 import { _ } from './i18n';
+
+function bytesToBase64(bytes: Uint8Array): string {
+	let binary = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	}
+	return btoa(binary);
+}
 
 export async function shareURL(url: string) {
 	if (
@@ -35,7 +42,7 @@ export async function downloadStringAsFile(content: string, filename: string) {
 			await FileSharer.save({
 				filename: prefixedName,
 				contentType: 'text/plain',
-				base64Data: Buffer.from(content).toString('base64'),
+				base64Data: bytesToBase64(new TextEncoder().encode(content)),
 				android: {
 					saveDirectory: 'downloads'
 				}

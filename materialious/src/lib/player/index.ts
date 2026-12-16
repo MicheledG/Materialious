@@ -17,10 +17,6 @@ import { isAndroidTv, unsafeRandomItem } from '#lib/utils';
 import { isItemFiltered } from '#lib/filtering/index';
 import type shaka from 'shaka-player/dist/shaka-player.ui';
 import ISO6391 from 'iso-639-1';
-import {
-	selectTextTrack,
-	setTextTrackVisibility
-} from '#lib/components/player/ClosedCaptions.svelte';
 
 export const playbackRates = [
 	0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75, 4
@@ -38,11 +34,7 @@ export function goToPreviousVideo(playlistId: string | null) {
 }
 
 /** `force` is the user asking for the next video (Shift+N, lock screen): it ignores the autoplay setting. */
-export async function goToNextVideo(
-	video: VideoPlay,
-	playlistId: string | null,
-	force = false
-) {
+export async function goToNextVideo(video: VideoPlay, playlistId: string | null, force = false) {
 	const queuedVideo = takeNextQueuedVideo();
 	if (queuedVideo) {
 		playerState.set(undefined);
@@ -154,7 +146,11 @@ export function restoreDefaultLanguage(player: shaka.Player) {
 	}
 }
 
-export function toggleSubtitles() {
+export async function toggleSubtitles() {
+	// Loaded here, not at the top: every page imports this file, and the caption renderer
+	// with its parser is only needed once a video is playing.
+	const { selectTextTrack, setTextTrackVisibility } =
+		await import('#lib/components/player/ClosedCaptions.svelte');
 	const active = get(activeCaptionTrack);
 
 	if (active !== null) {
@@ -164,5 +160,5 @@ export function toggleSubtitles() {
 	}
 
 	// The caption controller restores the last track or selects the configured default.
-	void selectTextTrack('');
+	await selectTextTrack('');
 }
