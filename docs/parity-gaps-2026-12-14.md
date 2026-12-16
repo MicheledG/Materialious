@@ -60,6 +60,9 @@ the mocks (`scripts/webr*.mjs`, one JSON line per check) unless a row says live.
 | 5 | 200 % text sweep (Home, Watch, Search, Subscriptions, Library, Settings, Channel; phone with root font 200 %, desktop with the window halved as a 200 % default font does to rem media queries): the phone bottom bar ran past the window (Subscriptions cut, You off screen). It is now four equal columns with an ellipsis | 0 overflow, 0 clipped text, 0 boxes past the window on all 28 page and mode runs. Left: the 200 % root-font hack on a 1440 px window keeps 4 card columns (a harness artefact, real browsers shrink the media queries); text links inside a comment header and cards stay under 44 px only on the card's own stretched link |
 | 6 | Subscriptions with no network, pull to refresh and the next page: the next page threw an uncaught "Failed to fetch" and moved the page counter on; a pull failed silently. Both keep the list (the saved first page included); a failure on a working connection toasts "Could not load this", offline the Offline notice is already up. The next page stops at a failure and asks again when the `online` event fires | Playwright, feed down: pull 12 cards, 0 errors; next page 12 cards, uncaught errors 1 to 0; back online 1 request (page 2). `scripts/webrOfflineSubs.mjs` |
 | 6 | Channel Videos tab with no network: the first page (60 videos) and the header are saved per channel in `feedSnapshots` (twenty last opened channels, per profile, other snapshots untouched) and shown when the channel cannot be loaded; a channel never opened still shows the error page. The open-channel refresh, a tab or sort change and the next page no longer throw offline: the page stays as it was | Playwright: channel opened online, then offline: header and video back (0 before), errors 1 to 0. `scripts/webrOfflineChannel.mjs`; unit tests `test/channel-snapshot.test.ts` (5) |
+| 7 | Watch time to first frame. Measured on the mocks over HTTP/2 (`scripts/webrPerf.mjs --h2 1`: the prod build served by node `http2` with a self-signed certificate, the way a real host does), service worker blocked, median of 5, throttled phone as above. Four changes. The app never draws Shaka's own controls, yet imported its UI build: web builds now alias to `shaka-player.compiled-es2021` (gzip 380 to 263 KB; the Tizen and Android TV builds keep the lowered `compiled`). YouTube.js (174 KB gzipped) was a static import of the player (SABR injection, the reload path) and rode along with every video; it now loads only for a video that carries a YouTube.js session (it is already loaded by then) or on the reload path. The player chunk waited for the page chrome (round 5's gate): the network is idle while the page's own chunks parse, so the gate is gone and `load()` starts the player import with the navigation (the chrome's import starts from the root layout, ahead of it). The component kit (bits-ui, svelte-toolbelt, runed, svelte-sonner, `newui/ui`) is one chunk | HTTP/2: first frame 13.2 s to 8.7 s, title 6.6 s to 6.1 s, FCP 5.5 s to 5.1 s, JS 1263 to 933 KB, requests 222 to 184 (run-to-run spread 0.2 s). HTTP/1.1 as in round 5: first frame 14.1 s to 9.5 s, title 7.6 s to 6.8 s. Player chunk closure 865 to 555 KB gzipped. Ruled out: a smaller Shaka than `compiled` (the `dash` build lacks HLS, which live streams use); preconnect (media goes through the backend proxy, the origin the API calls already opened); fetching the player data earlier (the YouTube.js page already asks the plain answer, `/player` and `/next` together, and the player import starts at the same time) |
+| 7 | First-load waterfall on Home (HTTP/2). The new interface's chain was layout node, then Shell and ContentArea (a dynamic import of the layout's `$effect`), then the page, then NewHome: four hops of round trip and parse. `src/lib/newui/preload.ts` is called from the root layout's `load` and starts the shell and the route's page module at once (one table of route to modules); the network then carries the whole chain in one wave | Home FCP 5.3 s to 5.1 s, LCP 6.7 s to 6.2 s, requests 176 to 138, JS 635 to 619 KB. The wave count falls from four to two, but the first screen still needs 719 KB gzipped (a quarter of it in tiny shared modules), so on 1.6 Mbit the transfer, not the hops, sets FCP. A catch-all chunk for the shared `src/lib` code was tried and breaks the build (a merged module touches `window` while SvelteKit analyses the server build); dropped |
+| 7 | Channel Shorts, Live and Playlists tabs with no network: the first page of each is saved per channel and tab (sixty last opened, per profile, in `feedSnapshots`, `channel-tab:<id>:<tab>`) and shown when the tab cannot load, as the Videos tab already is | Playwright: three tabs opened online, then the channel reopened with the network cut: 24 Shorts, 24 Live, 4 playlists back, selected tab kept, errors 0 (`scripts/webrOfflineChannel.mjs`); unit tests `test/channel-tab-snapshot.test.ts` (5). Found on the way: a reactive `$state` proxy cannot be stored by the database, so the raw response is saved |
 
 ## PWA
 
@@ -130,15 +133,18 @@ profile; do not install without the owner's say). Then, in this order, with what
 | 10 | Seek preview, Why this video, history seed | Pass; Home shows digests and topics built from the profile |
 | 11 | Performance | About 8 fps while a key repeats; no drops |
 
-### Remaining after web-r3, ranked
+### Remaining after web-r7, ranked
 
 1. Install the build on the real host and run the offline check live (installed app on the owner's
    phone: airplane mode, then back); `scripts/webrOffline.mjs` only proves it on mocks.
-2. Watch still fetches YouTube.js (690 KB raw) before the video can start; splitting the PO-token
-   and SABR path from the page's first render is the next First Load win on Watch (LCP 11 s on the
-   throttled phone).
-3. The entry chunk is still 1.46 MB raw (app code plus bundled locales); loading non-active locales
-   on demand is the next cut on Home.
-4. Offline feed: authenticated endpoints are deliberately not cached (a cached response is not
-   keyed by profile); a per-profile cache would give an offline Subscriptions page.
+2. Home and Watch still need 0.6 to 0.7 MB gzipped before the first screen (Svelte runtime 31 KB,
+   the store and API chunk 79 KB, the layout 54 KB, beercss 35 KB and the shell stylesheet 22 KB).
+   Cutting it takes a smaller layout: split the stores and API client per route, drop beercss from
+   the new interface's path (it is only for the classic one), load non-active locales on demand.
+3. Watch first frame is now 8.7 s on the throttled phone: 4.8 s before the watch route's `load`
+   runs (entry chunks and boot), 3.9 s from there to the first frame (the player's 300 KB Shaka
+   among it). The player could shrink further only with a custom Shaka build (DASH, HLS and the
+   transmuxer, no text or cast).
+4. Offline feed: authenticated endpoints are deliberately not cached; Subscriptions and channels
+   work offline from the snapshots, Home and Search do not.
 5. Desktop touch targets: toolbar controls are 32 to 36 px at 1440 px (mouse); fine on phone.

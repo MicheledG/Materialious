@@ -1,6 +1,6 @@
-// The player chunk is held back until the watch chrome is up; its area must keep its size meanwhile
-// (no layout shift when the player arrives). Throttles the network, samples the page while the
-// player chunk is pending and after it arrives.
+// The watch page's player area must keep its size until the player chunk arrives (no layout shift
+// when it does). Throttles the network, samples the page while the player chunk is pending and
+// after it arrives.
 //
 //   npx vite build && node scripts/webrGate.mjs [--build build]
 import { args, T, launch, open, print } from './webrHarness.mjs';
