@@ -106,13 +106,34 @@ class PrivateAddressError extends Error {
 // Used as the socket's DNS lookup, so the address that gets checked is the
 // address that gets connected to. Checking in a separate step first would be
 // open to DNS rebinding.
-const guardedLookup: net.LookupFunction = (hostname, options, callback) => {
+// Answers are kept for a minute: a watch page opens several connections to the same
+// googlevideo host within a second, and each one waited for its own lookup. The check on
+// private addresses runs on every answer, cached or not.
+const LOOKUP_CACHE_MS = 60_000;
+const lookupCache = new Map<string, { addresses: dns.LookupAddress[]; expires: number }>();
+
+function lookupAll(
+	hostname: string,
+	options: dns.LookupOptions,
+	done: (err: NodeJS.ErrnoException | null, addresses: dns.LookupAddress[]) => void
+): void {
+	const key = `${hostname}|${options.family ?? 0}`;
+	const hit = lookupCache.get(key);
+	if (hit && hit.expires > Date.now()) return done(null, hit.addresses);
 	dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+		if (err) return done(err, []);
+		const list = addresses as dns.LookupAddress[];
+		if (lookupCache.size > 500) lookupCache.clear();
+		lookupCache.set(key, { addresses: list, expires: Date.now() + LOOKUP_CACHE_MS });
+		done(null, list);
+	});
+}
+
+const guardedLookup: net.LookupFunction = (hostname, options, callback) => {
+	lookupAll(hostname, options, (err, addresses) => {
 		if (err) return callback(err, '', 0);
 
-		const allowed = (addresses as dns.LookupAddress[]).filter(
-			(entry) => !isPrivateAddress(entry.address)
-		);
+		const allowed = addresses.filter((entry) => !isPrivateAddress(entry.address));
 		if (allowed.length === 0) {
 			return callback(
 				new PrivateAddressError(`${hostname} resolves only to private addresses`),
@@ -136,10 +157,15 @@ const trustedCa =
 
 // Node's built-in fetch only accepts dispatchers from its own bundled undici,
 // so these Agents are always paired with the npm undici fetch below.
+// A connection kept for 30 s instead of undici's 4: segment requests are spaced by how fast the
+// buffer fills, and each one past the idle limit paid a new lookup, TCP and TLS handshake.
+const keepAlive = { keepAliveTimeout: 30_000, keepAliveMaxTimeout: 120_000 };
 const guardedAgent = new Agent({
+	...keepAlive,
 	connect: { lookup: guardedLookup, ...(trustedCa ? { ca: trustedCa } : {}) }
 });
 const trustedAgent = new Agent({
+	...keepAlive,
 	connect: trustedCa ? { ca: trustedCa } : {}
 });
 

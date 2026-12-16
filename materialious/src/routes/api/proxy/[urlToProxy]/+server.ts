@@ -155,6 +155,7 @@ async function proxyRequest(
 	const body = await readProxyBody(request);
 
 	let response: Awaited<ReturnType<typeof proxyFetchFollowingRedirects>>['response'];
+	const askedAt = performance.now();
 	try {
 		({ response } = await proxyFetchFollowingRedirects(
 			urlToProxyObj,
@@ -174,6 +175,9 @@ async function proxyRequest(
 	}
 
 	const responseHeaders = proxiedResponseHeaders(response);
+	// The time to the upstream's headers, readable in the page's Resource Timing: what the
+	// upstream took, apart from the backend's own overhead.
+	responseHeaders.set('Server-Timing', `upstream;dur=${Math.round(performance.now() - askedAt)}`);
 
 	return new Response(response.body, {
 		status: response.status,

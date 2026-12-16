@@ -71,6 +71,13 @@
 		}
 	});
 
+	// The document's own first screen (src/app.html) gives way once the app has one of its own.
+	$effect(() => {
+		if (Shell || !$newInterfaceActive) {
+			requestAnimationFrame(() => document.getElementById('boot-splash')?.remove());
+		}
+	});
+
 	let ContentArea = $state<typeof import('#lib/newui/ContentArea.svelte').default | null>(null);
 	$effect(() => {
 		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !ContentArea) {

@@ -170,6 +170,12 @@
 		}
 	});
 
+	// The document's own first screen (src/app.html) goes when a screen of the app replaces it
+	// ((app)/+layout.svelte); this is for the pages outside that layout, and for a failure.
+	onMount(() => {
+		const timer = setTimeout(() => document.getElementById('boot-splash')?.remove(), 3000);
+		return () => clearTimeout(timer);
+	});
 	onMount(() => syncViewportOnRotation());
 	onMount(() => startDiagFromQuery());
 	onMount(() => {

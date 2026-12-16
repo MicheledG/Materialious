@@ -172,6 +172,11 @@ export async function proxyFetchFollowingRedirects(
 				? `${(err as any).toString()} (${cause.code}: ${cause.message})`
 				: (err as any).toString();
 			console.warn(`Proxy request to ${target.host} failed: ${detail}`);
+			// No answer within the route's limit is the upstream's silence, not a fault of ours.
+			const name = (err as Error)?.name;
+			if (name === 'TimeoutError' || name === 'AbortError') {
+				throw error(504, 'Upstream did not answer in time');
+			}
 			throw error(500, 'Upstream request failed');
 		}
 	};
