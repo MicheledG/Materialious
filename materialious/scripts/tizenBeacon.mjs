@@ -200,6 +200,27 @@ export function beaconScript(url, build = 'unknown') {
 	// is a decoder or compositor limit, not the stream.
 	var lastQuality = null;
 	var lastAt = 0;
+	// Every quality decision of a player, with the clock: which rung, what the estimate was and
+	// the ABR floor in force, so a dip right after the start can be told from a late floor.
+	var watched = null;
+	function watch(player) {
+		watched = player;
+		var born = Date.now();
+		var names = ['manifestparsed', 'loaded', 'adaptation', 'variantchanged'];
+		names.forEach(function (name) {
+			player.addEventListener(name, function () {
+				try {
+					var active = null;
+					var tracks = player.getVariantTracks();
+					for (var i = 0; i < tracks.length; i += 1) if (tracks[i].active) active = tracks[i];
+					var video = document.querySelector('.tv-watch video');
+					send('abrevent', name + ' +' + (Date.now() - born) + 'ms t=' + (video ? video.currentTime.toFixed(1) : '?') + ' rung=' + (active ? active.height + 'p' + active.frameRate : 'none') + ' tracks=' + tracks.length + ' minHeight=' + player.getConfiguration().abr.restrictions.minHeight + ' est=' + Math.round(player.getStats().estimatedBandwidth / 1000) + 'k');
+				} catch (e) {
+					send('abrevent', name + ' ' + text(e));
+				}
+			});
+		});
+	}
 	function playback() {
 		var video = document.querySelector('.tv-watch video');
 		if (!video) {
@@ -223,6 +244,7 @@ export function beaconScript(url, build = 'unknown') {
 		}
 		parts.push('picture=' + video.videoWidth + 'x' + video.videoHeight + ' t=' + video.currentTime.toFixed(1) + (video.paused ? ' paused' : ' playing') + ' rate=' + video.playbackRate);
 		var player = window.__tvShaka;
+		if (player && player !== watched) watch(player);
 		if (player) {
 			try {
 				var tracks = player.getVariantTracks();
