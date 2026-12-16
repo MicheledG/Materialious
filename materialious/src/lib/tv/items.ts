@@ -152,6 +152,16 @@ export function compactCount(value: number): string {
 }
 
 /**
+ * A channel page lists a video by its text only ("81K views", in YouTube's language, not the
+ * viewer's): the number and its suffix are kept so the line can be worded again. Text that is not
+ * that shape is left as the server wrote it.
+ */
+function viewsFromText(text: string): string {
+	const match = /^\s*([\d.,]+)\s*([KMB])?\s+views?\s*$/i.exec(text);
+	return match ? `${match[1]}${(match[2] ?? '').toUpperCase()}` : text;
+}
+
+/**
  * Invidious tags every subscription-feed item `shortVideo` (see filtering/shorts.ts), so the tag
  * alone would open a three-hour stream as a Short. A tagged item with no length (a search result,
  * the Shorts tab) is one; with a length, the length decides.
@@ -219,7 +229,7 @@ export function toItem(
 		typeof item.viewCount === 'number' && item.viewCount > 0
 			? compactCount(item.viewCount)
 			: typeof item.viewCountText === 'string'
-				? item.viewCountText
+				? viewsFromText(item.viewCountText)
 				: '';
 	const viewsLine = views && !/[^\d.,\sKMBkmb]/.test(views) ? format.views(views) : views;
 	const published = history ? item.watched : item.published;

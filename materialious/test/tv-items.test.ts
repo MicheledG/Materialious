@@ -229,3 +229,18 @@ test('a related video word its English age again in the UI locale', () => {
 		'Live'
 	);
 });
+
+test('a views text with no number is worded again from its digits and suffix', () => {
+	const format = {
+		views: (count: string) => `${count} visualizzazioni`,
+		videos: (count: number) => `${count} video`,
+		ago: (_seconds: number, _now: number) => '3 ore fa'
+	};
+	const base = { type: 'video', videoId: 'v', title: 't', author: 'Geopop' };
+	const text = (viewCountText: string) =>
+		toItem({ ...base, viewCountText, published: NOW / 1000 - 3 * 3600 }, NOW, 0, format)?.stats;
+	assert.equal(text('81K views'), '81K visualizzazioni · 3 ore fa');
+	assert.equal(text('1.2M views'), '1.2M visualizzazioni · 3 ore fa');
+	assert.equal(text('1,234 views'), '1,234 visualizzazioni · 3 ore fa');
+	assert.equal(text('No views'), 'No views · 3 ore fa');
+});
