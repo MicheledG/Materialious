@@ -15,6 +15,14 @@ export type PlainAnswer =
 			formats: PlainStreamFormat[];
 			lengthSeconds?: number;
 			captionTracks?: { baseUrl: string; name: string; languageCode: string }[];
+			/** The video's own facts, shown before the page's own responses arrive. */
+			details?: {
+				title?: string;
+				author?: string;
+				channelId?: string;
+				viewCount?: number;
+				thumbnails?: { url: string; width: number; height: number }[];
+			};
 			expiresInSeconds: number;
 	  }
 	| { source: 'sabr'; reason: string; detail?: string };

@@ -104,6 +104,31 @@ test('the first client that answers with formats wins and the rest are not asked
 	assert.equal(result.source === 'plain' && result.lengthSeconds, 212);
 });
 
+test('the answer carries the video\'s own title, channel and thumbnails for the page to show at once', async () => {
+	const t = setup(() =>
+		json({
+			...okAnswer(),
+			videoDetails: {
+				videoId: VIDEO,
+				lengthSeconds: '212',
+				title: 'A title',
+				author: 'A channel',
+				channelId: 'UC123',
+				viewCount: '42',
+				thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/a.jpg', width: 120, height: 90 }, { url: 'x' }] }
+			}
+		})
+	);
+	const result = await resolvePlainPlayer(t.deps, VIDEO);
+	assert.deepEqual(result.source === 'plain' && result.details, {
+		title: 'A title',
+		author: 'A channel',
+		channelId: 'UC123',
+		viewCount: 42,
+		thumbnails: [{ url: 'https://i.ytimg.com/a.jpg', width: 120, height: 90 }]
+	});
+});
+
 test('the request carries the persisted visitor identity', async () => {
 	const t = setup(() => json(okAnswer()));
 	await resolvePlainPlayer(t.deps, VIDEO);

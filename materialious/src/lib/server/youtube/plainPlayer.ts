@@ -48,6 +48,15 @@ export interface PlainCaptionTrack {
 	languageCode: string;
 }
 
+/** What the lookup already knows of the video itself, so the page can show it before its own responses arrive. */
+export interface PlainVideoDetails {
+	title?: string;
+	author?: string;
+	channelId?: string;
+	viewCount?: number;
+	thumbnails?: { url: string; width: number; height: number }[];
+}
+
 export type SabrReason =
 	| 'disabled'
 	| 'sabr-preferred'
@@ -66,6 +75,7 @@ export type PlainPlayerResult =
 			lengthSeconds?: number;
 			/** The video's caption tracks, so the page needs no player response of its own for them. */
 			captionTracks?: PlainCaptionTrack[];
+			details?: PlainVideoDetails;
 			/** Seconds the addresses live, as YouTube says. */
 			expiresInSeconds: number;
 	  }
@@ -115,7 +125,17 @@ interface RawFormat {
 
 interface RawPlayer {
 	playabilityStatus?: { status?: string; reason?: string };
-	videoDetails?: { videoId?: string; lengthSeconds?: string; isLive?: boolean; isLiveContent?: boolean };
+	videoDetails?: {
+		videoId?: string;
+		lengthSeconds?: string;
+		isLive?: boolean;
+		isLiveContent?: boolean;
+		title?: string;
+		author?: string;
+		channelId?: string;
+		viewCount?: string;
+		thumbnail?: { thumbnails?: { url?: string; width?: number; height?: number }[] };
+	};
 	captions?: {
 		playerCaptionsTracklistRenderer?: {
 			captionTracks?: {
@@ -215,6 +235,24 @@ export function plainFormatsOf(data: RawPlayer | undefined): PlainFormat[] {
 }
 
 /** The caption tracks a player answer lists. */
+/** The video's own facts from a player response, for the page to show at once. */
+export function videoDetailsOf(data: RawPlayer | undefined): PlainVideoDetails | undefined {
+	const details = data?.videoDetails;
+	if (!details) return undefined;
+	const thumbnails = (details.thumbnail?.thumbnails ?? []).flatMap((thumbnail) =>
+		thumbnail.url && thumbnail.width && thumbnail.height
+			? [{ url: thumbnail.url, width: thumbnail.width, height: thumbnail.height }]
+			: []
+	);
+	return {
+		title: details.title || undefined,
+		author: details.author || undefined,
+		channelId: details.channelId || undefined,
+		viewCount: num(details.viewCount),
+		thumbnails: thumbnails.length > 0 ? thumbnails : undefined
+	};
+}
+
 export function captionTracksOf(data: RawPlayer | undefined): PlainCaptionTrack[] {
 	const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
 	const out: PlainCaptionTrack[] = [];
@@ -310,6 +348,7 @@ export async function resolvePlainPlayer(
 						formats: verdict.formats,
 						lengthSeconds: num(verdict.data.videoDetails?.lengthSeconds),
 						captionTracks: captionTracksOf(verdict.data),
+						details: videoDetailsOf(verdict.data),
 						expiresInSeconds: num(sd?.expiresInSeconds) ?? 6 * 3600
 					};
 				}

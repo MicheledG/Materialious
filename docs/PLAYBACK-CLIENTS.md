@@ -22,7 +22,10 @@ through the backend's own `/api/proxy`, as SABR already does.
      with no request to YouTube;
    - otherwise each client of the list in turn, with the persisted visitor
      identity: the first one with `playabilityStatus OK` and formats wins and
-     the answer is `{source: "plain", client, formats, lengthSeconds, expiresInSeconds}`;
+     the answer is `{source: "plain", client, formats, lengthSeconds, captionTracks, details,
+     expiresInSeconds}`. `details` is the video's own title, channel (name and id), view count and
+     thumbnails from the same response, optional: the web watch page shows them before its own
+     responses arrive, and a client that ignores the field loses nothing;
    - every client walled: one new visitor identity and one more pass; still
      walled: global pause and a 90 s memo of the video, `{source: "sabr", reason: "walled"}`.
 4. On `plain`, the page builds a DASH manifest (`src/lib/player/plain/dash.ts`),
