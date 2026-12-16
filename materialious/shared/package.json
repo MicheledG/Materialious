@@ -26,6 +26,10 @@
 		"./invidious": {
 			"types": "./dist/invidious/auth.d.ts",
 			"default": "./dist/invidious/auth.js"
+		},
+		"./jsdomOffThread": {
+			"types": "./dist/jsdomOffThread.d.ts",
+			"default": "./dist/jsdomOffThread.js"
 		}
 	},
 	"files": [

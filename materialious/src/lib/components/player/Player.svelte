@@ -1401,7 +1401,8 @@ import {
 		try {
 			// Only a YouTube.js video has a SABR session. Its module (YouTube.js, about 170 KB over the
 			// wire) is already loaded by then; any other video never fetches it.
-			const adapter = !data.video.ytjs
+			// A video on plain streams has no SABR session, so its chunk is not even fetched.
+			const adapter = !data.video.ytjs || data.video.plain
 				? null
 				: await (
 						await import('#lib/player/sabr/index')

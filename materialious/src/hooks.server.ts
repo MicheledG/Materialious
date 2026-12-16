@@ -20,7 +20,9 @@ import {
 	type CorsOriginInput
 } from '#lib/server/corsPolicy';
 import sodium from 'libsodium-wrappers-sumo';
+import { building } from '$app/env';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { warmPoTokenProcess } from '@materialious/shared/jsdomOffThread';
 
 let captchaKey = '';
 let captchaSignature = '';
@@ -67,6 +69,8 @@ export async function init() {
 			console.error('[Server] database setup failed at start', error);
 		}
 	}
+	// jsdom loads in its own process; the first mint finds it ready.
+	if (!building) warmPoTokenProcess();
 	await Promise.allSettled(Object.values(endpointModules).map((load) => load()));
 	console.info(
 		`[Server] endpoints loaded in ${Math.round(performance.now() - began)} ms (database included)`

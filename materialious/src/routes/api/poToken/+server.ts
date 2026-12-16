@@ -1,4 +1,4 @@
-import { mintPoTokenInJSDOM } from '@materialious/shared/jsdom';
+import { mintPoTokenOffThread } from '@materialious/shared/jsdomOffThread';
 import { error } from '@sveltejs/kit';
 import z from 'zod';
 import { isOwnBackend } from '#lib/shared/index';
@@ -24,7 +24,7 @@ export async function POST({ request, locals }) {
 	const { requestKey, contextData, forceRefresh } = data.data;
 
 	try {
-		return new Response(await mintPoTokenInJSDOM(requestKey, contextData, forceRefresh), {
+		return new Response(await mintPoTokenOffThread(requestKey, contextData, forceRefresh), {
 			status: 200
 		});
 	} catch (err) {
