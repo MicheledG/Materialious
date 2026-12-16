@@ -1,5 +1,5 @@
 import { get } from 'svelte/store';
-import sodium from 'libsodium-wrappers-sumo';
+import { loadSodium } from '#lib/api/backend/sodium';
 import { authTokenStore, rawMasterKeyStore } from '#lib/store';
 import type { Solution, Challenge } from 'altcha-lib/types';
 import { backendFetch } from './request';
@@ -17,7 +17,7 @@ export async function createUserBackend(
 	captchaPayload: captchaPayload | null,
 	derivePassword: DerivePassword
 ): Promise<CreateUserResult> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 
 	const passwordSalt = sodium.randombytes_buf(sodium.crypto_pwhash_SALTBYTES);
 
@@ -77,7 +77,7 @@ export async function loginUserBackend(
 	derivePassword: DerivePassword,
 	twoFactorToken?: string
 ): Promise<'success' | 'two_factor_required' | 'failed'> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 
 	const passwordSaltsResp = await backendFetch(`/api/user/${encodeURIComponent(username)}/public`);
 	if (!passwordSaltsResp.ok) return 'failed';
@@ -130,7 +130,7 @@ export async function deriveDecryptionKey(
 	rawPassword: string,
 	salt: Uint8Array
 ): Promise<Uint8Array> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 
 	return sodium.crypto_pwhash(
 		sodium.crypto_secretbox_KEYBYTES,
@@ -155,7 +155,7 @@ export async function deleteUserBackend(
 	derivePassword: DerivePassword,
 	twoFactorToken?: string
 ): Promise<SensitiveActionResult> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 	const meResp = await backendFetch('/api/user/me');
 	if (!meResp.ok) return 'failed';
 	const me = await meResp.json();
@@ -174,7 +174,7 @@ export async function resetPasswordBackend(
 	derivePassword: DerivePassword,
 	twoFactorToken?: string
 ): Promise<SensitiveActionResult> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 
 	const meResp = await backendFetch('/api/user/me');
 	if (!meResp.ok) return 'failed';

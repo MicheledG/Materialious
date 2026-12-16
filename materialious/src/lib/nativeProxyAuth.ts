@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Nodejs } from '@capawesome/capacitor-nodejs';
 import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { secureStorageReady } from './secureStorage';
-import sodium from 'libsodium-wrappers-sumo';
+import { loadSodium } from '#lib/api/backend/sodium';
 import { timeout } from '#lib/utils';
 import { get } from 'svelte/store';
 import {
@@ -34,7 +34,7 @@ async function waitForNode(): Promise<void> {
 
 /** The persisted proxy token, generated on first use and kept across launches. */
 async function persistedToken(): Promise<string> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 	await secureStorageReady;
 	let token = await SecureStorage.getItem(TOKEN_KEY);
 
@@ -76,6 +76,7 @@ async function provisionToken(): Promise<string> {
 
 	await waitForNode();
 
+	const sodium = await loadSodium();
 	const requestId = sodium.to_hex(sodium.randombytes_buf(16));
 	const acknowledged = new Promise<void>((resolve) => {
 		const listener = Nodejs.addListener('message', (event) => {

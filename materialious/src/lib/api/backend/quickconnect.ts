@@ -1,4 +1,4 @@
-import sodium from 'libsodium-wrappers-sumo';
+import { loadSodium } from '#lib/api/backend/sodium';
 import { get } from 'svelte/store';
 import { authTokenStore, rawMasterKeyStore } from '#lib/store';
 import { backendFetch } from './request';
@@ -50,7 +50,7 @@ export async function createQuickConnectPairing(): Promise<
 	  }
 	| { status: 'error' }
 > {
-	await sodium.ready;
+	const sodium = await loadSodium();
 
 	const keypair = sodium.crypto_box_keypair();
 
@@ -111,7 +111,7 @@ export async function sendQuickConnectCredentials(
 	code: string,
 	receiverPublicKey: string
 ): Promise<boolean> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 
 	const rawMasterKey = get(rawMasterKeyStore);
 
@@ -165,7 +165,7 @@ export async function registerQuickConnectReceiver(
 	code: string,
 	captchaPayload?: CaptchaPayload | null
 ): Promise<QuickConnectRegisterResult> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 
 	const keypair = sodium.crypto_box_keypair();
 
@@ -211,7 +211,7 @@ export async function openQuickConnectCredentials(
 	publicKey: Uint8Array,
 	privateKey: Uint8Array
 ): Promise<QuickConnectCredentials | null> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 
 	try {
 		const decrypted = sodium.crypto_box_seal_open(

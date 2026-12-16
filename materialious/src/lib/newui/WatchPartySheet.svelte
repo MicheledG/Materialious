@@ -18,7 +18,7 @@
 	import * as InputGroup from '#lib/newui/ui/input-group/index.js';
 	import * as Sheet from '#lib/newui/ui/sheet/index.js';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
-	import sodium from 'libsodium-wrappers-sumo';
+	import { loadSodium } from '#lib/api/backend/sodium';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { watchPartyEventSchema, type WatchPartyEvent } from '#lib/watchParty';
@@ -219,7 +219,7 @@
 		if (creating) return;
 		creating = true;
 		try {
-			await sodium.ready;
+			const sodium = await loadSodium();
 
 			const roomId = sodium.to_base64(
 				sodium.randombytes_buf(24),

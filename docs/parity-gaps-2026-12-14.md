@@ -46,6 +46,15 @@ the mocks (`scripts/webr*.mjs`, one JSON line per check) unless a row says live.
 | 3 | Search results on a phone: the top bar keeps the query (back arrow and pill) as YouTube's app does. Filter row already 44 px, 0 controls under 44 px at 100 % and 200 % | Done, shots `/tmp/webr/s3/phone-search.png` |
 | 3 | axe `region` on desktop: the sidebar is a labelled navigation landmark | Done, 0 findings on Home, Watch, Search and Library, phone and 1440 px |
 
+## Night rounds, 2026-12-16 (night-r1 onward)
+
+| Round | Item | State |
+|---|---|---|
+| 1 | Sign out other devices: the web toast and the TV line say how many devices ended ("6 other devices signed out", en and it), from the `{sessions}` the DELETE returns | Done, e2e reads the toast |
+| 1 | `uploadsSeen` was persisted per profile but missing from `profilesNamespaceKeys`, so deleting a profile left it behind (no cross-profile leak: the store is namespaced). The key test now scans all of `src/lib`, not only `src/lib/stores` | Done |
+| 1 | e2e: signed-out phone opens a TV link, registers or logs in through the real form, returns to `/link` through `pendingLink`, confirms and the TV signs in; also fixed the e2e for the grouped TV code and registration in the mocked config | Done, `npm run test:e2e:qrlink` 10/10 |
+| 1 | First load: libsodium (about 1.1 MB raw with its inlined wasm) sat in the entry chunk because the sign-in, history and encryption modules import it statically. It loads on first use through `loadSodium()`; the 1.46 MB entry chunk is gone (largest remaining first-load chunks are the lazy Shaka and word list) | Done, build output compared, TV sim 760/760 |
+
 ## PWA
 
 | # | Gap | Impact | Effort | Blocked by |

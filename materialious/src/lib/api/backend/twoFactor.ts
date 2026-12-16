@@ -1,4 +1,4 @@
-import sodium from 'libsodium-wrappers-sumo';
+import { loadSodium } from '#lib/api/backend/sodium';
 import { backendFetch } from './request';
 import type { DerivePassword } from './index';
 
@@ -30,7 +30,7 @@ export async function changeTwoFactor(
 	derivePassword: DerivePassword,
 	twoFactorToken?: string
 ): Promise<TwoFactorStatus> {
-	await sodium.ready;
+	const sodium = await loadSodium();
 	const me = await readResponse(await backendFetch('/api/user/me'));
 	const hash = await derivePassword(password, sodium.from_base64(me.passwordSalt));
 	const response = await backendFetch('/api/user/2fa', {

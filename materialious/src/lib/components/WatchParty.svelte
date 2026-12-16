@@ -6,7 +6,7 @@
 	import { playerState } from '#lib/store';
 	import { getMaterialiousBackendUrl } from '#lib/backend';
 	import { shareURL } from '#lib/download';
-	import sodium from 'libsodium-wrappers-sumo';
+	import { loadSodium } from '#lib/api/backend/sodium';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { watchPartyEventSchema, type WatchPartyEvent } from '#lib/watchParty';
@@ -203,7 +203,7 @@
 		if (creating) return;
 		creating = true;
 		try {
-			await sodium.ready;
+			const sodium = await loadSodium();
 
 			const roomId = sodium.to_base64(
 				sodium.randombytes_buf(24),
