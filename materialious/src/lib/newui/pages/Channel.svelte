@@ -83,19 +83,39 @@
 		displayContent = cached.displayContent.videos;
 	}
 
+	// With no network a tab or a sort that cannot load leaves the page as it was.
 	async function changeTab(next: string) {
+		const previous = { tab, displayContent };
 		tab = next as Tab;
 		if (tab === 'about') return;
 		displayContent = undefined;
-		displayContent = await getChannelContent(slug, { type: tab, sortBy });
+		try {
+			displayContent = await getChannelContent(slug, { type: tab, sortBy });
+		} catch {
+			({ tab, displayContent } = previous);
+		}
 	}
 
 	async function changeSort(next: ChannelSortBy) {
+		const previous = sortBy;
 		sortBy = next;
-		displayContent = await getChannelContent(slug, { type: tab as ChannelContentTypes, sortBy });
+		try {
+			displayContent = await getChannelContent(slug, { type: tab as ChannelContentTypes, sortBy });
+		} catch {
+			sortBy = previous;
+		}
 	}
 
 	async function loadMore(event: InfiniteEvent) {
+		try {
+			await loadNext(event);
+		} catch {
+			// No network: the videos already shown stay, and the end of the list stops asking.
+			event.detail.complete();
+		}
+	}
+
+	async function loadNext(event: InfiniteEvent) {
 		if (!displayContent || tab === 'about') return;
 
 		let completed: boolean;

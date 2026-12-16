@@ -21,11 +21,13 @@ export interface ChannelAvatars {
 	updated: Date;
 }
 
-/** The last Subscriptions feed this account loaded, kept so the page still opens with no network. */
+/** The last feed page (Subscriptions, a channel's Videos) this account loaded, kept so the page still opens with no network. */
 export interface FeedSnapshot {
 	id: string;
 	savedAt: number;
 	videos: unknown[];
+	/** What the page needs besides its items (a channel's header). */
+	extra?: unknown;
 }
 
 const LEGACY_DB_NAME = 'materialious';

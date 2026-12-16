@@ -12,7 +12,9 @@ function table() {
 		rows,
 		put: async (row: { id: string; savedAt: number; videos: unknown[] }) =>
 			void rows.set(row.id, row),
-		get: async (id: string) => rows.get(id)
+		get: async (id: string) => rows.get(id),
+		delete: async (id: string) => void rows.delete(id),
+		toArray: async () => [...rows.values()]
 	};
 }
 
@@ -38,7 +40,9 @@ test('nothing saved, or a failing database, reads as no snapshot', async () => {
 	assert.equal(await readSubscriptionSnapshot(table()), null);
 	const broken = {
 		put: async () => Promise.reject(new Error('full')),
-		get: async () => Promise.reject(new Error('blocked'))
+		get: async () => Promise.reject(new Error('blocked')),
+		delete: async () => undefined,
+		toArray: async () => []
 	};
 	await saveSubscriptionSnapshot(broken, [{ videoId: 'a' }]);
 	assert.equal(await readSubscriptionSnapshot(broken), null);

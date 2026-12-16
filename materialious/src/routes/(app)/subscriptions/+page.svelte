@@ -18,6 +18,7 @@
 	import { withoutShelved } from '#lib/shorts/shelf';
 	import { get } from 'svelte/store';
 	import { loadSubscribedChannels } from '#lib/newui/channels';
+	import { addToast } from '#lib/components/Toast.svelte';
 
 	let currentPage = 1;
 	let multipleActions = $state(false);
@@ -50,27 +51,52 @@
 		};
 	});
 
+	// With no connection the page keeps what it shows (the saved first page included): the Offline
+	// notice is already up, so only a failure on a working connection says anything.
+	function loadFailed() {
+		if (navigator.onLine)
+			addToast({ closeDelay: 4000, data: { text: get(_)('tv.loadFailed'), icon: 'error' } });
+	}
+
+	// More pages stop at a failed one and try again when the connection returns.
+	let retryKey = $state(1);
+	onMount(() => {
+		const retry = () => retryKey++;
+		window.addEventListener('online', retry);
+		return () => window.removeEventListener('online', retry);
+	});
+
 	// Pull to refresh on the phone: the first page again, and the channel list.
 	async function reload() {
-		const feed = await getFeed(100, 1);
-		currentPage = 1;
-		const updated = await _sortVideosByFavourites([...feed.notifications, ...feed.videos]);
-		feedCacheStore.set({ ...get(feedCacheStore), subscription: updated });
-		void loadSubscribedChannels(true);
+		try {
+			const feed = await getFeed(100, 1);
+			currentPage = 1;
+			const updated = await _sortVideosByFavourites([...feed.notifications, ...feed.videos]);
+			feedCacheStore.set({ ...get(feedCacheStore), subscription: updated });
+			void loadSubscribedChannels(true);
+		} catch {
+			loadFailed();
+		}
 	}
 
 	async function loadMore(event: InfiniteEvent) {
 		currentPage++;
 
-		const feed = await getFeed(100, currentPage);
-		// Invidious puts unread videos in `notifications`, so a full page can have no `videos`.
-		const newVideos = [...feed.notifications, ...feed.videos];
-		if (newVideos.length === 0) {
+		try {
+			const feed = await getFeed(100, currentPage);
+			// Invidious puts unread videos in `notifications`, so a full page can have no `videos`.
+			const newVideos = [...feed.notifications, ...feed.videos];
+			if (newVideos.length === 0) {
+				event.detail.complete();
+			} else {
+				videos = [...videos, ...newVideos];
+				feedCacheStore.set({ ...get(feedCacheStore), subscription: videos });
+				event.detail.loaded();
+			}
+		} catch {
+			currentPage--;
 			event.detail.complete();
-		} else {
-			videos = [...videos, ...newVideos];
-			feedCacheStore.set({ ...get(feedCacheStore), subscription: videos });
-			event.detail.loaded();
+			loadFailed();
 		}
 	}
 </script>
@@ -78,7 +104,7 @@
 {#if $newInterfaceActive}
 	{#if !$feedLoadingStore}
 		{#if NewFeed}<NewFeed videos={videos ?? []} bind:mode onrefresh={reload} />{/if}
-		{#if mode === 'videos'}<InfiniteLoading on:infinite={loadMore} />{/if}
+		{#if mode === 'videos'}<InfiniteLoading on:infinite={loadMore} identifier={retryKey} />{/if}
 	{:else}
 		<PageLoading />
 	{/if}
@@ -107,7 +133,7 @@
 			bind:multipleActions
 			showActionButton={false}
 		/>
-		<InfiniteLoading on:infinite={loadMore} />
+		<InfiniteLoading on:infinite={loadMore} identifier={retryKey} />
 	{:else}
 		<PageLoading />
 	{/if}
