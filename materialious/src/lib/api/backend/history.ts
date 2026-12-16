@@ -1,4 +1,3 @@
-import { loadSodium } from '#lib/api/backend/sodium';
 import { decryptWithMasterKey, encryptWithMasterKey, getRawKey, getSecureHash } from './encryption';
 import type { VideoWatchHistory } from '../model';
 import { getBestThumbnail } from '#lib/images';
@@ -6,7 +5,6 @@ import type { ThumbnailVideo } from '#lib/thumbnail';
 import { backendFetch } from './request';
 
 export async function updateWatchHistoryBackend(videoId: string, progress: number) {
-	const sodium = await loadSodium();
 	const rawKey = await getRawKey();
 	if (!rawKey) return;
 
@@ -65,7 +63,6 @@ async function decryptWatchHistory(
 export async function getVideoWatchHistoryBackend(
 	videoId: string
 ): Promise<VideoWatchHistory | undefined> {
-	const sodium = await loadSodium();
 	const rawKey = await getRawKey();
 	if (!rawKey) return;
 
@@ -87,7 +84,6 @@ export async function getWatchHistoryBackend(
 		fetchOptions: undefined
 	}
 ): Promise<VideoWatchHistory[]> {
-	const sodium = await loadSodium();
 	const rawKey = await getRawKey();
 	if (!rawKey) return [];
 
@@ -127,7 +123,6 @@ export async function deleteWatchHistoryBackend() {
 }
 
 export async function deleteWatchHistoryItemBackend(videoId: string) {
-	const sodium = await loadSodium();
 	const rawKey = await getRawKey();
 	if (!rawKey) return;
 
@@ -137,7 +132,6 @@ export async function deleteWatchHistoryItemBackend(videoId: string) {
 }
 
 export async function saveWatchHistoryBackend(video: ThumbnailVideo, progress: number = 0) {
-	const sodium = await loadSodium();
 	const rawKey = await getRawKey();
 	if (!rawKey) return;
 

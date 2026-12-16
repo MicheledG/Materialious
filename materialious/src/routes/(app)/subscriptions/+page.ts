@@ -1,6 +1,7 @@
 import { getFeed } from '#lib/api/index';
 import type { PlaylistPageVideo, Video, VideoBase } from '#lib/api/model';
 import { localDb } from '#lib/dexie';
+import { readSubscriptionSnapshot, saveSubscriptionSnapshot } from '#lib/feed/subscriptionSnapshot';
 import { authProtected } from '#lib/auth';
 import { feedCacheStore, feedLoadingStore } from '#lib/store';
 import { error } from '@sveltejs/kit';
@@ -43,8 +44,14 @@ export async function load() {
 		const feed = await getFeed(100, 1);
 		const videos = await _sortVideosByFavourites([...feed.notifications, ...feed.videos]);
 		feedCacheStore.set({ ...get(feedCacheStore), subscription: videos });
+		if (window.indexedDB) void saveSubscriptionSnapshot(localDb.feedSnapshots, videos);
 	} catch (e) {
-		error(500, e instanceof Error ? e.message : String(e));
+		// No network: the last feed this account saw, when there is one.
+		const saved = window.indexedDB
+			? await readSubscriptionSnapshot<supportedVideos[number]>(localDb.feedSnapshots)
+			: null;
+		if (!saved) error(500, e instanceof Error ? e.message : String(e));
+		feedCacheStore.set({ ...get(feedCacheStore), subscription: saved });
 	} finally {
 		feedLoadingStore.set(false);
 	}

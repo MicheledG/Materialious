@@ -54,6 +54,7 @@ the mocks (`scripts/webr*.mjs`, one JSON line per check) unless a row says live.
 | 1 | `uploadsSeen` was persisted per profile but missing from `profilesNamespaceKeys`, so deleting a profile left it behind (no cross-profile leak: the store is namespaced). The key test now scans all of `src/lib`, not only `src/lib/stores` | Done |
 | 1 | e2e: signed-out phone opens a TV link, registers or logs in through the real form, returns to `/link` through `pendingLink`, confirms and the TV signs in; also fixed the e2e for the grouped TV code and registration in the mocked config | Done, `npm run test:e2e:qrlink` 10/10 |
 | 1 | First load: libsodium (about 1.1 MB raw with its inlined wasm) sat in the entry chunk because the sign-in, history and encryption modules import it statically. It loads on first use through `loadSodium()`; the 1.46 MB entry chunk is gone (largest remaining first-load chunks are the lazy Shaka and word list) | Done, build output compared, TV sim 760/760 |
+| 2 | Subscriptions with no network: the first page of the feed is saved in the account's own local database (`feedSnapshots`, schema 6) and shown when the feed request fails, instead of an error page. Per profile, removed with the profile's database | Done, Playwright: 12 cards online, same 12 with the feed unreachable (`scripts/webrOfflineSubs.mjs`); unit test for the snapshot |
 
 ## PWA
 

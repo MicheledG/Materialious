@@ -21,6 +21,13 @@ export interface ChannelAvatars {
 	updated: Date;
 }
 
+/** The last Subscriptions feed this account loaded, kept so the page still opens with no network. */
+export interface FeedSnapshot {
+	id: string;
+	savedAt: number;
+	videos: unknown[];
+}
+
 const LEGACY_DB_NAME = 'materialious';
 
 /**
@@ -40,6 +47,7 @@ export class MaterialiousDb extends Dexie {
 	subscriptionFeed!: Table<Video>;
 	watchHistory!: Table<VideoWatchHistory>;
 	channelAvatars!: Table<ChannelAvatars>;
+	feedSnapshots!: Table<FeedSnapshot>;
 
 	constructor(name = LEGACY_DB_NAME) {
 		super(name);
@@ -50,6 +58,7 @@ export class MaterialiousDb extends Dexie {
 			watchHistory: 'videoId, authorId',
 			channelAvatars: 'channelId'
 		});
+		this.version(6).stores({ feedSnapshots: 'id' });
 	}
 }
 
