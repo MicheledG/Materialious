@@ -216,3 +216,59 @@ Build with `TIZEN_DEBUG_BEACON=1 npm run build:tizen`, listener running
 5. If both codecs drop frames at 1080p, force 720p once from the quality menu and
    compare F: 60 there means the decoder or the compositor, not the stream; then look for
    what is on screen over the video (the lines `layout` and `screen` of the same minute).
+
+## Round 18: live on the Q60 (2026-12-16, branch `tv-live-18`)
+
+Beacon build over `tizen.bat`, keys through Home Assistant, mute checked after every power-on,
+install and video load. Six video loads, all within the budget of four per rolling hour
+(UTC: 09:37, 09:42, 09:55, 10:01, 10:38, 10:44). Final package: a clean build (no beacon).
+
+### Frame rate: the verdict is "fluid", no codec change
+
+The set answers yes to H.264, VP9 and HEVC in `isTypeSupported` and `MediaCapabilities`
+(supported, smooth, power efficient for VP9 1080p60 and H.264 1080p60); AV1 is yes in the raw
+engine and no through the player's guard, and `decodingInfo` says `supported=false` for it.
+
+| Run | Codec | Picture | Window | Frames | Dropped | fps (5 s samples) |
+|---|---|---|---|---|---|---|
+| 1 | H.264 (default order) | 1080p50 | 145 s | 7 462 | 21 (0.28%) | 44 to 55, about 50 (50 fps video) |
+| 1b | H.264, forced 720p | 720p50 | 50 s | 2 595 | 0 | 46 to 53 |
+| 2 | H.264 (default order) | 1080p60 | 65 s | 4 231 | 0 | 57 to 63, mean 60.5 |
+| 6 | VP9 (`tvCodecOrder=vp09,avc1`) | 1080p60 | 75 s | 5 540 | 17 (0.3%) | 54 to 63 (two catch-up samples above) |
+
+At 1080p the compositor delivers every frame of a 50 or 60 fps stream, with H.264 and with
+VP9, and 720p is no better: the decoder and the overlay are not the limit. The default
+order stays H.264 then VP9. What the owner saw as "not fluid" is not on this set at this
+bitrate; the likely differences from the phone are 60 fps versus the 25/30 fps rungs Auto
+passes through while it recovers (below), and the bandwidth estimate dips.
+
+Finding that came out of the A/B: **`vp09` in the stored order matched nothing.** Shaka compares a
+preference with the start of the track's codec string, and YouTube's DASH names VP9 `vp9`, so
+the override silently kept H.264 (`offered codecs=avc1`). `tvVideoPreference` now names both
+`vp09` and `vp9`; with the fix the stored order plays `video=vp9 1920x1080 fps=60 bw=3894k`
+(H.264 is 6 461k for the same rung).
+
+### Auto quality at the start
+
+- Old build, video 1: 1080p for the first 3 s, then 144p at t=8 s for about 35 s although the
+  floor (`minHeight` 1080) was configured later in the run: the floor was set on `loaded`, after
+  the first decisions. Now set on `manifestparsed` as well.
+- New build, three loads (4, 5, 6): the first adaptation is 1080p60 every time (`est=50000k`
+  anchor), and loads 5 and 6 never left it. Load 4 hit a network stall at the start (estimate
+  72 kbit/s, 1080p variants disabled by Shaka: tracks 30, 25, 20), so the ABR had no variant
+  that met the floor and took the lowest, 144p, for about 3 s of playback, then climbed back to 1080p60
+  once segments flowed again. That is the stall, not the start.
+- The beacon now logs every quality decision (`abrevent`: event, time, rung, tracks,
+  `minHeight`, estimate) so a dip can be read off the log.
+
+### The rest of the checklist
+
+| # | Item | Result |
+|---|---|---|
+| 3 | Open rail is opaque | Pass. Panel `::before` rgb(15,15,15), 420 x 1080 from x=0, opaque; with the pseudo-elements made hit-testable `elementFromPoint` returns the rail at 8 of 8 points over the page, the labels sit on it, the edge is a two-stop gradient the engine accepted; the render shows no page text inside 0 to 420 px. |
+| 4 | SponsorBlock | Pass after two fixes. Group is in Settings with eight categories; OK cycles Disattivato, Mostra pulsante Salta, Salta automaticamente. Manual: the "Salta: Sponsor" button at (1545, 914) appears inside the segment, OK jumps from 348 to 397.6 s. Automatic on a 306.7 to 393.5 s sponsor segment: skips at 306.4 s. Found: (a) the skip **looped** on the set (a seek to 394.5 s came back as 390.9 s, inside the segment, over and over: the decoder restarts at its keyframe); a skip that lands back inside retries 1.5, 3.5 and 6 s further on and then leaves the segment to play; live: lands at about 400 s and plays on. (b) The owner's synced "disable toast" setting hid the notice on the TV, which has no such setting; the TV now always shows "Saltato: Sponsor" with Undo, at (96, 914) 472 x 76 (bottom left). Undo returned to 306.7 s and the segment played without being skipped again. Settings restored (all categories off). |
+| 5 | Subscriptions sort tabs | Pass. "Tutte le iscrizioni" lands on the tab row (Più pertinenti, Nuovi contenuti, A-Z); OK on each reorders the first eight channels (relevance Geopop, Alberto Naska, FORMULA 1; newest Actually Podcast, Geopop, Global Cycling Network; A-Z Actually Podcast, Alberto Naska, Andrea Cars and ...). |
+| 6 | QR sign-in / link | Pass. Link screen: QR 440 x 440, code `CR51-BBMR` at 120 px (701 x 126 box), ring 146 x 67 counting 4:54 down; at 0:06 it stayed, at the next sample a new code `J9NH-BHQW` with 4:43. The Quick Connect sign-in code now groups as `XXXX-XXXX` too (that screen shows only signed out; not reachable live). |
+| 7 | Regression | Pass. Home (rows, chips), Search (on-screen keys typed "tech": suggestions and 17 results), Channel (Home, Video, Shorts, Dirette, Playlist, 40 cards), Library (Cronologia 62 entries, Guarda più tardi, Video piaciuti, Playlist), Watch: first Right only shows the bar, OK pauses, OK plays, Back hides the bar and stays in the video. Found: channel cards showed "81K views" (YouTube's English text) beside Italian ages; the digits are now worded again ("81K visualizzazioni"). |
+
+Simulator: 760 of 760 on a clean build of this branch.
