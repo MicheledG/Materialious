@@ -483,6 +483,27 @@ async function once(runIndex) {
 		}).observe({ type: 'longtask', buffered: true });
 		window.__shifts = [];
 		window.__resumed = null;
+		if (/trace/.test(location.search) || window.__traceBlob) {
+			// unused
+		}
+		const originalFetch = window.fetch;
+		window.fetch = function (input, init) {
+			const url = typeof input === 'string' ? input : input?.url ?? String(input);
+			if (url.startsWith('blob:')) {
+				const t = performance.now();
+				console.log(`[Watch] blob fetch start ${Math.round(t)} ${url.slice(-12)} init=${JSON.stringify({ ...init, signal: !!init?.signal, headers: init?.headers && Object.fromEntries(new Headers(init.headers)) })} req=${typeof input === 'string' ? 'str' : JSON.stringify({ mode: input.mode, cred: input.credentials, method: input.method })}`);
+				return originalFetch.apply(this, arguments).then((r) => (console.log(`[Watch] blob fetch response ${Math.round(performance.now())} ${r.status}`), r), (e) => { console.log(`[Watch] blob fetch FAILED ${Math.round(performance.now())} ${e?.name} ${e?.message}`); throw e; });
+			}
+			return originalFetch.apply(this, arguments);
+		};
+		const open = XMLHttpRequest.prototype.open;
+		XMLHttpRequest.prototype.open = function (method, url) {
+			if (String(url).startsWith('blob:')) {
+				console.log(`[Watch] blob xhr open ${Math.round(performance.now())}`);
+				this.addEventListener('loadend', () => console.log(`[Watch] blob xhr end ${Math.round(performance.now())}`));
+			}
+			return open.apply(this, arguments);
+		};
 		setInterval(() => {
 			const video = document.querySelector('video');
 			if (!window.__resumed && document.body?.innerText.includes('Resumed at'))
@@ -496,6 +517,13 @@ async function once(runIndex) {
 	await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
 	await page.waitForLoadState('networkidle').catch(() => {});
 	began = Date.now();
+	let profiler;
+	if (args.profile) {
+		profiler = await context.newCDPSession(page);
+		await profiler.send('Profiler.enable');
+		await profiler.send('Profiler.setSamplingInterval', { interval: 200 });
+		await profiler.send('Profiler.start');
+	}
 	await page.goto(`${base}/watch/${video}`, { waitUntil: 'domcontentloaded' });
 	const deadline = began + 60_000;
 	let marks = [];
@@ -521,6 +549,26 @@ async function once(runIndex) {
 		await sleep(100);
 	}
 	await sleep(Number(args.settle ?? 0));
+	if (profiler) {
+		const { profile } = await profiler.send('Profiler.stop');
+		// Self time per function inside the window --from..--to ms after the page opened.
+		const from = Number(args.from ?? 0) * 1e6;
+		const to = Number(args.to ?? 1e9) * 1e6;
+		const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+		const self = new Map();
+		let at = profile.startTime;
+		profile.samples.forEach((id, i) => {
+			at += profile.timeDeltas[i];
+			const rel = at - profile.startTime;
+			if (rel < from || rel > to) return;
+			const f = byId.get(id).callFrame;
+			const key = `${f.functionName || '(anon)'} ${f.url.split('/').pop().slice(0, 40)}:${f.lineNumber}`;
+			self.set(key, (self.get(key) ?? 0) + profile.timeDeltas[i]);
+		});
+		const rows = [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14);
+		console.log('PROFILE self ms in window:');
+		for (const [k, v] of rows) console.log(String(Math.round(v / 1000)).padStart(6), k);
+	}
 	const history = await page
 		.evaluate(
 			(id) =>

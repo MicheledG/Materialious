@@ -19,6 +19,14 @@
 	<body data-sveltekit-preload-data="hover" style="background-color: #141316">
 		<!-- Painted by the document itself, so the first paint does not wait for the scripts; the
 			app removes it once it has drawn its own screen (src/routes/+layout.svelte). -->
+		<style>
+			@media (prefers-color-scheme: light) {
+				#boot-splash {
+					background: #ffffff !important;
+					color: #1c1b1f !important;
+				}
+			}
+		</style>
 		<div
 			id="boot-splash"
 			style="
