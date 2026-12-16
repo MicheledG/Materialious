@@ -1,3 +1,4 @@
+import { startupMarkOnce } from '#lib/startupTiming';
 import { decryptWithMasterKey, encryptWithMasterKey, getRawKey, getSecureHash } from './encryption';
 import type { VideoWatchHistory } from '../model';
 import { getBestThumbnail } from '#lib/images';
@@ -63,18 +64,25 @@ async function decryptWatchHistory(
 export async function getVideoWatchHistoryBackend(
 	videoId: string
 ): Promise<VideoWatchHistory | undefined> {
+	// Marks per step show which one a slow position fetch is waiting on.
+	startupMarkOnce(videoId, 'history-key-start');
 	const rawKey = await getRawKey();
+	startupMarkOnce(videoId, 'history-key');
 	if (!rawKey) return;
 
 	const videoHash = await getSecureHash(videoId, rawKey);
+	startupMarkOnce(videoId, 'history-hash');
 
 	const resp = await backendFetch(`/api/user/history/${videoHash}`, {
 		method: 'GET'
 	});
+	startupMarkOnce(videoId, 'history-response');
 
 	if (!resp.ok) return;
 
-	return await decryptWatchHistory(await resp.json());
+	const decrypted = await decryptWatchHistory(await resp.json());
+	startupMarkOnce(videoId, 'history-decrypted');
+	return decrypted;
 }
 
 export async function getWatchHistoryBackend(

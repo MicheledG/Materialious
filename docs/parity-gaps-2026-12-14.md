@@ -19,6 +19,7 @@ compared against youtube.com yet and may not be a gap at all.
 | 7 | Mini player, theatre and speed keys are in. Not exercised live: the mini player on a phone, and dragging it. | Low | S | No |
 | 8 | Playlist management. **Round 12**: videos can be removed from an owned playlist (Select, then Remove). Still missing: reorder and rename on Materialious playlists. | Low | M | Partly: Invidious cannot reorder |
 | 9 | Search: no voice button (accepted), no "Features" filters beyond what Invidious offers. | Low | S | Yes for the filters |
+| 10 | The player waits at most 300 ms for the saved watch position. A position that arrives later is applied as a seek with the usual "resumed at" notice, unless the user sought or more than 4 s played; history saves are held back until it settles, so a 0 never overwrites the stored progress. The position fetch now leaves marks per step (`history-key-start`, `history-key`, `history-hash`, `history-response`, `history-decrypted`, `history-late`). Measured: a production r9 signed-in load showed the position fetch at 0.25 s (request 711 to 960 ms) and `player-load` at 716 ms, so the 8.8 s stall seen earlier did not reproduce and its step is not proven; the cap bounds it whatever the cause. Mock harness unchanged. | Cap and late seek: unit tests only, not exercised against a slow backend. |
 | 10 | Captions: on-screen indicator and toggle are in; auto-translate captions. Not audited. | Low | M | Partly |
 
 ## Web rounds, 2026-12-15 (web-r1 to web-r3)

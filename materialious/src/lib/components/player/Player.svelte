@@ -3,6 +3,11 @@
 	import { getBestThumbnail } from '#lib/images';
 	import { videoLength } from '#lib/numbers';
 	import { resumeNoticeTime } from '#lib/player/resume';
+import {
+	POSITION_WAIT_MS,
+	canApplyLatePosition,
+	waitAtMost
+} from '#lib/player/latePosition';
 	import { generateChapterWebVTT, type ParsedDescription } from '#lib/description';
 	import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 	import Mousetrap from 'mousetrap';
@@ -1365,6 +1370,8 @@
 		// Keep a known resume position through SABR setup so recovery that
 		// runs before player.load() finishes resumes there, not at 0.
 		pendingStartTime = data.video.liveNow ? undefined : resumeTime;
+		userSeekedSinceLoad = false;
+		latePositionPending = false;
 		// A new stream is being loaded; discard any pending retry from the
 		// previous one and give streaming failures a fresh budget.
 		if (streamingFailureRetryTimer) {
@@ -1476,7 +1483,7 @@
 					dashUrl = await manifestDomainInclusion(dashUrl);
 				}
 
-				const startTime = resumeTime ?? (await getPlaybackHistory());
+				const startTime = resumeTime ?? (await getPlaybackHistory(controller));
 				startupMarkOnce(data.video.videoId, 'history-ready');
 				if (controller.signal.aborted) return;
 				pendingStartTime = startTime;
@@ -2496,6 +2503,9 @@
 		});
 
 		playerElement?.addEventListener('seeking', cancelAutoplay);
+		playerElement?.addEventListener('seeking', () => {
+			if (!lateSeekOwn) userSeekedSinceLoad = true;
+		});
 
 		playerElement?.addEventListener('playing', async () => {
 			endScreenOpen = false;
@@ -2554,7 +2564,49 @@
 	// Whether the last start position came from the watch history (not a link's `t`).
 	let resumedFromHistory = false;
 
-	async function getPlaybackHistory(): Promise<number> {
+	// A saved position that missed the wait and may still be applied as a seek. Until it
+	// settles, history saves are held back so a 0 never overwrites the stored progress.
+	let latePositionPending = false;
+	let userSeekedSinceLoad = false;
+	let lateSeekOwn = false;
+	const POSITION_TIMED_OUT = Symbol('position-timed-out');
+
+	async function applyLatePosition(
+		history: Promise<{ progress: number } | undefined>,
+		controller: AbortController
+	) {
+		const videoId = data.video.videoId;
+		try {
+			const watchHistory = await history;
+			startupMarkOnce(videoId, 'history-late');
+			const position = watchHistory?.progress ?? 0;
+			if (
+				!playerElement ||
+				videoId !== data.video.videoId ||
+				position >= playerMaxKnownTime - 10 ||
+				!canApplyLatePosition({
+					position,
+					currentTime: playerElement.currentTime,
+					userSeeked: userSeekedSinceLoad,
+					aborted: controller.signal.aborted
+				})
+			)
+				return;
+			lateSeekOwn = true;
+			playerElement.currentTime = position;
+			lateSeekOwn = false;
+			const resumed = resumeNoticeTime(position, true);
+			if (resumed !== undefined && !embed)
+				showPlayerNotice($_('player.resumedAt', { time: videoLength(resumed) }));
+		} catch {
+			// no saved position: playback stays where it started
+		} finally {
+			lateSeekOwn = false;
+			if (!controller.signal.aborted) latePositionPending = false;
+		}
+	}
+
+	async function getPlaybackHistory(controller: AbortController): Promise<number> {
 		resumedFromHistory = false;
 		const urlTime = timeFromUrl();
 		if (urlTime !== undefined) return urlTime;
@@ -2562,7 +2614,15 @@
 
 		let toSetTime = 0;
 
-		const watchHistory = await getVideoWatchHistoryPrefetched(data.video.videoId);
+		const pending = getVideoWatchHistoryPrefetched(data.video.videoId);
+		const waited = await waitAtMost(pending, POSITION_WAIT_MS, POSITION_TIMED_OUT);
+		if (waited === POSITION_TIMED_OUT) {
+			// Start now; seek to the position if it turns up while the video has barely played.
+			latePositionPending = true;
+			void applyLatePosition(pending, controller);
+			return 0;
+		}
+		const watchHistory = waited as Awaited<typeof pending>;
 		if (watchHistory && watchHistory.progress < playerMaxKnownTime - 10) {
 			toSetTime = watchHistory.progress;
 			resumedFromHistory = true;
@@ -2586,7 +2646,7 @@
 		if (!playerElement) return;
 		// A load (or SABR recovery reload) has not reached its start position
 		// yet; saving now would overwrite the stored progress with 0.
-		if (pendingStartTime !== undefined) return;
+		if (pendingStartTime !== undefined || latePositionPending) return;
 
 		updateWatchHistory(historyVideo.videoId, playerElement.currentTime);
 	}
