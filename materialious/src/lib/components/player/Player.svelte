@@ -1351,6 +1351,13 @@ import {
 		untrack(addChapters);
 	});
 
+	// A manifest the page built is an object URL, and always DASH. Shaka learns a manifest's type
+	// by asking for its headers first; a blob address answers GET only, so that ask failed, was
+	// retried after Shaka's back-off (a second and more) and only then fell back to GET.
+	function pageManifestMime(url: string): string | undefined {
+		return url.startsWith('blob:') ? 'application/dash+xml' : undefined;
+	}
+
 	async function loadVideo(resumeTime?: number) {
 		if (isDestroyed || embed) return;
 		if (data.video.playbackUnavailable) {
@@ -1504,7 +1511,7 @@ import {
 					openDetailsGate(data.video.videoId);
 				});
 				const resumed = resumeNoticeTime(startTime, resumeTime === undefined && resumedFromHistory);
-				await player.load(dashUrl, startTime);
+				await player.load(dashUrl, startTime, pageManifestMime(dashUrl));
 				startupMark(data.video.videoId, 'manifest-loaded');
 				// The page's own responses follow the first frame; a video that shows none in
 				// three seconds (paused by autoplay rules, say) does not hold them back.
@@ -1529,7 +1536,7 @@ import {
 						);
 						return;
 					}
-					await player.load(data.video.dashUrl);
+					await player.load(data.video.dashUrl, undefined, pageManifestMime(data.video.dashUrl));
 				} else {
 					if (!data.video.hlsUrl) {
 						reportPlaybackError(
@@ -1990,8 +1997,12 @@ import {
 		networking?.registerRequestFilter((type) => {
 			if (type === shaka.net.NetworkingEngine.RequestType.SEGMENT)
 				startupMarkOnce(data.video.videoId, 'first-segment-request');
+			else if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST)
+				startupMarkOnce(data.video.videoId, 'manifest-request');
 		});
 		networking?.registerResponseFilter((type) => {
+			if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST)
+				startupMarkOnce(data.video.videoId, 'manifest-response');
 			if (type === shaka.net.NetworkingEngine.RequestType.SEGMENT)
 				startupMarkOnce(data.video.videoId, 'first-segment-response');
 		});
