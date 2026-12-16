@@ -5,12 +5,20 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { getChannelContent, searchChannelContent } from '#lib/api/index';
-	import type { ChannelContent, ChannelContentTypes, ChannelSortBy } from '#lib/api/model';
+	import type {
+		ChannelContent,
+		ChannelContentTypes,
+		ChannelSortBy,
+		PlaylistPage,
+		Video
+	} from '#lib/api/model';
 	import { isYTBackend } from '#lib/backend';
 	import { proxyGoogleImage } from '#lib/images';
 	import { _ } from '#lib/i18n/index';
 	import { cleanNumber } from '#lib/numbers';
 	import { channelCacheStore } from '#lib/store';
+	import { localDb } from '#lib/dexie';
+	import { readChannelTabSnapshot, saveChannelTabSnapshot } from '#lib/feed/channelTabSnapshot';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import { Input } from '#lib/newui/ui/input/index.js';
 	import { Skeleton } from '#lib/newui/ui/skeleton/index.js';
@@ -83,16 +91,26 @@
 		displayContent = cached.displayContent.videos;
 	}
 
-	// With no network a tab or a sort that cannot load leaves the page as it was.
+	// With no network a tab shows the first page this account saw there, when there is one; a sort
+	// that cannot load leaves the page as it was.
 	async function changeTab(next: string) {
 		const previous = { tab, displayContent };
 		tab = next as Tab;
 		if (tab === 'about') return;
 		displayContent = undefined;
 		try {
-			displayContent = await getChannelContent(slug, { type: tab, sortBy });
+			const content = await getChannelContent(slug, { type: tab, sortBy });
+			// The page's own copy is a reactive proxy, which the database cannot store.
+			if (tab !== 'videos' && sortBy === 'newest' && window.indexedDB)
+				void saveChannelTabSnapshot(localDb.feedSnapshots, slug, tab, content);
+			displayContent = content;
 		} catch {
-			({ tab, displayContent } = previous);
+			const saved =
+				tab !== 'videos' && sortBy === 'newest' && window.indexedDB
+					? await readChannelTabSnapshot<Video, PlaylistPage>(localDb.feedSnapshots, slug, tab)
+					: null;
+			if (saved) displayContent = saved as ChannelContent;
+			else ({ tab, displayContent } = previous);
 		}
 	}
 
