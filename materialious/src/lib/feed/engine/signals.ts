@@ -4,10 +4,12 @@ import {
 	IMPRESSION_MIN_RATIO,
 	LIKE_TOPIC_WEIGHT,
 	MINUTE_MS,
+	TOPIC_CHANNEL_HASHES,
 	WATCH_MIN_SECONDS
 } from './constants';
 import {
 	channelStats,
+	channelHash,
 	cloneProfile,
 	decay,
 	r3,
@@ -26,17 +28,34 @@ export function knownBigrams(p: Profile): Set<string> {
 	return out;
 }
 
+/**
+ * Adds weight to a topic. `watchedFrom` is the channel of a watched video: it adds one to the
+ * topic's video count and its hash to the channel set. A like or a search adds weight only.
+ */
 export function addTopicWeight(
 	p: Profile,
 	dev: string,
 	token: string,
 	weight: number,
-	now: number
+	now: number,
+	watchedFrom?: string
 ) {
 	const devs = (p.topics[token] ??= {});
 	const cur: TopicEntry | undefined = devs[dev];
 	const f = cur ? decay(now - cur[1] * MINUTE_MS) : 1;
-	devs[dev] = [r3((cur ? cur[0] * f : 0) + weight), minutes(now)];
+	// A legacy entry becomes a tracked one from its own lower bound.
+	const videos = cur ? (cur.length < 3 ? Math.ceil(cur[0] - 1e-9) : cur[2]) : 0;
+	const hashes = cur && cur.length >= 3 ? cur.slice(3) : [];
+	if (watchedFrom !== undefined) {
+		const h = channelHash(watchedFrom);
+		if (hashes.length < TOPIC_CHANNEL_HASHES && !hashes.includes(h)) hashes.push(h);
+	}
+	devs[dev] = [
+		r3((cur ? cur[0] * f : 0) + weight),
+		minutes(now),
+		videos + (watchedFrom !== undefined ? 1 : 0),
+		...hashes
+	];
 }
 
 function bumpAffinity(
@@ -84,7 +103,7 @@ export function recordWatch(p: Profile, dev: string, now: number, w: WatchSignal
 	const out = cloneProfile(p);
 	bumpAffinity(out, dev, w.channelId, now, 1, completion, 0, now);
 	const tokens = tokenize([w.title, ...(w.keywords ?? [])].join(' '), knownBigrams(out));
-	for (const t of tokens) addTopicWeight(out, dev, t, completion, now);
+	for (const t of tokens) addTopicWeight(out, dev, t, completion, now, w.channelId);
 	return out;
 }
 

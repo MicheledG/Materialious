@@ -3,9 +3,10 @@ import {
 	HISTORY_SEED_MAX,
 	MINUTE_MS,
 	TAKEOUT_COMPLETION,
-	TAKEOUT_DEVICE
+	TAKEOUT_DEVICE,
+	TOPIC_CHANNEL_HASHES
 } from './constants';
-import { cloneProfile, decay, emptyProfile, r3, type Profile } from './profile';
+import { channelHash, cloneProfile, decay, emptyProfile, r3, type Profile } from './profile';
 import { HtmlHistoryParser, parseHistoryHtml, stripVerb, type HtmlParse } from './htmlHistory';
 import { frequentBigrams, tokenize } from './topics';
 
@@ -353,9 +354,19 @@ export function seedFromParsed(parsed: TakeoutParsed, now: number): TakeoutSeed 
 	const u = Math.floor(now / MINUTE_MS);
 
 	const ch = new Map<string, { n: number; c: number; l: number; lw: number }>();
-	const topics = new Map<string, number>();
-	const addTopics = (title: string, w: number) => {
-		for (const t of tokenize(title, bigrams)) topics.set(t, (topics.get(t) ?? 0) + w);
+	const topics = new Map<string, { w: number; videos: number; hashes: number[] }>();
+	/** `watchedFrom` is the channel of a history entry; likes and searches add weight only. */
+	const addTopics = (title: string, w: number, watchedFrom?: string) => {
+		for (const t of tokenize(title, bigrams)) {
+			let s = topics.get(t);
+			if (!s) topics.set(t, (s = { w: 0, videos: 0, hashes: [] }));
+			s.w += w;
+			if (watchedFrom !== undefined) {
+				s.videos += 1;
+				const h = channelHash(watchedFrom);
+				if (s.hashes.length < TOPIC_CHANNEL_HASHES && !s.hashes.includes(h)) s.hashes.push(h);
+			}
+		}
 	};
 	const slot = (id: string) => {
 		let s = ch.get(id);
@@ -369,7 +380,8 @@ export function seedFromParsed(parsed: TakeoutParsed, now: number): TakeoutSeed 
 		s.n += f;
 		s.c += f * TAKEOUT_COMPLETION;
 		s.lw = Math.max(s.lw, Math.floor(h.at / DAY_MS));
-		addTopics(h.title, f * TAKEOUT_COMPLETION);
+		// A video watched again still backs a topic once.
+		addTopics(h.title, f * TAKEOUT_COMPLETION, byVideo.has(h.videoId) ? undefined : h.channelId);
 		byVideo.set(h.videoId, h);
 	}
 	for (const q of searches) addTopics(q.query, SEARCH_WEIGHT * decay(now - q.at));
@@ -389,8 +401,9 @@ export function seedFromParsed(parsed: TakeoutParsed, now: number): TakeoutSeed 
 		profile.channels[id] = { [dev]: [r3(s.n), r3(s.c), r3(s.l), s.lw, u, 0, 0] };
 	}
 	for (const t of [...topics.keys()].sort()) {
-		const w = r3(topics.get(t)!);
-		if (w > 0) profile.topics[t] = { [dev]: [w, u] };
+		const s = topics.get(t)!;
+		const w = r3(s.w);
+		if (w > 0) profile.topics[t] = { [dev]: [w, u, s.videos, ...s.hashes] };
 	}
 	return {
 		profile,

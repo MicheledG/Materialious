@@ -67,6 +67,14 @@ export const CANDIDATE_CAP = 300;
 export const DEFAULT_LIMIT = 100;
 /** Topic chips shown after All on Home. */
 export const CHIP_MAX = 8;
+/** A topic is offered as a chip only when it was seen in this many distinct watched videos... */
+export const CHIP_MIN_VIDEOS = 3;
+/** ...from this many distinct channels. */
+export const CHIP_MIN_CHANNELS = 2;
+/** Fewer eligible topics than this and Home shows no topic chips at all. */
+export const CHIP_MIN_TOPICS = 2;
+/** Channel hashes kept per topic entry; only "at least CHIP_MIN_CHANNELS" is ever asked. */
+export const TOPIC_CHANNEL_HASHES = 2;
 export const CHANNEL_CAP_WINDOW = 20;
 export const CHANNEL_CAP = 2;
 export const MAX_LIVE = 1;

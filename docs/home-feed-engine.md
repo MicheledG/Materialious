@@ -51,7 +51,8 @@ profile is a single JSON blob stored through the synced keyValue mechanism
 Profile  { v: 1, epoch?, seeded?, channels, topics, prefs }
 channels : channelId -> deviceId -> ChannelEntry
 ChannelEntry = [n, c, l, lastWatchedDay, updatedAtMin, impressions, clicks]
-topics   : token -> deviceId -> [weight, updatedAtMin]
+topics   : token -> deviceId -> TopicEntry
+TopicEntry = [weight, updatedAtMin, videos, ...channelHashes]   (<= 2 hashes)
 Reg<T>   = [value, writtenAtMs]
 prefs {
   priority:      channelId -> Reg<'more'|'normal'|'less'|'never'>
@@ -420,10 +421,30 @@ views; the full specification and vectors are in `subscriptions-order.md`.
 ### Topic chips (`chips.ts`)
 
 `topicChips(profile, now, max = 8)`: the topic tokens with weight > 0 at `now`
-(`topicWeights`). Bigrams (tokens with a space) come first, by weight descending
+(`topicWeights`) that are eligible (below). Bigrams (tokens with a space) come first, by weight descending
 then token ascending; then unigrams in the same order, skipping any unigram that
 is a word of a chosen bigram; at most `max` (CHIP_MAX = 8). `chipLabel(token)`:
 each word with its first letter upper-cased.
+
+**Eligibility.** A topic is a chip candidate only when `topicSupport` says it was seen
+in at least CHIP_MIN_VIDEOS = 3 watched videos from at least CHIP_MIN_CHANNELS = 2
+channels. If fewer than CHIP_MIN_TOPICS = 2 topics are eligible, there are no chips
+(Home shows only All). One long-titled video therefore never produces chips.
+
+Support lives in the topic entry of each device: `videos` counts the watched videos
+that contributed the topic (a watch event, or one Takeout history entry per distinct
+video id; likes and searches add weight only), followed by up to
+TOPIC_CHANNEL_HASHES = 2 distinct `channelHash` values (FNV-1a 32 bit over the UTF-8
+bytes of the channel id, unsigned). Merge keeps the per-device last-writer rule of the
+weight. `topicSupport` sums `videos` over devices and counts the union of hashes. An
+entry of two numbers is a legacy one (stored before support): it counts `ceil(weight)`
+videos (a video adds at most 1 to a weight) and stands for 2 channels, so old profiles
+keep their strong chips and lose single-video ones. The next watch on that device turns
+the entry into a tracked one starting from that lower bound.
+
+Chip tokens follow the tokenizer: at least 3 characters, never only digits, stopwords
+dropped. The stopword lists carry function words, very common verbs and adverbs
+(Italian and English), so "sta", "fuori" or "going" never become chips.
 
 The client shows the chips after All, before the groups. A chip applies topic
 mode. It also adds the search API's video results for the topic as `trending`
@@ -433,3 +454,9 @@ Kotlin port may source them any way it likes.
 Vectors added: `topic-chips` (kind `chips`: `{chips, labels}`) and
 `topic-chip-filter` (a feed vector with `ctx.topic`). The vector runner gained the
 `chips` kind. No existing vector changed.
+
+Eligibility vectors: `chips-one-long-title`, `chips-recurring-topic`,
+`chips-two-topics`, `chips-legacy-profile`, `chips-merged-devices` (a merge vector
+carrying support). Every vector whose profile has topics changed shape (the entries
+gained `videos` and hashes); `topic-chips` and `topic-chip-filter` also gained
+watches on a second channel.

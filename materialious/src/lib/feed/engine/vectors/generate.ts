@@ -606,6 +606,94 @@ add(
 	}
 );
 
+/* ---- chip eligibility ---- */
+const longTitle =
+	'Che cosa sta succedendo fuori dentro Vasseur Ferrari Hamilton Leclerc Monza Silverstone podio strategia gomme';
+add(
+	'chips-one-long-title',
+	'One recently watched video with a long title floods the topic weights but backs no chip: no topic reaches 3 videos from 2 channels, so there are no chips.',
+	{
+		kind: 'chips',
+		input: {
+			profile: watched(emptyProfile(), 'chF1', longTitle, 1, 1),
+			now: NOW,
+			max: 8
+		}
+	}
+);
+const recurring = () => {
+	let p = watched(emptyProfile(), 'chF1', longTitle, 1, 1);
+	p = watched(p, 'chCalcio', 'Juventus Napoli: sintesi del match', 1, 2);
+	p = watched(p, 'chCalcio', 'Juventus Roma: gol e highlights', 1, 3);
+	p = watched(p, 'chSport', 'Juventus Inter, analisi della partita', 1, 4);
+	p = watched(p, 'chSport', 'Il mercato della Juventus oggi', 1, 5);
+	// 'Napoli' is in 3 videos but from one channel only.
+	p = watched(p, 'chCalcio', 'Napoli tattica', 1, 6);
+	p = watched(p, 'chCalcio', 'Napoli allenamento', 1, 7);
+	return p;
+};
+add(
+	'chips-recurring-topic',
+	'A topic seen in 3+ videos from 2+ channels is a chip; a topic from one channel only, or from one video, is not. Two eligible topics are needed: here only one qualifies, so no chips.',
+	{ kind: 'chips', input: { profile: recurring(), now: NOW, max: 8 } }
+);
+const twoRecurring = () => {
+	let p = recurring();
+	p = watched(p, 'chTech', 'Mechanical keyboards review', 1, 2);
+	p = watched(p, 'chGadget', 'Best mechanical keyboards', 1, 3);
+	p = watched(p, 'chTech', 'Mechanical switches tested', 1, 4);
+	return p;
+};
+add(
+	'chips-two-topics',
+	'Two topics qualify (Juventus, mechanical): both are offered, ordered by weight; the long-titled video and the single-channel topic stay out.',
+	{ kind: 'chips', input: { profile: twoRecurring(), now: NOW, max: 8 } }
+);
+add(
+	'chips-legacy-profile',
+	'A profile stored before support was tracked (entries of weight and time only): ceil(weight) videos, channels waived, so strong topics keep their chips and a weight of at most 1 does not.',
+	{
+		kind: 'chips',
+		input: {
+			profile: {
+				v: 1,
+				channels: {},
+				topics: {
+					formula: { d1: [6.3, 29931120] },
+					pasta: { d1: [4.5, 29929680] },
+					vasseur: { d1: [0.9, 29939760] },
+					sta: { d1: [1, 29939760] },
+					recap: { d1: [2.1, 29939760] }
+				},
+				prefs: emptyProfile().prefs
+			},
+			now: NOW,
+			max: 8
+		}
+	}
+);
+add(
+	'chips-merged-devices',
+	'Support merges per device like the weight: two devices each saw a topic in 2 videos from a different channel, so together it has 4 videos from 2 channels.',
+	{
+		kind: 'merge',
+		input: {
+			a: watched(emptyProfile(), 'chA', 'Gravel bikes review', 2),
+			b: (() => {
+				let p = emptyProfile();
+				for (let i = 0; i < 2; i++)
+					p = recordWatch(p, 'd2', NOW - (4 + i) * DAY_MS, {
+						channelId: 'chB',
+						title: 'Gravel bikes test',
+						watchedSeconds: 540,
+						durationSeconds: 600
+					});
+				return p;
+			})()
+		}
+	}
+);
+
 /* ---- topic chips ---- */
 const chipsProfile = () => {
 	let p = emptyProfile();
@@ -614,8 +702,10 @@ const chipsProfile = () => {
 	addTopicWeight(p, 'd1', 'pasta carbonara', 0.5, NOW);
 	p = watched(p, 'chMoto', 'Formula qualifying recap', 4);
 	p = watched(p, 'chMoto', 'Formula qualifying highlights', 3, 10);
+	p = watched(p, 'chPaddock', 'Formula qualifying analysis', 2, 8);
 	p = watched(p, 'chCook', 'Pasta carbonara perfetta', 3, 5);
 	p = watched(p, 'chCook', 'Pasta carbonara light', 2, 12);
+	p = watched(p, 'chKitchen', 'Pasta carbonara classica', 1, 9);
 	p = watched(p, 'chTech', 'Mechanical keyboards explained', 1, 20);
 	return p;
 };

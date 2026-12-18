@@ -1,6 +1,6 @@
 // Topic chips on Home: the profile's strongest topics, and the filter a chip applies.
-import { CHIP_MAX } from './constants';
-import { topicWeights, type Profile } from './profile';
+import { CHIP_MAX, CHIP_MIN_CHANNELS, CHIP_MIN_TOPICS, CHIP_MIN_VIDEOS } from './constants';
+import { topicSupport, topicWeights, type Profile } from './profile';
 import type { Candidate } from './rank';
 import { knownBigrams } from './signals';
 import { tokenize } from './topics';
@@ -8,11 +8,17 @@ import { tokenize } from './topics';
 const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * Up to CHIP_MAX topic tokens by weight at `now`. Bigrams come first (by weight, then token),
- * then unigrams (same order) that are not a word of a chosen bigram.
+ * Up to CHIP_MAX topic tokens by weight at `now`. Only topics seen in at least CHIP_MIN_VIDEOS
+ * watched videos from at least CHIP_MIN_CHANNELS channels qualify. Bigrams come first (by weight,
+ * then token), then unigrams (same order) that are not a word of a chosen bigram. Fewer than
+ * CHIP_MIN_TOPICS eligible topics gives no chips.
  */
 export function topicChips(profile: Profile, now: number, max = CHIP_MAX): string[] {
-	const weights = [...topicWeights(profile, now)];
+	const weights = [...topicWeights(profile, now)].filter(([t]) => {
+		const s = topicSupport(profile, t);
+		return s.videos >= CHIP_MIN_VIDEOS && s.channels >= CHIP_MIN_CHANNELS;
+	});
+	if (weights.length < CHIP_MIN_TOPICS) return [];
 	const byWeight = (a: [string, number], b: [string, number]) => b[1] - a[1] || cmpStr(a[0], b[0]);
 	const bigrams = weights.filter(([t]) => t.includes(' ')).sort(byWeight);
 	const unigrams = weights.filter(([t]) => !t.includes(' ')).sort(byWeight);

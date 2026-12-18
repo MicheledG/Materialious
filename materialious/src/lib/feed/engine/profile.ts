@@ -1,6 +1,7 @@
 import {
 	AFFINITY_HALF_LIFE_DAYS,
 	AFFINITY_K,
+	CHIP_MIN_CHANNELS,
 	DAY_MS,
 	DISCOVERY_DEFAULT,
 	KEYVALUE_CHUNK,
@@ -29,8 +30,14 @@ export interface Group {
 export type ChannelEntry = [number, number, number, number, number, number, number];
 /** deviceId -> entry. */
 export type ChannelStats = Record<string, ChannelEntry>;
-/** [decayed weight, updatedAt (minutes since epoch)] */
-export type TopicEntry = [number, number];
+/**
+ * One device's numbers for one topic, written only by that device:
+ * [decayed weight, updatedAt (minutes since epoch), videos, ...channel hashes].
+ * `videos` counts the watched videos that contributed the topic (never decays).
+ * Up to TOPIC_CHANNEL_HASHES distinct channelHash values follow it. An entry of two numbers is
+ * a legacy one, stored before support was tracked: see topicSupport.
+ */
+export type TopicEntry = number[];
 export interface Prefs {
 	priority: Record<string, Reg<Priority>>;
 	groups: Record<string, Reg<Group | null>>;
@@ -164,6 +171,45 @@ export function topicWeights(p: Profile, now: number): Map<string, number> {
 		if (w > 0) out.set(token, w);
 	}
 	return out;
+}
+
+/** FNV-1a 32 bit over the UTF-8 bytes of a channel id: the compact identity kept in topic entries. */
+export function channelHash(channelId: string): number {
+	let h = 0x811c9dc5;
+	for (const b of new TextEncoder().encode(channelId)) {
+		h ^= b;
+		h = Math.imul(h, 0x01000193) >>> 0;
+	}
+	return h >>> 0;
+}
+
+export interface TopicSupport {
+	videos: number;
+	channels: number;
+}
+
+/**
+ * How widely a topic is backed: watched videos summed over devices, and distinct channels
+ * (union of the devices' hashes). A legacy entry has no channel record: it counts ceil(weight)
+ * videos (a video adds at most 1 to a weight) and stands for CHIP_MIN_CHANNELS channels, so a
+ * profile stored before support was tracked keeps its chips.
+ */
+export function topicSupport(p: Profile, token: string): TopicSupport {
+	const devs = p.topics[token] ?? {};
+	let videos = 0;
+	let legacy = false;
+	const hashes = new Set<number>();
+	for (const dev of Object.keys(devs).sort()) {
+		const e = devs[dev];
+		if (e.length < 3) {
+			legacy = true;
+			videos += Math.ceil(e[0] - 1e-9);
+		} else {
+			videos += e[2];
+			for (let i = 3; i < e.length; i++) hashes.add(e[i]);
+		}
+	}
+	return { videos, channels: hashes.size + (legacy ? CHIP_MIN_CHANNELS : 0) };
 }
 
 /* ---------------------------------------------------------------- prefs */
