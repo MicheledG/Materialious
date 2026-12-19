@@ -23,6 +23,18 @@ export async function POST({ request, locals }) {
 	const parsed = zRequest.safeParse(body);
 	if (!parsed.success) throw error(400, 'Invalid request');
 
+	const began = performance.now();
 	const result = await lookupPlainPlayer(parsed.data.videoId);
+	const took = Math.round(performance.now() - began);
+	// What the page or app was told when it is not a plain answer, or when the answer was slow:
+	// a "YouTube is checking this connection" seen on a device is otherwise unexplained here.
+	// No video id: the watch history is kept encrypted on purpose.
+	if (result.source !== 'plain') {
+		console.warn(
+			`[PlainPlayer] answered sabr: ${result.reason}${result.detail ? ` (${String(result.detail).slice(0, 160)})` : ''}, ${took} ms`
+		);
+	} else if (took > 5000) {
+		console.warn(`[PlainPlayer] slow plain answer from ${result.client}, ${took} ms`);
+	}
 	return json(result, { headers: { 'Cache-Control': 'no-store' } });
 }
