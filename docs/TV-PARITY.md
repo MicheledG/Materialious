@@ -272,3 +272,54 @@ the override silently kept H.264 (`offered codecs=avc1`). `tvVideoPreference` no
 | 7 | Regression | Pass. Home (rows, chips), Search (on-screen keys typed "tech": suggestions and 17 results), Channel (Home, Video, Shorts, Dirette, Playlist, 40 cards), Library (Cronologia 62 entries, Guarda più tardi, Video piaciuti, Playlist), Watch: first Right only shows the bar, OK pauses, OK plays, Back hides the bar and stays in the video. Found: channel cards showed "81K views" (YouTube's English text) beside Italian ages; the digits are now worded again ("81K visualizzazioni"). |
 
 Simulator: 760 of 760 on a clean build of this branch.
+
+## Round 19: resume refresh, start path, skipped start (2026-12-21, branch `tv-r19`)
+
+Owner reports: Home does not refresh when the app is reopened, videos take long to start, and a couple of pieces are skipped at the start.
+
+### Cause of the skipped start
+
+Shaka's Tizen device profile sets `gapPadding = 2` (and `stallSkip = 0`). Every stream starts a hair after 0 (`buffered = [0.01-...]`), so the gap controller treats the start as a gap and jumps to `ceil((bufferedStart + 2) * 100) / 100`: `currentTime = 2.01` on every start, and +2 s at every later gap. Evidence in the Chromium 69 sim (`skips` scenario, baseline build): "no segments" case, `currentTime = 2.01 at 695 ms` written by Shaka's gap jump, `jump at 757 ms: 0 -> 2.02`; the same 2.01 write in all four cases. After the fix the write is 0.11 and the trace reads `shaka gapjumped to 0.11`.
+
+Fixes:
+- `gapPadding` is 0.1 s on the TV (`src/lib/player/tvStreaming.ts`).
+- SponsorBlock auto-skip waits until the picture plays and one second has passed, unless the segment truly starts at 0 (`mayAutoSkip`).
+- The saved-position wait on the TV is 1500 ms (web: 300), so a late position does not seek after the first frame.
+
+### Resume refresh
+
+- Home and Subscriptions refresh when the feed is older than 10 minutes, on `visibilitychange`, `pageshow` (persisted), window `focus`, and a timer-gap wake detector (gap over 60 s); also when the screen becomes the top of the stack again.
+- Refresh is quiet: rows swap in place and focus stays. When more than half of the front changed, or the focus is deep (index 4 or more) the view returns to the top. An empty result keeps the old rows. Failures retry three times, 8 s apart.
+- Subscriptions also re-reads after the background channel refresh of the YouTube.js feed reports batches.
+
+### Start path now shared with the web
+
+The TV watch screen uses the progressive plain-first page (`progressive: true`): the plain streams start the player, the YouTube.js session starts after the first frame (`playing` is the fallback on Chromium 69, which has no `requestVideoFrameCallback`), late details merge in (`mergeWatchDetails`). It also uses the history wait started with the load (1.5 s cap on the TV), the blob manifest MIME (no HEAD), and the 1 s start buffer. `autoFloor.ts` and `tvCodecs.ts` are untouched. Progressive is enabled for the TV; it was exercised by the harness (`watchProgressive.mjs --tv 1`) and the sim in Invidious mode, not yet on the real TV.
+
+### Numbers
+
+Harness (`watchProgressive.mjs --tv 1`, mocked YouTube, plain 650 ms, details 9000 ms, medians of 3):
+
+| Mark | Before | After |
+|---|---|---|
+| title on screen | 11712 ms | 2303 ms |
+| player load | 10658 ms | 750 ms |
+| first frame | 12575 ms | 1569 ms |
+| first playhead move | 12379 ms | 3031 ms |
+| details ready | 21610 ms | 11627 ms |
+
+Sim `skips` scenario: before, every case wrote `currentTime = 2.01` at the start (3 of 4 with an unneeded jump); after, 0 seeks past 0.5 s without segments, a segment from 0 is skipped 1.4 s into playback, a segment at 0.4 s waits 1249 ms after the picture, a segment at 3 s skips once at its end.
+
+Simulator: 792 of 792 (788 plus the four skips checks that failed only because earlier scenarios had saved a playhead; the scenario now turns saving off). Before this branch the baseline was 755 of 760: the HISTORY fixture mapped every title to one channel, which broke the five chip checks; fixed in the fixture. Also run: `build:tizen`, `tizenCompatibility`, `npm test` (745 pass), eslint on touched files, `webrOffline`.
+
+### Debug beacon
+
+`TIZEN_DEBUG_BEACON=1` adds three kinds. `startup`: every startup mark plus `player.load`, media events, seeking/seeked and Shaka gapjumped/stalldetected/buffering/variantchanged for the first 30 s of each video. `skips`: SponsorBlock decisions, the saved position (`player.load at start position N`, `late saved position`, `saved position missed the 1500 ms wait`) and every seek. `resume`: wake signals, placement, refresh timings. Each kind has a 300-line budget.
+
+### To check on the real TV
+
+1. Open any video; in `/tmp/tizen-console.log` read the `[skips]` lines: expect `shaka gapjumped to` about 0.11, never 2.0x, and no `seeking ... to <start>+2`.
+2. `[startup]`: `plain-ready`, then `player-load` within about 1 s, `first-frame` (via `playing` on Chromium 69), `details-ready` after it.
+3. Close the app (or leave it in the background) for over 10 minutes and reopen: `[resume]` lines `signal visible|wake`, `home placement keep|top changed=...`, `home refreshed in N ms`, `subscriptions refreshed`.
+4. A jump after the first frame with `saved position missed the 1500 ms wait` followed by `late saved position` is the late saved position, not the gap padding.
+5. SponsorBlock skips read `sponsor <category> a-b auto skip to X` and only after the picture plays.
