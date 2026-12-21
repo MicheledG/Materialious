@@ -1,77 +1,34 @@
 // What Home does with the engine, without stores or the network, so it runs under `node --test`.
 import { isShortItem } from '../filtering/shorts.js';
 import { splitChunks } from './engine/profile.js';
+import {
+	HOME_HEAD as ENGINE_HOME_HEAD,
+	layoutHome,
+	toCandidate as engineCandidate,
+	type Block as EngineBlock,
+	type HomeItem
+} from './engine/home.js';
 import type { Candidate, Source } from './engine/rank.js';
-import type { Section, ShelfItem } from './engine/shelves.js';
-
-interface LooseItem {
-	videoId?: string;
-	title?: string;
-	authorId?: string;
-	type?: string;
-	lengthSeconds?: number;
-	published?: number | string;
-	liveNow?: boolean;
-	isUpcoming?: boolean;
-}
+import type { Section } from './engine/shelves.js';
 
 /** A video of the subscription feed or a related / trending / popular list as an engine candidate. */
 export function toCandidate(
-	item: LooseItem,
+	item: HomeItem & { liveVideo?: boolean; premiereTimestamp?: number },
 	source: Source,
 	seedVideoId?: string
 ): Candidate | undefined {
-	if (!item.videoId || !item.authorId) return undefined;
-	const published = typeof item.published === 'number' && item.published > 0 ? item.published : 0;
-	const length = item.lengthSeconds ?? 0;
 	const feedItem = source === 'subscription' || source === 'takeoutChannel';
-	return {
-		videoId: item.videoId,
-		title: item.title ?? '',
-		channelId: item.authorId,
-		publishedMs: published ? published * 1000 : null,
-		lengthSeconds: length,
-		isLive: item.liveNow === true || item.isUpcoming === true || item.type === 'stream',
-		// A related item does not say it is a Short; a video of a minute or less is taken for one.
-		isShort: feedItem
-			? isShortItem(item)
-			: item.type === 'shortVideo' || (length >= 1 && length <= 60),
-		source,
-		...(seedVideoId ? { seedVideoId } : {})
-	};
+	return engineCandidate(feedItem ? { ...item, short: isShortItem(item) } : item, source, seedVideoId);
 }
 
-export type Block =
-	| { kind: 'grid'; items: ShelfItem[] }
-	| {
-			kind: 'shelf';
-			section:
-				| Exclude<Section, { kind: 'forYou' | 'group' | 'continue' }>
-				| Extract<Section, { kind: 'continue' }>;
-			items: ShelfItem[];
-	  };
+/** The blocks of a vertical Home without a Shorts shelf (the web's new UI draws its own). */
+export type Block = Exclude<EngineBlock, { kind: 'shorts' }>;
 
-/**
- * The page order: Continue, the top of For you, the shelves (Because you watched, digests, Explore),
- * then the rest of For you. The engine returns For you whole; the shelves would sit below a hundred cards.
- */
 /** Items of For you shown before the first shelf. */
-export const HOME_HEAD = 8;
+export const HOME_HEAD = ENGINE_HOME_HEAD;
 
 export function layoutSections(sections: readonly Section[], head = HOME_HEAD): Block[] {
-	const blocks: Block[] = [];
-	const main = sections.filter((s) => s.kind === 'forYou' || s.kind === 'group');
-	const items = main.flatMap((s) => s.items);
-	for (const s of sections)
-		if (s.kind === 'continue' && s.items.length)
-			blocks.push({ kind: 'shelf', section: s, items: s.items });
-	if (items.length) blocks.push({ kind: 'grid', items: items.slice(0, head) });
-	for (const s of sections) {
-		if (s.kind === 'because' || s.kind === 'digest' || s.kind === 'explore')
-			if (s.items.length) blocks.push({ kind: 'shelf', section: s, items: s.items });
-	}
-	if (items.length > head) blocks.push({ kind: 'grid', items: items.slice(head) });
-	return blocks;
+	return layoutHome(sections, { head }) as Block[];
 }
 
 /** Translation key and parameters for a reason code. */

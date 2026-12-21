@@ -10,6 +10,7 @@ import {
 	toCandidate
 } from '../src/lib/feed/homeModel.ts';
 import { joinChunks } from '../src/lib/feed/engine/profile.ts';
+import { interleaveShorts, layoutHome, tvRows } from '../src/lib/feed/engine/home.ts';
 
 const item = (videoId: string) => ({ videoId, reason: 'subscribed' }) as never;
 
@@ -111,4 +112,50 @@ test('rows the server already holds as they are are not written back', () => {
 	);
 	assert.equal(plan.count, 2);
 	assert.deepEqual(plan.remove, []);
+});
+
+test('layoutHome puts the Shorts shelf after the first 24 items of For you', () => {
+	const many = Array.from({ length: 30 }, (_, i) => item(`v${i}`));
+	const blocks = layoutHome([{ kind: 'forYou', items: many }] as never, { shorts: true });
+	assert.deepEqual(
+		blocks.map((b) => b.kind),
+		['grid', 'grid', 'shorts', 'grid']
+	);
+	assert.deepEqual(
+		blocks.filter((b) => b.kind === 'grid').map((b) => (b as { items: unknown[] }).items.length),
+		[8, 16, 6]
+	);
+	// With fewer items than that the shelf still comes, after what there is.
+	const few = layoutHome([{ kind: 'forYou', items: many.slice(0, 5) }] as never, { shorts: true });
+	assert.deepEqual(
+		few.map((b) => b.kind),
+		['grid', 'shorts']
+	);
+});
+
+test('tvRows orders For you, Shorts, Continue, then the shelves, and drops empty rows', () => {
+	const sections = [
+		{ kind: 'continue', items: [item('c')] },
+		{ kind: 'forYou', items: [item('f')] },
+		{ kind: 'because', seed: { videoId: 's', title: 'S' }, items: [item('b')] },
+		{ kind: 'digest', channelId: 'ch', items: [] },
+		{ kind: 'explore', items: [item('e')] }
+	] as never;
+	assert.deepEqual(
+		tvRows(sections, { shorts: true }).map((r) => r.kind),
+		['forYou', 'shorts', 'continue', 'because', 'explore']
+	);
+	assert.deepEqual(
+		tvRows(sections).map((r) => r.kind),
+		['forYou', 'continue', 'because', 'explore']
+	);
+});
+
+test('interleaveShorts takes one clip from each channel in turn and drops repeats', () => {
+	const clip = (id: string) => ({ videoId: id });
+	const out = interleaveShorts([[clip('a1'), clip('a2')], [clip('b1'), clip('a1')], [], [clip('d1')]], 4);
+	assert.deepEqual(
+		out.map((c) => c.videoId),
+		['a1', 'b1', 'd1', 'a2']
+	);
 });

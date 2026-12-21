@@ -15,6 +15,7 @@
 		loadTopicSources,
 		type HomeSources
 	} from '#lib/feed/homeData';
+	import { interleaveShorts, SHORTS_CHANNELS, TV_ROW_LIMIT, tvRows } from '#lib/feed/engine/home';
 	import { chipLabel, topicChips } from '#lib/feed/engine/chips';
 	import { feedProfileStore, syncProfile } from '#lib/feed/profileStore';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
@@ -84,6 +85,9 @@
 		return item ? { ...item, home: true } : undefined;
 	}
 
+	// The Shorts shelf, once it has loaded: the engine says where it goes among the rows.
+	let shortsRow: Row | undefined;
+
 	function engineRows(): Row[] {
 		const profile = get(feedProfileStore);
 		chips = topicChips(profile, Date.now(), TV_CHIPS);
@@ -96,8 +100,7 @@
 		const progress: Record<string, number> = {};
 		for (const entry of sources?.history ?? []) progress[entry.videoId] = entry.progress;
 		reasons = {};
-		const list: Row[] = [];
-		const cards = (items: { videoId: string; reason: string }[], limit = 40): TvItem[] => {
+		const cards = (items: { videoId: string; reason: string }[], limit = TV_ROW_LIMIT): TvItem[] => {
 			const out: TvItem[] = [];
 			for (const item of items) {
 				const raw = result.raw.get(item.videoId);
@@ -113,36 +116,32 @@
 			}
 			return out;
 		};
-		for (const section of result.sections) {
-			if (section.kind === 'forYou')
-				list.push({ id: 'subs', title: $_('tv.forYou'), items: cards(section.items) });
-			else if (section.kind === 'continue')
+		const list: Row[] = [];
+		// The engine orders the page: For you leads (it carries the hero), then Shorts, Continue, the shelves.
+		for (const row of tvRows(result.sections, { shorts: !topic && !!shortsRow })) {
+			if (row.kind === 'shorts') {
+				if (shortsRow) list.push(shortsRow);
+			} else if (row.kind === 'forYou')
+				list.push({ id: 'subs', title: $_('tv.forYou'), items: cards(row.items) });
+			else if (row.kind === 'continue')
+				list.push({ id: 'continue', title: $_('tv.continueWatching'), items: cards(row.items) });
+			else if (row.kind === 'because')
 				list.push({
-					id: 'continue',
-					title: $_('tv.continueWatching'),
-					items: cards(section.items)
+					id: `because-${row.seed.videoId}`,
+					title: $_('newUi.home.because', { title: row.seed.title }),
+					items: cards(row.items)
 				});
-			else if (section.kind === 'because')
+			else if (row.kind === 'digest')
 				list.push({
-					id: `because-${section.seed.videoId}`,
-					title: $_('newUi.home.because', { title: section.seed.title }),
-					items: cards(section.items)
+					id: `digest-${row.channelId}`,
+					title: $_('newUi.home.digest', { name: result.channelNames[row.channelId] ?? '' }),
+					items: cards(row.items)
 				});
-			else if (section.kind === 'digest')
-				list.push({
-					id: `digest-${section.channelId}`,
-					title: $_('newUi.home.digest', { name: result.channelNames[section.channelId] ?? '' }),
-					items: cards(section.items)
-				});
-			else if (section.kind === 'group')
-				list.push({ id: 'topic', title: chipLabel(topic ?? ''), items: cards(section.items) });
-			else if (section.kind === 'explore')
-				list.push({ id: 'explore', title: $_('newUi.home.explore'), items: cards(section.items) });
+			else if (row.kind === 'topic')
+				list.push({ id: 'topic', title: chipLabel(topic ?? ''), items: cards(row.items) });
+			else list.push({ id: 'explore', title: $_('newUi.home.explore'), items: cards(row.items) });
 		}
-		// For you leads (it carries the hero), then Continue, then the shelves.
-		if (topic) return list.filter((row) => row.items.length > 0);
-		const order = (row: Row) => (row.id === 'subs' ? 0 : row.id === 'continue' ? 1 : 2);
-		return list.filter((row) => row.items.length > 0).sort((a, b) => order(a) - order(b));
+		return list.filter((row) => row.items.length > 0);
 	}
 
 	// The card with focus, as row id and item id, so a re-rank can put focus back where it was.
@@ -193,16 +192,9 @@
 	}
 
 	function rebuildEngineRows() {
-		if (!topic) tail = rows.filter((row) => row.id === 'trending' || row.id === 'shorts');
-		const kept = tail;
+		if (!topic) tail = rows.filter((row) => row.id === 'trending');
 		const fresh = engineRows();
-		const shorts = kept.filter((row) => row.id === 'shorts');
-		const trending = kept.filter((row) => row.id === 'trending');
-		// As on YouTube TV: For you, Shorts, Continue, the digest shelves, then the rest and Trending.
-		const forYou = fresh.filter((row) => row.id === 'subs');
-		const continuing = fresh.filter((row) => row.id === 'continue');
-		const shelves = fresh.filter((row) => row.id !== 'continue' && row.id !== 'subs');
-		rows = topic ? fresh : [...forYou, ...shorts, ...continuing, ...shelves, ...trending];
+		rows = topic ? fresh : [...fresh, ...tail];
 		if (!hero && rows[0]?.items[0]) hero = rows[0].items[0];
 	}
 
@@ -281,34 +273,23 @@
 	async function loadShorts() {
 		if (guest || $interfaceHideShorts) return;
 		try {
-			const channels = (await getSubscriptions()).slice(0, 5);
+			const channels = (await getSubscriptions()).slice(0, SHORTS_CHANNELS);
 			const lists = await Promise.all(
 				channels.map((channel) =>
 					getChannelContent(channel.authorId, { type: 'shorts' })
 						.then((content) => (content as { videos?: FeedItems }).videos ?? [])
+						.then((videos) => videos.filter((entry) => !isItemFiltered(entry)))
 						.catch(() => [] as FeedItems)
 				)
 			);
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
-			const seen = new Set<string>();
 			const items: TvItem[] = [];
-			for (let index = 0; items.length < 15 && lists.some((list) => index < list.length); index++) {
-				for (const list of lists) {
-					const entry = list[index];
-					if (!entry || isItemFiltered(entry)) continue;
-					const id = extractUniqueId(entry);
-					if (seen.has(id)) continue;
-					seen.add(id);
-					const item = toItem(entry);
-					if (item) items.push({ ...item, short: true });
-				}
+			for (const entry of interleaveShorts(lists as never[][])) {
+				const item = toItem(entry);
+				if (item) items.push({ ...item, short: true });
 			}
 			if (items.length === 0) return;
-			const next = rows.filter((row) => row.id !== 'shorts');
-			// Right under For you, as on YouTube TV.
-			const forYouAt = next.findIndex((row) => row.id === 'subs');
-			next.splice(forYouAt + 1, 0, { id: 'shorts', title: $_('tv.shorts'), items });
-			rows = next;
+			shortsRow = { id: 'shorts', title: $_('tv.shorts'), items };
+			setEngineRows();
 		} catch {
 			// The page is complete without the shelf.
 		}

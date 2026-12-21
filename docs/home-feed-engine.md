@@ -23,6 +23,7 @@ profile is a single JSON blob stored through the synced keyValue mechanism
 | `htmlHistory.ts` | streaming reader for the HTML history files, localized dates and verbs |
 | `rank.ts` | filters, relevance score, MMR selection |
 | `shelves.ts` | sections (continue, forYou, because, digest, group, explore) |
+| `home.ts` | how the sources become the page: candidates, sections, the phone's blocks, the TV's rows |
 | `runVector.ts` | runs one vector case; shared by the generator and the tests |
 | `vectors/generate.ts` | regenerates the vectors from scenarios (TypeScript only) |
 
@@ -460,3 +461,34 @@ Eligibility vectors: `chips-one-long-title`, `chips-recurring-topic`,
 carrying support). Every vector whose profile has topics changed shape (the entries
 gained `videos` and hashes); `topic-chips` and `topic-chip-filter` also gained
 watches on a second channel.
+
+## Home assembly (`home.ts`)
+
+Everything between the lists a Home fetches and the page it draws lives in `home.ts`, so the TV, the web's
+new UI and the native app cannot drift. Each platform fetches the lists its own way (YouTube.js on the
+web and the TV, InnerTube in Kotlin on the phone) and hands them over as `HomeItem`s. The golden vectors
+`home-*.json` hold the Kotlin port to the same answer.
+
+- `relatedSeeds(history)`: the watched videos asked for related lists, newest first, those watched to half
+  or more (`RELATED_SEEDS` = 5 a round, `RELATED_PER_SEED` = 10 from each list).
+- `interleaveRelated(lists)`: one item from each seed in turn, repeats dropped; source `relatedRecent`,
+  seeded by the video the list belongs to.
+- `pickTakeoutChannels(profile, subscribed, now)`: up to `TAKEOUT_CHANNELS` = 6 Takeout channels not
+  subscribed to, best affinity first (ties by id); `withTakeoutChannels(related, lists, trending)` appends
+  the first `TAKEOUT_PER_CHANNEL` = 5 uploads of each (source `takeoutChannel`) and then the trending list.
+- `toCandidate(item, source, seed)`: a list item as a candidate. Feed sources (`subscription`,
+  `takeoutChannel`) read the platform's Short rule from `item.short`; any other source takes a video of
+  1 to 60 seconds, or type `shortVideo`, for a Short. No id or no channel: no candidate.
+- `assembleHome(input)`: subscription feed, recommendations (and `extra`, which a topic chip adds) as
+  candidates in that order, the history as `progress`, `partial` (Continue) and `recentWatches` (Because you
+  watched), then `buildFeed`. Returns the sections and the titles of the history.
+- `layoutHome(sections, {head = 8, shortsAfter = 24, shorts})`: the vertical page: Continue shelf, the first
+  `head` items of For you, the Because / digest / Explore shelves, the next items up to `shortsAfter`, the
+  Shorts shelf, the rest. Without `shorts` there is no shelf and the rest follows the head.
+- `tvRows(sections, {shorts})`: the horizontal page: For you, Shorts, Continue, the shelves in the engine's
+  order; a topic chip is Continue then one row. Empty rows are left out. `TV_ROW_LIMIT` = 40 cards a row.
+- `interleaveShorts(lists, 15)`: the Shorts shelf, one clip from each of the first `SHORTS_CHANNELS` = 5
+  subscribed channels' Shorts tabs in turn, repeats dropped.
+
+Vector kinds `home` (sections, titles, blocks, rows) and `homeSources` (seeds, interleaved related lists,
+Takeout picks, merged recommendations, Shorts).

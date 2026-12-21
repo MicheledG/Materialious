@@ -18,8 +18,10 @@ import {
 	type Profile
 } from '../profile';
 import type { Candidate, Source } from '../rank';
+import type { HomeHistoryEntry, HomeItem, HomeRecommendation } from '../home';
 import { runVector, type VectorCase, type VectorEvent, type VectorFile } from '../runVector';
 import { block, itDate, page, searched, watched as watchedHtml } from './htmlFixture';
+import { applyTakeoutSeed, buildTakeoutSeed } from '../takeout';
 import {
 	addTopicWeight,
 	recordClick,
@@ -1233,6 +1235,200 @@ order(
 	many,
 	manyChannels,
 	'relevant'
+);
+
+/* ---- Home: how the sources become the page (home.ts) ---- */
+const sec = (hoursAgo: number) => Math.floor((NOW - hoursAgo * HOUR) / 1000);
+function item(
+	videoId: string,
+	authorId: string,
+	title: string,
+	hoursAgo: number | null,
+	extra: Partial<HomeItem> = {}
+): HomeItem {
+	return {
+		videoId,
+		title,
+		authorId,
+		type: 'video',
+		lengthSeconds: 600,
+		published: hoursAgo === null ? 0 : sec(hoursAgo),
+		liveNow: false,
+		isUpcoming: false,
+		short: false,
+		...extra
+	};
+}
+function homeProfile(discovery: number) {
+	let p = emptyProfile();
+	for (const [ch, title] of [
+		['chA', 'rust programming tutorial'],
+		['chB', 'cooking pasta recipe'],
+		['chC', 'jazz piano lesson'],
+		['chD', 'travel vlog japan']
+	]) {
+		p = watched(p, ch, title, 4);
+		p = shown(p, ch, 12, 6);
+	}
+	p = watched(p, 'chDAZN', 'serie a highlights', 3);
+	p = shown(p, 'chDAZN', 200, 2);
+	return setDiscovery(p, discovery, NOW - DAY_MS);
+}
+const homeHistory: HomeHistoryEntry[] = [
+	{ videoId: 'w1', title: 'Rust programming tutorial', authorId: 'chA', lengthSeconds: 600, progressSeconds: 570, watchedMs: NOW - 2 * HOUR },
+	{ videoId: 'w2', title: 'Cooking pasta recipe', authorId: 'chB', lengthSeconds: 600, progressSeconds: 500, watchedMs: NOW - 4 * HOUR },
+	{ videoId: 'w3', title: 'Half way video', authorId: 'chA', lengthSeconds: 1000, progressSeconds: 400, watchedMs: NOW - HOUR },
+	{ videoId: 'w4', title: 'Skipped quickly', authorId: 'chC', lengthSeconds: 600, progressSeconds: 60, watchedMs: NOW - 3 * HOUR },
+	{ videoId: 'w5', title: 'No channel known', lengthSeconds: 100, progressSeconds: 100, watchedMs: NOW - 5 * HOUR },
+	{ videoId: 'w6', title: 'Length unknown', authorId: 'chB', lengthSeconds: 0, progressSeconds: 0, watchedMs: NOW - 6 * HOUR },
+	{ videoId: 'w7', title: 'Jazz piano lesson', authorId: 'chC', lengthSeconds: 900, progressSeconds: 880, watchedMs: NOW - 7 * HOUR },
+	{ videoId: 'w8', title: 'Travel vlog japan', authorId: 'chD', lengthSeconds: 900, progressSeconds: 460, watchedMs: NOW - 8 * HOUR }
+];
+const homeFeed: HomeItem[] = [
+	...Array.from({ length: 12 }, (_, i) =>
+		item(`dz${String(i).padStart(2, '0')}`, 'chDAZN', `Serie A highlights giornata ${i + 1}`, 2 + i * 4)
+	),
+	item('fa1', 'chA', 'Rust async runtime deep dive', 5),
+	item('fa2', 'chA', 'Rust macros explained', 40),
+	item('fb1', 'chB', 'Fresh pasta from scratch', 9),
+	item('fc1', 'chC', 'Jazz piano chords lesson', 30),
+	item('fd1', 'chD', 'Travel vlog kyoto', 60),
+	item('fs1', 'chB', 'Quick pasta #shorts', 3, { type: 'shortVideo', lengthSeconds: 30, short: true }),
+	item('fl1', 'chC', 'Live jazz session', 1, { liveNow: true, lengthSeconds: 0 }),
+	item('w1', 'chA', 'Rust programming tutorial', 20)
+];
+const homeRecs: HomeRecommendation[] = [
+	...[1, 2, 3, 4].map((n) => ({ item: item(`r1-${n}`, `chR${n}`, `Rust language guide part ${n}`, null), source: 'relatedRecent' as const, seedVideoId: 'w1' })),
+	...[1, 2, 3].map((n) => ({ item: item(`r2-${n}`, `chS${n}`, `Cooking pasta tips ${n}`, null), source: 'relatedRecent' as const, seedVideoId: 'w2' })),
+	{ item: item('r2-short', 'chS9', 'Pasta in a minute', null, { lengthSeconds: 45 }), source: 'relatedRecent', seedVideoId: 'w2' },
+	{ item: item('r1-dup', 'chA', 'Rust async runtime deep dive', null), source: 'relatedRecent', seedVideoId: 'w1' },
+	{ item: item('fa1', 'chA', 'Rust async runtime deep dive', null), source: 'relatedRecent', seedVideoId: 'w1' },
+	{ item: item('tk1', 'chT1', 'Motorbike restoration part 1', 30, { short: false }), source: 'takeoutChannel' },
+	{ item: item('tk2', 'chT1', 'Motorbike restoration part 2', 50, { short: false }), source: 'takeoutChannel' },
+	{ item: item('tk3', 'chT2', 'Gardening in small spaces', 70, { short: true }), source: 'takeoutChannel' },
+	...[1, 2, 3, 4, 5].map((n) => ({ item: item(`tr${n}`, `chX${n}`, `Something new ${n}`, null), source: 'trending' as const })),
+	{ item: item('nolive', 'chX9', 'Live stream somewhere', null, { liveNow: true, lengthSeconds: 0 }), source: 'relatedRecent', seedVideoId: 'w4' },
+	{ item: { videoId: 'nochannel', title: 'No channel', published: 0 }, source: 'relatedRecent', seedVideoId: 'w4' }
+];
+add(
+	'home-assembly',
+	'The Home page from subscriptions, related, Takeout channel and trending lists plus the history: Continue, For you, Because, digest, Explore, the phone layout and the TV rows.',
+	{
+		kind: 'home',
+		input: {
+			profile: homeProfile(60),
+			now: NOW,
+			feed: homeFeed,
+			recommendations: homeRecs,
+			history: homeHistory,
+			shorts: true
+		}
+	}
+);
+add(
+	'home-assembly-no-shorts',
+	'The same page without a Shorts shelf: the layout and the rows leave it out.',
+	{
+		kind: 'home',
+		input: {
+			profile: homeProfile(60),
+			now: NOW,
+			feed: homeFeed,
+			recommendations: homeRecs,
+			history: homeHistory,
+			shorts: false
+		}
+	}
+);
+add('home-subscriptions-only', 'Only the subscription feed and no history: a page of For you and the digest.', {
+	kind: 'home',
+	input: { profile: homeProfile(30), now: NOW, feed: homeFeed, recommendations: [], history: [], shorts: true }
+});
+add('home-group', 'A group chip lists its channels in one group section, Continue ahead of it.', {
+	kind: 'home',
+	input: {
+		profile: upsertGroup(homeProfile(30), 'g-learn', { name: 'Learn', channelIds: ['chA', 'chR1', 'chR2'] }, NOW - DAY_MS),
+		now: NOW,
+		feed: homeFeed,
+		recommendations: homeRecs,
+		history: homeHistory,
+		groupId: 'g-learn',
+		shorts: true
+	}
+});
+add(
+	'home-topic-chip',
+	'A topic chip keeps what carries the topic, the search answer for it joining as trending; Continue stays ahead.',
+	{
+		kind: 'home',
+		input: {
+			profile: homeProfile(30),
+			now: NOW,
+			feed: homeFeed,
+			recommendations: homeRecs,
+			extra: [
+				{ item: item('s1', 'chZ1', 'Rust for beginners', null), source: 'trending' },
+				{ item: item('s2', 'chZ2', 'Rust ownership explained', null), source: 'trending' },
+				{ item: item('s3', 'chZ3', 'Gardening basics', null), source: 'trending' }
+			],
+			history: homeHistory,
+			topic: 'rust',
+			shorts: true
+		}
+	}
+);
+const takeoutIds = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'].map((n) => `UC${n}`.padEnd(24, 'a'));
+const channelLists: Record<string, HomeItem[]> = {};
+for (const ch of takeoutIds)
+	channelLists[ch] = Array.from({ length: 7 }, (_, n) =>
+		item(`${ch.slice(2, 4)}-${n}`, ch, `Upload ${n} of ${ch.slice(2, 4)}`, 10 + n * 24)
+	);
+// The first channel is watched the most, the last the least; the first is subscribed to.
+const takeoutHistory = takeoutIds.flatMap((ch, i) =>
+	Array.from({ length: 8 - i }, (_, n) =>
+		entry(`${ch.slice(2, 4)}${String(n).padStart(9, '0')}`, `${ch.slice(2, 4)} upload ${n}`, ch, ch.slice(2, 4), n + 2)
+	)
+);
+const takeoutProfile = applyTakeoutSeed(
+	homeProfile(30),
+	buildTakeoutSeed({ watchHistory: JSON.stringify(takeoutHistory) }, NOW)
+);
+add(
+	'home-sources',
+	'Which watched videos are asked for related lists, how those lists interleave, which Takeout channels are asked for their uploads, how the lists merge, and the Shorts shelf.',
+	{
+		kind: 'homeSources',
+		input: {
+			profile: takeoutProfile,
+			now: NOW,
+			history: [
+				...homeHistory,
+				...Array.from({ length: 12 }, (_, n) => ({
+					videoId: `old${n}`,
+					title: `Older watch ${n}`,
+					authorId: 'chA',
+					lengthSeconds: 600,
+					progressSeconds: 590 - n,
+					watchedMs: NOW - (10 + n) * HOUR
+				}))
+			],
+			related: {
+				w1: [1, 2, 3].map((n) => item(`a${n}`, `chR${n}`, `Related to w1 ${n}`, null)),
+				w2: [1, 2].map((n) => item(`b${n}`, `chS${n}`, `Related to w2 ${n}`, null)).concat([item('a1', 'chR1', 'Duplicate of a1', null)]),
+				w7: [{ videoId: 'x', title: 'No channel' }, item('c1', 'chQ1', 'Related to w7', null)],
+				old0: [item('d1', 'chP1', 'Related to old0', null)]
+			},
+			subscribed: [takeoutIds[0]],
+			channelVideos: channelLists,
+			trending: [item('t1', 'chX1', 'Trending one', null), item('a2', 'chR2', 'Seen in related', null)],
+			shortsLists: [
+				[item('s1', 'chA', 'Clip 1', null, { lengthSeconds: 0 }), item('s2', 'chA', 'Clip 2', null, { lengthSeconds: 0 })],
+				[item('s3', 'chB', 'Clip 3', null, { lengthSeconds: 0 }), item('s1', 'chB', 'Clip 1 again', null, { lengthSeconds: 0 }), item('s4', 'chB', 'Clip 4', null, { lengthSeconds: 0 })],
+				[],
+				Array.from({ length: 20 }, (_, n) => item(`z${n}`, 'chD', `Clip z${n}`, null, { lengthSeconds: 0 }))
+			]
+		}
+	}
 );
 
 const dir = fileURLToPath(new URL('.', import.meta.url));

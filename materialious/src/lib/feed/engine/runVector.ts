@@ -1,4 +1,17 @@
 import { chipLabel, topicChips } from './chips';
+import {
+	assembleHome,
+	interleaveRelated,
+	interleaveShorts,
+	layoutHome,
+	pickTakeoutChannels,
+	relatedSeeds,
+	tvRows,
+	withTakeoutChannels,
+	type HomeHistoryEntry,
+	type HomeItem,
+	type HomeRecommendation
+} from './home';
 import { buildFeed, type FeedContext, type Section } from './shelves';
 import { mergeProfiles, type Profile } from './profile';
 import {
@@ -62,6 +75,36 @@ export type VectorCase =
 				runs: { now: number; history: HistoryEntry[] }[];
 			};
 	  }
+	| {
+			kind: 'home';
+			input: {
+				profile: Profile;
+				now: number;
+				feed: HomeItem[];
+				recommendations: HomeRecommendation[];
+				extra?: HomeRecommendation[];
+				history: HomeHistoryEntry[];
+				groupId?: string;
+				topic?: string;
+				/** Whether the page has a Shorts shelf. */
+				shorts: boolean;
+			};
+	  }
+	| {
+			kind: 'homeSources';
+			input: {
+				profile: Profile;
+				now: number;
+				history: HomeHistoryEntry[];
+				/** The related list of each watched video, by video id. */
+				related: Record<string, HomeItem[]>;
+				subscribed: string[];
+				/** The latest uploads of each channel, by channel id. */
+				channelVideos: Record<string, HomeItem[]>;
+				trending: HomeItem[];
+				shortsLists: HomeItem[][];
+			};
+	  }
 	| { kind: 'chips'; input: { profile: Profile; now: number; max?: number } }
 	| { kind: 'tokenize'; input: { texts: string[]; corpus?: string[] } }
 	| { kind: 'signals'; input: { profile?: Profile; events: VectorEvent[] } };
@@ -84,6 +127,58 @@ export function runVector(c: VectorCase): unknown {
 			};
 		case 'feed':
 			return { sections: buildFeed(c.input.candidates, c.input.profile, c.input.ctx) as Section[] };
+		case 'home': {
+			const i = c.input;
+			const result = assembleHome(i);
+			const ids = (items: { videoId: string }[]) => items.map((item) => item.videoId);
+			return {
+				sections: result.sections,
+				titles: result.titles,
+				blocks: layoutHome(result.sections, { shorts: i.shorts }).map((b) =>
+					b.kind === 'shorts'
+						? { kind: 'shorts' }
+						: b.kind === 'grid'
+							? { kind: 'grid', ids: ids(b.items) }
+							: { kind: 'shelf', section: b.section.kind, ids: ids(b.items) }
+				),
+				rows: tvRows(result.sections, { shorts: i.shorts }).map((r) =>
+					r.kind === 'shorts'
+						? { kind: 'shorts' }
+						: {
+								kind: r.kind,
+								ids: ids(r.items),
+								...(r.kind === 'because' ? { seed: r.seed.videoId } : {}),
+								...(r.kind === 'digest' ? { channelId: r.channelId } : {})
+							}
+				)
+			};
+		}
+		case 'homeSources': {
+			const i = c.input;
+			const seeds = relatedSeeds(i.history);
+			const more = relatedSeeds(i.history, 5, 5);
+			const related = interleaveRelated(
+				seeds.map((h) => ({ seedVideoId: h.videoId, items: i.related[h.videoId] ?? [] }))
+			);
+			const picks = pickTakeoutChannels(i.profile, new Set(i.subscribed), i.now);
+			const merged = withTakeoutChannels(
+				related,
+				picks.map((id) => i.channelVideos[id] ?? []),
+				i.trending
+			);
+			return {
+				seeds: seeds.map((h) => h.videoId),
+				moreSeeds: more.map((h) => h.videoId),
+				related: related.map((r) => ({ videoId: r.item.videoId, seed: r.seedVideoId })),
+				picks,
+				merged: merged.map((r) => ({
+					videoId: r.item.videoId,
+					source: r.source,
+					...(r.seedVideoId ? { seed: r.seedVideoId } : {})
+				})),
+				shorts: interleaveShorts(i.shortsLists).map((item) => item.videoId)
+			};
+		}
 		case 'merge':
 			return { merged: JSON.parse(canonicalJson(mergeProfiles(c.input.a, c.input.b))) };
 		case 'takeout': {
