@@ -4,6 +4,18 @@
 /** How long the first load waits for the saved position before it starts from 0. */
 export const POSITION_WAIT_MS = 300;
 
+/**
+ * The TV waits longer. A video that starts from 0 and then jumps to the saved position shows its
+ * first moments and cuts away, which on a set reads as pieces skipped at the start, and the
+ * position of an account (a backend round trip, a key derivation on a slow processor) often takes
+ * more than 300 ms there. The wait overlaps the load, so it costs only what the answer is late by.
+ */
+export const TV_POSITION_WAIT_MS = 1500;
+
+export function positionWaitMs(tv: boolean): number {
+	return tv ? TV_POSITION_WAIT_MS : POSITION_WAIT_MS;
+}
+
 /** Past this much played time the viewer is watching; a jump would be a surprise. */
 export const LATE_SEEK_MAX_PLAYED_SECONDS = 4;
 

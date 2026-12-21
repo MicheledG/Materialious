@@ -5,6 +5,7 @@ import { get, writable } from 'svelte/store';
 
 import {
 	createSkipTracker,
+	mayAutoSkip,
 	defaultSponsorCategories,
 	parseSponsorCategories,
 	skipTarget,
@@ -132,4 +133,17 @@ test('a skip long after the last one starts from the segment end again', () => {
 	const tracker = createSkipTracker();
 	assert.equal(tracker.skipTarget(sponsor, 1000), 21);
 	assert.equal(tracker.skipTarget(sponsor, 1000 + 60_000), 21);
+});
+
+test('an automatic skip waits for the picture, and a segment after the start for its first second', () => {
+	const intro = { category: 'intro', startTime: 0, endTime: 8 };
+	const later = { category: 'sponsor', startTime: 0.9, endTime: 12 };
+	// Before the first frame nothing is skipped, whatever the segment.
+	assert.equal(mayAutoSkip(intro, undefined, 5000), false);
+	assert.equal(mayAutoSkip(later, undefined, 5000), false);
+	// A segment that starts at the beginning goes as soon as the picture plays.
+	assert.equal(mayAutoSkip(intro, 5000, 5010), true);
+	// One that starts a moment later waits out the first second of playing.
+	assert.equal(mayAutoSkip(later, 5000, 5400), false);
+	assert.equal(mayAutoSkip(later, 5000, 6000), true);
 });

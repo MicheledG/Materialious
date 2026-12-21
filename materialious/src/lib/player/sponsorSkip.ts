@@ -153,3 +153,24 @@ export function createSkipTracker() {
 		}
 	};
 }
+
+/**
+ * Whether an automatic skip may happen now. Not before the picture is playing (a skip at the
+ * first timeupdate moves the playhead before the first frame is out), and, for the first second
+ * of it, only for a segment that truly starts at the beginning: one that starts a moment later is
+ * left until the picture has settled, and the playhead is checked again at the next update.
+ */
+export const SKIP_SETTLE_MS = 1000;
+/** A segment this close to 0 starts at the beginning. */
+export const SKIP_AT_START_SECONDS = 0.1;
+
+export function mayAutoSkip(
+	segment: SkipSegment,
+	/** `performance.now()` when the picture started playing, or undefined before it did. */
+	playingSince: number | undefined,
+	now: number
+): boolean {
+	if (playingSince === undefined) return false;
+	if (segment.startTime <= SKIP_AT_START_SECONDS) return true;
+	return now - playingSince >= SKIP_SETTLE_MS;
+}

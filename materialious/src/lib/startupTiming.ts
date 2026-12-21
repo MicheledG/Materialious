@@ -1,7 +1,9 @@
 // Where the time goes between opening a watch page and the first video frame.
 // Marks are debug logs (`[Startup] <video> <stage> +<ms>`), kept in memory too
 // so a test or a measuring script can read them from `window.__startup`.
-// No imports, so it loads anywhere and is unit tested with `node --test`.
+// Its only import has none of its own, so it loads anywhere and is unit tested with `node --test`.
+
+import { traceBegin, traceLine } from './player/startupTrace';
 
 const starts = new Map<string, number>();
 const marks = new Map<string, { stage: string; ms: number }[]>();
@@ -36,6 +38,7 @@ export function startupBegin(videoId: string): void {
 	starts.set(videoId, now());
 	marks.set(videoId, []);
 	currentVideo = videoId;
+	traceBegin(videoId);
 	watchLongTasks();
 }
 
@@ -46,6 +49,7 @@ export function startupMark(videoId: string, stage: string): void {
 	const ms = Math.round(now() - start);
 	marks.get(videoId)?.push({ stage, ms });
 	console.debug(`[Startup] ${videoId} ${stage} +${ms}ms`);
+	traceLine('startup', `mark ${stage}`);
 	const holder = globalThis as { __startup?: Record<string, { stage: string; ms: number }[]> };
 	(holder.__startup ??= {})[videoId] = marks.get(videoId) ?? [];
 }

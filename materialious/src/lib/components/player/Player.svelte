@@ -3,11 +3,11 @@
 	import { getBestThumbnail } from '#lib/images';
 	import { videoLength } from '#lib/numbers';
 	import { resumeNoticeTime } from '#lib/player/resume';
-import {
-	POSITION_WAIT_MS,
-	canApplyLatePosition,
-	waitAtMost
-} from '#lib/player/latePosition';
+	import {
+		canApplyLatePosition,
+		positionWaitMs,
+		waitAtMost
+	} from '#lib/player/latePosition';
 	import { generateChapterWebVTT, type ParsedDescription } from '#lib/description';
 	import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 	import Mousetrap from 'mousetrap';
@@ -113,9 +113,12 @@ import {
 	import {
 		SPONSOR_CATEGORY_LABEL_KEYS,
 		createSkipTracker,
+		mayAutoSkip,
 		undoTarget
 	} from '#lib/player/sponsorSkip';
 	import { autoMinHeight } from '#lib/player/autoFloor';
+	import { TV_GAP_PADDING } from '#lib/player/tvStreaming';
+	import { bufferedText, traceActive, traceLine } from '#lib/player/startupTrace';
 	import PlayerNotice from './PlayerNotice.svelte';
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
@@ -607,6 +610,8 @@ import {
 	});
 
 	const skipTracker = createSkipTracker();
+	// When the picture last started playing for this load (performance.now()); automatic skips wait for it.
+	let playingSince: number | undefined;
 	let skipTrackerVideoId: string | undefined;
 
 	function seekPlayer(time: number): boolean {
@@ -633,7 +638,16 @@ import {
 		if (!embed && playerElement && Math.round(position) >= Math.round(playerElement.duration))
 			return;
 		const target = skipTracker.skipTarget(segment, Date.now());
-		if (target === null || !seekPlayer(target)) return;
+		if (target === null) {
+			traceLine('skips', `sponsor ${segment.category} ${segment.startTime}-${segment.endTime} left to play`, position);
+			return;
+		}
+		if (!seekPlayer(target)) return;
+		traceLine(
+			'skips',
+			`sponsor ${segment.category} ${segment.startTime.toFixed(2)}-${segment.endTime.toFixed(2)} ${automatic ? 'auto' : 'manual'} skip to ${target.toFixed(2)}`,
+			position
+		);
 		segmentManualSkip = undefined;
 		skipOffer.set(null);
 		// The TV always says what it skipped: the notice carries the only Undo a remote can reach,
@@ -668,7 +682,8 @@ import {
 		if (decision.kind === 'skip') {
 			segmentManualSkip = undefined;
 			skipOffer.set(null);
-			skipSegment(segment, true);
+			// Not before the picture plays, and not in its first second unless the segment starts at 0.
+			if (mayAutoSkip(segment, playingSince, performance.now())) skipSegment(segment, true);
 		} else if (segmentManualSkip?.UUID !== segment.UUID) {
 			segmentManualSkip = segment;
 			skipOffer.set({
@@ -1382,6 +1397,7 @@ import {
 		// runs before player.load() finishes resumes there, not at 0.
 		pendingStartTime = data.video.liveNow ? undefined : resumeTime;
 		userSeekedSinceLoad = false;
+		playingSince = undefined;
 		lastPlayedTime = 0;
 		latePositionPending = false;
 		// A new stream is being loaded; discard any pending retry from the
@@ -1510,10 +1526,16 @@ import {
 				if (controller.signal.aborted) return;
 				pendingStartTime = startTime;
 				startupMark(data.video.videoId, 'player-load');
-				(playerElement as HTMLVideoElement | undefined)?.requestVideoFrameCallback?.(() => {
-					startupMarkOnce(data.video.videoId, 'first-frame');
-					openDetailsGate(data.video.videoId);
-				});
+				traceLine('startup', `player.load at start position ${startTime.toFixed(2)}`);
+				const startedVideoId = data.video.videoId;
+				const firstFrame = () => {
+					startupMarkOnce(startedVideoId, 'first-frame');
+					openDetailsGate(startedVideoId);
+				};
+				const frameElement = playerElement as HTMLVideoElement | undefined;
+				if (frameElement?.requestVideoFrameCallback) frameElement.requestVideoFrameCallback(firstFrame);
+				// An engine without it (the TV's Chromium 69) reports the start by the media event.
+				else frameElement?.addEventListener('playing', firstFrame, { once: true });
 				const resumed = resumeNoticeTime(startTime, resumeTime === undefined && resumedFromHistory);
 				await player.load(dashUrl, startTime, pageManifestMime(dashUrl));
 				startupMark(data.video.videoId, 'manifest-loaded');
@@ -1967,6 +1989,47 @@ import {
 		document.addEventListener('fullscreenchange', onAndroidFullscreenChange);
 	}
 
+	/**
+	 * The debug beacon's view of a video's first seconds: every seek (where from and where to),
+	 * gap jump, stall and buffering change, with the buffered ranges. Only when something listens.
+	 */
+	function traceStartup(shakaPlayer: shaka.Player | undefined, element: HTMLMediaElement | undefined) {
+		if (!element) return;
+		let before = 0;
+		const media = () => element.currentTime;
+		element.addEventListener('timeupdate', () => {
+			if (!element.seeking) before = element.currentTime;
+		});
+		element.addEventListener('seeking', () =>
+			traceLine(
+				'skips',
+				`seeking from ${before.toFixed(2)} to ${element.currentTime.toFixed(2)} buffered=${bufferedText(element.buffered)}`
+			)
+		);
+		element.addEventListener('seeked', () =>
+			traceLine('skips', `seeked at ${element.currentTime.toFixed(2)} buffered=${bufferedText(element.buffered)}`)
+		);
+		for (const name of ['loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'pause'])
+			element.addEventListener(name, () =>
+				traceLine('startup', `video ${name} buffered=${bufferedText(element.buffered)}`, media())
+			);
+		const rung = () => {
+			const active = shakaPlayer?.getVariantTracks().find((track) => track.active);
+			return active ? `${active.height}p` : 'none';
+		};
+		shakaPlayer?.addEventListener('gapjumped', () =>
+			traceLine('skips', `shaka gapjumped to ${element.currentTime.toFixed(2)} buffered=${bufferedText(element.buffered)}`)
+		);
+		shakaPlayer?.addEventListener('stalldetected', () =>
+			traceLine('skips', `shaka stalldetected`, media())
+		);
+		shakaPlayer?.addEventListener('buffering', (event) =>
+			traceLine('startup', `shaka buffering=${(event as unknown as { buffering: boolean }).buffering}`, media())
+		);
+		shakaPlayer?.addEventListener('variantchanged', () => traceLine('startup', `variant ${rung()}`, media()));
+		shakaPlayer?.addEventListener('loaded', () => traceLine('startup', `shaka loaded rung=${rung()}`, media()));
+	}
+
 	onMount(async () => {
 		startupMarkOnce(data.video.videoId, 'player-mounted');
 		// A Tizen set decodes H.264 and VP9 in hardware and not AV1: name the order, and keep
@@ -2054,6 +2117,9 @@ import {
 				// Keep Shaka's default threshold. It controls proximity to a
 				// buffered edge, not the maximum size of a gap jump.
 				gapDetectionThreshold: 0.5,
+				// Shaka's Tizen profile pads every gap jump by 2 s; the first buffered range starts a
+				// hair after 0, so every start lost its first two seconds (see tvStreaming.ts).
+				gapPadding: isTizenTv() ? TV_GAP_PADDING : undefined,
 				// Let Shaka reset a stall without moving the playhead. The watchdog
 				// below refreshes SABR attestation after longer stalls.
 				stallEnabled: true,
@@ -2084,6 +2150,7 @@ import {
 		}
 
 		player?.addEventListener('error', handlePlayerError);
+		if (traceActive()) traceStartup(player, playerElement);
 		if (tvPlayer) {
 			// Auto never settles below the screen's height (or the best track that fits the
 			// screen). With a full buffer a SABR server paces delivery, the bandwidth estimate
@@ -2543,6 +2610,7 @@ import {
 		});
 
 		playerElement?.addEventListener('playing', async () => {
+			playingSince ??= performance.now();
 			// After the first frame, a stall is protected as before.
 			player?.configure({ streaming: { rebufferingGoal: REBUFFERING_GOAL } });
 			endScreenOpen = false;
@@ -2633,6 +2701,7 @@ import {
 				})
 			)
 				return;
+			traceLine('skips', `late saved position ${position.toFixed(2)}`, playerElement.currentTime);
 			lateSeekOwn = true;
 			playerElement.currentTime = position;
 			lateSeekOwn = false;
@@ -2656,8 +2725,9 @@ import {
 		let toSetTime = 0;
 
 		const pending = getVideoWatchHistoryPrefetched(data.video.videoId);
-		const waited = await waitAtMost(pending, POSITION_WAIT_MS, POSITION_TIMED_OUT);
+		const waited = await waitAtMost(pending, positionWaitMs(isTizenTv()), POSITION_TIMED_OUT);
 		if (waited === POSITION_TIMED_OUT) {
+			traceLine('skips', `saved position missed the ${positionWaitMs(isTizenTv())} ms wait: starts at 0, may seek later`);
 			// Start now; seek to the position if it turns up while the video has barely played.
 			latePositionPending = true;
 			void applyLatePosition(pending, controller);

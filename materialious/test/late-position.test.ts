@@ -3,7 +3,10 @@ import test from 'node:test';
 
 import {
 	LATE_SEEK_MAX_PLAYED_SECONDS,
+	POSITION_WAIT_MS,
+	TV_POSITION_WAIT_MS,
 	canApplyLatePosition,
+	positionWaitMs,
 	waitAtMost
 } from '../src/lib/player/latePosition.ts';
 
@@ -42,4 +45,10 @@ test('a late position is refused once more than a few seconds played', () => {
 test('a late position is refused for an aborted load or an empty position', () => {
 	assert.equal(canApplyLatePosition({ ...base, aborted: true }), false);
 	assert.equal(canApplyLatePosition({ ...base, position: 0 }), false);
+});
+
+test('the TV waits longer for the saved position than a browser does', () => {
+	assert.equal(positionWaitMs(false), POSITION_WAIT_MS);
+	assert.equal(positionWaitMs(true), TV_POSITION_WAIT_MS);
+	assert.ok(TV_POSITION_WAIT_MS > POSITION_WAIT_MS);
 });
