@@ -91,7 +91,7 @@ async function relatedOf(seeds: readonly VideoWatchHistory[]) {
 				[]
 			).then((list) => ({
 				seedVideoId: seed.videoId,
-				items: list.slice(0, RELATED_PER_SEED) as Raw[]
+				items: list.slice(0, RELATED_PER_SEED) as unknown as Raw[]
 			}))
 		)
 	);
