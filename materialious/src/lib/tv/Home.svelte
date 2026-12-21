@@ -8,7 +8,13 @@
 	import { get } from 'svelte/store';
 	import { interfaceHideShorts } from '#lib/store';
 	import { isHidden } from '#lib/feed/engine/profile';
-	import { buildHome, loadSources, loadTopicSources, type HomeSources } from '#lib/feed/homeData';
+	import {
+		buildHome,
+		forgetSources,
+		loadSources,
+		loadTopicSources,
+		type HomeSources
+	} from '#lib/feed/homeData';
 	import { chipLabel, topicChips } from '#lib/feed/engine/chips';
 	import { feedProfileStore, syncProfile } from '#lib/feed/profileStore';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
@@ -20,6 +26,9 @@
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
 	import { setOffset } from './scroll';
+	import { currentScreen, stack } from './nav';
+	import { afterFeedUpdate } from './feedWatch';
+	import { changedShare, isStale, refreshPlacement, reportResume, watchResume } from './resume';
 
 	type Row = { id: string; title: string; items: TvItem[] };
 
@@ -141,7 +150,7 @@
 		const card = document.activeElement?.closest('.tv-card');
 		const cell = card?.closest('.tv-row-cell') as HTMLElement | null;
 		const rowElement = card?.closest('.tv-row') as HTMLElement | null;
-		if (!cell || !rowElement) return undefined;
+		if (!cell || !rowElement || !body?.contains(rowElement)) return undefined;
 		const row = rows[Number(rowElement.dataset.row)];
 		const index = Number(cell.dataset.index);
 		return row?.items[index] ? { row: row.id, item: row.items[index].id, index } : undefined;
@@ -262,6 +271,7 @@
 			rows = next.filter((row) => row.items.length > 0);
 			hero = rows[0]?.items[0];
 			status = rows.length ? 'ready' : 'empty';
+			loadedAt = Date.now();
 		} catch {
 			status = 'error';
 		}
@@ -304,7 +314,127 @@
 		}
 	}
 
-	onMount(() => void load().then(() => Promise.all([loadShorts(), loadSourcesLater()])));
+	// ---- coming back to the app
+
+	// When the rows on screen were read. A feed this old is read again when the app is reopened
+	// from the background, or the viewer returns to Home from a video.
+	let loadedAt = 0;
+	let refreshing = false;
+	let stopFeedWatch: (() => void) | undefined;
+	let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+	// Read through a function: `load()` changes the status behind the narrowing of the caller.
+	const isReady = () => status === 'ready';
+
+	function onTop(): boolean {
+		return !!body?.closest('.tv-screen-top');
+	}
+
+	/** Whether focus is on this page (or nowhere), not in the rail or a menu the viewer opened. */
+	function focusHere(): boolean {
+		const active = document.activeElement;
+		return !active || active === document.body || !!body?.contains(active);
+	}
+
+	async function refreshWhenStale(attempt = 0) {
+		if (refreshing || status === 'loading' || !isStale(loadedAt, Date.now())) return;
+		// A video on top keeps the thread to itself; Home is read again when the viewer is back.
+		if (currentScreen()?.kind === 'watch') return;
+		refreshing = true;
+		const started = Date.now();
+		try {
+			if (status !== 'ready') {
+				await load();
+				if (isReady()) void Promise.all([loadShorts(), loadSourcesLater()]);
+			} else {
+				await quietRefresh(true);
+			}
+			reportResume(`home refreshed in ${Date.now() - started}ms status=${status}`);
+		} catch {
+			// A set waking from standby may have no network yet: the rows on screen stay, and one
+			// more try follows shortly.
+			reportResume(`home refresh failed, attempt ${attempt + 1}`);
+			if (attempt < 3) retryTimer = setTimeout(() => void refreshWhenStale(attempt + 1), 8000);
+		} finally {
+			refreshing = false;
+		}
+	}
+
+	/**
+	 * Reads the feed again and swaps the rows in place. A viewer deep in a row keeps the card they
+	 * were on; one at the top, or one whose front rows are mostly new, starts over from the top.
+	 */
+	async function quietRefresh(watchFeed: boolean) {
+		const was = focusedCard();
+		const wasRow = was ? rows.findIndex((row) => row.id === was.row) : -1;
+		const front = () => (rows.find((row) => row.id === 'subs') ?? rows[0])?.items.map((i) => i.id) ?? [];
+		const before = front();
+		const previous = { rows, feedList, tail };
+		forgetSources();
+		if (guest) {
+			const items = unique(await getTrending());
+			if (items.length === 0) throw new Error('no trending');
+			rows = [{ id: 'trending', title: $_('tv.trending'), items }];
+		} else {
+			await syncProfile();
+			const [feed, trending] = await Promise.all([
+				getFeed(100, 1),
+				getTrending().catch(() => [])
+			]);
+			feedList = [...feed.notifications, ...feed.videos];
+			const row: Row = {
+				id: 'trending',
+				title: $_('tv.trending'),
+				items: unique(trending).map((entry) => ({ ...entry, home: true }))
+			};
+			const others = rows.filter((entry) => entry.id !== 'trending');
+			rows = row.items.length ? [...others, row] : others;
+			tail = [...tail.filter((entry) => entry.id !== 'trending'), ...(row.items.length ? [row] : [])];
+			rebuildEngineRows();
+		}
+		const after = front();
+		if (before.length > 0 && after.length === 0) {
+			// An answer with nothing in it is no news: the viewer keeps what was on screen.
+			({ rows, feedList, tail } = previous);
+			throw new Error('empty feed');
+		}
+		loadedAt = Date.now();
+		const changed = changedShare(before, after);
+		const placement = refreshPlacement(was ? { row: wasRow, index: was.index } : undefined, changed);
+		reportResume(`home placement ${placement} changed=${changed.toFixed(2)}`);
+		await tick();
+		if (placement === 'top') {
+			hero = rows[0]?.items[0];
+			scrolled = false;
+			if (body) setOffset(body, 'y', 0);
+			if (onTop() && focusHere()) focusFirstCard();
+		} else if (was && onTop()) {
+			await restoreFocus(was);
+		}
+		if (!guest) void Promise.all([loadShorts(), loadSourcesLater()]);
+		if (watchFeed && !guest) {
+			// YouTube.js reads the channels one after another; what they bring lands as the feed updates.
+			stopFeedWatch?.();
+			stopFeedWatch = afterFeedUpdate(() => void quietRefresh(false).catch(() => {}));
+		}
+	}
+
+	onMount(() => {
+		void load().then(() => Promise.all([loadShorts(), loadSourcesLater()]));
+		const stopResume = watchResume(() => void refreshWhenStale());
+		return () => {
+			stopResume();
+			stopFeedWatch?.();
+			clearTimeout(retryTimer);
+			clearTimeout(heroTimer);
+		};
+	});
+
+	// Back on Home from a video that played for a while: the feed may be old by then.
+	$effect(() => {
+		const entry = $stack[$stack.length - 1];
+		if (entry?.kind === 'home') untrack(() => void refreshWhenStale());
+	});
 
 	// Where the focused row's heading sits once focus is below the first row: the
 	// first row keeps the hero above it, every other row is held at this height.
