@@ -9,7 +9,7 @@
 	import { chipLabel, topicChips } from '#lib/feed/engine/chips';
 	import { activeGroups, priorityOf } from '#lib/feed/engine/profile';
 	import type { ShelfItem } from '#lib/feed/engine/shelves';
-	import { hideChannel, hideVideo, prioritise } from '#lib/feed/feedActions';
+	import { dontRecommendChannel, notInterested, prioritise } from '#lib/feed/feedActions';
 	import {
 		buildHome,
 		loadMoreSources,
@@ -32,7 +32,7 @@
 	import ShortsShelf from './ShortsShelf.svelte';
 	import VideoCard from './VideoCard.svelte';
 	import WhySheet from './WhySheet.svelte';
-	import { loadSubscribedChannels } from './channels';
+	import { loadSubscribedChannels, subscribedChannels } from './channels';
 
 	let groupId = $state('all');
 	let sources = $state<HomeSources | undefined>();
@@ -65,7 +65,8 @@
 			now,
 			groupId: groupId === 'all' || topic ? undefined : groupId,
 			topic,
-			extra: topicSources
+			extra: topicSources,
+			subscribed: $subscribedChannels.map((c) => c.authorId)
 		})
 	);
 	const blocks = $derived(layoutSections(result.sections));
@@ -168,13 +169,17 @@
 
 	const actions: HomeCardActions = {
 		notInterested: (v: ThumbnailVideo) => {
-			undoable($_('newUi.home.videoHidden'), hideVideo(v.videoId));
+			const channelId = 'authorId' in v ? (v.authorId ?? '') : '';
+			undoable(
+				$_('newUi.home.videoHidden'),
+				notInterested({ videoId: v.videoId, channelId, title: v.title })
+			);
 			refresh();
 		},
 		dontRecommendChannel: (v) => {
 			const channel = 'authorId' in v ? v.authorId : undefined;
 			if (!channel) return;
-			undoable($_('newUi.home.channelHidden', { name: v.author }), hideChannel(channel));
+			undoable($_('newUi.home.channelHidden', { name: v.author }), dontRecommendChannel(channel));
 			refresh();
 		},
 		why: (v) => {

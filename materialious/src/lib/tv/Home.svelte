@@ -12,6 +12,7 @@
 		buildHome,
 		forgetSources,
 		loadSources,
+		loadSubscribedIds,
 		loadTopicSources,
 		type HomeSources
 	} from '#lib/feed/homeData';
@@ -95,12 +96,16 @@
 		const result = buildHome(feedList as never[], sources, profile, {
 			now: Date.now(),
 			topic,
-			extra: topic ? topicSources : undefined
+			extra: topic ? topicSources : undefined,
+			subscribed: subscribedIds
 		});
 		const progress: Record<string, number> = {};
 		for (const entry of sources?.history ?? []) progress[entry.videoId] = entry.progress;
 		reasons = {};
-		const cards = (items: { videoId: string; reason: string }[], limit = TV_ROW_LIMIT): TvItem[] => {
+		const cards = (
+			items: { videoId: string; reason: string }[],
+			limit = TV_ROW_LIMIT
+		): TvItem[] => {
 			const out: TvItem[] = [];
 			for (const item of items) {
 				const raw = result.raw.get(item.videoId);
@@ -198,8 +203,11 @@
 		if (!hero && rows[0]?.items[0]) hero = rows[0].items[0];
 	}
 
+	let subscribedIds: string[] = [];
+
 	async function loadSourcesLater() {
 		try {
+			subscribedIds = await loadSubscribedIds();
 			sources = await loadSources(get(feedProfileStore));
 			if (rows.length) setEngineRows();
 		} catch {

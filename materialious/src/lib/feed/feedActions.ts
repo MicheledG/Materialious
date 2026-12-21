@@ -3,28 +3,58 @@ import {
 	deleteGroup,
 	setDiscovery,
 	setHidden,
+	priorityOf,
 	setPriority,
 	setTopicPref,
 	upsertGroup,
 	type Group,
 	type Priority
 } from './engine/profile';
-import { ImpressionTracker, recordClick, recordImpressions, recordWatch } from './engine/signals';
-import { updateProfile } from './profileStore';
+import {
+	ImpressionTracker,
+	recordClick,
+	recordDontRecommend,
+	recordImpressions,
+	recordNotInterested,
+	recordWatch,
+	undoNotInterested,
+	type NotInterestedSignal
+} from './engine/signals';
+import { feedProfileStore, updateProfile } from './profileStore';
+import { get } from 'svelte/store';
 
 export function hideVideo(videoId: string): () => void {
 	updateProfile((p, now) => setHidden(p, 'hiddenVideos', videoId, true, now));
 	return () => updateProfile((p, now) => setHidden(p, 'hiddenVideos', videoId, false, now));
 }
 
-export function hideChannel(channelId: string): () => void {
-	updateProfile((p, now) => setHidden(p, 'hiddenChannels', channelId, true, now));
-	return () => updateProfile((p, now) => setHidden(p, 'hiddenChannels', channelId, false, now));
+/**
+ * "Not interested": the video is hidden, its channel gets a "less" push (a second one makes it Never on Home)
+ * and its topics lose weight. Returns what takes it back.
+ */
+export function notInterested(video: NotInterestedSignal): () => void {
+	const before = priorityOf(get(feedProfileStore), video.channelId);
+	updateProfile((p, now, device) => recordNotInterested(p, device, now, video));
+	return () => updateProfile((p, now, device) => undoNotInterested(p, device, now, video, before));
 }
 
+/** "Don't recommend channel": Never on Home at once. Returns what takes it back. */
+export function dontRecommendChannel(channelId: string): () => void {
+	const before = priorityOf(get(feedProfileStore), channelId);
+	updateProfile((p, now) => recordDontRecommend(p, now, channelId));
+	return () =>
+		updateProfile((p, now) =>
+			setPriority(setHidden(p, 'hiddenChannels', channelId, false, now), channelId, before, now)
+		);
+}
+
+/** Brings hidden channels back: no longer hidden, and no longer Never on Home. */
 export function unhideAllChannels(ids: readonly string[]): void {
 	updateProfile((p, now) =>
-		ids.reduce((acc, id) => setHidden(acc, 'hiddenChannels', id, false, now), p)
+		ids.reduce((acc, id) => {
+			const shown = setHidden(acc, 'hiddenChannels', id, false, now);
+			return priorityOf(shown, id) === 'never' ? setPriority(shown, id, 'normal', now) : shown;
+		}, p)
 	);
 }
 

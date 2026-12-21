@@ -10,11 +10,7 @@
 	import type { PlaylistPage } from '#lib/api/model';
 	import { invidiousAuthStore, rawMasterKeyStore, videoQueueStore } from '#lib/store';
 	import { priorityOf } from '#lib/feed/engine/profile';
-	import {
-		hideChannel as hideChannelPref,
-		hideVideo as hideVideoPref,
-		prioritise
-	} from '#lib/feed/feedActions';
+	import { dontRecommendChannel, notInterested, prioritise } from '#lib/feed/feedActions';
 	import { reasonText } from '#lib/feed/homeModel';
 	import { feedProfileStore } from '#lib/feed/profileStore';
 	import { get } from 'svelte/store';
@@ -89,13 +85,13 @@
 	}
 
 	function hideVideo() {
-		hideVideoPref(item.id);
+		notInterested({ videoId: item.id, channelId: item.channelId, title: item.title });
 		showToast($_('tv.videoHidden'));
 		close();
 	}
 
 	function hideChannel() {
-		hideChannelPref(item.channelId);
+		dontRecommendChannel(item.channelId);
 		showToast($_('tv.channelHidden', { name: item.channel }));
 		close();
 	}

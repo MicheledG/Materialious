@@ -56,6 +56,11 @@ async function cached<T>(key: string, fetch: () => Promise<T>, empty: T): Promis
 	}
 }
 
+/** The ids of the channels the account follows, remembered with the other lists: Home's discovery floor spares them. */
+export async function loadSubscribedIds(): Promise<string[]> {
+	return (await cached('subscriptions', () => getSubscriptions(), [])).map((s) => s.authorId);
+}
+
 export function forgetSources(): void {
 	cache.clear();
 }
@@ -84,7 +89,10 @@ async function relatedOf(seeds: readonly VideoWatchHistory[]) {
 				`seed:${seed.videoId}`,
 				async () => (await getVideoPage(seed.videoId)).recommendedVideos ?? [],
 				[]
-			).then((list) => ({ seedVideoId: seed.videoId, items: list.slice(0, RELATED_PER_SEED) as Raw[] }))
+			).then((list) => ({
+				seedVideoId: seed.videoId,
+				items: list.slice(0, RELATED_PER_SEED) as Raw[]
+			}))
 		)
 	);
 }
@@ -108,7 +116,11 @@ export async function loadSources(profile: Profile): Promise<HomeSources> {
 		cached('trending', () => getTrending(), []),
 		takeoutChannelVideos(profile)
 	]);
-	const recommendations = withTakeoutChannels(related, takeout.map((l) => l.map(withShort)), trending);
+	const recommendations = withTakeoutChannels(
+		related,
+		takeout.map((l) => l.map(withShort)),
+		trending
+	);
 	return {
 		history,
 		recommendations: recommendations as HomeSources['recommendations'],
@@ -193,16 +205,30 @@ export function buildHome(
 	feed: readonly Record<string, unknown>[],
 	sources: HomeSources | undefined,
 	profile: Profile,
-	options: { now: number; groupId?: string; topic?: string; extra?: HomeSources['recommendations'] }
+	options: {
+		now: number;
+		groupId?: string;
+		topic?: string;
+		extra?: HomeSources['recommendations'];
+		subscribed?: readonly string[];
+	}
 ): HomeResult {
 	const raw = new Map<string, Raw>();
 	const items = feed.map((item) => withShort(item) as HomeItem);
 	for (const item of feed)
-		if (typeof item.videoId === 'string' && !raw.has(item.videoId)) raw.set(item.videoId, item as Raw);
+		if (typeof item.videoId === 'string' && !raw.has(item.videoId))
+			raw.set(item.videoId, item as Raw);
 	const recommendations = sources?.recommendations ?? [];
 	const extra = options.topic ? (options.extra ?? []) : [];
-	for (const { item } of [...recommendations, ...extra]) if (!raw.has(item.videoId)) raw.set(item.videoId, item);
+	for (const { item } of [...recommendations, ...extra])
+		if (!raw.has(item.videoId)) raw.set(item.videoId, item);
 	const history = sources?.history ?? [];
+	// The subscription feed holds only followed channels' videos, so its authors are followed whatever the list says.
+	const subscribed = new Set(options.subscribed ?? []);
+	for (const item of feed) {
+		const author = (item as { authorId?: unknown }).authorId;
+		if (typeof author === 'string' && author) subscribed.add(author);
+	}
 	const { sections, titles } = assembleHome({
 		feed: items,
 		recommendations,
@@ -211,7 +237,8 @@ export function buildHome(
 		profile,
 		now: options.now,
 		groupId: options.groupId,
-		topic: options.topic
+		topic: options.topic,
+		subscribed: [...subscribed].sort()
 	});
 	for (const h of history) {
 		if (h.lengthSeconds <= 0 || !h.authorId || raw.has(h.videoId)) continue;
