@@ -36,3 +36,9 @@ test('the beacon reports codec support and the playback sample (variant and drop
 	assert.match(script, /frameRate/);
 	assert.match(script, /window\.__tizenBeacon = true/);
 });
+
+test('the beacon hands the player a sender for the start-up and skip lines, with budgets of their own', () => {
+	const script = beaconScript(defaultBeaconUrl);
+	assert.match(script, /window\.__tizenBeaconSend = send/);
+	assert.match(script, /kind === 'startup' \|\| kind === 'skips'/);
+});

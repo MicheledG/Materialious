@@ -25,14 +25,19 @@ export function beaconScript(url, build = 'unknown') {
 	var build = ${JSON.stringify(build)};
 	var sent = 0;
 	var sentPlayback = 0;
+	var sentTrace = { startup: 0, skips: 0 };
 	window.__tizenBeacon = true;
 
 	function send(kind, message) {
 		// Playback samples have a budget of their own (one an interval for an hour), so a
-		// long film does not use up the room the other reports need.
+		// long film does not use up the room the other reports need. So do the start-up and
+		// skip lines of the first seconds of every video.
 		if (kind === 'playback') {
 			if (sentPlayback > 720) return;
 			sentPlayback += 1;
+		} else if (kind === 'startup' || kind === 'skips') {
+			if (sentTrace[kind] > 300) return;
+			sentTrace[kind] += 1;
 		} else {
 			if (sent > 400) return;
 			sent += 1;
@@ -57,6 +62,9 @@ export function beaconScript(url, build = 'unknown') {
 			return String(value);
 		}
 	}
+
+	// The player reports the first 30 seconds of each video through this (startupTrace.ts).
+	window.__tizenBeaconSend = send;
 
 	send('boot', 'build ' + build + ' | ' + navigator.userAgent + ' | ' + location.href);
 
