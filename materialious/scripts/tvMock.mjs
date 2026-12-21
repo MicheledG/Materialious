@@ -66,6 +66,9 @@ export function video(index, extra = {}) {
 		...extra
 	};
 }
+// A scenario sets `feedShift` to make the subscription feed answer with other videos (new uploads).
+export const mockState = { feedShift: 0 };
+
 export const videos = (count, offset = 0) =>
 	Array.from({ length: count }, (_, i) => video(i + offset));
 
@@ -268,7 +271,10 @@ export function answer(method, p, parsed, seen) {
 		return reply({ code: 'K7M2QX9P', expires: new Date(Date.now() + 300_000).toISOString() });
 	// The phone-link code a TV shows: a different one each time, as the server mints.
 	if (/^\/api\/user\/remote\/receiver\/[^/]+\/pairing$/.test(p) && method === 'POST')
-		return reply({ code: `K7M2${String(++pairingCount).padStart(4, '0')}`, expires: Date.now() + 300_000 });
+		return reply({
+			code: `K7M2${String(++pairingCount).padStart(4, '0')}`,
+			expires: Date.now() + 300_000
+		});
 	if (p.startsWith('/api/user/quickConnect/') && p.endsWith('/credentials')) return reply({}, 404);
 	if (p.startsWith('/api/user/quickConnect/')) return reply({ status: 'pending' });
 	if (p.startsWith('/api/user/') && p.endsWith('/public'))
@@ -287,8 +293,8 @@ export function answer(method, p, parsed, seen) {
 	if (api === 'auth/feed') {
 		const pageNo = Number(parsed.searchParams.get('page') ?? 1);
 		return reply({
-			notifications: pageNo === 1 ? videos(3) : [],
-			videos: pageNo === 1 ? videos(30, 3) : []
+			notifications: pageNo === 1 ? videos(3, mockState.feedShift) : [],
+			videos: pageNo === 1 ? videos(30, 3 + mockState.feedShift) : []
 		});
 	}
 	if (api === 'auth/subscriptions')

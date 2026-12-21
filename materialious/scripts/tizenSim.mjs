@@ -21,8 +21,19 @@ import path from 'node:path';
 import { serialize } from '@macfja/serializer';
 const mockPort = Number(process.env.TV_MOCK_PORT ?? 38099);
 process.env.TV_MOCK_PORT = String(mockPort);
-const { BAKED, CORS, HOSTS, MOCK, TIZEN_UA, answer, avatarSvg, sheetSvg, storyboardVtt, thumbSvg } =
-	await import('./tvMock.mjs');
+const {
+	BAKED,
+	CORS,
+	HOSTS,
+	MOCK,
+	TIZEN_UA,
+	answer,
+	avatarSvg,
+	mockState,
+	sheetSvg,
+	storyboardVtt,
+	thumbSvg
+} = await import('./tvMock.mjs');
 
 const args = Object.fromEntries(
 	process.argv
@@ -46,6 +57,10 @@ const T = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ----------------------------------------------------------------- the mock
 
+// SponsorBlock segments the mock answers with: [category, start, end] each.
+let sbSegments = [];
+// Requests for the subscription feed the mock has answered, for the scenarios that count them.
+let feedHits = 0;
 const seen = { unmatched: new Set(), videos: [], searches: [] };
 
 // One answer for a URL, whichever way it arrives: the local server (mock hosts) or
@@ -92,6 +107,27 @@ function respond(method, url) {
 			type: 'text/vtt',
 			body: 'WEBVTT\n\n00:00:00.000 --> 00:00:20.000\nSo today we are going to make\na really simple risotto\n\n00:00:20.000 --> 00:00:40.000\nStir slowly and keep tasting\n'
 		};
+	if (p.endsWith('/auth/feed')) feedHits++;
+	if (p === '/api/skipSegments') {
+		// SponsorBlock: whatever a scenario set in `sbSegments`, or none (the real server's 404).
+		if (!sbSegments.length) return { status: 404, type: 'text/plain', body: 'Not Found' };
+		return {
+			status: 200,
+			type: 'application/json',
+			body: JSON.stringify(
+				sbSegments.map(([category, start, end], index) => ({
+					category,
+					actionType: 'skip',
+					segment: [start, end],
+					UUID: `sim-${category}-${index}`,
+					locked: 0,
+					votes: 5,
+					videoDuration: 600,
+					description: ''
+				}))
+			)
+		};
+	}
 	const reply = answer(method, p, parsed, seen);
 	return { status: reply.status, type: 'application/json', body: JSON.stringify(reply.body) };
 }
@@ -290,8 +326,9 @@ const HISTORY = Array.from({ length: 12 }, (_, i) => ({
 		'La fisica quantistica spiegata ai bambini',
 		'In treno attraverso 30 citta italiane'
 	][i % 3],
-	author: ['Cucina di Marta', 'Piccoli Scienziati', 'Rotaie'][i % 3],
-	authorId: ['UC_anna', 'UC_news', 'UC_music'][i % 3],
+	// A title recurs across channels (a topic chip needs three videos from two channels).
+	author: ['Cucina di Marta', 'Piccoli Scienziati', 'Rotaie'][(i + Math.floor(i / 3)) % 3],
+	authorId: ['UC_anna', 'UC_news', 'UC_music'][(i + Math.floor(i / 3)) % 3],
 	lengthSeconds: 600 + i * 40,
 	progress: 120 + i * 45,
 	watched: Date.now() - i * 3600_000,
@@ -352,7 +389,12 @@ async function longPress(name = 'ok', ms = 800) {
 
 // The remote's menu key (Tizen "Tools", key code 10135).
 async function menuKey() {
-	const event = { key: 'ContextMenu', code: 'ContextMenu', windowsVirtualKeyCode: 10135, nativeVirtualKeyCode: 10135 };
+	const event = {
+		key: 'ContextMenu',
+		code: 'ContextMenu',
+		windowsVirtualKeyCode: 10135,
+		nativeVirtualKeyCode: 10135
+	};
 	await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event });
 	await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
 	await T(300);
@@ -537,7 +579,6 @@ async function typeText(text) {
 const focusRail = (label) =>
 	evaluate(`document.querySelector('.tv-rail-btn[aria-label="${label}"]').focus()`);
 
-
 // ------------------------------------------------- remote-only task walkthroughs
 
 // The presses a task costs. `walkTo` moves focus the way a viewer would, one arrow at a
@@ -548,7 +589,14 @@ async function tap(name) {
 	tally.presses++;
 	tally.trail.push(name);
 	await press(name);
-	if (process.env.SIM_TRACE) console.log("   tap", name, await evaluate(`(function(){var a=document.activeElement,b=a.getBoundingClientRect();return (a.getAttribute("aria-label")||a.className).slice(0,30)+" "+Math.round(b.left)+","+Math.round(b.top)+" "+Math.round(b.width)})()`));
+	if (process.env.SIM_TRACE)
+		console.log(
+			'   tap',
+			name,
+			await evaluate(
+				`(function(){var a=document.activeElement,b=a.getBoundingClientRect();return (a.getAttribute("aria-label")||a.className).slice(0,30)+" "+Math.round(b.left)+","+Math.round(b.top)+" "+Math.round(b.width)})()`
+			)
+		);
 }
 function resetTally() {
 	tally.presses = 0;
@@ -577,12 +625,16 @@ async function walkTo(expression, limit = 40, only) {
 			Math.abs(dx) * 0.6 >= Math.abs(dy)
 				? [dx > 0 ? 'right' : 'left', dy > 0 ? 'down' : 'up']
 				: [dy > 0 ? 'down' : 'up', dx > 0 ? 'right' : 'left'];
-		const before = await evaluate(`(function(){ var b = document.activeElement.getBoundingClientRect(); return b.left + ',' + b.top + ',' + (document.activeElement.className || ''); })()`);
+		const before = await evaluate(
+			`(function(){ var b = document.activeElement.getBoundingClientRect(); return b.left + ',' + b.top + ',' + (document.activeElement.className || ''); })()`
+		);
 		let moved = false;
 		for (const direction of only ? order.filter((d) => only.includes(d)) : order) {
 			if (tried.has(`${before}:${direction}`)) continue;
 			await tap(direction);
-			const after = await evaluate(`(function(){ var b = document.activeElement.getBoundingClientRect(); return b.left + ',' + b.top + ',' + (document.activeElement.className || ''); })()`);
+			const after = await evaluate(
+				`(function(){ var b = document.activeElement.getBoundingClientRect(); return b.left + ',' + b.top + ',' + (document.activeElement.className || ''); })()`
+			);
 			if (after !== before) {
 				moved = true;
 				break;
@@ -598,7 +650,8 @@ const byLabel = (selector, text) =>
 	`[].filter.call(document.querySelectorAll(${JSON.stringify(selector)}), function (e) { return (e.getAttribute('aria-label') || e.textContent || '').trim().indexOf(${JSON.stringify(text)}) === 0; })[0]`;
 async function typeKeys(text) {
 	for (const char of text) {
-		const wanted = char === ' ' ? `document.querySelector('.tv-key-space')` : byLabel('.tv-kbd .tv-key', char);
+		const wanted =
+			char === ' ' ? `document.querySelector('.tv-key-space')` : byLabel('.tv-kbd .tv-key', char);
 		await walkTo(wanted);
 		await tap('ok');
 	}
@@ -606,7 +659,9 @@ async function typeKeys(text) {
 const taskLog = [];
 function report(task, note = '') {
 	taskLog.push({ task, presses: tally.presses, stuck: tally.stuck });
-	console.log(`  task ${task}: ${tally.presses} presses (${tally.stuck} blocked)${note ? `, ${note}` : ''}\n    ${tally.trail.join(' ')}`);
+	console.log(
+		`  task ${task}: ${tally.presses} presses (${tally.stuck} blocked)${note ? `, ${note}` : ''}\n    ${tally.trail.join(' ')}`
+	);
 }
 async function playing() {
 	await evaluate(
@@ -631,7 +686,8 @@ async function freshVideo() {
 	await press('ok');
 	await playing();
 	// The bar that greets a starting video leaves after five seconds; a viewer's task starts after that.
-	for (let i = 0; i < 40 && (await evaluate(`!!document.querySelector('.tv-controls-on')`)); i++) await T(250);
+	for (let i = 0; i < 40 && (await evaluate(`!!document.querySelector('.tv-controls-on')`)); i++)
+		await T(250);
 	await T(300);
 }
 async function homeOnLoad() {
@@ -645,7 +701,13 @@ const SCENARIOS = {
 	async home() {
 		await load();
 		const first = await after('home');
-		if (process.env.SIM_DEBUG) console.log('  row0', await evaluate(`(function(){ var r = document.querySelector('.tv-row'); var t = r.querySelector('.tv-row-track'); return JSON.stringify({ cells: t.children.length, tw: t.offsetWidth, rw: r.clientWidth, tf: t.style.transform, ae: document.activeElement.className, idx: (document.activeElement.closest('.tv-row-cell')||{dataset:{}}).dataset.index }); })()`));
+		if (process.env.SIM_DEBUG)
+			console.log(
+				'  row0',
+				await evaluate(
+					`(function(){ var r = document.querySelector('.tv-row'); var t = r.querySelector('.tv-row-track'); return JSON.stringify({ cells: t.children.length, tw: t.offsetWidth, rw: r.clientWidth, tf: t.style.transform, ae: document.activeElement.className, idx: (document.activeElement.closest('.tv-row-cell')||{dataset:{}}).dataset.index }); })()`
+				)
+			);
 		check(
 			'the page is 1920x1080 at a device pixel ratio of 1',
 			first.W === 1920 && first.H === 1080 && first.ratio === 1,
@@ -665,10 +727,28 @@ const SCENARIOS = {
 			room.firstRowBottom <= 1080 && room.thumb2Top < 1000,
 			JSON.stringify(room)
 		);
-		const metas = await evaluate(`[].map.call(document.querySelectorAll('.tv-row .tv-card-meta'), function (e) { var age = e.querySelector('.tv-meta-age'); var box = e.getBoundingClientRect(); var ab = age ? age.getBoundingClientRect() : null; return { text: e.textContent.trim(), fits: !!ab && ab.right <= box.right + 1 && age.scrollWidth <= age.clientWidth + 1, shown: getComputedStyle(e).display !== 'none' }; }).filter(function (m) { return m.shown; })`);
-		check('every card meta ends with its age', metas.length > 0 && metas.every((m) => / fa$/.test(m.text)), metas.filter((m) => !/ fa$/.test(m.text)).map((m) => m.text).join(' | '));
-		check('every card meta shows its whole age', metas.every((m) => m.fits), metas.filter((m) => !m.fits).map((m) => m.text).join(' | '));
-		const dropped = await evaluate(`document.querySelectorAll('.tv-card-meta.tv-meta-short').length`);
+		const metas = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-row .tv-card-meta'), function (e) { var age = e.querySelector('.tv-meta-age'); var box = e.getBoundingClientRect(); var ab = age ? age.getBoundingClientRect() : null; return { text: e.textContent.trim(), fits: !!ab && ab.right <= box.right + 1 && age.scrollWidth <= age.clientWidth + 1, shown: getComputedStyle(e).display !== 'none' }; }).filter(function (m) { return m.shown; })`
+		);
+		check(
+			'every card meta ends with its age',
+			metas.length > 0 && metas.every((m) => / fa$/.test(m.text)),
+			metas
+				.filter((m) => !/ fa$/.test(m.text))
+				.map((m) => m.text)
+				.join(' | ')
+		);
+		check(
+			'every card meta shows its whole age',
+			metas.every((m) => m.fits),
+			metas
+				.filter((m) => !m.fits)
+				.map((m) => m.text)
+				.join(' | ')
+		);
+		const dropped = await evaluate(
+			`document.querySelectorAll('.tv-card-meta.tv-meta-short').length`
+		);
 		console.log(`  cards that dropped their views to keep the age: ${dropped}`);
 		for (let i = 0; i < 9; i++) {
 			await press('right');
@@ -728,7 +808,12 @@ const SCENARIOS = {
 				await T(400);
 			}
 		};
-		const budget = (n) => check(`task ${n} stays within ${BUDGET[n]} presses`, tally.presses <= BUDGET[n], `${tally.presses}`);
+		const budget = (n) =>
+			check(
+				`task ${n} stays within ${BUDGET[n]} presses`,
+				tally.presses <= BUDGET[n],
+				`${tally.presses}`
+			);
 
 		// 1. The newest subscription video.
 		await homeOnLoad();
@@ -766,8 +851,13 @@ const SCENARIOS = {
 		await walkTo(byLabel('.tv-menu .tv-menu-row', 'Italian'));
 		await tap('ok');
 		await T(600);
-		const track = await evaluate(`[].some.call(document.querySelector('video').textTracks, function (t) { return t.mode === 'showing' && /Ital/.test(t.label); })`);
-		check('task 4 shows the Italian captions', track || (await evaluate(`!!document.querySelector('.tv-pill-on')`)));
+		const track = await evaluate(
+			`[].some.call(document.querySelector('video').textTracks, function (t) { return t.mode === 'showing' && /Ital/.test(t.label); })`
+		);
+		check(
+			'task 4 shows the Italian captions',
+			track || (await evaluate(`!!document.querySelector('.tv-pill-on')`))
+		);
 		report(4);
 		budget(4);
 		await after('tasks-4-captions');
@@ -776,13 +866,18 @@ const SCENARIOS = {
 		await freshVideo();
 		resetTally();
 		await barUp();
-		await walkTo(`document.querySelector('.tv-pill[aria-label]') && [].filter.call(document.querySelectorAll('.tv-pill'), function (e) { return /^[0-9.]+x$/.test(e.textContent.trim()); })[0]`);
+		await walkTo(
+			`document.querySelector('.tv-pill[aria-label]') && [].filter.call(document.querySelectorAll('.tv-pill'), function (e) { return /^[0-9.]+x$/.test(e.textContent.trim()); })[0]`
+		);
 		await tap('ok');
 		await T(400);
 		await walkTo(byLabel('.tv-menu .tv-menu-row', '1.5x'));
 		await tap('ok');
 		await T(500);
-		check('task 5 plays at 1.5x', (await evaluate(`document.querySelector('video').playbackRate`)) === 1.5);
+		check(
+			'task 5 plays at 1.5x',
+			(await evaluate(`document.querySelector('video').playbackRate`)) === 1.5
+		);
 		report(5);
 		budget(5);
 
@@ -795,7 +890,12 @@ const SCENARIOS = {
 		await T(400);
 		await tap('ok');
 		await T(700);
-		check('task 6w saves to Watch later', await evaluate(`/Salvato in Guarda più tardi/.test((document.querySelector('.tv-toast') || {}).textContent || '')`));
+		check(
+			'task 6w saves to Watch later',
+			await evaluate(
+				`/Salvato in Guarda più tardi/.test((document.querySelector('.tv-toast') || {}).textContent || '')`
+			)
+		);
 		report('6w');
 		budget('6w');
 
@@ -821,7 +921,9 @@ const SCENARIOS = {
 		// 7. Resume from history: the Continue watching row on Home.
 		await homeOnLoad();
 		resetTally();
-		await walkTo(`document.querySelectorAll('.tv-row')[1] && document.querySelectorAll('.tv-row')[1].querySelector('.tv-card')`);
+		await walkTo(
+			`document.querySelectorAll('.tv-row')[1] && document.querySelectorAll('.tv-row')[1].querySelector('.tv-card')`
+		);
 		await tap('ok');
 		await playing();
 		check('task 7 opened a video from Continue watching', await watchOpen());
@@ -838,26 +940,57 @@ const SCENARIOS = {
 		await walkTo(`document.querySelector('[data-testid="tv-link-phone"]')`);
 		await tap('ok');
 		await T(900);
-		check('task 8 shows the link-phone panel', await evaluate(`!!document.querySelector('.tv-link, .tv-linkphone, [data-tv-modal]')`));
+		check(
+			'task 8 shows the link-phone panel',
+			await evaluate(`!!document.querySelector('.tv-link, .tv-linkphone, [data-tv-modal]')`)
+		);
 		// The code, its QR code and its countdown, big enough to read from the sofa.
-		const qrSize = await evaluate(`(function(){var q=document.querySelector('[data-testid="qr-code"]');if(!q)return 0;var r=q.getBoundingClientRect();return Math.min(r.width,r.height)})()`);
+		const qrSize = await evaluate(
+			`(function(){var q=document.querySelector('[data-testid="qr-code"]');if(!q)return 0;var r=q.getBoundingClientRect();return Math.min(r.width,r.height)})()`
+		);
 		check('task 8 QR code is at least 420 px', qrSize >= 420, String(qrSize));
-		const digits = await evaluate(`(function(){var c=document.querySelector('[data-testid="tv-link-code"]');return c?parseFloat(getComputedStyle(c).fontSize):0})()`);
+		const digits = await evaluate(
+			`(function(){var c=document.querySelector('[data-testid="tv-link-code"]');return c?parseFloat(getComputedStyle(c).fontSize):0})()`
+		);
 		check('task 8 code digits are at least 96 px', digits >= 96, String(digits));
-		const linkCode = await evaluate(`(document.querySelector('[data-testid="tv-link-code"]')||{textContent:''}).textContent.trim()`);
-		check('task 8 shows a code in two groups', /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(linkCode), linkCode);
-		const qrText = await evaluate(`(document.querySelector('[data-testid="qr-code"]')||{dataset:{}}).dataset.qrText||''`);
-		check('task 8 QR code carries the link address with that code', new RegExp('/link\\?c=' + linkCode.replace('-', '') + '&k=p$').test(qrText), qrText);
-		const countdown = await evaluate(`(function(){var c=document.querySelector('[data-testid="code-countdown"]');return c?{left:Number(c.getAttribute('data-left')),text:c.textContent.trim()}:null})()`);
-		check('task 8 counts the code down from 5:00', !!countdown && countdown.left > 290 && /^[0-5]:\d\d$/.test(countdown.text), JSON.stringify(countdown));
+		const linkCode = await evaluate(
+			`(document.querySelector('[data-testid="tv-link-code"]')||{textContent:''}).textContent.trim()`
+		);
+		check(
+			'task 8 shows a code in two groups',
+			/^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(linkCode),
+			linkCode
+		);
+		const qrText = await evaluate(
+			`(document.querySelector('[data-testid="qr-code"]')||{dataset:{}}).dataset.qrText||''`
+		);
+		check(
+			'task 8 QR code carries the link address with that code',
+			new RegExp('/link\\?c=' + linkCode.replace('-', '') + '&k=p$').test(qrText),
+			qrText
+		);
+		const countdown = await evaluate(
+			`(function(){var c=document.querySelector('[data-testid="code-countdown"]');return c?{left:Number(c.getAttribute('data-left')),text:c.textContent.trim()}:null})()`
+		);
+		check(
+			'task 8 counts the code down from 5:00',
+			!!countdown && countdown.left > 290 && /^[0-5]:\d\d$/.test(countdown.text),
+			JSON.stringify(countdown)
+		);
 		report(8);
 		budget(8);
 		await after('tasks-8-link', { safeArea: false });
 		// New code, on the focused button: outside the task's press budget.
 		await tap('ok');
 		await T(900);
-		const renewed = await evaluate(`(document.querySelector('[data-testid="tv-link-code"]')||{textContent:''}).textContent.trim()`);
-		check('task 8 New code replaces the code', /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(renewed) && renewed !== linkCode, renewed);
+		const renewed = await evaluate(
+			`(document.querySelector('[data-testid="tv-link-code"]')||{textContent:''}).textContent.trim()`
+		);
+		check(
+			'task 8 New code replaces the code',
+			/^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(renewed) && renewed !== linkCode,
+			renewed
+		);
 		await press('back');
 		await T(400);
 
@@ -867,7 +1000,10 @@ const SCENARIOS = {
 		await walkTo(`document.querySelector('.tv-rail-profile')`);
 		await tap('ok');
 		await T(700);
-		check('task 10 opens the profile panel', await evaluate(`!!document.querySelector('.tv-scrim')`));
+		check(
+			'task 10 opens the profile panel',
+			await evaluate(`!!document.querySelector('.tv-scrim')`)
+		);
 		report(10, 'to the panel; the picker rows follow');
 		budget(10);
 		await press('back');
@@ -910,11 +1046,19 @@ const SCENARIOS = {
 		const typed = tally.presses;
 		await T(2200);
 		// Right leaves the keyboard for the results, Down walks them.
-		for (let i = 0; i < 4 && !(await evaluate(`!!document.activeElement.closest('.tv-search-right')`)); i++) await tap('right');
+		for (
+			let i = 0;
+			i < 4 && !(await evaluate(`!!document.activeElement.closest('.tv-search-right')`));
+			i++
+		)
+			await tap('right');
 		await walkTo(`document.querySelector('.tv-search-right .tv-card-round')`, 12, ['down', 'up']);
 		await tap('ok');
 		await T(900);
-		check('task 2 opened the channel', await evaluate(`!!document.querySelector('.tv-channel-head')`));
+		check(
+			'task 2 opened the channel',
+			await evaluate(`!!document.querySelector('.tv-channel-head')`)
+		);
 		report(2, `${typed} to type four letters; the results follow the typing, no Search key`);
 		budget(2);
 		await after('tasks-2-channel');
@@ -931,11 +1075,21 @@ const SCENARIOS = {
 		await press('ok');
 		await T(2000);
 		await after('shelves-landing');
-		const landed = await evaluate(`(document.querySelector('.tv-screen-top .tv-tab-on') || {}).textContent || ''`);
+		const landed = await evaluate(
+			`(document.querySelector('.tv-screen-top .tv-tab-on') || {}).textContent || ''`
+		);
 		check('a channel opens on its Home tab', landed.trim() === 'Home', landed);
-		const shelves = await evaluate(`[].map.call(document.querySelectorAll('.tv-screen-top .tv-shelf'), function (e) { return e.dataset.shelf; })`);
-		check('Home has the videos, Shorts, streams and playlists shelves', shelves.join('|') === 'videos|shorts|live|playlists', shelves.join('|'));
-		const vertical = await evaluate(`(function(){ var b = document.querySelector('.tv-screen-top .tv-shelf-shorts .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
+		const shelves = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-screen-top .tv-shelf'), function (e) { return e.dataset.shelf; })`
+		);
+		check(
+			'Home has the videos, Shorts, streams and playlists shelves',
+			shelves.join('|') === 'videos|shorts|live|playlists',
+			shelves.join('|')
+		);
+		const vertical = await evaluate(
+			`(function(){ var b = document.querySelector('.tv-screen-top .tv-shelf-shorts .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`
+		);
 		check('the Shorts shelf shows vertical thumbnails', vertical);
 		// Down from the tabs reaches the first shelf; each shelf scrolls into view.
 		await evaluate(`document.querySelector('.tv-screen-top .tv-tab-on').focus()`);
@@ -963,10 +1117,15 @@ const SCENARIOS = {
 			leftVideo++;
 		}
 		check('Back leaves the video within three presses', leftVideo <= 3, `${leftVideo}`);
-		check('the channel is under it, on its shelf', await evaluate(`!!document.activeElement.closest('.tv-shelf')`));
+		check(
+			'the channel is under it, on its shelf',
+			await evaluate(`!!document.activeElement.closest('.tv-shelf')`)
+		);
 		await press('back');
 		await T(500);
-		const back = await evaluate(`(document.querySelector('.tv-screen-top .tv-page-title') || {}).textContent || ''`);
+		const back = await evaluate(
+			`(document.querySelector('.tv-screen-top .tv-page-title') || {}).textContent || ''`
+		);
 		check('the next Back returns to Subscriptions', /Iscrizioni/.test(back), back);
 	},
 
@@ -976,16 +1135,34 @@ const SCENARIOS = {
 		await T(2500);
 		const present = await evaluate(`!!document.querySelector('[data-shorts-row] .tv-card')`);
 		check('Home has a Shorts shelf', present);
-		const titles = await evaluate(`[].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); })`);
-		check('the Shorts shelf sits right under For you, before Continue watching', /^Per te\|Shorts\|Continua a guardare\|(.*\|)?In tendenza$/.test(titles.join('|')), titles.join('|'));
-		const vertical = await evaluate(`(function(){ var b = document.querySelector('[data-shorts-row] .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
+		const titles = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); })`
+		);
+		check(
+			'the Shorts shelf sits right under For you, before Continue watching',
+			/^Per te\|Shorts\|Continua a guardare\|(.*\|)?In tendenza$/.test(titles.join('|')),
+			titles.join('|')
+		);
+		const vertical = await evaluate(
+			`(function(){ var b = document.querySelector('[data-shorts-row] .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`
+		);
 		check('its thumbnails are vertical', vertical);
-		const fits = await evaluate(`(function(){ var row = document.querySelector('[data-shorts-row]').getBoundingClientRect(); var meta = document.querySelector('[data-shorts-row] .tv-card-meta').getBoundingClientRect(); return meta.bottom <= row.bottom - 8; })()`);
+		const fits = await evaluate(
+			`(function(){ var row = document.querySelector('[data-shorts-row]').getBoundingClientRect(); var meta = document.querySelector('[data-shorts-row] .tv-card-meta').getBoundingClientRect(); return meta.bottom <= row.bottom - 8; })()`
+		);
 		check('a Shorts card shows its whole text inside the shelf', fits);
 		// The fixture's six channels each get a digest shelf, so the shelf is a few rows down.
-		for (let i = 0; i < 12 && !(await evaluate(`!!document.activeElement.closest('[data-shorts-row]')`)); i++) await press('down');
+		for (
+			let i = 0;
+			i < 12 && !(await evaluate(`!!document.activeElement.closest('[data-shorts-row]')`));
+			i++
+		)
+			await press('down');
 		await after('homeshorts-row');
-		check('Down reaches the shelf', await evaluate(`!!document.activeElement.closest('[data-shorts-row]')`));
+		check(
+			'Down reaches the shelf',
+			await evaluate(`!!document.activeElement.closest('[data-shorts-row]')`)
+		);
 		await press('right');
 		await after('homeshorts-right');
 		await press('down');
@@ -993,15 +1170,27 @@ const SCENARIOS = {
 		await press('up');
 		await press('ok');
 		await T(2500);
-		check('a Shorts card opens the vertical player', await evaluate(`!!document.querySelector('.tv-watch-short')`));
+		check(
+			'a Shorts card opens the vertical player',
+			await evaluate(`!!document.querySelector('.tv-watch-short')`)
+		);
 		const first = await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`);
 		await press('down');
 		await T(2500);
 		const second = await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`);
-		check('Down plays the next short of the shelf', !!second && second !== first, `${first} -> ${second}`);
+		check(
+			'Down plays the next short of the shelf',
+			!!second && second !== first,
+			`${first} -> ${second}`
+		);
 		await press('back');
 		await T(800);
-		check('Back leaves the short for the card it came from', await evaluate(`!document.querySelector('.tv-watch') && !!document.activeElement.closest('[data-shorts-row]')`));
+		check(
+			'Back leaves the short for the card it came from',
+			await evaluate(
+				`!document.querySelector('.tv-watch') && !!document.activeElement.closest('[data-shorts-row]')`
+			)
+		);
 		await after('homeshorts-back');
 	},
 
@@ -1021,8 +1210,13 @@ const SCENARIOS = {
 		await press('ok');
 		await T(1500);
 		await after('comments-list');
-		check('the first comment holds focus when the panel opens', await evaluate(`document.activeElement.classList.contains('tv-comment')`));
-		const firstTop = await evaluate(`document.querySelector('.tv-comment .tv-comment-head').textContent`);
+		check(
+			'the first comment holds focus when the panel opens',
+			await evaluate(`document.activeElement.classList.contains('tv-comment')`)
+		);
+		const firstTop = await evaluate(
+			`document.querySelector('.tv-comment .tv-comment-head').textContent`
+		);
 		await press('up');
 		await after('comments-sort');
 		const label = await evaluate(`document.activeElement.textContent.trim()`);
@@ -1030,30 +1224,51 @@ const SCENARIOS = {
 		await press('ok');
 		await T(1500);
 		await after('comments-newest');
-		const sorted = await evaluate(`[document.querySelector('.tv-sort').textContent.trim(), document.querySelector('.tv-comment .tv-comment-head').textContent]`);
-		check('OK switches to the newest first', sorted[0] === 'Prima i più recenti' && sorted[1] !== firstTop, sorted.join(' | '));
+		const sorted = await evaluate(
+			`[document.querySelector('.tv-sort').textContent.trim(), document.querySelector('.tv-comment .tv-comment-head').textContent]`
+		);
+		check(
+			'OK switches to the newest first',
+			sorted[0] === 'Prima i più recenti' && sorted[1] !== firstTop,
+			sorted.join(' | ')
+		);
 		await press('up');
 		await press('ok');
 		await T(1500);
 		await press('down');
 		const withReplies = await evaluate(`document.activeElement.textContent`);
-		check('a comment with replies says how many', /3 risposte/.test(withReplies), withReplies.slice(0, 60));
+		check(
+			'a comment with replies says how many',
+			/3 risposte/.test(withReplies),
+			withReplies.slice(0, 60)
+		);
 		await press('ok');
 		await T(1500);
 		await after('comments-replies');
-		const title = await evaluate(`document.querySelector('.tv-menu .tv-menu-title').textContent.trim()`);
+		const title = await evaluate(
+			`document.querySelector('.tv-menu .tv-menu-title').textContent.trim()`
+		);
 		const nReplies = await evaluate(`document.querySelectorAll('.tv-menu .tv-comment').length`);
-		check('OK on a comment opens its replies', title === 'Risposte' && nReplies === 3, `${title} ${nReplies}`);
+		check(
+			'OK on a comment opens its replies',
+			title === 'Risposte' && nReplies === 3,
+			`${title} ${nReplies}`
+		);
 		await press('down');
 		await after('comments-replies-down');
 		await press('back');
 		await T(600);
-		const stillMenu = await evaluate(`!!document.querySelector('.tv-menu') && document.querySelector('.tv-menu .tv-menu-title').textContent.trim() === 'Commenti' && document.activeElement.classList.contains('tv-comment')`);
+		const stillMenu = await evaluate(
+			`!!document.querySelector('.tv-menu') && document.querySelector('.tv-menu .tv-menu-title').textContent.trim() === 'Commenti' && document.activeElement.classList.contains('tv-comment')`
+		);
 		check('Back returns from the replies to the comment list, focus on that comment', stillMenu);
 		await after('comments-back');
 		await press('back');
 		await T(500);
-		check('the next Back closes the panel', await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`));
+		check(
+			'the next Back closes the panel',
+			await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`)
+		);
 	},
 
 	async metrics() {
@@ -1172,13 +1387,23 @@ const SCENARIOS = {
 				return { free: Math.round((free / total) * 1000) / 10, w: Math.round(area.width), h: Math.round(area.height) };
 			})()`);
 		let now = await state();
-		check('the controls are up and the drawer rests at the bottom edge', now.controls && !now.open && now.top >= 980 && now.top < 1080, JSON.stringify(now));
+		check(
+			'the controls are up and the drawer rests at the bottom edge',
+			now.controls && !now.open && now.top >= 980 && now.top < 1080,
+			JSON.stringify(now)
+		);
 		const free = await uncovered();
-		check('at least 55% of the video area is uncovered while the controls show', free.free >= 55, `${free.free}% of ${free.w}x${free.h}`);
+		check(
+			'at least 55% of the video area is uncovered while the controls show',
+			free.free >= 55,
+			`${free.free}% of ${free.w}x${free.h}`
+		);
 		const noRow = await evaluate(`!document.querySelector('.tv-actions-row')`);
 		check('no second row of buttons sits over the video', noRow);
 		await after('drawer-controls', { safeArea: false });
-		const scrim = await evaluate(`(function(){ var bg = getComputedStyle(document.querySelector('.tv-controls')).backgroundImage; return (bg.match(/linear-gradient/g) || []).length; })()`);
+		const scrim = await evaluate(
+			`(function(){ var bg = getComputedStyle(document.querySelector('.tv-controls')).backgroundImage; return (bg.match(/linear-gradient/g) || []).length; })()`
+		);
 		check('a gradient scrim sits at the top and the bottom', scrim >= 2, `${scrim}`);
 		// Down from the button row pulls the drawer up.
 		// The bar hides after five seconds of playing; bring it back before pulling the drawer.
@@ -1190,7 +1415,11 @@ const SCENARIOS = {
 		await press('down');
 		await T(500);
 		now = await state();
-		check('Down from the buttons opens the drawer', now.open && now.top < 800 && now.onCard, JSON.stringify(now));
+		check(
+			'Down from the buttons opens the drawer',
+			now.open && now.top < 800 && now.onCard,
+			JSON.stringify(now)
+		);
 		check('the video dims behind the drawer', Number(now.dim) > 0.9, now.dim);
 		await after('drawer-open');
 		await press('right');
@@ -1199,7 +1428,11 @@ const SCENARIOS = {
 		await press('up');
 		await T(500);
 		now = await state();
-		check('Up from the carousel closes the drawer and returns to the buttons', !now.open && now.top >= 980 && now.onButtons && now.controls, JSON.stringify(now));
+		check(
+			'Up from the carousel closes the drawer and returns to the buttons',
+			!now.open && now.top >= 980 && now.onButtons && now.controls,
+			JSON.stringify(now)
+		);
 		await after('drawer-up-closed');
 		await press('down');
 		await T(500);
@@ -1208,7 +1441,11 @@ const SCENARIOS = {
 		await press('back');
 		await T(500);
 		now = await state();
-		check('Back closes the drawer and leaves the controls up', !now.open && now.controls && now.onButtons, JSON.stringify(now));
+		check(
+			'Back closes the drawer and leaves the controls up',
+			!now.open && now.controls && now.onButtons,
+			JSON.stringify(now)
+		);
 		await after('drawer-back-closed');
 		await press('back');
 		await T(500);
@@ -1234,7 +1471,9 @@ const SCENARIOS = {
 		// The press only raises the bar; hold the clip so a slow machine does not let the bar fall away.
 		await evaluate(`document.querySelector('video').pause()`);
 		// Turn the Italian captions on from the menu.
-		await evaluate(`document.querySelector('.tv-controls .tv-pill[aria-label="Sottotitoli"]').focus()`);
+		await evaluate(
+			`document.querySelector('.tv-controls .tv-pill[aria-label="Sottotitoli"]').focus()`
+		);
 		await press('ok');
 		await T(500);
 		await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[2].focus()`);
@@ -1242,7 +1481,9 @@ const SCENARIOS = {
 		await T(1500);
 		// The first OK paused the video, which keeps the bar up for the checks below.
 		const caption = () =>
-			evaluate(`(function(){ var all = document.querySelectorAll('.tv-watch *'); for (var i = 0; i < all.length; i++) { var e = all[i]; if (e.children.length === 0 && /risotto|Stir slowly/.test(e.textContent)) { var b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, text: e.textContent.trim().slice(0, 30) }; } } return null; })()`);
+			evaluate(
+				`(function(){ var all = document.querySelectorAll('.tv-watch *'); for (var i = 0; i < all.length; i++) { var e = all[i]; if (e.children.length === 0 && /risotto|Stir slowly/.test(e.textContent)) { var b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, text: e.textContent.trim().slice(0, 30) }; } } return null; })()`
+			);
 		const controlsTop = () =>
 			evaluate(`document.querySelector('.tv-controls-bottom').getBoundingClientRect().top`);
 		await evaluate(`document.querySelector('.tv-round-main').focus()`);
@@ -1252,9 +1493,19 @@ const SCENARIOS = {
 		await after('watch-captions-open', { safeArea: false });
 		check('a caption is on screen', !!open, JSON.stringify(open));
 		if (open) {
-			const strip = await evaluate(`(function(){ var b = document.querySelector('.tv-drawer').getBoundingClientRect(); return b.top; })()`);
-			check('captions sit above the controls while they are open', open.bottom <= top + 2, `caption bottom ${Math.round(open.bottom)} controls top ${Math.round(top)}`);
-			check('captions do not overlap the up-next peek', open.bottom <= strip, `${Math.round(open.bottom)} vs ${Math.round(strip)}`);
+			const strip = await evaluate(
+				`(function(){ var b = document.querySelector('.tv-drawer').getBoundingClientRect(); return b.top; })()`
+			);
+			check(
+				'captions sit above the controls while they are open',
+				open.bottom <= top + 2,
+				`caption bottom ${Math.round(open.bottom)} controls top ${Math.round(top)}`
+			);
+			check(
+				'captions do not overlap the up-next peek',
+				open.bottom <= strip,
+				`${Math.round(open.bottom)} vs ${Math.round(strip)}`
+			);
 		}
 		// A seek preview above the timeline.
 		// The bar may have gone while the video played on: Up brings it back.
@@ -1265,7 +1516,10 @@ const SCENARIOS = {
 		await evaluate(`document.querySelector('[data-tv-timeline]').focus()`);
 		await press('right');
 		// Wait for the preview and its sprite instead of a fixed pause: the sprite is fetched on the first seek.
-		const readPreview = () => evaluate(`(function(){ var p = document.querySelector('.tv-preview'); if (!p) return null; var b = p.getBoundingClientRect(); var img = p.querySelector('img'); return { x: b.left, y: b.top, w: b.width, h: b.height, loaded: !!img && img.complete && img.naturalWidth > 0, time: p.querySelector('.tv-preview-time').textContent }; })()`);
+		const readPreview = () =>
+			evaluate(
+				`(function(){ var p = document.querySelector('.tv-preview'); if (!p) return null; var b = p.getBoundingClientRect(); var img = p.querySelector('img'); return { x: b.left, y: b.top, w: b.width, h: b.height, loaded: !!img && img.complete && img.naturalWidth > 0, time: p.querySelector('.tv-preview-time').textContent }; })()`
+			);
 		let preview = null;
 		for (let i = 0; i < 40; i++) {
 			preview = await readPreview();
@@ -1276,8 +1530,17 @@ const SCENARIOS = {
 		}
 		const live = await cdp('Page.captureScreenshot', { format: 'png' });
 		writeFileSync(path.join(out, 'panels-preview-live.png'), Buffer.from(live.data, 'base64'));
-		check('seeking shows a storyboard preview', !!preview && preview.loaded, JSON.stringify(preview));
-		if (preview) check('the preview lies inside the screen', preview.x >= 0 && preview.x + preview.w <= 1920 && preview.y >= 0, JSON.stringify(preview));
+		check(
+			'seeking shows a storyboard preview',
+			!!preview && preview.loaded,
+			JSON.stringify(preview)
+		);
+		if (preview)
+			check(
+				'the preview lies inside the screen',
+				preview.x >= 0 && preview.x + preview.w <= 1920 && preview.y >= 0,
+				JSON.stringify(preview)
+			);
 		await after('watch-preview');
 		await T(1200);
 		// The secondary actions live in the More menu on the button row.
@@ -1291,24 +1554,40 @@ const SCENARIOS = {
 				await T(800);
 			}
 		};
-		check('no second row of action pills covers the video', await evaluate(`!document.querySelector('.tv-actions-row')`));
+		check(
+			'no second row of action pills covers the video',
+			await evaluate(`!document.querySelector('.tv-actions-row')`)
+		);
 		await openMore();
-		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
+		const rows = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim(); })`
+		);
 		await after('watch-more');
-		check('More has Watch later, save, subscribe, description, comments and Like', rows.length === 6, rows.join(' | '));
+		check(
+			'More has Watch later, save, subscribe, description, comments and Like',
+			rows.length === 6,
+			rows.join(' | ')
+		);
 		check('the subscribe row shows the state', /Iscritto/.test(rows[2] || ''), rows[2]);
 		await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[2].focus()`);
 		await press('ok');
 		await T(800);
 		await openMore();
-		const unsub = await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[2].textContent.trim()`);
+		const unsub = await evaluate(
+			`document.querySelectorAll('.tv-menu .tv-menu-row')[2].textContent.trim()`
+		);
 		check('pressing subscribe toggles it', /Iscriviti/.test(unsub), unsub);
 		await after('watch-actions');
 		await press('back');
 		await T(300);
 		// Watch later in one press.
 		await openMore(0);
-		check('Watch later saves and confirms in one press', await evaluate(`!document.querySelector('.tv-menu') && /Salvato in Guarda più tardi/.test((document.querySelector('.tv-toast') || {}).textContent || '')`));
+		check(
+			'Watch later saves and confirms in one press',
+			await evaluate(
+				`!document.querySelector('.tv-menu') && /Salvato in Guarda più tardi/.test((document.querySelector('.tv-toast') || {}).textContent || '')`
+			)
+		);
 		await T(2800);
 		// Save to a playlist.
 		await openMore(1);
@@ -1317,17 +1596,31 @@ const SCENARIOS = {
 		check('Save lists the playlists', lists === 5, `${lists}`);
 		await press('ok');
 		await T(600);
-		check('saving closes the list and confirms', await evaluate(`!document.querySelector('.tv-menu') && /Salvato in/.test((document.querySelector('.tv-toast') || {}).textContent || '')`));
+		check(
+			'saving closes the list and confirms',
+			await evaluate(
+				`!document.querySelector('.tv-menu') && /Salvato in/.test((document.querySelector('.tv-toast') || {}).textContent || '')`
+			)
+		);
 		// Description.
 		await openMore(3);
 		await after('watch-description');
-		const stats = await evaluate(`(document.querySelector('.tv-desc-stats') || {}).textContent || ''`);
-		check('the description panel states views and likes in Italian', /visualizzazioni/.test(stats) && /Mi piace/.test(stats), stats);
+		const stats = await evaluate(
+			`(document.querySelector('.tv-desc-stats') || {}).textContent || ''`
+		);
+		check(
+			'the description panel states views and likes in Italian',
+			/visualizzazioni/.test(stats) && /Mi piace/.test(stats),
+			stats
+		);
 		await press('down');
 		await after('watch-description-down');
 		await press('back');
 		await T(400);
-		check('Back closes the panel and leaves the video playing', await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`));
+		check(
+			'Back closes the panel and leaves the video playing',
+			await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`)
+		);
 		// Comments.
 		await openMore(4);
 		await after('watch-comments');
@@ -1343,12 +1636,18 @@ const SCENARIOS = {
 		const order = [];
 		for (let i = 0; i < 3; i++) {
 			order.push(
-				await evaluate(`(function(){ if (!document.querySelector('.tv-watch')) return 'left'; if (document.querySelector('.tv-menu')) return 'menu'; return document.querySelector('.tv-controls-on') ? 'controls' : 'bare'; })()`)
+				await evaluate(
+					`(function(){ if (!document.querySelector('.tv-watch')) return 'left'; if (document.querySelector('.tv-menu')) return 'menu'; return document.querySelector('.tv-controls-on') ? 'controls' : 'bare'; })()`
+				)
 			);
 			await press('back');
 			await T(400);
 		}
-		check('Back closes the controls, then leaves the video', order.join('|') === 'controls|bare|left', order.join('|'));
+		check(
+			'Back closes the controls, then leaves the video',
+			order.join('|') === 'controls|bare|left',
+			order.join('|')
+		);
 	},
 
 	async search() {
@@ -1401,7 +1700,11 @@ const SCENARIOS = {
 		const tabs = await evaluate(
 			`[].map.call(document.querySelectorAll('.tv-screen-top .tv-tab'), function (e) { return e.textContent.trim(); })`
 		);
-		check('Library has History, Watch later, Liked and Playlists tabs', tabs.join('|') === 'Cronologia|Guarda più tardi|Video piaciuti|Playlist', tabs.join('|'));
+		check(
+			'Library has History, Watch later, Liked and Playlists tabs',
+			tabs.join('|') === 'Cronologia|Guarda più tardi|Video piaciuti|Playlist',
+			tabs.join('|')
+		);
 		const cards = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`);
 		check('History lists the watched videos', cards >= 12, `${cards}`);
 		await press('right');
@@ -1426,7 +1729,9 @@ const SCENARIOS = {
 		await after('library-playlist');
 		await press('back');
 		await T(500);
-		const back = await evaluate(`document.querySelector('.tv-screen-top .tv-page-title').textContent`);
+		const back = await evaluate(
+			`document.querySelector('.tv-screen-top .tv-page-title').textContent`
+		);
 		check('Back from a playlist returns to the Library', back.trim() === 'Libreria', back);
 	},
 
@@ -1450,7 +1755,11 @@ const SCENARIOS = {
 		check('Down from the strip reaches the latest videos', onCard);
 		await press('up');
 		const name = await evaluate(`document.activeElement.textContent.trim()`);
-		check('Up returns to the channel it left (row focus memory)', name === chipName, `${chipName} / ${name}`);
+		check(
+			'Up returns to the channel it left (row focus memory)',
+			name === chipName,
+			`${chipName} / ${name}`
+		);
 		await press('right');
 		await press('right');
 		await press('right');
@@ -1458,17 +1767,33 @@ const SCENARIOS = {
 		await press('ok');
 		await T(1200);
 		await after('subs-all');
-		const title = await evaluate(`document.querySelector('.tv-screen-top .tv-page-title').textContent`);
+		const title = await evaluate(
+			`document.querySelector('.tv-screen-top .tv-page-title').textContent`
+		);
 		check('"All" opens the full list of channels', title.trim() === 'Tutte le iscrizioni', title);
 		// The sort tabs sit above the grid and move with the D-pad; the order follows the pick.
 		const gridNames = () =>
-			evaluate(`Array.from(document.querySelectorAll('.tv-screen-top .tv-card-title')).map(function (n) { return n.textContent.trim(); }).join('|')`);
+			evaluate(
+				`Array.from(document.querySelectorAll('.tv-screen-top .tv-card-title')).map(function (n) { return n.textContent.trim(); }).join('|')`
+			);
 		const cold = await gridNames();
 		const alpha = cold.split('|').slice().sort().join('|');
-		check('cold start lists the channels by activity, not alphabetically', cold !== alpha && cold.split('|').length === 6, cold);
+		check(
+			'cold start lists the channels by activity, not alphabetically',
+			cold !== alpha && cold.split('|').length === 6,
+			cold
+		);
 		await press('up');
-		check('Up from the grid reaches the sort tabs', await evaluate(`document.activeElement.classList.contains('tv-tab')`));
-		for (let i = 0; i < 3 && !(await evaluate(`document.activeElement.textContent.trim() === 'A-Z'`)); i++) await press('right');
+		check(
+			'Up from the grid reaches the sort tabs',
+			await evaluate(`document.activeElement.classList.contains('tv-tab')`)
+		);
+		for (
+			let i = 0;
+			i < 3 && !(await evaluate(`document.activeElement.textContent.trim() === 'A-Z'`));
+			i++
+		)
+			await press('right');
 		await press('ok');
 		await T(600);
 		await after('subs-all-az');
@@ -1479,12 +1804,21 @@ const SCENARIOS = {
 		await press('down');
 		await press('back');
 		await T(400);
-		const strip2 = await evaluate(`Array.from(document.querySelectorAll('.tv-screen-top .tv-chip-name')).map(function (n) { return n.textContent.trim(); }).slice(0, 6).join('|')`);
+		const strip2 = await evaluate(
+			`Array.from(document.querySelectorAll('.tv-screen-top .tv-chip-name')).map(function (n) { return n.textContent.trim(); }).slice(0, 6).join('|')`
+		);
 		check('the Subscriptions strip follows the saved order', strip2 === alpha, strip2);
 		await evaluate(`localStorage.removeItem('subscriptionsOrder')`);
-		const again = await evaluate(`document.querySelector('.tv-screen-top .tv-page-title').textContent`);
+		const again = await evaluate(
+			`document.querySelector('.tv-screen-top .tv-page-title').textContent`
+		);
 		check('Back returns to Subscriptions', again.trim() === 'Iscrizioni', again);
-		check('focus is back on the "All" chip it left', await evaluate(`document.activeElement.classList.contains('tv-chip') && /Tutte/.test(document.activeElement.textContent)`));
+		check(
+			'focus is back on the "All" chip it left',
+			await evaluate(
+				`document.activeElement.classList.contains('tv-chip') && /Tutte/.test(document.activeElement.textContent)`
+			)
+		);
 	},
 
 	// Channel page: tabs, shorts, Back order.
@@ -1500,12 +1834,18 @@ const SCENARIOS = {
 		const labels = await evaluate(
 			`[].map.call(document.querySelectorAll('.tv-screen-top .tv-tab'), function (e) { return e.textContent.trim(); })`
 		);
-		check('the channel has Home, Videos, Shorts, Live and Playlists tabs', labels.join('|') === 'Home|Video|Shorts|Dirette|Playlist', labels.join('|'));
+		check(
+			'the channel has Home, Videos, Shorts, Live and Playlists tabs',
+			labels.join('|') === 'Home|Video|Shorts|Dirette|Playlist',
+			labels.join('|')
+		);
 		await evaluate(`document.querySelectorAll('.tv-screen-top .tv-tab')[2].focus()`);
 		await press('ok');
 		await T(1200);
 		await after('channel-shorts');
-		const vertical = await evaluate(`(function(){ var b = document.querySelector('.tv-screen-top .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`);
+		const vertical = await evaluate(
+			`(function(){ var b = document.querySelector('.tv-screen-top .tv-thumb').getBoundingClientRect(); return b.height > b.width; })()`
+		);
 		check('the Shorts tab shows vertical thumbnails', vertical);
 		await press('right');
 		await press('right');
@@ -1530,7 +1870,10 @@ const SCENARIOS = {
 		await press('ok');
 		await T(2500);
 		const first = await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`);
-		check('a short opens the player in short mode', await evaluate(`!!document.querySelector('.tv-watch-short')`));
+		check(
+			'a short opens the player in short mode',
+			await evaluate(`!!document.querySelector('.tv-watch-short')`)
+		);
 		await after('short-playing', { safeArea: false });
 		await press('down');
 		await T(2500);
@@ -1550,9 +1893,17 @@ const SCENARIOS = {
 		for (let i = 0; i < 3; i++) {
 			await press('back');
 			await T(500);
-			order.push(await evaluate(`(function(){ var t = document.querySelector('.tv-screen-top .tv-page-title'); return t ? t.textContent.trim() : document.querySelector('.tv-screen-top .tv-hero') ? 'home' : '?'; })()`));
+			order.push(
+				await evaluate(
+					`(function(){ var t = document.querySelector('.tv-screen-top .tv-page-title'); return t ? t.textContent.trim() : document.querySelector('.tv-screen-top .tv-hero') ? 'home' : '?'; })()`
+				)
+			);
 		}
-		check('Back walks channel, Subscriptions, Home', order.join('|') === 'Iscrizioni|home|home', order.join('|'));
+		check(
+			'Back walks channel, Subscriptions, Home',
+			order.join('|') === 'Iscrizioni|home|home',
+			order.join('|')
+		);
 		const toast = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
 		check('Back on Home asks to press again', /Indietro/.test(toast), toast);
 	},
@@ -1564,15 +1915,28 @@ const SCENARIOS = {
 		await longPress('ok', 800);
 		await T(500);
 		await after('cardmenu');
-		check('holding OK on a card opens its actions', await evaluate(`!!document.querySelector('.tv-cardmenu')`));
+		check(
+			'holding OK on a card opens its actions',
+			await evaluate(`!!document.querySelector('.tv-cardmenu')`)
+		);
 		check('the video did not open', await evaluate(`!document.querySelector('.tv-watch')`));
-		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
-		check('the actions are Play, Play next, Add to queue, Watch later, Add to playlist, Open channel, Why this video, Not interested, Don\'t recommend channel, Show more, Show less', rows.length === 11 && /Perch/.test(rows[6]) && /interessa/.test(rows[7]), rows.join(' | '));
+		const rows = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`
+		);
+		check(
+			"the actions are Play, Play next, Add to queue, Watch later, Add to playlist, Open channel, Why this video, Not interested, Don't recommend channel, Show more, Show less",
+			rows.length === 11 && /Perch/.test(rows[6]) && /interessa/.test(rows[7]),
+			rows.join(' | ')
+		);
 		await press('down');
 		await press('ok');
 		await T(700);
 		const queued = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
-		check('Play next confirms and closes the menu', /prossimo/.test(queued) && (await evaluate(`!document.querySelector('.tv-cardmenu')`)), queued);
+		check(
+			'Play next confirms and closes the menu',
+			/prossimo/.test(queued) && (await evaluate(`!document.querySelector('.tv-cardmenu')`)),
+			queued
+		);
 		await evaluate(`document.querySelector('.tv-card').focus()`);
 		await longPress('ok', 800);
 		await T(500);
@@ -1592,12 +1956,23 @@ const SCENARIOS = {
 		await T(700);
 		const toast = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
 		check('saving to a playlist confirms', /Salvato in/.test(toast), toast);
-		check('the menu closed after saving', await evaluate(`!document.querySelector('.tv-cardmenu')`));
+		check(
+			'the menu closed after saving',
+			await evaluate(`!document.querySelector('.tv-cardmenu')`)
+		);
 		await menuKey();
-		check('the menu key opens the same actions', await evaluate(`!!document.querySelector('.tv-cardmenu')`));
+		check(
+			'the menu key opens the same actions',
+			await evaluate(`!!document.querySelector('.tv-cardmenu')`)
+		);
 		await press('back');
 		await T(400);
-		check('Back closes the actions and keeps focus on the card', await evaluate(`!document.querySelector('.tv-cardmenu') && document.activeElement.classList.contains('tv-card')`));
+		check(
+			'Back closes the actions and keeps focus on the card',
+			await evaluate(
+				`!document.querySelector('.tv-cardmenu') && document.activeElement.classList.contains('tv-card')`
+			)
+		);
 		// A short press still opens the video.
 		await press('ok');
 		await T(1500);
@@ -1613,13 +1988,21 @@ const SCENARIOS = {
 		const before = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`);
 		await longPress('ok', 800);
 		await after('cardmenu-history');
-		const hrows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
+		const hrows = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`
+		);
 		check('a history card also offers Remove', hrows.length === 7, hrows.join(' | '));
 		await evaluate(`document.querySelectorAll('.tv-cardmenu .tv-menu-row')[6].focus()`);
 		await press('ok');
 		await T(700);
-		const afterCount = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`);
-		check('Remove drops the entry from the list', afterCount === before - 1, `${before} -> ${afterCount}`);
+		const afterCount = await evaluate(
+			`document.querySelectorAll('.tv-screen-top .tv-card').length`
+		);
+		check(
+			'Remove drops the entry from the list',
+			afterCount === before - 1,
+			`${before} -> ${afterCount}`
+		);
 	},
 
 	// Focus memory and loading skeletons.
@@ -1628,29 +2011,53 @@ const SCENARIOS = {
 		const sk = await evaluate(`JSON.stringify(window.__skeletons || {})`);
 		check('Home showed a loading skeleton before its rows', /home/.test(sk), sk);
 		for (let i = 0; i < 3; i++) await press('right');
-		const here = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
+		const here = await evaluate(
+			`document.activeElement.querySelector('.tv-card-title').textContent`
+		);
 		await press('down');
 		await press('right');
 		await press('right');
-		const second = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
+		const second = await evaluate(
+			`document.activeElement.querySelector('.tv-card-title').textContent`
+		);
 		await press('up');
-		const back1 = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
-		check('Up returns to the card the first row was left from', back1 === here, `${here} / ${back1}`);
+		const back1 = await evaluate(
+			`document.activeElement.querySelector('.tv-card-title').textContent`
+		);
+		check(
+			'Up returns to the card the first row was left from',
+			back1 === here,
+			`${here} / ${back1}`
+		);
 		await press('down');
-		const back2 = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
-		check('Down returns to the card the second row was left from', back2 === second, `${second} / ${back2}`);
+		const back2 = await evaluate(
+			`document.activeElement.querySelector('.tv-card-title').textContent`
+		);
+		check(
+			'Down returns to the card the second row was left from',
+			back2 === second,
+			`${second} / ${back2}`
+		);
 		await after('memory-row-2');
 		let leftmost = '';
 		for (let i = 0; i < 8; i++) {
 			const onCard = await evaluate(`!!document.activeElement.querySelector('.tv-card-title')`);
 			if (!onCard) break;
-			leftmost = await evaluate(`document.activeElement.querySelector('.tv-card-title').textContent`);
+			leftmost = await evaluate(
+				`document.activeElement.querySelector('.tv-card-title').textContent`
+			);
 			await press('left');
 		}
 		check('Left reaches the rail', await evaluate(`!!document.activeElement.closest('.tv-rail')`));
 		await press('right');
-		const again = await evaluate(`document.activeElement.querySelector('.tv-card-title') ? document.activeElement.querySelector('.tv-card-title').textContent : ''`);
-		check('Right from the rail returns to the card the screen was left from', again === leftmost, `${leftmost} / ${again}`);
+		const again = await evaluate(
+			`document.activeElement.querySelector('.tv-card-title') ? document.activeElement.querySelector('.tv-card-title').textContent : ''`
+		);
+		check(
+			'Right from the rail returns to the card the screen was left from',
+			again === leftmost,
+			`${leftmost} / ${again}`
+		);
 		await focusRail('Iscrizioni');
 		await press('ok');
 		await T(400);
@@ -1669,9 +2076,13 @@ const SCENARIOS = {
 		await press('ok');
 		await T(1500);
 		await after('search-empty-result', { safeArea: false });
-		const none = await evaluate(`(document.querySelector('.tv-search-right .tv-status-text') || {}).textContent || ''`);
+		const none = await evaluate(
+			`(document.querySelector('.tv-search-right .tv-status-text') || {}).textContent || ''`
+		);
 		check('an empty search says there are no results', none.trim() === 'Nessun risultato', none);
-		await evaluate(`(function(){ var d = document.querySelector('.tv-key-del') || document.querySelector('[aria-label="Cancella"]'); })()`);
+		await evaluate(
+			`(function(){ var d = document.querySelector('.tv-key-del') || document.querySelector('[aria-label="Cancella"]'); })()`
+		);
 		await press('back');
 		await T(500);
 		await focusRail('Cerca');
@@ -1682,7 +2093,9 @@ const SCENARIOS = {
 		await press('ok');
 		await T(1500);
 		await after('search-error', { safeArea: false });
-		const bad = await evaluate(`(document.querySelector('.tv-search-right .tv-status-text') || {}).textContent || ''`);
+		const bad = await evaluate(
+			`(document.querySelector('.tv-search-right .tv-status-text') || {}).textContent || ''`
+		);
 		check('a failed search says it could not load', bad.trim() === 'Impossibile caricare', bad);
 	},
 
@@ -1698,7 +2111,12 @@ const SCENARIOS = {
 		await after('profiles-down');
 		await press('back');
 		await T(500);
-		check('Back closes the profile panel', await evaluate(`!document.querySelector('.tv-scrim') || document.querySelector('.tv-root').textContent.length > 0`));
+		check(
+			'Back closes the profile panel',
+			await evaluate(
+				`!document.querySelector('.tv-scrim') || document.querySelector('.tv-root').textContent.length > 0`
+			)
+		);
 		await after('profiles-closed', { safeArea: false });
 	},
 
@@ -1720,28 +2138,53 @@ const SCENARIOS = {
 	async foryou() {
 		await load();
 		await after('foryou-home');
-		const row = () => evaluate(`[].map.call([].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card'), function (c) { return c.querySelector('.tv-card-title').textContent.trim() + '|' + c.querySelector('.tv-meta-channel').textContent.trim(); })`);
+		const row = () =>
+			evaluate(
+				`[].map.call([].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card'), function (c) { return c.querySelector('.tv-card-title').textContent.trim() + '|' + c.querySelector('.tv-meta-channel').textContent.trim(); })`
+			);
 		const before = await row();
 		const channels = before.map((entry) => entry.split('|')[1]);
 		check('the For you row has cards', before.length > 5, `${before.length}`);
 		// Past about fifteen items the fixture's six channels run out and the ranker's rules relax by design.
-		check('no two neighbours share a channel (first 12)', channels.slice(0, 12).every((c, i) => i === 0 || c !== channels[i - 1]), channels.slice(0, 8).join(','));
+		check(
+			'no two neighbours share a channel (first 12)',
+			channels.slice(0, 12).every((c, i) => i === 0 || c !== channels[i - 1]),
+			channels.slice(0, 8).join(',')
+		);
 		const top = await evaluate(`document.querySelector('.tv-row-title').textContent.trim()`);
 		console.log(`  first row heading: ${top}`);
 		// The menu's rows by place: the hide actions are the last two of a video's menu, Unsubscribe the last but one of a channel's.
-		const menuRow = (re) => `(function () { var r = [].slice.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row')); return r.filter(function (e) { return ${re}.test(e.textContent); }).pop(); })()`;
-		const menuLast = (fromEnd) => `(function () { var r = document.querySelectorAll('.tv-cardmenu .tv-menu-row'); return r[r.length - ${fromEnd}]; })()`;
-		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`);
+		const menuRow = (re) =>
+			`(function () { var r = [].slice.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row')); return r.filter(function (e) { return ${re}.test(e.textContent); }).pop(); })()`;
+		const menuLast = (fromEnd) =>
+			`(function () { var r = document.querySelectorAll('.tv-cardmenu .tv-menu-row'); return r[r.length - ${fromEnd}]; })()`;
+		await walkTo(
+			`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`
+		);
 		await menuKey();
 		await after('foryou-menu');
-		const rows = await evaluate(`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
-		check('the menu offers why, both hide actions and the priority', rows.some((r) => /Perch/.test(r)) && rows.some((r) => /interessa/.test(r)) && rows.some((r) => /Non consigliare/.test(r)) && rows.some((r) => /Mostra pi/.test(r)) && rows.some((r) => /Mostra meno/.test(r)), rows.join(' | '));
+		const rows = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); })`
+		);
+		check(
+			'the menu offers why, both hide actions and the priority',
+			rows.some((r) => /Perch/.test(r)) &&
+				rows.some((r) => /interessa/.test(r)) &&
+				rows.some((r) => /Non consigliare/.test(r)) &&
+				rows.some((r) => /Mostra pi/.test(r)) &&
+				rows.some((r) => /Mostra meno/.test(r)),
+			rows.join(' | ')
+		);
 		await walkTo(menuRow('/Perch/'));
 		await tap('ok');
 		await T(500);
-		const whyToast = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
+		const whyToast = await evaluate(
+			`(document.querySelector('.tv-toast') || {}).textContent || ''`
+		);
 		check('Why this video explains in one line', whyToast.length > 8, whyToast);
-		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`);
+		await walkTo(
+			`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`
+		);
 		await menuKey();
 		await walkTo(menuRow('/interessa/'));
 		await tap('ok');
@@ -1749,15 +2192,30 @@ const SCENARIOS = {
 		await after('foryou-hidden');
 		const next = await row();
 		// The row refills from the pool, so its length may stay; the hidden card must be gone.
-		check('the hidden video left the row', !next.includes(before[1]), `${before.length} -> ${next.length}`);
-		check('focus is back on a card', await evaluate(`!!document.activeElement && document.activeElement.classList.contains('tv-card')`));
-		await walkTo(`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`);
+		check(
+			'the hidden video left the row',
+			!next.includes(before[1]),
+			`${before.length} -> ${next.length}`
+		);
+		check(
+			'focus is back on a card',
+			await evaluate(
+				`!!document.activeElement && document.activeElement.classList.contains('tv-card')`
+			)
+		);
+		await walkTo(
+			`[].filter.call(document.querySelectorAll('.tv-row-title'), function (t) { return t.textContent.trim() === 'Per te'; })[0].nextElementSibling.querySelectorAll('.tv-card')[1]`
+		);
 		await menuKey();
 		await walkTo(menuRow('/Non consigliare/'));
 		await tap('ok');
 		await T(800);
 		const afterChannel = await row();
-		check('the channel left the row', afterChannel.length < next.length, `${afterChannel.length} cards`);
+		check(
+			'the channel left the row',
+			afterChannel.length < next.length,
+			`${afterChannel.length} cards`
+		);
 		await after('foryou-channel-hidden');
 		// Channels grid: menu, confirm, unsubscribe.
 		await walkTo(`document.querySelector('.tv-rail-btn[aria-label="Iscrizioni"]')`);
@@ -1776,14 +2234,22 @@ const SCENARIOS = {
 		await tap('ok');
 		await T(400);
 		await after('foryou-confirm');
-		check('a confirmation comes first', await evaluate(`!!document.querySelector('.tv-cardmenu .tv-menu-note')`));
+		check(
+			'a confirmation comes first',
+			await evaluate(`!!document.querySelector('.tv-cardmenu .tv-menu-note')`)
+		);
 		await walkTo(menuLast(2));
 		await tap('ok');
 		await T(900);
 		await after('foryou-unsubscribed');
 		const left = await evaluate(`document.querySelectorAll('.tv-card-round').length`);
 		check('the channel left the grid', left === count - 1, `${count} -> ${left}`);
-		check('focus stays on the grid', await evaluate(`!!document.activeElement && document.activeElement.classList.contains('tv-card')`));
+		check(
+			'focus stays on the grid',
+			await evaluate(
+				`!!document.activeElement && document.activeElement.classList.contains('tv-card')`
+			)
+		);
 	}
 };
 
@@ -1797,7 +2263,9 @@ SCENARIOS.startup = async function startup() {
 	const spinners = `[].filter.call(document.querySelectorAll('.tv-spinner, progress.circle'), function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).display !== 'none'; }).length`;
 	await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
 	// Sampled inside the page, every 100 ms, from before the key press.
-	await evaluate(`window.__spin = []; window.__spinTimer = setInterval(function () { window.__spin.push(${spinners}); }, 100); 0`);
+	await evaluate(
+		`window.__spin = []; window.__spinTimer = setInterval(function () { window.__spin.push(${spinners}); }, 100); 0`
+	);
 	await press('ok');
 	await T(6000);
 	const samples = await evaluate(`clearInterval(window.__spinTimer); window.__spin`);
@@ -1811,23 +2279,296 @@ SCENARIOS.startup = async function startup() {
 	await after('startup-spinner');
 };
 
+// What a video does in its first ten seconds, from the page's side: the media events with their
+// times, every jump of the playhead, and (a build with the trace) the player's own lines. Run on
+// the same scenario before and after a change to compare. SponsorBlock answers per case.
+SCENARIOS.skips = async function skips() {
+	const monitor = `(function () {
+		var mon = window.__mon = { log: [], t0: 0, last: null, jumps: [], sets: [] };
+		// Who sets the playhead: the stack of every write to currentTime.
+		var descriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+		Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+			get: descriptor.get,
+			set: function (value) {
+				if (mon.t0) mon.sets.push({ ms: Math.round(performance.now() - mon.t0), to: value, stack: String(new Error().stack).split('\\n').slice(2, 7).map(function (l) { return l.trim().slice(-95); }).join(' < ') });
+				return descriptor.set.call(this, value);
+			},
+			configurable: true
+		});
+		function ranges(v) { var out = []; for (var i = 0; i < v.buffered.length; i++) out.push(v.buffered.start(i).toFixed(2) + '-' + v.buffered.end(i).toFixed(2)); return '[' + out.join(',') + ']'; }
+		function push(name, v) { mon.log.push({ ms: Math.round(performance.now() - mon.t0), ev: name, t: Number(v.currentTime.toFixed(2)), buffered: ranges(v), paused: v.paused }); }
+		new MutationObserver(function () {
+			var v = document.querySelector('.tv-watch video');
+			if (!v || v.__mon) return;
+			v.__mon = 1;
+			['loadedmetadata', 'canplay', 'playing', 'waiting', 'seeking', 'seeked'].forEach(function (name) { v.addEventListener(name, function () { push(name, v); }); });
+			setInterval(function () {
+				if (!mon.t0) return;
+				var now = performance.now(), t = v.currentTime;
+				if (mon.last && !v.paused && Math.abs(t - mon.last.t - (now - mon.last.at) / 1000) > 0.6)
+					mon.jumps.push({ ms: Math.round(now - mon.t0), from: Number(mon.last.t.toFixed(2)), to: Number(t.toFixed(2)) });
+				mon.last = { t: t, at: now };
+			}, 100);
+		}).observe(document, { childList: true, subtree: true });
+	})();`;
+	await cdp('Page.addScriptToEvaluateOnNewDocument', {
+		source: `window.__tvTraceOn = true;\n${monitor}`
+	});
+	const CASES = [
+		['no segments', []],
+		['selfpromo 0-4 s', [['selfpromo', 0, 4]]],
+		['sponsor 0.4-2 s (inside the first second)', [['sponsor', 0.4, 2]]],
+		['sponsor 3-6 s', [['sponsor', 3, 6]]]
+	];
+	const summary = [];
+	await load();
+	for (const [label, segments] of CASES) {
+		sbSegments = segments;
+		await evaluate(
+			`localStorage.setItem('savePlaybackPosition', ${JSON.stringify(serialize(false))}); localStorage.setItem('sponsorBlock', ${JSON.stringify(serialize(true))}); localStorage.setItem('sponsorBlockUrl', ${JSON.stringify(serialize(MOCK))}); localStorage.setItem('sponsorBlockCategoriesv2', ${JSON.stringify(serialize({ sponsor: 'automatic', selfpromo: 'automatic', interaction: 'automatic' }))}); 0`
+		);
+		await load();
+		await evaluate(
+			`(function () { var cards = document.querySelectorAll('.tv-row')[2].querySelectorAll('.tv-card'); cards[0].focus(); })()`
+		);
+		await evaluate(
+			`window.__mon && (window.__mon.log = [], window.__mon.jumps = [], window.__mon.last = null, window.__mon.sets = [], window.__mon.t0 = performance.now()); window.__tvTrace = []; 0`
+		);
+		await press('ok');
+		await T(11000);
+		const result = await evaluate(
+			`JSON.stringify({ sets: window.__mon.sets, log: window.__mon.log, jumps: window.__mon.jumps, trace: window.__tvTrace || [], t: document.querySelector('video') ? document.querySelector('video').currentTime : -1 })`
+		);
+		const { log, jumps, trace, t, sets } = JSON.parse(result);
+		const playing = log.find((entry) => entry.ev === 'playing');
+		const seeks = log.filter((entry) => entry.ev === 'seeking');
+		console.log(
+			`  case "${label}": first playing ${playing ? playing.ms + ' ms' : 'never'}, seeks ${seeks.length}, jumps ${jumps.length}, playhead at ${t.toFixed(1)} s after 11 s`
+		);
+		for (const entry of log)
+			console.log(
+				`    ${String(entry.ms).padStart(5)} ms ${entry.ev.padEnd(15)} t=${entry.t} buffered=${entry.buffered}`
+			);
+		for (const write of sets)
+			console.log(`    currentTime = ${write.to} at ${write.ms} ms from ${write.stack}`);
+		for (const jump of jumps) console.log(`    jump at ${jump.ms} ms: ${jump.from} -> ${jump.to}`);
+		for (const line of trace.filter((entry) => entry.kind === 'skips'))
+			console.log(`    trace ${line.line}`);
+		summary.push({ label, playing: playing ? playing.ms : null, seeks: seeks.length, jumps });
+		check(`${label}: the video started`, !!playing, playing ? `${playing.ms} ms` : '');
+		const moved = seeks.filter((entry) => entry.t > 0.5);
+		if (label === 'no segments')
+			check(
+				'no segments: nothing moves the playhead in the first ten seconds (a hair for a gap at 0 is no jump)',
+				moved.length === 0 && jumps.length === 0,
+				`${moved.length} seeks past 0.5 s, ${jumps.length} jumps`
+			);
+		if (label.startsWith('selfpromo'))
+			check(
+				'a segment from 0 is skipped once the picture plays, not before',
+				moved.length === 1 && playing && moved[0].ms >= playing.ms - 5 && moved[0].t === 5,
+				JSON.stringify(moved)
+			);
+		if (label.startsWith('sponsor 0.4')) {
+			const skip = moved[0];
+			check(
+				'a segment that starts inside the first second waits for it to pass',
+				skip && playing && skip.ms - playing.ms >= 900,
+				skip && playing ? `skip ${skip.ms - playing.ms} ms after the picture` : 'no skip'
+			);
+		}
+		if (label.startsWith('sponsor 3'))
+			check(
+				'a later segment is skipped once, at its end',
+				moved.length === 1 && moved[0].t === 7,
+				JSON.stringify(moved)
+			);
+	}
+	sbSegments = [];
+	console.log(`  SUMMARY ${JSON.stringify(summary)}`);
+};
+
+// Coming back to the app (src/lib/tv/resume.ts): the page's clock is moved ahead and the page
+// reports it is visible again, as a TV does on the way back from the app bar or from standby.
+SCENARIOS.resume = async function resume() {
+	const ahead = (minutes) =>
+		evaluate(
+			`(function () { if (!window.__realNow) { window.__realNow = Date.now.bind(Date); window.__skew = 0; Date.now = function () { return window.__realNow() + window.__skew; }; } window.__skew += ${minutes} * 60000; document.dispatchEvent(new Event('visibilitychange')); return window.__skew; })()`
+		);
+	const firstRow = () =>
+		evaluate(
+			`[].map.call(document.querySelectorAll('.tv-screen-top .tv-row')[0].querySelectorAll('.tv-card'), function (e) { return (e.querySelector('.tv-thumb').innerHTML.match(/vid\\d{8}/) || [''])[0]; }).join(',')`
+		);
+	const where = () =>
+		evaluate(
+			`(function () { var a = document.activeElement; var c = a && a.closest ? a.closest('.tv-card') : null; var row = c && c.closest('.tv-row'); var body = document.querySelector('.tv-home-body'); return JSON.stringify({ row: row ? row.getAttribute('data-row') : null, id: c ? (c.querySelector('.tv-thumb').innerHTML.match(/vid\\d{8}/) || [''])[0] : null, offset: body ? body.style.transform : '' }); })()`
+		);
+	mockState.feedShift = 0;
+	await load();
+	// What the page tells the debug beacon about a return, kept here.
+	await evaluate(
+		`window.__beacon = []; window.__tizenBeaconSend = function (kind, text) { window.__beacon.push(kind + ': ' + text); }; 0`
+	);
+	await after('resume-home');
+	const rowsAtStart = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-row').length`);
+	const first = await firstRow();
+
+	// Not stale: coming back at once asks for nothing.
+	const hitsBefore = feedHits;
+	await ahead(2);
+	await T(1500);
+	check(
+		'a feed read two minutes ago is not read again on return',
+		feedHits === hitsBefore,
+		`${feedHits - hitsBefore} requests`
+	);
+
+	// Stale, nothing new, focus deep in the screen: the same card keeps focus, the page does not move.
+	await evaluate(
+		`document.querySelectorAll('.tv-screen-top .tv-row')[2].querySelectorAll('.tv-card')[4].focus({ preventScroll: true })`
+	);
+	// A key press, as the viewer's: until one, the screen's first card is its own pick and a re-rank may move it.
+	await press('right');
+	await T(700);
+	const deepBefore = JSON.parse(await where());
+	await ahead(11);
+	await T(3500);
+	const deepAfter = JSON.parse(await where());
+	check(
+		'a feed older than ten minutes is read again on return',
+		feedHits > hitsBefore,
+		`${feedHits - hitsBefore} requests`
+	);
+	check(
+		'nothing new and focus deep in a row: the same card keeps focus',
+		deepAfter.id === deepBefore.id && deepAfter.row === deepBefore.row,
+		`${JSON.stringify(deepBefore)} -> ${JSON.stringify(deepAfter)}`
+	);
+	check(
+		'and the page stays where it was',
+		deepAfter.offset === deepBefore.offset,
+		`${deepBefore.offset} -> ${deepAfter.offset}`
+	);
+	check(
+		'the rows are still there',
+		(await evaluate(`document.querySelectorAll('.tv-screen-top .tv-row').length`)) >=
+			rowsAtStart - 1
+	);
+
+	// Stale, mostly new, focus deep: the screen starts over from the top.
+	mockState.feedShift = 100;
+	await T(2200);
+	await ahead(11);
+	await T(4000);
+	const top = JSON.parse(await where());
+	const second = await firstRow();
+	await after('resume-new-feed');
+	check(
+		'new uploads replace the front row',
+		second !== first,
+		`${first.slice(0, 30)} -> ${second.slice(0, 30)}`
+	);
+	check(
+		'mostly new: focus returns to the first card, row 0',
+		top.row === '0' && /vid/.test(top.id ?? ''),
+		JSON.stringify(top)
+	);
+	check(
+		'and the page is back at the top',
+		/(^$|translate3d\(0px, 0px, 0px\)|translate3d\(0px, -?0px, 0px\))/.test(top.offset) ||
+			top.offset === '',
+		top.offset
+	);
+
+	// A failed read leaves the screen as it was, and nothing is thrown at the viewer.
+	const rowsBefore = await evaluate(`document.querySelectorAll('.tv-screen-top .tv-row').length`);
+	mockState.feedShift = 0;
+	await T(2200);
+	await ahead(11);
+	await T(3000);
+	check(
+		'the rows are kept after another return',
+		(await evaluate(`document.querySelectorAll('.tv-screen-top .tv-row').length`)) >= rowsBefore - 1
+	);
+
+	// Subscriptions: the same rule.
+	await focusRail('Iscrizioni');
+	await press('ok');
+	await T(1800);
+	await after('resume-subs');
+	const grid = () =>
+		evaluate(
+			`[].map.call(document.querySelectorAll('.tv-screen-top .tv-grid .tv-card'), function (e) { return (e.querySelector('.tv-thumb').innerHTML.match(/vid\\d{8}/) || [''])[0]; }).join(',')`
+		);
+	const subsBefore = await grid();
+	mockState.feedShift = 200;
+	const hits = feedHits;
+	await T(2200);
+	await evaluate(
+		`document.querySelectorAll('.tv-screen-top .tv-grid .tv-card')[9].focus({ preventScroll: true })`
+	);
+	await T(500);
+	await ahead(11);
+	await T(4000);
+	const subsAfter = await grid();
+	check(
+		'Subscriptions reads its feed again when stale',
+		feedHits > hits,
+		`${feedHits - hits} requests`
+	);
+	check(
+		'and shows the new uploads',
+		subsAfter !== subsBefore && subsAfter.length > 0,
+		`${subsBefore.slice(0, 24)} -> ${subsAfter.slice(0, 24)}`
+	);
+	check(
+		'a screen mostly new puts focus on its first card',
+		await evaluate(
+			`document.activeElement === document.querySelector('.tv-screen-top .tv-grid .tv-card')`
+		)
+	);
+	mockState.feedShift = 0;
+	console.log(`  beacon lines: ${(await evaluate(`window.__beacon.join(' | ')`)).slice(0, 900)}`);
+};
+
 SCENARIOS.chips = async function chips() {
 	await load();
 	await after('chips-home');
-	const tabs = await evaluate(`[].map.call(document.querySelectorAll('.tv-hero-chips .tv-tab'), function (e) { return e.textContent.trim(); })`);
-	check('the chip strip shows All and topic chips', tabs.length >= 2 && tabs.length <= 6, tabs.join(' | '));
+	const tabs = await evaluate(
+		`[].map.call(document.querySelectorAll('.tv-hero-chips .tv-tab'), function (e) { return e.textContent.trim(); })`
+	);
+	check(
+		'the chip strip shows All and topic chips',
+		tabs.length >= 2 && tabs.length <= 6,
+		tabs.join(' | ')
+	);
 	const rowsBefore = await evaluate(`document.querySelectorAll('.tv-row').length`);
 	await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
 	await press('up');
 	await after('chips-focus');
-	check('up from the first row reaches the chips', await evaluate(`!!document.activeElement.closest('.tv-tabs')`));
+	check(
+		'up from the first row reaches the chips',
+		await evaluate(`!!document.activeElement.closest('.tv-tabs')`)
+	);
 	await press('right');
 	await press('ok');
 	await T(1500);
 	await after('chips-topic');
-	const picked = await evaluate(`(function(){ var on = document.querySelector('.tv-hero-chips .tv-tab-on'); return { on: on ? on.textContent.trim() : '', titles: [].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); }), topicCards: document.querySelectorAll('.tv-row[data-row="' + (document.querySelectorAll('.tv-row').length - 1) + '"] .tv-card').length, focusInChips: !!document.activeElement.closest('.tv-tabs') }; })()`);
-	check('a topic chip becomes the selected one', picked.on !== tabs[0] && tabs.includes(picked.on), JSON.stringify(picked));
-	check('a topic replaces the shelves with one row titled with the topic (Continue may lead)', picked.titles[picked.titles.length - 1] === picked.on && picked.titles.length <= 2 && picked.topicCards > 0, JSON.stringify(picked));
+	const picked = await evaluate(
+		`(function(){ var on = document.querySelector('.tv-hero-chips .tv-tab-on'); return { on: on ? on.textContent.trim() : '', titles: [].map.call(document.querySelectorAll('.tv-row-title'), function (e) { return e.textContent.trim(); }), topicCards: document.querySelectorAll('.tv-row[data-row="' + (document.querySelectorAll('.tv-row').length - 1) + '"] .tv-card').length, focusInChips: !!document.activeElement.closest('.tv-tabs') }; })()`
+	);
+	check(
+		'a topic chip becomes the selected one',
+		picked.on !== tabs[0] && tabs.includes(picked.on),
+		JSON.stringify(picked)
+	);
+	check(
+		'a topic replaces the shelves with one row titled with the topic (Continue may lead)',
+		picked.titles[picked.titles.length - 1] === picked.on &&
+			picked.titles.length <= 2 &&
+			picked.topicCards > 0,
+		JSON.stringify(picked)
+	);
 	check('focus stays on the chip', picked.focusInChips);
 	for (let i = 0; i < tabs.length; i++) await press('left');
 	await press('ok');
@@ -1844,7 +2585,10 @@ SCENARIOS.like = async function like() {
 	await playing();
 	await tap('ok');
 	await T(400);
-	const rows = () => evaluate(`[].map.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim(); })`);
+	const rows = () =>
+		evaluate(
+			`[].map.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim(); })`
+		);
 	const toastText = () => evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
 	const openMore = async () => {
 		await evaluate(`document.querySelector('.tv-controls .tv-pill[aria-label="Altro"]').focus()`);
@@ -1855,26 +2599,44 @@ SCENARIOS.like = async function like() {
 	await openMore();
 	const moreRows = await rows();
 	const before = moreRows[moreRows.length - 1];
-	check('More ends with Like or taking it back', before === 'Mi piace' || before === 'Rimuovi Mi piace', before);
+	check(
+		'More ends with Like or taking it back',
+		before === 'Mi piace' || before === 'Rimuovi Mi piace',
+		before
+	);
 	await after('like-menu');
-	await evaluate(`var r = document.querySelectorAll('.tv-menu .tv-menu-row'); r[r.length - 1].focus()`);
+	await evaluate(
+		`var r = document.querySelectorAll('.tv-menu .tv-menu-row'); r[r.length - 1].focus()`
+	);
 	await press('ok');
 	await T(1200);
 	const toast = await toastText();
 	check(
 		'the press says what it did',
-		before === 'Mi piace' ? /Salvato in Video piaciuti/.test(toast) : /Rimosso da Video piaciuti/.test(toast),
+		before === 'Mi piace'
+			? /Salvato in Video piaciuti/.test(toast)
+			: /Rimosso da Video piaciuti/.test(toast),
 		toast
 	);
 	await openMore();
 	const rows1 = await rows();
 	const after1 = rows1[rows1.length - 1];
-	check('the row flips', after1 === (before === 'Mi piace' ? 'Rimuovi Mi piace' : 'Mi piace'), after1);
+	check(
+		'the row flips',
+		after1 === (before === 'Mi piace' ? 'Rimuovi Mi piace' : 'Mi piace'),
+		after1
+	);
 	await after('like-menu-flipped');
-	await evaluate(`var r = document.querySelectorAll('.tv-menu .tv-menu-row'); r[r.length - 1].focus()`);
+	await evaluate(
+		`var r = document.querySelectorAll('.tv-menu .tv-menu-row'); r[r.length - 1].focus()`
+	);
 	await press('ok');
 	await T(1200);
-	check('and flips back', /Salvato in|Rimosso da/.test(await toastText()) && (await toastText()) !== toast, await toastText());
+	check(
+		'and flips back',
+		/Salvato in|Rimosso da/.test(await toastText()) && (await toastText()) !== toast,
+		await toastText()
+	);
 };
 
 SCENARIOS.bell = async function bell() {
@@ -1886,7 +2648,11 @@ SCENARIOS.bell = async function bell() {
 	await T(1500);
 	const label = () => evaluate(`(document.querySelector('[data-bell]') || {}).textContent || ''`);
 	const first = (await label()).trim();
-	check('a subscribed channel shows its bell level', /Notifiche: Personalizzate/.test(first), first);
+	check(
+		'a subscribed channel shows its bell level',
+		/Notifiche: Personalizzate/.test(first),
+		first
+	);
 	await evaluate(`document.querySelector('[data-bell]').focus()`);
 	await press('ok');
 	await T(500);
@@ -1897,22 +2663,35 @@ SCENARIOS.bell = async function bell() {
 	await T(300);
 	await press('ok');
 	await T(300);
-	check('three presses come back to Personalized', /Personalizzate/.test((await label()).trim()), await label());
+	check(
+		'three presses come back to Personalized',
+		/Personalizzate/.test((await label()).trim()),
+		await label()
+	);
 };
 
 // The first remote press with the bar hidden only shows it, as on YouTube TV.
 SCENARIOS.watchkeys = async function watchkeys() {
 	const state = () =>
-		evaluate(`(function(){ var v = document.querySelector('video'); return { t: v.currentTime, paused: v.paused, bar: !!document.querySelector('.tv-controls-on'), hud: !!document.querySelector('.tv-hud'), on: !!document.querySelector('.tv-watch') }; })()`);
+		evaluate(
+			`(function(){ var v = document.querySelector('video'); return { t: v.currentTime, paused: v.paused, bar: !!document.querySelector('.tv-controls-on'), hud: !!document.querySelector('.tv-hud'), on: !!document.querySelector('.tv-watch') }; })()`
+		);
 	const waitHidden = async () => {
-		for (let i = 0; i < 60 && (await evaluate(`!!document.querySelector('.tv-controls-on')`)); i++) await T(250);
+		for (let i = 0; i < 60 && (await evaluate(`!!document.querySelector('.tv-controls-on')`)); i++)
+			await T(250);
 	};
 	await freshVideo();
 	// The Tizen player keeps AV1 out of reach (the set decodes it in software, if at all). The
 	// answers listed are this snapshot's, not the TV's: it has no H.264 and no AV1 of its own.
-	const codecAnswers = await evaluate(`(function(){ var t = ['video/mp4; codecs="avc1.640028"', 'video/webm; codecs="vp09.00.40.08"', 'video/webm; codecs="av01.0.08M.08"', 'video/mp4; codecs="av01.0.08M.08"']; return t.map(function (m) { return m + ' -> ' + MediaSource.isTypeSupported(m); }); })()`);
+	const codecAnswers = await evaluate(
+		`(function(){ var t = ['video/mp4; codecs="avc1.640028"', 'video/webm; codecs="vp09.00.40.08"', 'video/webm; codecs="av01.0.08M.08"', 'video/mp4; codecs="av01.0.08M.08"']; return t.map(function (m) { return m + ' -> ' + MediaSource.isTypeSupported(m); }); })()`
+	);
 	console.log('  isTypeSupported in this engine: ' + codecAnswers.join(' | '));
-	check('AV1 is refused on the TV player (webm and mp4)', codecAnswers.filter((a) => /av01/.test(a)).every((a) => /false$/.test(a)), codecAnswers.join(' | '));
+	check(
+		'AV1 is refused on the TV player (webm and mp4)',
+		codecAnswers.filter((a) => /av01/.test(a)).every((a) => /false$/.test(a)),
+		codecAnswers.join(' | ')
+	);
 	for (const key of ['right', 'left', 'ok', 'up', 'down']) {
 		await waitHidden();
 		const before = await state();
@@ -1929,10 +2708,17 @@ SCENARIOS.watchkeys = async function watchkeys() {
 	await waitHidden();
 	const t0 = (await state()).t;
 	await press('right');
-	for (let i = 0; i < 4; i++) await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, which: 39, repeat: true, bubbles: true, cancelable: true }))`);
+	for (let i = 0; i < 4; i++)
+		await evaluate(
+			`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, which: 39, repeat: true, bubbles: true, cancelable: true }))`
+		);
 	await T(900);
 	const held = await state();
-	check('the repeats of the revealing key do nothing', held.bar && held.t - t0 > -1 && held.t - t0 < 7 && !held.hud, JSON.stringify({ t0, now: held.t }));
+	check(
+		'the repeats of the revealing key do nothing',
+		held.bar && held.t - t0 > -1 && held.t - t0 < 7 && !held.hud,
+		JSON.stringify({ t0, now: held.t })
+	);
 	// With the bar up the next press acts: OK on Play pauses.
 	await press('ok');
 	await T(300);
@@ -1947,7 +2733,10 @@ SCENARIOS.watchkeys = async function watchkeys() {
 	check('Back with the bar up hides the bar and stays', !afterFirst.bar && afterFirst.on);
 	await press('back');
 	await T(800);
-	check('Back with the bar hidden leaves the page', !(await evaluate(`!!document.querySelector('.tv-watch')`)));
+	check(
+		'Back with the bar hidden leaves the page',
+		!(await evaluate(`!!document.querySelector('.tv-watch')`))
+	);
 };
 
 // The rail is a narrow icon strip that opens over the page, and no row loses its first thumbnail.
@@ -1959,41 +2748,109 @@ SCENARIOS.physkeys = async function physkeys() {
 	await T(800);
 	const field = () => evaluate(`document.querySelector('.tv-search-text').textContent`);
 	for (const ch of 'tech') {
-		await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code: 'Key' + ch.toUpperCase(), text: ch, windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
-		await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code: 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
+		await cdp('Input.dispatchKeyEvent', {
+			type: 'keyDown',
+			key: ch,
+			code: 'Key' + ch.toUpperCase(),
+			text: ch,
+			windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0)
+		});
+		await cdp('Input.dispatchKeyEvent', {
+			type: 'keyUp',
+			key: ch,
+			code: 'Key' + ch.toUpperCase(),
+			windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0)
+		});
 		await T(120);
 	}
 	await T(300);
 	check('typed letters reach the field', (await field()) === 'tech', await field());
-	await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
-	await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+	await cdp('Input.dispatchKeyEvent', {
+		type: 'rawKeyDown',
+		key: 'Backspace',
+		code: 'Backspace',
+		windowsVirtualKeyCode: 8,
+		nativeVirtualKeyCode: 8
+	});
+	await cdp('Input.dispatchKeyEvent', {
+		type: 'keyUp',
+		key: 'Backspace',
+		code: 'Backspace',
+		windowsVirtualKeyCode: 8,
+		nativeVirtualKeyCode: 8
+	});
 	await T(300);
-	check('Backspace deletes a letter and stays on Search', (await field()) === 'tec' && !!(await evaluate(`document.querySelector('[data-tv-keyboard]')`)), await field());
+	check(
+		'Backspace deletes a letter and stays on Search',
+		(await field()) === 'tec' && !!(await evaluate(`document.querySelector('[data-tv-keyboard]')`)),
+		await field()
+	);
 };
 
 SCENARIOS.rail = async function rail() {
 	await load();
 	await T(600);
-	const rect = (expression) => evaluate(`(function(){ var e = ${expression}; if (!e) return null; var b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, w: b.width }; })()`);
+	const rect = (expression) =>
+		evaluate(
+			`(function(){ var e = ${expression}; if (!e) return null; var b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, w: b.width }; })()`
+		);
 	const rail = await rect(`document.querySelector('.tv-rail-btn')`);
-	check('the collapsed rail is an icon strip of at most 112 px', rail && rail.w >= 80 && rail.w <= 112, JSON.stringify(rail));
+	check(
+		'the collapsed rail is an icon strip of at most 112 px',
+		rail && rail.w >= 80 && rail.w <= 112,
+		JSON.stringify(rail)
+	);
 	const card = await rect(`document.querySelector('.tv-row .tv-card')`);
-	check('the content starts right after the rail, not a rail and a half away', card && card.l >= rail.r + 40 && card.l <= 230, JSON.stringify({ rail, card }));
+	check(
+		'the content starts right after the rail, not a rail and a half away',
+		card && card.l >= rail.r + 40 && card.l <= 230,
+		JSON.stringify({ rail, card })
+	);
 	await evaluate(`document.querySelector('.tv-card').focus()`);
 	await press('left');
 	await T(300);
-	const open = await evaluate(`(function(){ var l = document.querySelector('.tv-rail .tv-rail-label'); var c = document.querySelector('.tv-row .tv-card').getBoundingClientRect(); var b = document.activeElement.getBoundingClientRect(); return { label: !!l && l.offsetWidth > 0, text: l ? l.textContent.trim() : '', btn: b.width, cardLeft: c.left }; })()`);
-	check('focus in the rail opens it with labels', open.label && open.btn > 250, JSON.stringify(open));
-	check('opening the rail does not move the content', Math.abs(open.cardLeft - card.l) < 20, `${open.cardLeft} vs ${card.l}`);
+	const open = await evaluate(
+		`(function(){ var l = document.querySelector('.tv-rail .tv-rail-label'); var c = document.querySelector('.tv-row .tv-card').getBoundingClientRect(); var b = document.activeElement.getBoundingClientRect(); return { label: !!l && l.offsetWidth > 0, text: l ? l.textContent.trim() : '', btn: b.width, cardLeft: c.left }; })()`
+	);
+	check(
+		'focus in the rail opens it with labels',
+		open.label && open.btn > 250,
+		JSON.stringify(open)
+	);
+	check(
+		'opening the rail does not move the content',
+		Math.abs(open.cardLeft - card.l) < 20,
+		`${open.cardLeft} vs ${card.l}`
+	);
 	await after('rail-open');
 	// The open rail is an opaque, full-height surface: nothing of the page reads through a label.
-	const surface = await evaluate(`(function(){ var rail = document.querySelector('.tv-rail'); var r = rail.getBoundingClientRect(); var b = getComputedStyle(rail, '::before'); var a = getComputedStyle(rail, '::after'); var btns = Array.prototype.slice.call(rail.querySelectorAll('.tv-rail-btn')).map(function (e) { return e.getBoundingClientRect(); }); var ch = b.backgroundColor.match(/[\\d.]+/g) || []; return { color: b.backgroundColor, alpha: ch.length > 3 ? parseFloat(ch[3]) : 1, opacity: b.opacity, left: r.left + parseFloat(b.left), top: r.top + parseFloat(b.top), width: parseFloat(b.width), height: parseFloat(b.height), edge: a.backgroundImage, edgeOpacity: a.opacity, labelsLeft: Math.min.apply(null, btns.map(function (x) { return x.left; })), labelsRight: Math.max.apply(null, btns.map(function (x) { return x.right; })), labelsBottom: Math.max.apply(null, btns.map(function (x) { return x.bottom; })) }; })()`);
-	check('the open rail panel has an opaque background', surface.alpha === 1 && surface.opacity === '1' && surface.color !== 'rgba(0, 0, 0, 0)', JSON.stringify(surface));
-	check('the panel covers every label and runs the full height', surface.left <= surface.labelsLeft && surface.left + surface.width >= surface.labelsRight + 16 && surface.top <= 0 && surface.top + surface.height >= 1080 && surface.labelsBottom < 1080, JSON.stringify(surface));
-	check('the panel ends in a soft edge into the page (a gradient Chromium 69 accepts)', /gradient/.test(surface.edge) && surface.edgeOpacity === '1', surface.edge);
+	const surface = await evaluate(
+		`(function(){ var rail = document.querySelector('.tv-rail'); var r = rail.getBoundingClientRect(); var b = getComputedStyle(rail, '::before'); var a = getComputedStyle(rail, '::after'); var btns = Array.prototype.slice.call(rail.querySelectorAll('.tv-rail-btn')).map(function (e) { return e.getBoundingClientRect(); }); var ch = b.backgroundColor.match(/[\\d.]+/g) || []; return { color: b.backgroundColor, alpha: ch.length > 3 ? parseFloat(ch[3]) : 1, opacity: b.opacity, left: r.left + parseFloat(b.left), top: r.top + parseFloat(b.top), width: parseFloat(b.width), height: parseFloat(b.height), edge: a.backgroundImage, edgeOpacity: a.opacity, labelsLeft: Math.min.apply(null, btns.map(function (x) { return x.left; })), labelsRight: Math.max.apply(null, btns.map(function (x) { return x.right; })), labelsBottom: Math.max.apply(null, btns.map(function (x) { return x.bottom; })) }; })()`
+	);
+	check(
+		'the open rail panel has an opaque background',
+		surface.alpha === 1 && surface.opacity === '1' && surface.color !== 'rgba(0, 0, 0, 0)',
+		JSON.stringify(surface)
+	);
+	check(
+		'the panel covers every label and runs the full height',
+		surface.left <= surface.labelsLeft &&
+			surface.left + surface.width >= surface.labelsRight + 16 &&
+			surface.top <= 0 &&
+			surface.top + surface.height >= 1080 &&
+			surface.labelsBottom < 1080,
+		JSON.stringify(surface)
+	);
+	check(
+		'the panel ends in a soft edge into the page (a gradient Chromium 69 accepts)',
+		/gradient/.test(surface.edge) && surface.edgeOpacity === '1',
+		surface.edge
+	);
 	await evaluate(`document.activeElement.blur()`);
 	await T(400);
-	const closedLook = await evaluate(`(function(){ var b = getComputedStyle(document.querySelector('.tv-rail'), '::before'); return b.opacity; })()`);
+	const closedLook = await evaluate(
+		`(function(){ var b = getComputedStyle(document.querySelector('.tv-rail'), '::before'); return b.opacity; })()`
+	);
 	check('the collapsed rail has no panel', closedLook === '0', closedLook);
 	await evaluate(`document.querySelector('.tv-rail-btn[aria-label="Home"]').focus()`);
 	await T(300);
@@ -2002,19 +2859,32 @@ SCENARIOS.rail = async function rail() {
 	check('Down in the open rail stays in the rail', /tv-rail-btn/.test(second), second);
 	await press('right');
 	await T(300);
-	check('Right leaves the rail and closes it', await evaluate(`!document.activeElement.closest('.tv-rail') && document.querySelector('.tv-rail .tv-rail-label').offsetWidth === 0`));
+	check(
+		'Right leaves the rail and closes it',
+		await evaluate(
+			`!document.activeElement.closest('.tv-rail') && document.querySelector('.tv-rail .tv-rail-label').offsetWidth === 0`
+		)
+	);
 	// Every row's first card, focused (scaled, ringed), sits fully inside the row's clip.
 	const rows = await evaluate(`document.querySelectorAll('.tv-row').length`);
 	for (let i = 0; i < Math.min(rows, 4); i++) {
 		await evaluate(`document.querySelectorAll('.tv-row')[${i}].querySelector('.tv-card').focus()`);
 		await T(250);
-		const gap = await evaluate(`(function(){ var row = document.querySelectorAll('.tv-row')[${i}]; var c = document.activeElement.getBoundingClientRect(); var r = row.getBoundingClientRect(); return { card: c.left, clip: r.left, gap: c.left - r.left, screen: c.left }; })()`);
+		const gap = await evaluate(
+			`(function(){ var row = document.querySelectorAll('.tv-row')[${i}]; var c = document.activeElement.getBoundingClientRect(); var r = row.getBoundingClientRect(); return { card: c.left, clip: r.left, gap: c.left - r.left, screen: c.left }; })()`
+		);
 		// 6 px of focus ring beyond the scaled card, and the Tizen overscan margin is far to the left.
-		check(`row ${i + 1}: the first card with its ring is not clipped`, gap.gap >= 16 && gap.screen >= 144, JSON.stringify(gap));
+		check(
+			`row ${i + 1}: the first card with its ring is not clipped`,
+			gap.gap >= 16 && gap.screen >= 144,
+			JSON.stringify(gap)
+		);
 		// Right a few cards and all the way back.
 		for (let k = 0; k < 5; k++) await press('right');
 		for (let k = 0; k < 5; k++) await press('left');
-		const back = await evaluate(`(function(){ var row = document.querySelectorAll('.tv-row')[${i}]; return document.activeElement.getBoundingClientRect().left - row.getBoundingClientRect().left; })()`);
+		const back = await evaluate(
+			`(function(){ var row = document.querySelectorAll('.tv-row')[${i}]; return document.activeElement.getBoundingClientRect().left - row.getBoundingClientRect().left; })()`
+		);
 		check(`row ${i + 1}: back at the start the first card is whole again`, back >= 16, `${back}`);
 	}
 };
