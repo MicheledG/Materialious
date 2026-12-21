@@ -23,6 +23,8 @@
 	import { goToNextVideo, goToPreviousVideo } from '#lib/player/index';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { getWatchDetails } from '#lib/watch';
+	import { mergeWatchDetails } from '#lib/watchDetails';
+	import { startupBegin } from '#lib/startupTiming';
 	import {
 		activeCaptionTrack,
 		playerAutoplayNextByDefaultStore,
@@ -144,24 +146,57 @@
 	async function load() {
 		const mine = ++loadId;
 		status = 'loading';
+		startupBegin(videoId);
 		try {
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 			const search = new URLSearchParams();
 			if (playlistId) search.set('playlist', playlistId);
-			const details = await getWatchDetails(videoId, { searchParams: search }, { comments: false });
+			// The player starts from the plain streams alone; the page's own responses (channel,
+			// description, recommendations, chapters) follow the first frame and fill in below.
+			const details = await getWatchDetails(
+				videoId,
+				{ searchParams: search },
+				{ comments: false, progressive: true }
+			);
 			if (mine !== loadId) return;
 			data = { video: details.video, content: details.content, playlistId: details.playlistId };
 			status = 'ready';
-			void prepareUpNext(details.video);
-			void loadSubscribed(details.video);
-			void loadPreviews(details.video, details.video.lengthSeconds)
-				.then((found) => {
-					if (mine === loadId) previews = found;
-				})
-				.catch(() => {});
-		} catch {
+			if (details.video.detailsPending) {
+				details.streamed.details
+					?.then((late) => {
+						if (mine !== loadId || !data || data.video.videoId !== late.video.videoId) return;
+						const video = mergeWatchDetails(data.video, late.video);
+						data = { ...data, video, content: late.content };
+						void followDetails(video, mine);
+					})
+					.catch(() => {});
+				void details.streamed.captions
+					?.then((captions) => {
+						if (mine === loadId && data) data = { ...data, video: { ...data.video, captions } };
+					})
+					.catch(() => {});
+			} else {
+				void followDetails(details.video, mine);
+			}
+		} catch (failure) {
+			// The beacon of a debug build carries warnings: the reason is not lost with the retry screen.
+			console.warn('[Watch] The video page did not load', {
+				videoId,
+				error: failure instanceof Error ? failure.message : String(failure)
+			});
 			if (mine === loadId) status = 'error';
 		}
+	}
+
+	/** What the screen builds from the page's own responses: the next videos, the subscription, the seek previews. */
+	async function followDetails(video: VideoPlay, mine: number) {
+		void prepareUpNext(video);
+		void loadSubscribed(video);
+		void loadPreviews(video, video.lengthSeconds)
+			.then((found) => {
+				if (mine === loadId) previews = found;
+			})
+			.catch(() => {});
 	}
 
 	async function loadSubscribed(video: VideoPlay) {
@@ -1256,6 +1291,9 @@
 					{/if}
 				{:else if menu === 'description'}
 					<div class="tv-menu-title">{$_('tv.description')}</div>
+					{#if data.video.detailsPending}
+						<div class="tv-menu-note"><span class="tv-spinner"></span></div>
+					{/if}
 					<div class="tv-desc-stats">
 						{[
 							data.video.viewCount > 0 ? $_('tv.viewCount', { n: compactCount(data.video.viewCount) }) : '',

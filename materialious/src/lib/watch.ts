@@ -276,7 +276,15 @@ export async function getWatchPlayer(
 export async function getWatchDetails(
 	videoId: string,
 	url: SearchParamsSource,
-	options: { comments?: boolean } = {}
+	options: {
+		comments?: boolean;
+		/**
+		 * Start from the plain streams alone: the answer carries `streamed.details` (the rest of the
+		 * page, to be merged with `mergeWatchDetails`) and `streamed.captions` (a plain video's
+		 * captions, which wait for a playback token), and the video is marked `detailsPending`.
+		 */
+		progressive?: boolean;
+	} = {}
 ) {
 	const watchPage = getWatchPage(videoId, url, options);
 	const page = await watchPage;
@@ -293,9 +301,13 @@ export async function getWatchDetails(
 		page.video.ytjs = player.playerData.ytjs ?? page.video.ytjs;
 		page.video.plain = player.playerData.plain;
 		page.video.audioLanguage = player.playerData.audioLanguage;
-		void player.playerData.captionsReady?.then((captions) => {
-			page.video.captions = captions;
-		});
+		// Not written into `page.video`: a caller that holds the video in reactive state would
+		// never see a field set on the object it was handed; `streamed.captions` carries it.
+		if (!options.progressive) {
+			void player.playerData.captionsReady?.then((captions) => {
+				page.video.captions = captions;
+			});
+		}
 	}
 
 	return {
@@ -305,7 +317,9 @@ export async function getWatchDetails(
 		streamed: {
 			personalPlaylists: player.personalPlaylists,
 			returnYTDislikes: player.returnYTDislikes,
-			comments: page.streamed.comments
+			comments: page.streamed.comments,
+			details: page.streamed.details,
+			captions: player.playerData?.captionsReady ?? null
 		}
 	};
 }

@@ -23,6 +23,8 @@
 // --account 1 signs in a Materialious account (a made-up master key) and answers
 // GET /api/user/history/* with an encrypted entry after --history MS (default 0) at
 // --historyProgress SECONDS (default 60); it reports when the player's time first moves there.
+// --tv 1 loads the TV interface (a Tizen user agent, 1920 x 1080): the watch screen of src/lib/tv, whose
+// title is the TV's own, and the details are waited for through the `details-ready` mark.
 // A private browser profile is used: no account or synced setting is touched.
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -56,6 +58,9 @@ const delays = {
 };
 const runs = Number(args.runs ?? 1);
 const account = args.account === '1';
+const tv = args.tv === '1';
+const TIZEN_UA =
+	'Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36';
 const historyDelay = Number(args.history ?? 0);
 const historyProgress = Number(args.historyProgress ?? 60);
 const sodiumLib = account
@@ -276,6 +281,24 @@ async function installMock(page, log) {
 				body: JSON.stringify(historyBody())
 			});
 		});
+	if (tv)
+		// The TV app reads the backend's config over the network (the web page has it built in).
+		await page.route('**/api/config', (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					builtWithBackend: true,
+					internalAuth: true,
+					requireAuth: false,
+					registrationAllowed: false,
+					allowAnyProxy: false,
+					captchaDisabled: true,
+					quickConnect: true,
+					requireCompanion: false
+				})
+			})
+		);
 	await page.route('**/api/plainPlayer/report', (route) =>
 		route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
 	);
@@ -417,7 +440,8 @@ const browser = await chromium.launch({
 
 async function once(runIndex) {
 	const context = await browser.newContext({
-		viewport: { width: 1280, height: 800 },
+		viewport: tv ? { width: 1920, height: 1080 } : { width: 1280, height: 800 },
+		userAgent: tv ? TIZEN_UA : undefined,
 		serviceWorkers: 'block'
 	});
 	await context.addInitScript(
@@ -428,7 +452,9 @@ async function once(runIndex) {
 		{
 			backendInUse: serialize('yt'),
 			newInterface: serialize(true),
-			youTubeJsAlways: serialize(true)
+			youTubeJsAlways: serialize(true),
+			// The TV app names its backend (the packaged page has no origin of its own).
+			...(tv ? { materialiousBackendUrl: serialize(base) } : {})
 		}
 	);
 	if (account) {
@@ -471,9 +497,15 @@ async function once(runIndex) {
 	let began = Date.now();
 	page.on('console', (message) => {
 		const text = message.text();
+		if (args.console && runIndex === 0 && /error|warn|Error|fail/i.test(message.type() + text))
+			console.log('  page:', text.slice(0, 300));
 		if (/\[Startup\]|\[Plain\]|\[Watch\]/.test(text) && runIndex === 0 && args.verbose)
 			console.log('  ', text.slice(0, 200));
 	});
+	if (args.console)
+		page.on('response', (response) => {
+			if (response.status() >= 400) console.log('  page: HTTP', response.status(), response.url().slice(0, 140));
+		});
 	if (mode === 'mock') await installMock(page, log);
 	else await capture(page);
 	await page.addInitScript(() => {
@@ -482,6 +514,12 @@ async function once(runIndex) {
 			for (const entry of list.getEntries()) window.__lt.push([entry.startTime, entry.duration]);
 		}).observe({ type: 'longtask', buffered: true });
 		window.__shifts = [];
+		// The playhead's first move, read from the page, for a build that has no start-up marks.
+		window.__fp = 0;
+		setInterval(() => {
+			const video = document.querySelector('video');
+			if (!window.__fp && video && video.currentTime > 0.05) window.__fp = Math.round(performance.now());
+		}, 50);
 		window.__resumed = null;
 		if (/trace/.test(location.search) || window.__traceBlob) {
 			// unused
@@ -537,15 +575,22 @@ async function once(runIndex) {
 		marks = await page.evaluate((id) => window.__startup?.[id] ?? [], video).catch(() => marks);
 		if (!title) {
 			const text = await page
-				.evaluate(() => document.querySelector('h1:not(.sr-only)')?.textContent?.trim() ?? '')
+				.evaluate(
+					(isTv) =>
+						document
+							.querySelector(isTv ? '.tv-watch-title' : 'h1:not(.sr-only)')
+							?.textContent?.trim() ?? '',
+					tv
+				)
 				.catch(() => '');
 			if (text.length > 3) title = Date.now() - began;
 		}
 		if (
 			marks.some((mark) => mark.stage === 'first-frame') &&
-			marks.some((mark) => mark.stage === 'page-ready')
+			marks.some((mark) => mark.stage === (tv ? 'details-ready' : 'page-ready'))
 		)
 			break;
+		if (tv && !marks.length && Date.now() - began > 25_000) break;
 		await sleep(100);
 	}
 	await sleep(Number(args.settle ?? 0));
@@ -601,9 +646,12 @@ async function once(runIndex) {
 			return {
 				readyState: element?.readyState,
 				time: element?.currentTime,
+				firstPlayheadMove: window.__fp,
 				resumedNotice: window.__resumed,
 				error: element?.error?.code ?? null,
-				h1: document.querySelector('h1:not(.sr-only)')?.textContent?.trim().slice(0, 40),
+				h1: (document.querySelector('.tv-watch-title') ?? document.querySelector('h1:not(.sr-only)'))?.textContent
+					?.trim()
+					.slice(0, 40),
 				related: document.querySelectorAll('[data-slot="watch"] a[href*="/watch/"]').length,
 				captionShown: document.body.innerText.includes('Hello'),
 				playerBox: area
