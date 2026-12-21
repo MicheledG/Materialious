@@ -1,7 +1,7 @@
 import type { Thumbnail, VideoBase } from '#lib/api/model';
 import { convertToSeconds } from '#lib/time';
 import { YTNodes, type YT } from 'youtubei.js';
-import { badgesOf, overlaysOf, recommendationsOf } from './lockup';
+import { allBadges, badgesOf, lockupStats, overlaysOf, recommendationsOf } from './lockup';
 
 type WatchNextFeed = YT.VideoInfo['watch_next_feed'];
 
@@ -34,6 +34,10 @@ export function recommendationVideosOf(feed: WatchNextFeed): VideoBase[] {
 		});
 
 		const rows = recommended.metadata.metadata.metadata_rows;
+		const stats = lockupStats(
+			rows.map((row) => (row.metadata_parts ?? []).map((part) => part.text?.text ?? '')).slice(1),
+			allBadges(overlaysOf(recommended.content_image))
+		);
 		const viewCountText = (rows[1]?.metadata_parts?.[0]?.text?.text ?? '').split(' ')[0];
 		// The second metadata part of the views row is the age: "3 days ago".
 		const publishedText = rows[1]?.metadata_parts?.[1]?.text?.text ?? '';
@@ -44,6 +48,9 @@ export function recommendationVideosOf(feed: WatchNextFeed): VideoBase[] {
 			videoId: recommended.content_id ?? '',
 			title: recommended.metadata?.title?.toString() ?? '',
 			viewCountText,
+			...(stats.viewCount !== undefined ? { viewCount: stats.viewCount } : {}),
+			...(stats.liveNow ? { liveNow: true } : {}),
+			...(stats.isUpcoming ? { isUpcoming: true } : {}),
 			author: rows[0]?.metadata_parts?.[0]?.text?.text ?? '',
 			lengthSeconds,
 			authorId:

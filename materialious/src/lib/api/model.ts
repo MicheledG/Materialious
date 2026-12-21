@@ -31,6 +31,9 @@ export interface VideoBase {
 	lengthSeconds: number;
 	viewCountText: string;
 	viewCount?: number;
+	/** Where the list says so (watch page recommendations); Home keeps strangers' lives out. */
+	liveNow?: boolean;
+	isUpcoming?: boolean;
 	/** "3 days ago", where the source gives it (watch page recommendations). */
 	publishedText?: string;
 	// Means it was given preference in rankings due to

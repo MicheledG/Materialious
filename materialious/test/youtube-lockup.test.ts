@@ -154,3 +154,31 @@ test("a playlist card's count is read from its badge", () => {
 	assert.equal(playlistVideoCountOf(card('1,204 videos')), 1204);
 	assert.equal(playlistVideoCountOf({}), 0);
 });
+
+// Home keeps strangers' lives and near-empty uploads out, so a card's count and its LIVE badge must be read.
+import { countOfText, lockupStats } from '../src/lib/api/youtubejs/lockup.ts';
+
+test('a count text is read in its compact and plain forms', () => {
+	assert.equal(countOfText('444K views'), 444_000);
+	assert.equal(countOfText('1.1B'), 1_100_000_000);
+	assert.equal(countOfText('1,234 views'), 1234);
+	assert.equal(countOfText('1.234 visualizzazioni'), 1234);
+	assert.equal(countOfText('1,2 Mln di visualizzazioni'), 1_200_000);
+	assert.equal(countOfText('66 watching'), 66);
+	assert.equal(countOfText('No views'), 0);
+	assert.equal(countOfText('Nessuna visualizzazione'), 0);
+	assert.equal(countOfText('3 days ago'), 3);
+	assert.equal(countOfText(''), undefined);
+	assert.equal(countOfText('Streamed'), undefined);
+});
+
+test('a card with a LIVE badge or a count of viewers is live, whatever overlay carries the badge', () => {
+	const badge = { text: 'LIVE', badge_style: 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE' };
+	assert.equal(lockupStats([['0 views', '0 seconds ago']], [badge]).liveNow, true);
+	assert.equal(lockupStats([['57 watching']], []).liveNow, true);
+	assert.equal(lockupStats([['444K views', '11 years ago']], [{ text: '1:02:03' }]).liveNow, false);
+	// A finished stream is a video.
+	assert.equal(lockupStats([['12K views', 'Streamed 5h ago']], []).liveNow, false);
+	assert.equal(lockupStats([['No views', 'Scheduled for 12/25/26']], []).isUpcoming, true);
+	assert.equal(lockupStats([['57 watching']], []).viewCount, 57);
+});

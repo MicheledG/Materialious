@@ -96,3 +96,67 @@ export function playlistVideoCountOf(item: {
 	}
 	return 0;
 }
+
+const COUNT_SUFFIX: Record<string, number> = {
+	k: 1e3,
+	mil: 1e3,
+	mila: 1e3,
+	m: 1e6,
+	mln: 1e6,
+	mio: 1e6,
+	b: 1e9,
+	bn: 1e9,
+	mrd: 1e9
+};
+
+/**
+ * The number a card's count text states: "444K views", "1.1B", "1,234 views", "1,2 Mln di visualizzazioni",
+ * "66 watching". "No views" and its Italian and Spanish forms are 0. None when the text is no count.
+ */
+export function countOfText(text: string | undefined | null): number | undefined {
+	const value = (text ?? '').trim();
+	if (value === '') return undefined;
+	if (/^(no|nessuna|ninguna|aucune|keine)\b/i.test(value)) return 0;
+	const found = /^(\d[\d.,\s\u00A0]*)\s*([\p{L}]+)?/u.exec(value);
+	if (!found) return undefined;
+	const suffix = COUNT_SUFFIX[(found[2] ?? '').toLowerCase()];
+	const digits = found[1].trim();
+	if (suffix === undefined) {
+		const plain = Number(digits.replace(/[.,\s\u00A0]/g, ''));
+		return Number.isFinite(plain) ? plain : undefined;
+	}
+	const amount = Number(digits.replace(',', '.'));
+	return Number.isFinite(amount) ? Math.round(amount * suffix) : undefined;
+}
+
+/** The badges of every overlay of a thumbnail, whichever kind of overlay carries them. */
+export function allBadges(overlays: readonly unknown[]): { text?: string; badge_style?: string }[] {
+	return overlays.flatMap((overlay) =>
+		listOf((overlay as { badges?: { text?: string; badge_style?: string }[] } | undefined)?.badges)
+	);
+}
+
+const LIVE_BADGE = /^(live|in diretta|en directo|en direct|im livestream)\b/i;
+const VIEWERS = /\b(watching|viewers|spettatori|in visione|espectadores|spectateurs|zuschauer)\b/i;
+const UPCOMING =
+	/^(scheduled|premieres|upcoming|programmato|in programma|in anteprima|programado|prévu)/i;
+
+/**
+ * What a video card says about being live: a LIVE badge on the thumbnail (whatever overlay carries it), a count
+ * of viewers where the views would be, or a scheduled start in the age. The views of a live are its viewers.
+ */
+export function lockupStats(
+	rows: readonly (readonly string[])[],
+	badges: readonly { text?: string; badge_style?: string }[]
+): { viewCount?: number; liveNow: boolean; isUpcoming: boolean } {
+	const cells = rows.flat().map((cell) => cell.trim());
+	const liveBadge = badges.some(
+		(badge) => LIVE_BADGE.test((badge.text ?? '').trim()) || /LIVE/.test(badge.badge_style ?? '')
+	);
+	const liveNow = liveBadge || cells.some((cell) => VIEWERS.test(cell));
+	const isUpcoming = !liveNow && cells.some((cell) => UPCOMING.test(cell));
+	const views = rows
+		.map((row) => row[0])
+		.find((cell) => cell !== undefined && countOfText(cell) !== undefined);
+	return { viewCount: countOfText(views), liveNow, isUpcoming };
+}

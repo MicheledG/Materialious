@@ -2,7 +2,7 @@ import { cleanNumber, extractNumber } from '#lib/numbers';
 import { convertToSeconds } from '#lib/time';
 import type { Channel, Playlist, Thumbnail, Video } from '../model';
 import { Helpers, YTNodes } from 'youtubei.js';
-import { badgesOf, overlaysOf, playlistVideoCountOf } from './lockup';
+import { allBadges, badgesOf, lockupStats, overlaysOf, playlistVideoCountOf } from './lockup';
 
 export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Playlist | undefined {
 	if (item.is(YTNodes.Video)) {
@@ -121,10 +121,16 @@ export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Pla
 			});
 		}
 
+		const stats = lockupStats(
+			(rows ?? []).map((row) => (row.metadata_parts ?? []).map((part) => part.text?.text ?? '')),
+			item.content_image?.is(YTNodes.ThumbnailView) ? allBadges(overlaysOf(item.content_image)) : []
+		);
+
 		return {
 			type: 'video',
 			title: item.metadata?.title?.toString() ?? '',
 			videoId: item.content_id ?? '',
+			...(stats.viewCount !== undefined ? { viewCount: stats.viewCount } : {}),
 			viewCountText: viewCountText,
 			videoThumbnails: (item.content_image?.is(YTNodes.ThumbnailView)
 				? item.content_image.image
@@ -136,8 +142,8 @@ export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Pla
 			authorUrl: `/channel/${authorId}`,
 			authorId,
 			authorVerified: false,
-			liveNow: false,
-			isUpcoming: false,
+			liveNow: stats.liveNow,
+			isUpcoming: stats.isUpcoming,
 			premium: false,
 			author: '',
 			lengthSeconds
