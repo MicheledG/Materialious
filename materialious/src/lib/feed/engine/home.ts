@@ -4,7 +4,13 @@
 import { TAKEOUT_DEVICE } from './constants';
 import { affinityNorm, channelView, type Profile } from './profile';
 import type { Candidate, Source } from './rank';
-import { buildFeed, type PartialWatch, type RecentWatch, type Section, type ShelfItem } from './shelves';
+import {
+	buildFeed,
+	type PartialWatch,
+	type RecentWatch,
+	type Section,
+	type ShelfItem
+} from './shelves';
 
 /** A video of a subscription feed, a related list, a search or a channel, as the lists give it. */
 export interface HomeItem {
@@ -17,6 +23,8 @@ export interface HomeItem {
 	published?: number;
 	liveNow?: boolean;
 	isUpcoming?: boolean;
+	/** Views, or the viewers of a live; absent when the list does not say. */
+	viewCount?: number;
 	/**
 	 * The platform's Short rule applied to a feed item (`isShortItem`): read for the subscription and
 	 * Takeout channel sources, whose lists carry what the rule needs. Other sources go by their length.
@@ -82,6 +90,10 @@ export function toCandidate(
 		publishedMs: published ? published * 1000 : null,
 		lengthSeconds: length,
 		isLive: item.liveNow === true || item.isUpcoming === true || item.type === 'stream',
+		viewCount:
+			typeof item.viewCount === 'number' && Number.isFinite(item.viewCount) && item.viewCount >= 0
+				? item.viewCount
+				: null,
 		// A related item does not say it is a Short; a video of a minute or less is taken for one.
 		isShort: feedItem
 			? item.short === true
@@ -176,6 +188,8 @@ export interface HomeInput {
 	now: number;
 	groupId?: string;
 	topic?: string;
+	/** Ids of the subscribed channels: their videos are exempt from the discovery floor. */
+	subscribed?: readonly string[];
 }
 
 export interface HomeResult {
@@ -225,6 +239,7 @@ export function assembleHome(input: HomeInput): HomeResult {
 		now: input.now,
 		groupId: input.groupId,
 		topic: input.topic,
+		...(input.subscribed ? { subscribed: input.subscribed } : {}),
 		progress,
 		partial,
 		recentWatches
@@ -271,7 +286,9 @@ export function layoutHome(
 ): Block[] {
 	const head = options.head ?? HOME_HEAD;
 	const blocks: Block[] = [];
-	const items = sections.filter((s) => s.kind === 'forYou' || s.kind === 'group').flatMap((s) => s.items);
+	const items = sections
+		.filter((s) => s.kind === 'forYou' || s.kind === 'group')
+		.flatMap((s) => s.items);
 	for (const s of sections)
 		if (s.kind === 'continue' && s.items.length)
 			blocks.push({ kind: 'shelf', section: s, items: s.items });

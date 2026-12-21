@@ -118,6 +118,21 @@ branch's job.) Readers merge the stored blob into the local profile with
   Every title token gets `weight += completion` (decay applied first).
 - Like: `l += 1`; every title token `+= 1`.
 - Click: `clicks += 1`. Impression: `impressions += 1` per counted card.
+- Not interested (`recordNotInterested`): the video is hidden (`hiddenVideos`);
+  the channel's priority steps down, `normal` or `more` to `less`, and `less` (a
+  second one) to `never`, which stays `never`; every title token (title and
+  keywords, known bigrams) that already exists in `topics` gets
+  `weight -= 0.5` on the device that pressed it (tokens the profile has never
+  seen are left alone). Topic weights read as 0 when their sum is not positive.
+  Without a channel id only the video and the topics are touched.
+- Don't recommend channel (`recordDontRecommend`): priority `never` and
+  `hiddenChannels` true, at once. Resetting the hidden channels sets a `never`
+  priority of those channels back to `normal`.
+- Both are `prefs` registers and topic entries, so they sync encrypted with the
+  rest of the profile. Vectors: `not-interested-two-make-never`,
+  `not-interested-topics-down`, `not-interested-feed-effect` (signal events
+  `notInterested {dev, now, videoId, channelId, title}` and `dontRecommend {now,
+  channelId}`).
 - Impression rule (`ImpressionTracker`): a card counts when visible >= 50 %
   continuously for >= 1000 ms, once per video per session. The UI calls
   `report(videoId, ratio, nowMs)` on every visibility change and on a ~250 ms
@@ -269,7 +284,8 @@ which prints aggregates only.
 ## Ranker (`rank.ts`)
 
 Candidate: `{videoId, title, channelId, publishedMs|null, lengthSeconds, isLive,
-isShort, source, seedVideoId?, keywords?}`. Sources: `subscription`,
+isShort, source, seedVideoId?, keywords?, viewCount?}` (`viewCount` is the views, or
+the viewers of a live; absent or null when the list does not say). Sources: `subscription`,
 `takeoutChannel`, `relatedRecent`, `relatedLiked`, `trending`, `popular`.
 The first two form the **main** pool, the others the **explore** pool.
 
@@ -278,8 +294,41 @@ The first two form the **main** pool, the others the **explore** pool.
 Duplicates collapse to the copy with the earliest source in the order above
 (first in input among equals). Then drop: Shorts, hidden videos, hidden
 channels, channels with priority `never`, videos watched >= 90 % (input
-`progress[videoId]`), videos matching a block phrase (title + keywords), and,
-when `groupId` names an existing group, channels outside it.
+`progress[videoId]`), videos of a stranger below the discovery floor (next
+section), videos matching a block phrase (title + keywords), and, when
+`groupId` names an existing group, channels outside it. The filters run before
+the idf table is built, so a dropped candidate does not count in `M` or `df`.
+
+### Discovery quality floor
+
+A candidate is a **stranger** when its source is not `subscription` or
+`takeoutChannel`, its channel is not in `options.subscribed` (the ids of the
+channels the viewer follows; on Home they come from the subscription list and
+the authors of the subscription feed), the profile has no `tk` (Takeout) entry
+for it and its priority is not `more`. A stranger's candidate is dropped when:
+
+1. `isLive` (a live, a premiere or an upcoming video), whatever its viewers;
+2. `viewCount` is unknown or below 1000;
+3. it was published less than 24 hours ago and has fewer than 300 views (the
+   views rule already covers it; both are kept so the intent is written down);
+4. its title is hashtag spam: at least 3 words that are hashtags, or hashtag
+   words above 40 % of the words. A word is a run of characters between
+   spaces, tabs, line breaks and U+00A0; a hashtag is a word that starts with
+   `#` followed by a letter or a digit (`#shorts`, not `C#` or a lone `#`).
+
+Followed and known channels (subscribed, Takeout, More often) are exempt, so a
+followed channel's live stays (still at most one live in the list). A channel
+pushed to Less often by "Not interested" stays a stranger. A platform that
+cannot read view counts must pass them (`HomeItem.viewCount`): an unknown count
+drops every stranger.
+
+Vectors: `quality-stranger-live-dropped`, `quality-followed-live-kept`,
+`quality-low-views-stranger-dropped`, `quality-hashtag-title-dropped`,
+`quality-known-channel-exempt`, `quality-home-floor` (the same through
+`assembleHome`, with `HomeInput.subscribed`). Every candidate and home item of
+the older vectors gained `viewCount: 50000` so they still pass the floor; the
+scores of `home-assembly` and `home-assembly-no-shorts` moved a little because
+the stranger's live that used to count in the idf batch no longer does.
 
 ### Relevance
 

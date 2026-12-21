@@ -27,6 +27,7 @@ import {
 	recordClick,
 	recordImpressions,
 	recordLike,
+	recordNotInterested,
 	recordWatch
 } from '../signals';
 
@@ -55,6 +56,7 @@ function cand(
 		isLive: false,
 		isShort: false,
 		source,
+		viewCount: 50_000,
 		...extra
 	};
 }
@@ -1256,6 +1258,7 @@ function item(
 		liveNow: false,
 		isUpcoming: false,
 		short: false,
+		viewCount: 50_000,
 		...extra
 	};
 }
@@ -1275,40 +1278,147 @@ function homeProfile(discovery: number) {
 	return setDiscovery(p, discovery, NOW - DAY_MS);
 }
 const homeHistory: HomeHistoryEntry[] = [
-	{ videoId: 'w1', title: 'Rust programming tutorial', authorId: 'chA', lengthSeconds: 600, progressSeconds: 570, watchedMs: NOW - 2 * HOUR },
-	{ videoId: 'w2', title: 'Cooking pasta recipe', authorId: 'chB', lengthSeconds: 600, progressSeconds: 500, watchedMs: NOW - 4 * HOUR },
-	{ videoId: 'w3', title: 'Half way video', authorId: 'chA', lengthSeconds: 1000, progressSeconds: 400, watchedMs: NOW - HOUR },
-	{ videoId: 'w4', title: 'Skipped quickly', authorId: 'chC', lengthSeconds: 600, progressSeconds: 60, watchedMs: NOW - 3 * HOUR },
-	{ videoId: 'w5', title: 'No channel known', lengthSeconds: 100, progressSeconds: 100, watchedMs: NOW - 5 * HOUR },
-	{ videoId: 'w6', title: 'Length unknown', authorId: 'chB', lengthSeconds: 0, progressSeconds: 0, watchedMs: NOW - 6 * HOUR },
-	{ videoId: 'w7', title: 'Jazz piano lesson', authorId: 'chC', lengthSeconds: 900, progressSeconds: 880, watchedMs: NOW - 7 * HOUR },
-	{ videoId: 'w8', title: 'Travel vlog japan', authorId: 'chD', lengthSeconds: 900, progressSeconds: 460, watchedMs: NOW - 8 * HOUR }
+	{
+		videoId: 'w1',
+		title: 'Rust programming tutorial',
+		authorId: 'chA',
+		lengthSeconds: 600,
+		progressSeconds: 570,
+		watchedMs: NOW - 2 * HOUR
+	},
+	{
+		videoId: 'w2',
+		title: 'Cooking pasta recipe',
+		authorId: 'chB',
+		lengthSeconds: 600,
+		progressSeconds: 500,
+		watchedMs: NOW - 4 * HOUR
+	},
+	{
+		videoId: 'w3',
+		title: 'Half way video',
+		authorId: 'chA',
+		lengthSeconds: 1000,
+		progressSeconds: 400,
+		watchedMs: NOW - HOUR
+	},
+	{
+		videoId: 'w4',
+		title: 'Skipped quickly',
+		authorId: 'chC',
+		lengthSeconds: 600,
+		progressSeconds: 60,
+		watchedMs: NOW - 3 * HOUR
+	},
+	{
+		videoId: 'w5',
+		title: 'No channel known',
+		lengthSeconds: 100,
+		progressSeconds: 100,
+		watchedMs: NOW - 5 * HOUR
+	},
+	{
+		videoId: 'w6',
+		title: 'Length unknown',
+		authorId: 'chB',
+		lengthSeconds: 0,
+		progressSeconds: 0,
+		watchedMs: NOW - 6 * HOUR
+	},
+	{
+		videoId: 'w7',
+		title: 'Jazz piano lesson',
+		authorId: 'chC',
+		lengthSeconds: 900,
+		progressSeconds: 880,
+		watchedMs: NOW - 7 * HOUR
+	},
+	{
+		videoId: 'w8',
+		title: 'Travel vlog japan',
+		authorId: 'chD',
+		lengthSeconds: 900,
+		progressSeconds: 460,
+		watchedMs: NOW - 8 * HOUR
+	}
 ];
 const homeFeed: HomeItem[] = [
 	...Array.from({ length: 12 }, (_, i) =>
-		item(`dz${String(i).padStart(2, '0')}`, 'chDAZN', `Serie A highlights giornata ${i + 1}`, 2 + i * 4)
+		item(
+			`dz${String(i).padStart(2, '0')}`,
+			'chDAZN',
+			`Serie A highlights giornata ${i + 1}`,
+			2 + i * 4
+		)
 	),
 	item('fa1', 'chA', 'Rust async runtime deep dive', 5),
 	item('fa2', 'chA', 'Rust macros explained', 40),
 	item('fb1', 'chB', 'Fresh pasta from scratch', 9),
 	item('fc1', 'chC', 'Jazz piano chords lesson', 30),
 	item('fd1', 'chD', 'Travel vlog kyoto', 60),
-	item('fs1', 'chB', 'Quick pasta #shorts', 3, { type: 'shortVideo', lengthSeconds: 30, short: true }),
+	item('fs1', 'chB', 'Quick pasta #shorts', 3, {
+		type: 'shortVideo',
+		lengthSeconds: 30,
+		short: true
+	}),
 	item('fl1', 'chC', 'Live jazz session', 1, { liveNow: true, lengthSeconds: 0 }),
 	item('w1', 'chA', 'Rust programming tutorial', 20)
 ];
 const homeRecs: HomeRecommendation[] = [
-	...[1, 2, 3, 4].map((n) => ({ item: item(`r1-${n}`, `chR${n}`, `Rust language guide part ${n}`, null), source: 'relatedRecent' as const, seedVideoId: 'w1' })),
-	...[1, 2, 3].map((n) => ({ item: item(`r2-${n}`, `chS${n}`, `Cooking pasta tips ${n}`, null), source: 'relatedRecent' as const, seedVideoId: 'w2' })),
-	{ item: item('r2-short', 'chS9', 'Pasta in a minute', null, { lengthSeconds: 45 }), source: 'relatedRecent', seedVideoId: 'w2' },
-	{ item: item('r1-dup', 'chA', 'Rust async runtime deep dive', null), source: 'relatedRecent', seedVideoId: 'w1' },
-	{ item: item('fa1', 'chA', 'Rust async runtime deep dive', null), source: 'relatedRecent', seedVideoId: 'w1' },
-	{ item: item('tk1', 'chT1', 'Motorbike restoration part 1', 30, { short: false }), source: 'takeoutChannel' },
-	{ item: item('tk2', 'chT1', 'Motorbike restoration part 2', 50, { short: false }), source: 'takeoutChannel' },
-	{ item: item('tk3', 'chT2', 'Gardening in small spaces', 70, { short: true }), source: 'takeoutChannel' },
-	...[1, 2, 3, 4, 5].map((n) => ({ item: item(`tr${n}`, `chX${n}`, `Something new ${n}`, null), source: 'trending' as const })),
-	{ item: item('nolive', 'chX9', 'Live stream somewhere', null, { liveNow: true, lengthSeconds: 0 }), source: 'relatedRecent', seedVideoId: 'w4' },
-	{ item: { videoId: 'nochannel', title: 'No channel', published: 0 }, source: 'relatedRecent', seedVideoId: 'w4' }
+	...[1, 2, 3, 4].map((n) => ({
+		item: item(`r1-${n}`, `chR${n}`, `Rust language guide part ${n}`, null),
+		source: 'relatedRecent' as const,
+		seedVideoId: 'w1'
+	})),
+	...[1, 2, 3].map((n) => ({
+		item: item(`r2-${n}`, `chS${n}`, `Cooking pasta tips ${n}`, null),
+		source: 'relatedRecent' as const,
+		seedVideoId: 'w2'
+	})),
+	{
+		item: item('r2-short', 'chS9', 'Pasta in a minute', null, { lengthSeconds: 45 }),
+		source: 'relatedRecent',
+		seedVideoId: 'w2'
+	},
+	{
+		item: item('r1-dup', 'chA', 'Rust async runtime deep dive', null),
+		source: 'relatedRecent',
+		seedVideoId: 'w1'
+	},
+	{
+		item: item('fa1', 'chA', 'Rust async runtime deep dive', null),
+		source: 'relatedRecent',
+		seedVideoId: 'w1'
+	},
+	{
+		item: item('tk1', 'chT1', 'Motorbike restoration part 1', 30, { short: false }),
+		source: 'takeoutChannel'
+	},
+	{
+		item: item('tk2', 'chT1', 'Motorbike restoration part 2', 50, { short: false }),
+		source: 'takeoutChannel'
+	},
+	{
+		item: item('tk3', 'chT2', 'Gardening in small spaces', 70, { short: true }),
+		source: 'takeoutChannel'
+	},
+	...[1, 2, 3, 4, 5].map((n) => ({
+		item: item(`tr${n}`, `chX${n}`, `Something new ${n}`, null),
+		source: 'trending' as const
+	})),
+	{
+		item: item('nolive', 'chX9', 'Live stream somewhere', null, {
+			liveNow: true,
+			lengthSeconds: 0
+		}),
+		source: 'relatedRecent',
+		seedVideoId: 'w4'
+	},
+	{
+		item: { videoId: 'nochannel', title: 'No channel', published: 0 },
+		source: 'relatedRecent',
+		seedVideoId: 'w4'
+	}
 ];
 add(
 	'home-assembly',
@@ -1340,14 +1450,30 @@ add(
 		}
 	}
 );
-add('home-subscriptions-only', 'Only the subscription feed and no history: a page of For you and the digest.', {
-	kind: 'home',
-	input: { profile: homeProfile(30), now: NOW, feed: homeFeed, recommendations: [], history: [], shorts: true }
-});
+add(
+	'home-subscriptions-only',
+	'Only the subscription feed and no history: a page of For you and the digest.',
+	{
+		kind: 'home',
+		input: {
+			profile: homeProfile(30),
+			now: NOW,
+			feed: homeFeed,
+			recommendations: [],
+			history: [],
+			shorts: true
+		}
+	}
+);
 add('home-group', 'A group chip lists its channels in one group section, Continue ahead of it.', {
 	kind: 'home',
 	input: {
-		profile: upsertGroup(homeProfile(30), 'g-learn', { name: 'Learn', channelIds: ['chA', 'chR1', 'chR2'] }, NOW - DAY_MS),
+		profile: upsertGroup(
+			homeProfile(30),
+			'g-learn',
+			{ name: 'Learn', channelIds: ['chA', 'chR1', 'chR2'] },
+			NOW - DAY_MS
+		),
 		now: NOW,
 		feed: homeFeed,
 		recommendations: homeRecs,
@@ -1377,7 +1503,9 @@ add(
 		}
 	}
 );
-const takeoutIds = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'].map((n) => `UC${n}`.padEnd(24, 'a'));
+const takeoutIds = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'].map((n) =>
+	`UC${n}`.padEnd(24, 'a')
+);
 const channelLists: Record<string, HomeItem[]> = {};
 for (const ch of takeoutIds)
 	channelLists[ch] = Array.from({ length: 7 }, (_, n) =>
@@ -1386,7 +1514,13 @@ for (const ch of takeoutIds)
 // The first channel is watched the most, the last the least; the first is subscribed to.
 const takeoutHistory = takeoutIds.flatMap((ch, i) =>
 	Array.from({ length: 8 - i }, (_, n) =>
-		entry(`${ch.slice(2, 4)}${String(n).padStart(9, '0')}`, `${ch.slice(2, 4)} upload ${n}`, ch, ch.slice(2, 4), n + 2)
+		entry(
+			`${ch.slice(2, 4)}${String(n).padStart(9, '0')}`,
+			`${ch.slice(2, 4)} upload ${n}`,
+			ch,
+			ch.slice(2, 4),
+			n + 2
+		)
 	)
 );
 const takeoutProfile = applyTakeoutSeed(
@@ -1414,19 +1548,341 @@ add(
 			],
 			related: {
 				w1: [1, 2, 3].map((n) => item(`a${n}`, `chR${n}`, `Related to w1 ${n}`, null)),
-				w2: [1, 2].map((n) => item(`b${n}`, `chS${n}`, `Related to w2 ${n}`, null)).concat([item('a1', 'chR1', 'Duplicate of a1', null)]),
+				w2: [1, 2]
+					.map((n) => item(`b${n}`, `chS${n}`, `Related to w2 ${n}`, null))
+					.concat([item('a1', 'chR1', 'Duplicate of a1', null)]),
 				w7: [{ videoId: 'x', title: 'No channel' }, item('c1', 'chQ1', 'Related to w7', null)],
 				old0: [item('d1', 'chP1', 'Related to old0', null)]
 			},
 			subscribed: [takeoutIds[0]],
 			channelVideos: channelLists,
-			trending: [item('t1', 'chX1', 'Trending one', null), item('a2', 'chR2', 'Seen in related', null)],
+			trending: [
+				item('t1', 'chX1', 'Trending one', null),
+				item('a2', 'chR2', 'Seen in related', null)
+			],
 			shortsLists: [
-				[item('s1', 'chA', 'Clip 1', null, { lengthSeconds: 0 }), item('s2', 'chA', 'Clip 2', null, { lengthSeconds: 0 })],
-				[item('s3', 'chB', 'Clip 3', null, { lengthSeconds: 0 }), item('s1', 'chB', 'Clip 1 again', null, { lengthSeconds: 0 }), item('s4', 'chB', 'Clip 4', null, { lengthSeconds: 0 })],
+				[
+					item('s1', 'chA', 'Clip 1', null, { lengthSeconds: 0 }),
+					item('s2', 'chA', 'Clip 2', null, { lengthSeconds: 0 })
+				],
+				[
+					item('s3', 'chB', 'Clip 3', null, { lengthSeconds: 0 }),
+					item('s1', 'chB', 'Clip 1 again', null, { lengthSeconds: 0 }),
+					item('s4', 'chB', 'Clip 4', null, { lengthSeconds: 0 })
+				],
 				[],
-				Array.from({ length: 20 }, (_, n) => item(`z${n}`, 'chD', `Clip z${n}`, null, { lengthSeconds: 0 }))
+				Array.from({ length: 20 }, (_, n) =>
+					item(`z${n}`, 'chD', `Clip z${n}`, null, { lengthSeconds: 0 })
+				)
 			]
+		}
+	}
+);
+
+/* ---- discovery quality floor and "Not interested" ---- */
+function qualityProfile() {
+	let p = emptyProfile();
+	for (const [ch, title] of [
+		['chA', 'rust programming tutorial'],
+		['chB', 'cooking pasta recipe']
+	]) {
+		p = watched(p, ch, title, 4);
+		p = shown(p, ch, 12, 6);
+	}
+	return p;
+}
+const qualityMain = () => [
+	cand('m1', 'chA', 'Rust programming tutorial part 1', 6),
+	cand('m2', 'chB', 'Cooking pasta recipe part 1', 9)
+];
+const qualityOptions = { now: NOW, discovery: 50 };
+const strangerLive = () =>
+	cand('live1', 'chStranger', 'Guess the face live', 1, 'relatedRecent', {
+		isLive: true,
+		viewCount: 57,
+		seedVideoId: 'w1'
+	});
+add(
+	'quality-stranger-live-dropped',
+	'A live or upcoming video of a channel that is not subscribed, not in the Takeout and not on More often never reaches Home, whatever its viewers.',
+	{
+		kind: 'rank',
+		input: {
+			profile: qualityProfile(),
+			candidates: [
+				...qualityMain(),
+				strangerLive(),
+				cand('live2', 'chStranger2', 'Premiere tonight', 1, 'trending', {
+					isLive: true,
+					viewCount: 90_000
+				}),
+				cand('plain1', 'chStranger3', 'A calm ordinary upload', 30, 'relatedRecent', {
+					seedVideoId: 'w1'
+				})
+			],
+			options: qualityOptions
+		}
+	}
+);
+add(
+	'quality-followed-live-kept',
+	'A live of a subscribed channel stays, even when it came through a related list and has few viewers; at most one live in the list.',
+	{
+		kind: 'rank',
+		input: {
+			profile: qualityProfile(),
+			candidates: [
+				...qualityMain(),
+				cand('live1', 'chFollowed', 'Followed channel streaming', 1, 'relatedRecent', {
+					isLive: true,
+					viewCount: 12,
+					seedVideoId: 'w1'
+				}),
+				strangerLive()
+			],
+			options: { ...qualityOptions, subscribed: ['chFollowed'] }
+		}
+	}
+);
+add(
+	'quality-low-views-stranger-dropped',
+	'A stranger upload needs 1000 views: unknown, 0 and 999 are dropped, 1000 stays. Under 24 hours old it also needs 300, which 1000 already covers.',
+	{
+		kind: 'rank',
+		input: {
+			profile: qualityProfile(),
+			candidates: [
+				...qualityMain(),
+				cand('v0', 'chS0', 'Zero views upload', 0.1, 'relatedRecent', {
+					viewCount: 0,
+					seedVideoId: 'w1'
+				}),
+				cand('vnull', 'chS1', 'Unknown views upload', 20, 'relatedRecent', {
+					viewCount: null,
+					seedVideoId: 'w1'
+				}),
+				cand('v999', 'chS2', 'Nine hundred ninety nine views', 200, 'relatedRecent', {
+					viewCount: 999,
+					seedVideoId: 'w1'
+				}),
+				cand('v1000', 'chS3', 'One thousand views upload', 200, 'relatedRecent', {
+					viewCount: 1000,
+					seedVideoId: 'w1'
+				}),
+				cand('vfresh', 'chS4', 'Fresh with few views', 2, 'trending', { viewCount: 250 })
+			],
+			options: qualityOptions
+		}
+	}
+);
+add(
+	'quality-hashtag-title-dropped',
+	'A stranger title with 3 hashtags or more, or a hashtag share of its words above 40 %, is dropped; 40 % exactly and two tags in a long title stay.',
+	{
+		kind: 'rank',
+		input: {
+			profile: qualityProfile(),
+			candidates: [
+				...qualityMain(),
+				cand('h3', 'chH3', 'one two three four five six seven #a #b #c', 40, 'relatedRecent', {
+					seedVideoId: 'w1'
+				}),
+				cand('hshare', 'chH4', 'Cute cat #cats #funny', 40, 'relatedRecent', { seedVideoId: 'w1' }),
+				cand('hedge', 'chH5', 'a b c #d #e', 40, 'relatedRecent', { seedVideoId: 'w1' }),
+				cand('hlong', 'chH6', 'Great cat video compilation #cats #funny', 40, 'relatedRecent', {
+					seedVideoId: 'w1'
+				}),
+				cand('hhash', 'chH7', 'Issue # 5 and C# tips', 40, 'relatedRecent', { seedVideoId: 'w1' })
+			],
+			options: qualityOptions
+		}
+	}
+);
+add(
+	'quality-known-channel-exempt',
+	'A subscribed, Takeout or More-often channel keeps its low-view, live and hashtag uploads: only strangers meet the floor.',
+	{
+		kind: 'rank',
+		input: {
+			profile: (() => {
+				let p = qualityProfile();
+				p.channels.chTakeout = { tk: [2, 1.4, 0, 20000, 29_000_000, 0, 0] };
+				p = setPriority(p, 'chMore', 'more', NOW - DAY_MS);
+				return p;
+			})(),
+			candidates: [
+				...qualityMain(),
+				cand('k1', 'chTakeout', 'Takeout channel small upload', 5, 'relatedRecent', {
+					viewCount: 3,
+					seedVideoId: 'w1'
+				}),
+				cand('k2', 'chMore', 'More often channel #a #b #c #d', 7, 'relatedRecent', {
+					viewCount: 0,
+					seedVideoId: 'w1'
+				}),
+				cand('k3', 'chSub', 'Subscribed small upload', 11, 'relatedRecent', {
+					viewCount: null,
+					seedVideoId: 'w1'
+				}),
+				cand('k4', 'chPicked', 'Takeout pick latest upload', 13, 'takeoutChannel', {
+					viewCount: 10
+				}),
+				cand('s1', 'chStranger', 'Stranger small upload', 15, 'relatedRecent', {
+					viewCount: 10,
+					seedVideoId: 'w1'
+				})
+			],
+			options: { ...qualityOptions, subscribed: ['chSub'] }
+		}
+	}
+);
+
+function topicalProfile() {
+	let p = emptyProfile();
+	p = watched(p, 'chFormula', 'formula qualifying highlights', 4);
+	p = watched(p, 'chPasta', 'cooking pasta carbonara', 3);
+	return p;
+}
+add(
+	'not-interested-two-make-never',
+	'The first "Not interested" hides the video and pushes the channel to Less often; the second makes it Never on Home. A channel already Less often goes to Never at once.',
+	{
+		kind: 'signals',
+		input: {
+			profile: setPriority(topicalProfile(), 'chPreset', 'less', NOW - DAY_MS),
+			events: [
+				{
+					type: 'notInterested',
+					dev: 'd1',
+					now: NOW - 3 * HOUR,
+					videoId: 'x1',
+					channelId: 'chX',
+					title: 'Random stream'
+				},
+				{
+					type: 'notInterested',
+					dev: 'd1',
+					now: NOW - 2 * HOUR,
+					videoId: 'x2',
+					channelId: 'chX',
+					title: 'Another random stream'
+				},
+				{
+					type: 'notInterested',
+					dev: 'd1',
+					now: NOW - HOUR,
+					videoId: 'p1',
+					channelId: 'chPreset',
+					title: 'Some title'
+				},
+				{ type: 'dontRecommend', now: NOW, channelId: 'chY' }
+			]
+		}
+	}
+);
+add(
+	'not-interested-topics-down',
+	'"Not interested" takes 0.5 of weight from each topic of the title the profile already knows, on the device that pressed it; unknown topics are untouched and weights never read below 0.',
+	{
+		kind: 'signals',
+		input: {
+			profile: topicalProfile(),
+			events: [
+				{
+					type: 'notInterested',
+					dev: 'd2',
+					now: NOW - HOUR,
+					videoId: 'f1',
+					channelId: 'chOther',
+					title: 'Formula qualifying drama zebra'
+				},
+				{
+					type: 'notInterested',
+					dev: 'd2',
+					now: NOW,
+					videoId: 'f2',
+					channelId: 'chOther2',
+					title: 'Formula qualifying again'
+				}
+			]
+		}
+	}
+);
+const noted = (() => {
+	let p = topicalProfile();
+	p = recordNotInterested(p, 'd1', NOW - HOUR, {
+		videoId: 'f1',
+		channelId: 'chFormula',
+		title: 'Formula qualifying drama'
+	});
+	return p;
+})();
+add(
+	'not-interested-feed-effect',
+	'After "Not interested" the video is gone, the channel sinks and the topic counts for less in the same ranking.',
+	{
+		kind: 'rank',
+		input: {
+			profile: noted,
+			candidates: [
+				cand('f1', 'chFormula', 'Formula qualifying drama', 5),
+				cand('f2', 'chFormula', 'Formula qualifying review', 6),
+				cand('f3', 'chOther', 'Formula qualifying analysis', 6),
+				cand('p1', 'chPasta', 'Cooking pasta carbonara tips', 6)
+			],
+			options: { now: NOW, discovery: 0 }
+		}
+	}
+);
+add(
+	'quality-home-floor',
+	'Home plumbing: view counts and live flags of a related list, and the subscribed ids, decide what a stranger may show.',
+	{
+		kind: 'home',
+		input: {
+			profile: homeProfile(30),
+			now: NOW,
+			feed: [
+				item('f1', 'chA', 'Rust programming tutorial part 3', 5),
+				item('f2', 'chB', 'Cooking pasta recipe part 2', 8)
+			],
+			recommendations: [
+				{
+					item: item('r1', 'chS1', 'Guess the face LIVE', 1, { liveNow: true, viewCount: 57 }),
+					source: 'relatedRecent',
+					seedVideoId: 'w1'
+				},
+				{
+					item: item('r2', 'chS2', 'Zero views', 1, { viewCount: 0 }),
+					source: 'relatedRecent',
+					seedVideoId: 'w1'
+				},
+				{
+					item: item('r3', 'chS3', 'Spam #asmr #satisfying #relaxing', 30, { viewCount: 40_000 }),
+					source: 'relatedRecent',
+					seedVideoId: 'w1'
+				},
+				{
+					item: item('r4', 'chFollowed', 'Followed channel live', 1, {
+						liveNow: true,
+						viewCount: 20
+					}),
+					source: 'relatedRecent',
+					seedVideoId: 'w2'
+				},
+				{
+					item: item('r5', 'chS5', 'A solid upload', 40, { viewCount: 120_000 }),
+					source: 'relatedRecent',
+					seedVideoId: 'w2'
+				},
+				{
+					item: item('r6', 'chS6', 'No count known', 40, { viewCount: undefined }),
+					source: 'trending'
+				}
+			],
+			history: homeHistory,
+			subscribed: ['chFollowed'],
+			shorts: false
 		}
 	}
 );

@@ -78,6 +78,16 @@ export const TOPIC_CHANNEL_HASHES = 2;
 export const CHANNEL_CAP_WINDOW = 20;
 export const CHANNEL_CAP = 2;
 export const MAX_LIVE = 1;
+/** Discovery quality floor: a stranger's video needs at least this many views... */
+export const DISCOVERY_MIN_VIEWS = 1000;
+/** ...and, while it is younger than DISCOVERY_FRESH_MS, at least this many. */
+export const DISCOVERY_FRESH_MS = DAY_MS;
+export const DISCOVERY_FRESH_MIN_VIEWS = 300;
+/** A title with this many hashtags, or a hashtag share of its words above SPAM_HASHTAG_SHARE, is spam. */
+export const SPAM_HASHTAGS_MIN = 3;
+export const SPAM_HASHTAG_SHARE = 0.4;
+/** Weight taken from each known topic of a video the viewer is not interested in. */
+export const NOT_INTERESTED_TOPIC_PENALTY = 0.5;
 export const WATCHED_DROP = 0.9;
 
 export const CONTINUE_MIN = 0.05;

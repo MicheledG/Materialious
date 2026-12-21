@@ -4,6 +4,7 @@ import {
 	IMPRESSION_MIN_RATIO,
 	LIKE_TOPIC_WEIGHT,
 	MINUTE_MS,
+	NOT_INTERESTED_TOPIC_PENALTY,
 	TOPIC_CHANNEL_HASHES,
 	WATCH_MIN_SECONDS
 } from './constants';
@@ -12,8 +13,12 @@ import {
 	channelHash,
 	cloneProfile,
 	decay,
+	priorityOf,
 	r3,
+	setHidden,
+	setPriority,
 	type ChannelEntry,
+	type Priority,
 	type Profile,
 	type TopicEntry
 } from './profile';
@@ -118,6 +123,66 @@ export function recordLike(
 	for (const t of tokenize(like.title, knownBigrams(out))) {
 		addTopicWeight(out, dev, t, LIKE_TOPIC_WEIGHT, now);
 	}
+	return out;
+}
+
+export interface NotInterestedSignal {
+	videoId: string;
+	channelId: string;
+	title: string;
+	keywords?: string[];
+}
+
+/**
+ * "Not interested" in a video: the video is hidden, the channel is pushed down a step (anything above Less
+ * often becomes Less often; a second one on a channel already there makes it Never on Home), and every topic
+ * of the title the profile already knows loses NOT_INTERESTED_TOPIC_PENALTY of weight on this device. A
+ * topic the profile has never seen is left alone: there is nothing to take weight from.
+ */
+export function recordNotInterested(
+	p: Profile,
+	dev: string,
+	now: number,
+	v: NotInterestedSignal
+): Profile {
+	let out = setHidden(p, 'hiddenVideos', v.videoId, true, now);
+	if (v.channelId) {
+		const before = priorityOf(out, v.channelId);
+		out = setPriority(
+			out,
+			v.channelId,
+			before === 'normal' || before === 'more' ? 'less' : 'never',
+			now
+		);
+	}
+	const tokens = tokenize([v.title, ...(v.keywords ?? [])].join(' '), knownBigrams(out));
+	for (const t of tokens)
+		if (out.topics[t]) addTopicWeight(out, dev, t, -NOT_INTERESTED_TOPIC_PENALTY, now);
+	return out;
+}
+
+/**
+ * "Don't recommend channel": the channel is Never on Home at once, and listed among the hidden channels so
+ * that "reset hidden channels" brings it back.
+ */
+export function recordDontRecommend(p: Profile, now: number, channelId: string): Profile {
+	if (!channelId) return p;
+	return setPriority(setHidden(p, 'hiddenChannels', channelId, true, now), channelId, 'never', now);
+}
+
+/** Takes back a "Not interested": the video shows again, the channel returns to `before`, the topics get their weight back. */
+export function undoNotInterested(
+	p: Profile,
+	dev: string,
+	now: number,
+	v: NotInterestedSignal,
+	before: Priority
+): Profile {
+	let out = setHidden(p, 'hiddenVideos', v.videoId, false, now);
+	if (v.channelId) out = setPriority(out, v.channelId, before, now);
+	const tokens = tokenize([v.title, ...(v.keywords ?? [])].join(' '), knownBigrams(out));
+	for (const t of tokens)
+		if (out.topics[t]) addTopicWeight(out, dev, t, NOT_INTERESTED_TOPIC_PENALTY, now);
 	return out;
 }
 

@@ -10,6 +10,9 @@ import {
 	CTR_PRIOR_IMPRESSIONS,
 	DAY_MS,
 	DEFAULT_LIMIT,
+	DISCOVERY_FRESH_MIN_VIEWS,
+	DISCOVERY_FRESH_MS,
+	DISCOVERY_MIN_VIEWS,
 	DISCOVERY_PERMILLE_PER_POINT,
 	FOLLOW_TOPIC_FACTOR,
 	FRESHNESS_FLOOR,
@@ -20,7 +23,10 @@ import {
 	MMR_LAMBDA_PER_POINT,
 	PRIORITY_FACTOR,
 	SOURCE_BOOST,
+	SPAM_HASHTAG_SHARE,
+	SPAM_HASHTAGS_MIN,
 	SUBS_UNSEEN_BOOST,
+	TAKEOUT_DEVICE,
 	TOPIC_BOOST_MAX,
 	TOPIC_REASON_MIN_SIM,
 	TOPIC_SIM_SATURATION,
@@ -69,10 +75,14 @@ export interface Candidate {
 	/** The watched or liked video a related candidate came from. */
 	seedVideoId?: string;
 	keywords?: string[];
+	/** Views (viewers, for a live); absent or null when the list does not say. */
+	viewCount?: number | null;
 }
 
 export interface RankOptions {
 	now: number;
+	/** Ids of the channels the viewer is subscribed to: their videos are never held to the discovery floor. */
+	subscribed?: readonly string[];
 	limit?: number;
 	/** Show only this group's channels. */
 	groupId?: string;
@@ -106,12 +116,50 @@ function isDiscoverSource(s: Source) {
 	return s !== 'subscription' && s !== 'takeoutChannel';
 }
 
+const TITLE_SPACE = /[ \t\n\r\u00A0]+/;
+const HASHTAG = /^#[\p{L}\p{N}]/u;
+
+/** A title that is mostly hashtags: at least SPAM_HASHTAGS_MIN of them, or more than SPAM_HASHTAG_SHARE of its words. */
+export function isHashtagSpam(title: string): boolean {
+	const parts = title.split(TITLE_SPACE).filter((w) => w !== '');
+	const tags = parts.filter((w) => HASHTAG.test(w)).length;
+	return (
+		tags >= SPAM_HASHTAGS_MIN || (parts.length > 0 && tags / parts.length > SPAM_HASHTAG_SHARE)
+	);
+}
+
+/** A channel the viewer knows: in the Takeout, or set to More often. Subscriptions come from the options. */
+export function isKnownChannel(profile: Profile, channelId: string): boolean {
+	return (
+		TAKEOUT_DEVICE in (profile.channels[channelId] ?? {}) ||
+		priorityOf(profile, channelId) === 'more'
+	);
+}
+
+/**
+ * What a video of a channel the viewer neither follows nor knows must clear to reach Home: no live or
+ * premiere, at least DISCOVERY_MIN_VIEWS views, DISCOVERY_FRESH_MIN_VIEWS in its first day, no hashtag spam.
+ */
+export function failsDiscoveryFloor(c: Candidate, now: number): boolean {
+	if (c.isLive) return true;
+	const views = c.viewCount ?? null;
+	if (views === null || views < DISCOVERY_MIN_VIEWS) return true;
+	if (
+		c.publishedMs !== null &&
+		now - c.publishedMs < DISCOVERY_FRESH_MS &&
+		views < DISCOVERY_FRESH_MIN_VIEWS
+	)
+		return true;
+	return isHashtagSpam(c.title);
+}
+
 /** Hard filters and duplicate collapse. Output order = input order. */
 export function filterCandidates(
 	candidates: readonly Candidate[],
 	profile: Profile,
-	opts: Pick<RankOptions, 'progress' | 'groupId'>
+	opts: Pick<RankOptions, 'progress' | 'groupId' | 'now' | 'subscribed'>
 ): Candidate[] {
+	const followed = new Set(opts.subscribed ?? []);
 	const block = activePhrases(profile, 'block');
 	const group = opts.groupId ? activeGroups(profile).find((g) => g.id === opts.groupId) : undefined;
 	const groupSet = group ? new Set(group.channelIds) : null;
@@ -134,6 +182,13 @@ export function filterCandidates(
 		if (priorityOf(profile, c.channelId) === 'never') continue;
 		if ((opts.progress?.[c.videoId] ?? 0) >= WATCHED_DROP) continue;
 		if (groupSet && !groupSet.has(c.channelId)) continue;
+		if (
+			isDiscoverSource(c.source) &&
+			!followed.has(c.channelId) &&
+			!isKnownChannel(profile, c.channelId) &&
+			failsDiscoveryFloor(c, opts.now)
+		)
+			continue;
 		if (block.length > 0) {
 			const text = words([c.title, ...(c.keywords ?? [])].join(' ')).join(' ');
 			if (block.some((b) => containsPhrase(text, b))) continue;

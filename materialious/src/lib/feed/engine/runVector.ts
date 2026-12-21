@@ -25,6 +25,8 @@ import {
 } from './rank';
 import {
 	recordClick,
+	recordDontRecommend,
+	recordNotInterested,
 	recordImpressions,
 	recordLike,
 	recordWatch,
@@ -45,7 +47,16 @@ export type VectorEvent =
 	| ({ type: 'watch'; dev: string; now: number } & WatchSignal)
 	| { type: 'like'; dev: string; now: number; channelId: string; title: string }
 	| { type: 'click'; dev: string; now: number; channelId: string }
-	| { type: 'impressions'; dev: string; now: number; channelIds: string[] };
+	| { type: 'impressions'; dev: string; now: number; channelIds: string[] }
+	| {
+			type: 'notInterested';
+			dev: string;
+			now: number;
+			videoId: string;
+			channelId: string;
+			title: string;
+	  }
+	| { type: 'dontRecommend'; now: number; channelId: string };
 
 export type VectorCase =
 	| {
@@ -86,6 +97,7 @@ export type VectorCase =
 				history: HomeHistoryEntry[];
 				groupId?: string;
 				topic?: string;
+				subscribed?: string[];
 				/** Whether the page has a Shorts shelf. */
 				shorts: boolean;
 			};
@@ -209,6 +221,8 @@ export function runVector(c: VectorCase): unknown {
 				if (e.type === 'watch') p = recordWatch(p, e.dev, e.now, e);
 				else if (e.type === 'like') p = recordLike(p, e.dev, e.now, e);
 				else if (e.type === 'click') p = recordClick(p, e.dev, e.now, e.channelId);
+				else if (e.type === 'notInterested') p = recordNotInterested(p, e.dev, e.now, e);
+				else if (e.type === 'dontRecommend') p = recordDontRecommend(p, e.now, e.channelId);
 				else p = recordImpressions(p, e.dev, e.now, e.channelIds);
 			}
 			return { profile: JSON.parse(canonicalJson(p)) };
