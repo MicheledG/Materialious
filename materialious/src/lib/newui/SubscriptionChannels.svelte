@@ -101,8 +101,8 @@
 </script>
 
 <div data-slot="subscription-channels" class="mx-auto flex w-full max-w-3xl flex-col gap-2">
-	<div class="flex items-center gap-2">
-		<div class="relative min-w-0 flex-1">
+	<div class="flex flex-wrap items-center gap-2">
+		<div class="relative min-w-40 flex-1">
 			<Search
 				class="text-muted-foreground pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2"
 			/>
@@ -142,9 +142,9 @@
 	{:else}
 		<ul class="flex flex-col">
 			{#each shown as channel (channel.authorId)}
-				<li class="flex min-h-14 items-center gap-3 py-1">
+				<li class="flex min-h-14 flex-wrap items-center justify-end gap-x-3 py-1">
 					<a
-						class="focus-visible:ring-ring/50 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md focus-visible:ring-[3px] focus-visible:outline-none"
+						class="focus-visible:ring-ring/50 flex min-h-11 min-w-40 flex-1 items-center gap-3 rounded-md focus-visible:ring-[3px] focus-visible:outline-none"
 						href={resolve('/(app)/channel/[slug]', { slug: channel.authorId })}
 					>
 						<span class="relative shrink-0">

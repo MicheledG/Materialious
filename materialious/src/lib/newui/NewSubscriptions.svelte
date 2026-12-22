@@ -23,7 +23,7 @@
 {#snippet body()}
 	<div data-slot="subscriptions" class="flex flex-col gap-2 p-4">
 		<Tabs.Root value={mode} onValueChange={(next) => (mode = next as typeof mode)}>
-			<Tabs.List class="w-full max-w-md self-center">
+			<Tabs.List class="w-full max-w-md self-center group-data-horizontal/tabs:h-auto">
 				<Tabs.Trigger value="channels">{$_('newUi.subs.channels')}</Tabs.Trigger>
 				<Tabs.Trigger value="videos">{$_('newUi.subs.videos')}</Tabs.Trigger>
 			</Tabs.List>

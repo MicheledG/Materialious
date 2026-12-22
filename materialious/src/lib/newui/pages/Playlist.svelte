@@ -92,7 +92,7 @@
 		<div class="flex flex-wrap items-center gap-2">
 			{#if playlist.videos.length > 0}
 				<Button onclick={playLastWatched}><Play />{$_('playlist.playVideos')}</Button>
-				<Button variant="secondary" onclick={shuffle}>
+				<Button variant="secondary" class="h-auto max-w-full whitespace-normal" onclick={shuffle}>
 					<Shuffle />{$_('playlist.shuffleVideos')}
 				</Button>
 				<AddToPlaylist videoIds={playlist.videos.map((video: any) => video.videoId)} />
