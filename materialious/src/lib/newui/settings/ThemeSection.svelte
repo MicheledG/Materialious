@@ -279,7 +279,7 @@
 
 	<Field.Set>
 		<Field.Legend variant="label">{$_('layout.theme.borderRadius.borderRadius')}</Field.Legend>
-		<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
 			{#each radii as radius (radius.value)}
 				<Button
 					variant={$interfaceBorderRadiusStore == radius.value ? 'default' : 'outline'}

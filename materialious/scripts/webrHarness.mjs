@@ -65,7 +65,7 @@ export async function open(browser, envName, { routes = {}, entries = {}, scale 
 		...(env.device ? devices[env.device] : {}),
 		viewport: { width: env.w, height: env.h },
 		hasTouch: env.touch,
-		locale: 'en-US',
+		locale: args.locale || 'en-US',
 		ignoreHTTPSErrors: true,
 		...(process.env.WEBR_NOSW ? { serviceWorkers: 'block' } : {})
 	});

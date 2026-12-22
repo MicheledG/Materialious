@@ -120,7 +120,10 @@
 						value={current}
 						onValueChange={(value) => onSponsorSet(sponsor.category, value)}
 					>
-						<Select.Trigger id={`sponsorblock-${sponsor.category}`} class="w-48">
+						<Select.Trigger
+							id={`sponsorblock-${sponsor.category}`}
+							class="h-auto w-auto max-w-full min-w-[min(12rem,100%)] whitespace-normal *:data-[slot=select-value]:line-clamp-none"
+						>
 							{optionsFor(current).find((mode) => mode.value === current)?.label}
 						</Select.Trigger>
 						<Select.Content>

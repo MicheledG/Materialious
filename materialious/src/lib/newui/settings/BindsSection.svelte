@@ -100,7 +100,7 @@
 	</Field.Group>
 
 	<div>
-		<Button variant="secondary" onclick={resetDefaults}>
+		<Button variant="secondary" class="h-auto max-w-full whitespace-normal" onclick={resetDefaults}>
 			<RotateCcw />
 			{$_('layout.binds.reset')}
 		</Button>

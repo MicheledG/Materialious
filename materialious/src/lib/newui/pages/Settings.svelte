@@ -114,7 +114,7 @@
 			>
 				<ArrowLeft />
 			</Button>
-			<h1 class="text-xl font-semibold">{getTabLabel(selected, $_)}</h1>
+			<h1 class="min-w-0 text-xl font-semibold break-words">{getTabLabel(selected, $_)}</h1>
 		</div>
 		{#each tabs as tab (tab.id)}
 			<div hidden={tab.id !== selected.id}>
