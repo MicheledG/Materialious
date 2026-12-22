@@ -59,7 +59,7 @@
 	}));
 
 	const qualities = [
-		{ label: 'Auto (Recommended)', value: 'auto' },
+		{ label: $_('player.controls.auto'), value: 'auto' },
 		{ label: '144p (Ultra low)', value: '144' },
 		{ label: '240p (Low)', value: '240' },
 		{ label: '360p (SD)', value: '360' },
