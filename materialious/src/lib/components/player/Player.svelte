@@ -3082,7 +3082,7 @@
 	{#if !audioOnly}
 		<FullscreenToggle
 			{toggleFullscreen}
-			playerIsFullscreen={fullscreen ||
+			playerIsFullscreen={documentFullscreen ||
 				(Capacitor.getPlatform() === 'android' && $playerIsInWindowFullscreen)}
 		/>
 	{/if}
@@ -3322,7 +3322,7 @@
 							{/if}
 							{#if !isAndroidTv() && !playerIsPip}
 								{@render playerMenus()}
-								{#if !audioOnly}
+								{#if !audioOnly && playerElement}
 									<Pip {playerElement} />
 								{/if}
 								{#if !audioOnly && Capacitor.getPlatform() !== 'android'}
@@ -3647,6 +3647,13 @@
 		height: 0.75rem;
 		border-radius: 50%;
 		background: #fff;
+	}
+
+	/* A very narrow window with a mouse keeps its buttons rather than the chapter's name. */
+	@media (max-width: 30rem) {
+		#player-controls.plain :global(.chapter-row) {
+			display: none;
+		}
 	}
 
 	.time-label {

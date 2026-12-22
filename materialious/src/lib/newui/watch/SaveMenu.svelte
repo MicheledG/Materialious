@@ -19,9 +19,12 @@
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 	import ActionTip from './ActionTip.svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 
 	let { videoId }: { videoId: string } = $props();
 
+	// The narrow page writes the label, and a button's name has to hold what it shows.
+	const narrow = new MediaQuery('max-width: 47.99rem');
 	let working = $state('');
 	let failure = $state('');
 
@@ -66,7 +69,9 @@
 							variant="secondary"
 							size="icon"
 							class="@max-2xl:w-auto @max-2xl:gap-1.5 @max-2xl:px-3"
-							aria-label={$_('player.addToPlaylist')}
+							aria-label={narrow.current
+								? $_('newUi.settingsPage.save')
+								: $_('player.addToPlaylist')}
 						>
 							<ListPlus />
 							<span class="@2xl:hidden">{$_('newUi.settingsPage.save')}</span>

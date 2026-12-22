@@ -58,7 +58,7 @@
 					{...props}
 					variant={liked ? 'default' : 'secondary'}
 					class={['min-h-11 px-3', counts && 'rounded-e-none']}
-					aria-label={$_(liked ? 'newUi.unlike' : 'newUi.like')}
+					aria-label={`${$_(liked ? 'newUi.unlike' : 'newUi.like')} ${likes}`}
 					aria-pressed={liked}
 					disabled={working}
 					onclick={toggle}

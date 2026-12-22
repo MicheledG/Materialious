@@ -22,6 +22,8 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 | Phone: drag the pinned player down to minimise, drag the miniplayer up to expand | fixed | `miniDrag.ts` (action) and `miniDragLogic.ts` (pure): follows the finger, settles with the flick speed (flick over 0.45 px/ms or 30 % of the height down; 40 % up), the video is never reloaded because the layout keeps the same `Player`; tap on the miniplayer still opens the video |
 | I opens the miniplayer | fixed | on the watch page it goes back (or home) so the player shrinks; in the miniplayer it reopens the video; needs the Mini player setting on |
 | Autoplay countdown with Cancel and Play now | fixed | 5 s overlay in the player (`autoplayCountdown.ts`); seeking cancels; only when something would play next; Android TV keeps the instant start |
+| Touch controls over the picture | fixed | coarse pointer, new interface: light scrim; captions, cast and settings top right; play/pause in the middle, previous and next when there is a queue or playlist; `time / total` and chapter name bottom left, full screen bottom right; seek bar on the bottom edge. Picture in picture, fit to window and hide controls are in the settings menu; the end-time clock only in full screen. TV screen and embeds keep their own controls |
+| Mouse controls | fixed | plain icons on a gradient, seek bar full width right above the button row |
 
 ## Watch page
 
@@ -36,6 +38,9 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 | No top bar on the phone watch page | fixed | |
 | Player pinned at the top while the page scrolls (phone) | fixed | CSS in `tailwind.css` under a container query on `[data-newui-pin]`; the scroller is the shell's `div.overflow-y-auto`; checked with a mock player block (stuck at the scroller's top) |
 | Theatre mode | same | button and T |
+| Actions under the video on a phone | fixed | labelled buttons in one row that scrolls sideways; like and dislike (Return YouTube Dislike) in one segmented control |
+| Subscribe button | fixed | "Subscribed" opens a menu with the bell levels and Unsubscribe; watch and channel page share `SubscribeButton.svelte` |
+| Comments on a phone | fixed | folded to the count and the top comment |
 
 ## Feed, subscriptions, history
 
@@ -44,6 +49,7 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 | Chips (All, Today, Live, Videos) | same | one scrolling row, no wrapping at 200% text |
 | Duration badge, Live badge | same | |
 | Red progress bar on watched videos | fixed | read from the watch history (`queueGetWatchHistory`); feed items carry none |
+| History on a phone | fixed | short rows under day headings (`dayLabel.ts`) |
 | Date and views under the title | same | |
 | Scroll position restored on Back | fixed | content scrolls in its own container, so SvelteKit's restoration never ran; `scrollMemory.ts` |
 | Channel avatar on each card | fixed, partly | shown only when the avatar is known (cache or the item's own thumbnails); a feed item carries none and no per-card request is made, so many cards have none. Decision: no letter placeholder |
@@ -65,7 +71,7 @@ Audit of the new interface (shadcn-svelte, behind "New interface (experimental)"
 | Behaviour | Status | Note |
 | --- | --- | --- |
 | Banner, tabs, About, sort chips | same | sort order is Latest, Popular, Oldest as in YouTube |
-| Playlists, history pages | same | |
+| Playlists, history pages | same | delete is in the playlist card's menu; the source shows only when the list mixes two |
 | Sidebar collapsible, drawer on phones | same | |
 | Search icon in the phone top bar | fixed | |
 | Focus rings on cards and story avatars | fixed | BeerCSS removes the box-shadow, so the ring is `!important` |

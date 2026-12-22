@@ -404,6 +404,7 @@
 	class:dragging={playerSliderHeld}
 	class:disable-tv={isAndroidTv()}
 	{...mergeAttrs(playerTimelineSlider.root, {
+		'aria-label': $_('player.controls.timeline'),
 		tabindex: -1,
 		onpointerdown: () => (playerSliderHeld = true)
 	})}
