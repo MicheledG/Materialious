@@ -48,6 +48,7 @@
 	import { playerNotice, skipOffer } from '#lib/player/playerNotice';
 	import { ensureLikedIds, likedIds, toggleLike } from '#lib/liked';
 	import { applyLoad, applyQueueCommand, queueItems, tvReceiver } from './remote';
+	import { isTizenTv } from '#lib/platform';
 	import { idleState, type Command, type RemoteState } from '#lib/remote/protocol';
 	import type { TvKey } from './keys';
 
@@ -114,6 +115,23 @@
 	let seekBase = 0;
 	let held = 0;
 	let loadId = 0;
+
+	// The set has one hardware decoder and little memory: an app sent to the background gives both
+	// back, and picks the video up from where it was when it returns.
+	let away = $state(false);
+	let leftAt: number | undefined;
+
+	function onVisibility() {
+		if (!isTizenTv()) return;
+		if (document.hidden) {
+			if (away || status !== 'ready') return;
+			leftAt = live ? undefined : currentTime;
+			cancelCountdown();
+			away = true;
+		} else if (away) {
+			openVideo(videoId, playlistId, leftAt, short);
+		}
+	}
 
 	const SEEK_STEP = 10;
 	const HIDE_AFTER = 5000;
@@ -246,7 +264,9 @@
 		void load();
 		const releaseKeys = registerKeys(handleKey);
 		const releaseBack = registerBack(back);
+		document.addEventListener('visibilitychange', onVisibility);
 		return () => {
+			document.removeEventListener('visibilitychange', onVisibility);
 			releaseKeys();
 			releaseBack();
 		};
@@ -1031,7 +1051,7 @@
 <div class="tv-watch" class:tv-watch-short={short} bind:this={rootElement} tabindex="-1" data-tv-watch>
 	{#if status === 'ready' && data}
 		<div class="tv-player-layer lrud-ignore" bind:this={layer}>
-			{#key data.video.videoId}
+			{#if !away}{#key data.video.videoId}
 				<Player
 					bind:playerElement
 					onShakaPlayer={(player) => {
@@ -1050,7 +1070,7 @@
 					onEnded={ended}
 					{data}
 				/>
-			{/key}
+			{/key}{/if}
 		</div>
 
 		{#if starting || (buffering && !paused)}<div class="tv-buffering"><span class="tv-spinner"></span></div>{/if}

@@ -11,7 +11,7 @@ import type {
 import { Capacitor } from '@capacitor/core';
 import type { Types } from 'youtubei.js';
 import { Innertube, Utils, YT, YTNodes, Platform } from 'youtubei.js';
-import { getInnertube } from '.';
+import { ensurePlayer, getInnertube, signatureTimestamp } from '.';
 import { isUnrestrictedPlatform } from '#lib/backend';
 import { webPoTokenMinter } from '#lib/web/youtube/minter';
 import { browserMintSupported, browserPoTokenMinter } from '#lib/web/youtube/browserMinter';
@@ -224,23 +224,32 @@ async function loadFullPage(
 	plainRequest: Promise<PlainAnswer>,
 	captionToken: CaptionTokenRequest
 ): Promise<{ page: VideoPlay; intermediate: VideoIntermediate }> {
-	const innertube = await innertubeRequest;
+	const [innertube, plain] = await Promise.all([innertubeRequest, plainRequest]);
+	// Plain streams play without this page's own formats: its `/player` is then asked for the
+	// metadata alone, once, and the player script is never downloaded.
+	const needsStreams = plain.source !== 'plain';
 
 	const watchEndpoint = new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } });
 	// YouTube sometimes answers /player without formats or a stream address;
 	// asking again, with a fresh request each time, usually gets a real one.
-	const playerRequest = fetchPlayerResponseWithRetry(
-		() =>
-			watchEndpoint.call(innertube.actions, {
-				contentCheckOk: true,
-				racyCheckOk: true,
-				playbackContext: {
-					contentPlaybackContext: {
-						signatureTimestamp: innertube.session.player?.signature_timestamp
-					}
+	const askPlayer = () =>
+		watchEndpoint.call(innertube.actions, {
+			contentCheckOk: true,
+			racyCheckOk: true,
+			playbackContext: {
+				contentPlaybackContext: {
+					signatureTimestamp: signatureTimestamp(innertube)
 				}
-			}),
-		{ log: (message) => console.warn(`[YouTube.js] ${videoId}: ${message}`) }
+			}
+		});
+	const playerRequest = (
+		needsStreams
+			? ensurePlayer(innertube).then(() =>
+					fetchPlayerResponseWithRetry(askPlayer, {
+						log: (message) => console.warn(`[YouTube.js] ${videoId}: ${message}`)
+					})
+				)
+			: askPlayer()
 	).then((response) => {
 		startupMark(videoId, 'player-response');
 		// Told to the backend for its log only: a wall on the WEB client does
@@ -675,7 +684,7 @@ export async function continueVideoPlayerYTjs(
 			racyCheckOk: true,
 			playbackContext: {
 				contentPlaybackContext: {
-					signatureTimestamp: innertube.session.player?.signature_timestamp
+					signatureTimestamp: signatureTimestamp(innertube)
 				}
 			}
 		});
@@ -705,6 +714,23 @@ export async function continueVideoPlayerYTjs(
 		!video.streaming_data?.hls_manifest_url
 	) {
 		throw new Error('YouTube returned no playable streams for this video');
+	}
+
+	// A plain answer no manifest could be made from: the page's own response was asked without the
+	// player script, so its stream address has to be asked for again.
+	if (!innertube.session.player) {
+		await ensurePlayer(innertube);
+		rawPlayerResponse = await innertube.actions.execute('/player', {
+			videoId,
+			contentCheckOk: true,
+			racyCheckOk: true,
+			playbackContext: {
+				contentPlaybackContext: {
+					signatureTimestamp: signatureTimestamp(innertube)
+				}
+			}
+		});
+		video = new YT.VideoInfo([rawPlayerResponse], innertube.actions, clientPlaybackNonce);
 	}
 
 	const { clientName, clientVersion } = innertube.session.context.client;

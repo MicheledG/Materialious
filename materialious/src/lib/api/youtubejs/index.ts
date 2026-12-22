@@ -40,10 +40,48 @@ async function createInnertube(): Promise<Innertube> {
 		// player sends: it is part of every request's context, and cancels out
 		// the browser's own (the session's default is randomised per session).
 		user_agent: WEB_USER_AGENT,
-		player_id: getPublicEnv('PLAYER_ID')
+		// The player script is megabytes of code that YouTube.js downloads and analyses on the main
+		// thread. Only a SABR stream's address needs it (`ensurePlayer`): the feeds, search, comments
+		// and a video on plain streams never do, and on a TV the analysis froze the app for seconds.
+		retrieve_player: false
 	});
 
 	return innertube;
+}
+
+/**
+ * The signature timestamp a `/player` request carries. It is the day (since 1970) the player script
+ * was built, and without one YouTube calls every video unplayable and leaves out its metadata. A
+ * session without the script says last week's: the answer's stream addresses would be of no use,
+ * but its details, captions and storyboards are complete.
+ */
+export function signatureTimestamp(session: Innertube): number {
+	return session.session.player?.signature_timestamp ?? Math.floor(Date.now() / 86_400_000) - 7;
+}
+
+const players = new WeakMap<Innertube, Promise<void>>();
+
+/**
+ * Gives the session the player script's functions (the signature timestamp, `decipher`), which a
+ * SABR stream needs before its `/player` request. Made once per session; a failure is not kept.
+ */
+export function ensurePlayer(session: Innertube): Promise<void> {
+	if (session.session.player) return Promise.resolve();
+	let request = players.get(session);
+	if (!request) {
+		request = (async () => {
+			const { Player, UniversalCache } = await import('youtubei.js');
+			session.session.player = await Player.create(
+				new UniversalCache(true),
+				youTubeJsProxyFetch,
+				undefined,
+				getPublicEnv('PLAYER_ID')
+			);
+		})();
+		players.set(session, request);
+		request.catch(() => players.delete(session));
+	}
+	return request;
 }
 
 /**

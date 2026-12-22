@@ -63,6 +63,9 @@
 	}
 
 	onMount(async () => {
+		// The debug beacon opens a video the way a card does (`TIZEN_DEBUG_BEACON` builds only).
+		const debug = window as unknown as { __tizenBeacon?: boolean; __tvOpen?: typeof openVideo };
+		if (debug.__tizenBeacon) debug.__tvOpen = openVideo;
 		await loadAgeLocale();
 		registerTizenKeys();
 		adding = isAddingAccount();
@@ -338,7 +341,7 @@
 	{:else if phase === 'signin'}
 		<SignIn {adding} oncancel={() => (phase = 'picker')} />
 	{:else if phase === 'app'}
-		<div class="tv-shell" class:lrud-ignore={watching}>
+		<div class="tv-shell" class:tv-shell-away={watching} class:lrud-ignore={watching}>
 			{#if !watching}<Rail />{/if}
 			{#each $stack as entry (entry.uid)}
 				{@const isTop = entry.uid === top?.uid}

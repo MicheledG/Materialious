@@ -117,7 +117,7 @@
 		undoTarget
 	} from '#lib/player/sponsorSkip';
 	import { autoMinHeight } from '#lib/player/autoFloor';
-	import { TV_GAP_PADDING } from '#lib/player/tvStreaming';
+	import { NUDGE_SECONDS, nudgeDue, TV_BUFFER_BEHIND, TV_GAP_PADDING } from '#lib/player/tvStreaming';
 	import { bufferedText, traceActive, traceLine } from '#lib/player/startupTrace';
 	import PlayerNotice from './PlayerNotice.svelte';
 	import { getPublicEnv } from '#lib/env';
@@ -430,6 +430,8 @@
 	let stallWatchdogWallStart = Date.now();
 	let lastTimerProgress = performance.now();
 	let stallRecoveryAttempts = 0;
+	// Seeks tried against a stuck TV decoder since playback last moved (tvStreaming.ts).
+	let decoderNudges = 0;
 	let stallRecoveryInProgress = false;
 	let lastStallRecoveryAt = 0;
 
@@ -1281,10 +1283,27 @@
 			stallWatchdogLastTime = currentTime;
 			stallWatchdogWallStart = now;
 			lastTimerProgress = timerNow;
+			decoderNudges = 0;
 
 			if (now - lastStallRecoveryAt > 10_000) {
 				stallRecoveryAttempts = 0;
 			}
+			return;
+		}
+
+		if (
+			isTizenTv() &&
+			nudgeDue({
+				stillMs: stallElapsedMs(lastTimerProgress, timerNow),
+				aheadSeconds: bufferedAhead(playerElement),
+				readyState: playerElement.readyState,
+				nudges: decoderNudges
+			})
+		) {
+			decoderNudges++;
+			console.warn(`[Player] The decoder is stuck at ${currentTime.toFixed(2)}, nudge ${decoderNudges}`);
+			playerElement.currentTime = currentTime + NUDGE_SECONDS;
+			stallWatchdogLastTime = playerElement.currentTime;
 			return;
 		}
 
@@ -1302,6 +1321,17 @@
 
 		markStallWatchdogProgress();
 		void recoverFromStall(idleSabr);
+	}
+
+	function bufferedAhead(element: HTMLMediaElement): number {
+		for (let index = 0; index < element.buffered.length; index++) {
+			if (
+				element.buffered.start(index) <= element.currentTime + 0.1 &&
+				element.buffered.end(index) > element.currentTime
+			)
+				return element.buffered.end(index) - element.currentTime;
+		}
+		return 0;
 	}
 
 	async function recoverFromStall(idleSabr = false) {
@@ -2052,6 +2082,19 @@
 			return;
 		}
 
+		if (isTizenTv()) {
+			// Shaka reads a segment through fetch's stream, a small piece at a time. On the TV's
+			// engine that froze the page for 0.7 to 1.5 seconds per segment (4 MB, one every five
+			// seconds of video): the remote felt dead. An XHR hands over the whole buffer in 20 ms.
+			for (const scheme of ['http', 'https', 'blob'])
+				shaka.net.NetworkingEngine.registerScheme(
+					scheme,
+					shaka.net.HttpXHRPlugin.parse,
+					shaka.net.NetworkingEngine.PluginPriority.APPLICATION,
+					true
+				);
+		}
+
 		player = new shaka.Player();
 		const tvPlayer = isAndroidTv() || isTizenTv();
 		onShakaPlayer?.(player);
@@ -2113,7 +2156,7 @@
 				// second segment of both streams before the first frame; one second starts on the
 				// first. The usual goal is restored once the video plays (see 'playing').
 				rebufferingGoal: START_REBUFFERING_GOAL,
-				bufferBehind: 300,
+				bufferBehind: isTizenTv() ? TV_BUFFER_BEHIND : 300,
 				// Keep Shaka's default threshold. It controls proximity to a
 				// buffered edge, not the maximum size of a gap jump.
 				gapDetectionThreshold: 0.5,
@@ -2123,6 +2166,9 @@
 				// Let Shaka reset a stall without moving the playhead. The watchdog
 				// below refreshes SABR attestation after longer stalls.
 				stallEnabled: true,
+				// The TV takes over a second to show the first frame after a seek: read as a stall, it
+				// was paused and played again three times at every start.
+				...(isTizenTv() ? { stallThreshold: 3 } : {}),
 				stallSkip: 0,
 				retryParameters: {
 					maxAttempts: 8,

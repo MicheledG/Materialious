@@ -100,6 +100,11 @@
 	pointer-events: none;
 }
 
+/* Under a video nothing of the shell shows: out of the layout, its pictures leave the memory. */
+.tv-root .tv-shell-away {
+	display: none;
+}
+
 .tv-root .tv-rail {
 	position: absolute;
 	left: 56px;

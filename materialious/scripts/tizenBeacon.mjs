@@ -25,7 +25,7 @@ export function beaconScript(url, build = 'unknown') {
 	var build = ${JSON.stringify(build)};
 	var sent = 0;
 	var sentPlayback = 0;
-	var sentTrace = { startup: 0, skips: 0 };
+	var sentTrace = { startup: 0, skips: 0, health: 0 };
 	window.__tizenBeacon = true;
 
 	function send(kind, message) {
@@ -35,8 +35,8 @@ export function beaconScript(url, build = 'unknown') {
 		if (kind === 'playback') {
 			if (sentPlayback > 720) return;
 			sentPlayback += 1;
-		} else if (kind === 'startup' || kind === 'skips') {
-			if (sentTrace[kind] > 300) return;
+		} else if (kind === 'startup' || kind === 'skips' || kind === 'health') {
+			if (sentTrace[kind] > (kind === 'health' ? 2000 : 300)) return;
 			sentTrace[kind] += 1;
 		} else {
 			if (sent > 400) return;
@@ -448,6 +448,75 @@ export function beaconScript(url, build = 'unknown') {
 		};
 		request.send();
 	}
+	// The set's health, every five seconds: free memory of the whole TV, the page's heap, what
+	// the media buffers hold, images and nodes in the page, and the longest time the main thread
+	// was blocked since the last line. A set that locks up leaves its last lines here.
+	var lastBeat = Date.now();
+	var longest = 0;
+	setInterval(function () {
+		var now = Date.now();
+		longest = Math.max(longest, now - lastBeat - 100);
+		lastBeat = now;
+	}, 100);
+	// Calls that hold the main thread: which one, and for how long.
+	function timed(owner, name, label) {
+		var original = owner && owner[name];
+		if (typeof original !== 'function') return;
+		owner[name] = function () {
+			var from = performance.now();
+			try {
+				return original.apply(this, arguments);
+			} finally {
+				var took = performance.now() - from;
+				if (took > 150) send('health', 'slow ' + label + ' ' + Math.round(took) + 'ms');
+			}
+		};
+	}
+	timed(JSON, 'parse', 'JSON.parse');
+	timed(window.DOMParser && DOMParser.prototype, 'parseFromString', 'DOMParser');
+	timed(window.MediaSource && MediaSource.prototype, 'addSourceBuffer', 'addSourceBuffer');
+	timed(window.SourceBuffer && SourceBuffer.prototype, 'appendBuffer', 'appendBuffer');
+	timed(HTMLMediaElement.prototype, 'load', 'media.load');
+	timed(HTMLMediaElement.prototype, 'play', 'media.play');
+	timed(HTMLMediaElement.prototype, 'pause', 'media.pause');
+	timed(HTMLMediaElement.prototype, 'canPlayType', 'canPlayType');
+	timed(window.MediaSource, 'isTypeSupported', 'isTypeSupported');
+	['src', 'currentTime'].forEach(function (name) {
+		var own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, name);
+		if (!own || !own.set) return;
+		Object.defineProperty(HTMLMediaElement.prototype, name, {
+			configurable: true, enumerable: own.enumerable, get: own.get,
+			set: function (value) {
+				var from = performance.now();
+				own.set.call(this, value);
+				var took = performance.now() - from;
+				if (took > 150) send('health', 'slow set ' + name + ' ' + Math.round(took) + 'ms');
+			}
+		});
+	});
+	function health(why) {
+		var parts = [why];
+		try {
+			var info = window.tizen && tizen.systeminfo;
+			if (info && info.getAvailableMemory) parts.push('free=' + Math.round(info.getAvailableMemory() / 1048576) + 'M of ' + Math.round(info.getTotalMemory() / 1048576) + 'M');
+		} catch (e) {
+			parts.push('systeminfo ' + e.name);
+		}
+		if (performance.memory) parts.push('heap=' + Math.round(performance.memory.usedJSHeapSize / 1048576) + 'M');
+		var video = document.querySelector('.tv-watch video');
+		if (video) {
+			var ranges = [];
+			for (var i = 0; i < video.buffered.length; i += 1) ranges.push(Math.round(video.buffered.start(i)) + '-' + Math.round(video.buffered.end(i)));
+			parts.push('t=' + video.currentTime.toFixed(0) + ' ready=' + video.readyState + (video.paused ? ' paused' : '') + ' buffered=' + ranges.join(','));
+		}
+		parts.push('videos=' + document.getElementsByTagName('video').length + ' img=' + document.images.length + ' nodes=' + document.getElementsByTagName('*').length);
+		parts.push('blocked=' + longest + 'ms');
+		longest = 0;
+		send('health', parts.join(' | '));
+	}
+	setInterval(function () { health('tick'); }, 5000);
+	document.addEventListener('visibilitychange', function () { health('visibility ' + document.visibilityState); });
+	window.addEventListener('pagehide', function () { health('pagehide'); });
 	setInterval(poll, 1000);
 	setInterval(layout, 2000);
 	setTimeout(probes, 7000);

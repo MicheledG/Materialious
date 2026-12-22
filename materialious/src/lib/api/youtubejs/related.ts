@@ -1,6 +1,7 @@
 import type { Thumbnail, VideoBase } from '#lib/api/model';
 import { convertToSeconds } from '#lib/time';
-import { YTNodes, type YT } from 'youtubei.js';
+import { YT, YTNodes } from 'youtubei.js';
+import { getInnertube } from '.';
 import { allBadges, badgesOf, lockupStats, overlaysOf, recommendationsOf } from './lockup';
 
 type WatchNextFeed = YT.VideoInfo['watch_next_feed'];
@@ -60,6 +61,19 @@ export function recommendationVideosOf(feed: WatchNextFeed): VideoBase[] {
 		});
 	});
 	return videos;
+}
+
+/**
+ * The videos YouTube shows beside `videoId`, from the watch page's `/next` alone: no stream lookup,
+ * no playback token and no player script, which a full page load of the video would cost.
+ */
+export async function getRelatedYTjs(videoId: string): Promise<VideoBase[]> {
+	const innertube = await getInnertube();
+	const next = await innertube.actions.execute('/next', { videoId });
+	const empty = { ...next, data: {} } as typeof next;
+	return recommendationVideosOf(
+		new YT.VideoInfo([empty, next], innertube.actions, '').watch_next_feed
+	);
 }
 
 /** The next page of recommendations, or none when YouTube has no more. */

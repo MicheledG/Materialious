@@ -759,7 +759,7 @@ export function lowerStyles(input) {
 }
 
 export async function lowerSite(site) {
-	const { transformSync } = await import('rolldown/utils');
+	const { minifySync, transformSync } = await import('rolldown/utils');
 	// Not Tizen code: removed from the site, so it neither ships nor is lowered.
 	const androidNode = join(site, 'nodejsAndroid');
 	if (existsSync(androidNode)) rmSync(androidNode, { recursive: true, force: true });
@@ -786,6 +786,18 @@ export async function lowerSite(site) {
 
 	const helpers = usedHelpers(scripts.map((file) => readFileSync(file, 'utf8')));
 	writeFileSync(join(site, 'babel-helpers.js'), helpersScript(helpers));
+
+	// Last, once the helpers have been counted: the set reads and parses the whole script at every
+	// start, and the readable one is 8.8 MB. ES2017 keeps newer syntax from coming back.
+	for (const file of scripts) {
+		const { code, errors } = minifySync(file, readFileSync(file, 'utf8'), {
+			module: false,
+			compress: { target: 'es2017' },
+			mangle: { keepNames: true }
+		});
+		if (errors.length) throw new Error(`${file} could not be minified: ${errors[0].message}`);
+		writeFileSync(file, code);
+	}
 
 	const stylesheets = files.filter((file) => file.endsWith('.css'));
 	for (const file of stylesheets) {

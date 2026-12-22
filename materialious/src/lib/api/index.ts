@@ -26,6 +26,7 @@ import type {
 	SearchSuggestion,
 	Subscription,
 	Video,
+	VideoBase,
 	VideoPlay,
 	SearchOptions,
 	SearchResults,
@@ -168,6 +169,19 @@ export async function getVideoPage(
 	}
 
 	return getVideoInvidious(videoId, local, fetchOptions, get(playerYouTubeEmbedFallback));
+}
+
+/** The videos related to one, without looking up how to play it where the backend allows that. */
+export async function getRelatedVideos(videoId: string): Promise<VideoBase[]> {
+	if (
+		(get(playerYouTubeJsAlways) && isUnrestrictedPlatform()) ||
+		isYTBackend() ||
+		useEngineFallback('Video')
+	) {
+		return (await import('#lib/api/youtubejs/related')).getRelatedYTjs(videoId);
+	}
+
+	return (await getVideoPage(videoId)).recommendedVideos ?? [];
 }
 
 /** The rest of a page that `getVideoPage` answered with `detailsPending`; taken once. */

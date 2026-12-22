@@ -2,10 +2,10 @@
 // What is done with them (candidates, the sections, the order of the page) is the engine's `home.ts`.
 import {
 	getChannelContent,
+	getRelatedVideos,
 	getSearch,
 	getSubscriptions,
 	getTrending,
-	getVideoPage,
 	getWatchHistory
 } from '#lib/api/index';
 import type { VideoWatchHistory } from '#lib/api/model';
@@ -87,7 +87,7 @@ async function relatedOf(seeds: readonly VideoWatchHistory[]) {
 		seeds.map((seed) =>
 			cached(
 				`seed:${seed.videoId}`,
-				async () => (await getVideoPage(seed.videoId)).recommendedVideos ?? [],
+				() => getRelatedVideos(seed.videoId),
 				[]
 			).then((list) => ({
 				seedVideoId: seed.videoId,

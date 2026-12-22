@@ -8,6 +8,7 @@ import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
 import { Constants, YT } from 'youtubei.js';
 import { buildSabrFormat } from 'googlevideo/utils';
 import { isUnrestrictedPlatform } from '#lib/backend';
+import { ensurePlayer } from '#lib/api/youtubejs';
 import { mintPoTokenForVideo } from '#lib/api/youtubejs/video';
 import { PlaybackPoTokenSession } from './poTokenSession';
 import { fetchViaProxy } from '#lib/fetchProxy';
@@ -176,6 +177,7 @@ export async function injectSabr(
 			throw new Error('Reloaded player response did not include a SABR streaming URL');
 		}
 
+		await ensurePlayer(innertube);
 		const decipheredUrl = await innertube.session.player!.decipher(streamingUrl);
 		if (!decipheredUrl) {
 			throw new Error('Unable to decipher reloaded SABR streaming URL');
@@ -225,6 +227,7 @@ export async function injectSabr(
 	sabrAdapter.onReloadPlayerResponse(reloadOnce);
 
 	if (videoInfo.streaming_data?.server_abr_streaming_url) {
+		await ensurePlayer(video.ytjs.innertube);
 		const streamingUrl = await video.ytjs.innertube.session.player!.decipher(
 			videoInfo.streaming_data.server_abr_streaming_url
 		);
