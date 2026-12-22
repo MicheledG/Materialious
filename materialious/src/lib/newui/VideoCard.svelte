@@ -193,7 +193,7 @@
 			authorId={'authorId' in video ? video.authorId : undefined}
 			title={video.title}
 			home={home ? { video, actions: home } : undefined}
-			class={['absolute right-1', compact ? 'top-0' : 'bottom-1']}
+			class={compact ? 'absolute top-0 right-1' : 'absolute right-1 bottom-1'}
 		/>
 	{/if}
 	{#if selecting}
