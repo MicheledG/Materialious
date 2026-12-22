@@ -167,8 +167,8 @@ export function runVector(c: VectorCase): unknown {
 		}
 		case 'homeSources': {
 			const i = c.input;
-			const seeds = relatedSeeds(i.history);
-			const more = relatedSeeds(i.history, 5, 5);
+			const seeds = relatedSeeds(i.history, i.profile, i.now);
+			const more = relatedSeeds(i.history, i.profile, i.now, 5, 5);
 			const related = interleaveRelated(
 				seeds.map((h) => ({ seedVideoId: h.videoId, items: i.related[h.videoId] ?? [] }))
 			);

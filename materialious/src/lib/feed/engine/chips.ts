@@ -3,7 +3,7 @@ import { CHIP_MAX, CHIP_MIN_CHANNELS, CHIP_MIN_TOPICS, CHIP_MIN_VIDEOS } from '.
 import { topicSupport, topicWeights, type Profile } from './profile';
 import type { Candidate } from './rank';
 import { knownBigrams } from './signals';
-import { tokenize } from './topics';
+import { isWeakTopic, tokenize } from './topics';
 
 const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -16,6 +16,7 @@ const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
  */
 export function topicChips(profile: Profile, now: number, max = CHIP_MAX): string[] {
 	const weights = [...topicWeights(profile, now)].filter(([t]) => {
+		if (isWeakTopic(t)) return false;
 		const s = topicSupport(profile, t);
 		return s.videos >= CHIP_MIN_VIDEOS && s.channels >= CHIP_MIN_CHANNELS;
 	});
@@ -29,6 +30,9 @@ export function topicChips(profile: Profile, now: number, max = CHIP_MAX): strin
 		if (out.length >= max) break;
 		const words = t.split(' ');
 		if (words.some((w) => used.has(w))) continue;
+		// Two spellings of one word ("gymhumor gym") are not a subject.
+		if (words.length === 2 && (words[0].includes(words[1]) || words[1].includes(words[0])))
+			continue;
 		out.push(t);
 		for (const w of words) used.add(w);
 	}

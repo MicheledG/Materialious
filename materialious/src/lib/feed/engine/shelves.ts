@@ -110,13 +110,13 @@ export function buildFeed(
 
 	if (ctx.topic) {
 		const topical = pool.filter((c) => matchesTopic(c, ctx.topic!, profile));
-		const items = rank(topical, profile, { ...ctx, discovery }).map(toItem);
+		const items = rank(topical, profile, { ...ctx, discovery, asked: true }).map(toItem);
 		sections.push({ kind: 'group', groupId: `topic:${ctx.topic}`, items });
 		return sections;
 	}
 
 	if (group && ctx.groupId) {
-		const items = rank(pool, profile, { ...ctx, discovery }).map(toItem);
+		const items = rank(pool, profile, { ...ctx, discovery, asked: true }).map(toItem);
 		sections.push({ kind: 'group', groupId: ctx.groupId, items });
 		return sections;
 	}
@@ -125,7 +125,10 @@ export function buildFeed(
 	const kept = filterCandidates(pool, profile, ctx);
 	const mean = meanCtr(profile, now);
 	const recent = new Map<string, Candidate[]>();
+	const followedIds = new Set(ctx.subscribed ?? []);
 	for (const c of kept) {
+		// A shelf of its own is for a channel the viewer follows.
+		if (c.source !== 'subscription' && !followedIds.has(c.channelId)) continue;
 		if (c.publishedMs === null) continue;
 		if (c.publishedMs > now || now - c.publishedMs > DIGEST_WINDOW_DAYS * DAY_MS) continue;
 		const list = recent.get(c.channelId) ?? [];
@@ -151,7 +154,7 @@ export function buildFeed(
 	const digests: Section[] = [];
 	const digestIds = new Set<string>();
 	for (const { channelId, list } of qualified.slice(0, DIGEST_MAX_SHELVES)) {
-		const scored = new Map(scoreCandidates(list, profile, now).map((s) => [s.c.videoId, s]));
+		const scored = new Map(scoreCandidates(list, profile, now, ctx).map((s) => [s.c.videoId, s]));
 		const items = [...list]
 			.sort((a, b) => (b.publishedMs ?? 0) - (a.publishedMs ?? 0) || cmpStr(a.videoId, b.videoId))
 			.slice(0, DIGEST_MAX_ITEMS)
@@ -175,6 +178,7 @@ export function buildFeed(
 		const inList = new Set(ranked.map((r) => r.videoId));
 		const overflow = new Map<string, Candidate[]>();
 		for (const c of filterCandidates(pool, profile, ctx)) {
+			if (c.source !== 'subscription' && !followedIds.has(c.channelId)) continue;
 			if (inList.has(c.videoId) || (taken.get(c.channelId) ?? 0) < CHANNEL_CAP) continue;
 			const list = overflow.get(c.channelId) ?? [];
 			list.push(c);
@@ -182,7 +186,7 @@ export function buildFeed(
 		}
 		for (const channelId of [...overflow.keys()].sort()) {
 			const list = overflow.get(channelId)!;
-			const scored = new Map(scoreCandidates(list, profile, now).map((x) => [x.c.videoId, x]));
+			const scored = new Map(scoreCandidates(list, profile, now, ctx).map((x) => [x.c.videoId, x]));
 			const existing = digests.find((d) => d.kind === 'digest' && d.channelId === channelId) as
 				Extract<Section, { kind: 'digest' }> | undefined;
 			// One stray item is not a shelf; it waits for a later page.

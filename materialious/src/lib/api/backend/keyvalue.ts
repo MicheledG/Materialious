@@ -13,6 +13,24 @@ export async function addOrUpdateKeyValue(key: string, value: string) {
 	});
 }
 
+/**
+ * Stores and deletes several rows in one transaction, for a value cut into rows: written one by one, the
+ * rows of two devices can mix, and neither value is left whole.
+ */
+export async function replaceKeyValues(rows: [string, string][], remove: string[]) {
+	const sealed = [];
+	for (const [key, value] of rows) {
+		const encrypted = await encryptWithMasterKey(value);
+		if (!encrypted) throw new Error('no master key');
+		sealed.push({ key, valueCipher: encrypted.cipher, valueNonce: encrypted.nonce });
+	}
+	const resp = await backendFetch('/api/user/keyValue', {
+		method: 'POST',
+		body: JSON.stringify({ rows: sealed, remove })
+	});
+	if (!resp.ok) throw new Error(`keyValue write answered ${resp.status}`);
+}
+
 export async function deleteKeyValue(key: string) {
 	await backendFetch(`/api/user/keyValue/${key}`, {
 		method: 'DELETE'

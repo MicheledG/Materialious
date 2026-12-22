@@ -157,6 +157,24 @@ export class User {
 		}
 	}
 
+	/** Writes and deletes rows in one transaction. */
+	async replaceKeyValues(rows: UserKeyStoreModel[], remove: string[]) {
+		const { sequelize, UserKeyValueTable } = getSequelize();
+		await sequelize.transaction(async (transaction) => {
+			const keys = [...rows.map((row) => row.key), ...remove];
+			await UserKeyValueTable.destroy({ where: { UserId: this.id, key: keys }, transaction });
+			await UserKeyValueTable.bulkCreate(
+				rows.map(({ key, valueCipher, valueNonce }) => ({
+					key,
+					valueCipher,
+					valueNonce,
+					UserId: this.id
+				})),
+				{ transaction }
+			);
+		});
+	}
+
 	async deleteKeyValue(key: string) {
 		await getSequelize().UserKeyValueTable.destroy({
 			where: {

@@ -10,10 +10,18 @@ import {
 	CTR_PRIOR_IMPRESSIONS,
 	DAY_MS,
 	DEFAULT_LIMIT,
+	DISCOVERY_DEFAULT,
 	DISCOVERY_FRESH_MIN_VIEWS,
 	DISCOVERY_FRESH_MS,
 	DISCOVERY_MIN_VIEWS,
 	DISCOVERY_PERMILLE_PER_POINT,
+	DISCOVER_FRESHNESS_FLOOR,
+	DISCOVER_HALF_LIFE_DAYS,
+	EVIDENCE_MIN,
+	EVIDENCE_SEED_ONE,
+	EVIDENCE_SEED_TWO,
+	EVIDENCE_SEEDS,
+	EVIDENCE_TOPIC,
 	FOLLOW_TOPIC_FACTOR,
 	FRESHNESS_FLOOR,
 	FRESHNESS_HALF_LIFE_DAYS,
@@ -21,12 +29,16 @@ import {
 	MAX_LIVE,
 	MMR_LAMBDA_MAX,
 	MMR_LAMBDA_PER_POINT,
+	OUTSIDE_CHANNEL_MAX,
 	PRIORITY_FACTOR,
+	SEEN_FACTOR,
+	SEEN_FREE,
 	SOURCE_BOOST,
 	SPAM_HASHTAG_SHARE,
 	SPAM_HASHTAGS_MIN,
 	SUBS_UNSEEN_BOOST,
 	TAKEOUT_DEVICE,
+	TAKEOUT_MAX_AGE_DAYS,
 	TOPIC_BOOST_MAX,
 	TOPIC_REASON_MIN_SIM,
 	TOPIC_SIM_SATURATION,
@@ -47,7 +59,7 @@ import {
 	type Profile
 } from './profile';
 import { knownBigrams } from './signals';
-import { containsPhrase, fold, idfTable, jaccard, tokenize, words } from './topics';
+import { containsPhrase, fold, idfTable, isWeakTopic, jaccard, tokenize, words } from './topics';
 
 export type Source =
 	'subscription' | 'takeoutChannel' | 'relatedRecent' | 'relatedLiked' | 'trending' | 'popular';
@@ -74,6 +86,8 @@ export interface Candidate {
 	source: Source;
 	/** The watched or liked video a related candidate came from. */
 	seedVideoId?: string;
+	/** How many watched videos lead to it; absent means one. */
+	seedCount?: number;
 	keywords?: string[];
 	/** Views (viewers, for a live); absent or null when the list does not say. */
 	viewCount?: number | null;
@@ -88,6 +102,12 @@ export interface RankOptions {
 	groupId?: string;
 	/** videoId -> fraction watched in [0, 1]. */
 	progress?: Record<string, number>;
+	/** videoId -> times its card was shown without being opened. */
+	seen?: Record<string, number>;
+	/** videoId -> title of the watched videos, to compare a related video with the one it came from. */
+	titles?: Record<string, string>;
+	/** The viewer picked this list (a topic, a group): its videos need no further reason to be in it. */
+	asked?: boolean;
 	/** Overrides the profile's discovery value. */
 	discovery?: number;
 }
@@ -203,8 +223,11 @@ function freshnessOf(publishedMs: number | null, now: number): number {
 	const ageDays = Math.max(0, now - publishedMs) / DAY_MS;
 	return Math.max(FRESHNESS_FLOOR, Math.pow(0.5, ageDays / FRESHNESS_HALF_LIFE_DAYS));
 }
-function freshness(c: Candidate, now: number): number {
-	return freshnessOf(c.publishedMs, now);
+/** A followed channel's upload is news and fades in days; a suggestion fades in months. */
+function freshness(c: Candidate, now: number, outside: boolean): number {
+	if (!outside || c.publishedMs === null) return freshnessOf(c.publishedMs, now);
+	const ageDays = Math.max(0, now - c.publishedMs) / DAY_MS;
+	return Math.max(DISCOVER_FRESHNESS_FLOOR, Math.pow(0.5, ageDays / DISCOVER_HALF_LIFE_DAYS));
 }
 /** Click-through factor of a channel against the profile mean, clamped. */
 function ctrFactorOf(view: ChannelView, mean: number): number {
@@ -212,23 +235,56 @@ function ctrFactorOf(view: ChannelView, mean: number): number {
 	return Math.min(CTR_FACTOR_MAX, Math.max(CTR_FACTOR_MIN, ctr / mean));
 }
 
-/** Relevance of every candidate that survived the filters. */
-export function scoreCandidates(candidates: Candidate[], profile: Profile, now: number): Scored[] {
+export type ScoreContext = Pick<
+	RankOptions,
+	'subscribed' | 'seen' | 'titles' | 'asked' | 'discovery'
+>;
+
+/** The evidence a video from outside the subscriptions needs at a discovery setting. */
+export function evidenceBar(discovery: number): number {
+	return round6(EVIDENCE_MIN * Math.min(1, (100 - discovery) / (100 - DISCOVERY_DEFAULT)));
+}
+
+/** How much a related video's title has to do with the watched one's: telling words in common. */
+function seedEvidence(tokens: readonly string[], seedTokens: ReadonlySet<string>): number {
+	let shared = 0;
+	for (const t of tokens) if (!t.includes(' ') && seedTokens.has(t) && !isWeakTopic(t)) shared++;
+	return shared === 0 ? 0 : shared === 1 ? EVIDENCE_SEED_ONE : EVIDENCE_SEED_TWO;
+}
+
+/**
+ * Relevance of every candidate that survived the filters. A video from outside the subscriptions needs a reason of
+ * its own (a channel the viewer watches, their topics, the watched video it is related to); without one it is left out.
+ */
+export function scoreCandidates(
+	candidates: Candidate[],
+	profile: Profile,
+	now: number,
+	ctx: ScoreContext = {}
+): Scored[] {
+	const followedIds = new Set(ctx.subscribed ?? []);
+	const bar = evidenceBar(ctx.discovery ?? discoveryOf(profile));
 	const bigrams = knownBigrams(profile);
 	const weights = topicWeights(profile, now);
 	let wmax = 0;
-	for (const w of weights.values()) wmax = Math.max(wmax, w);
+	for (const [t, w] of weights) if (!isWeakTopic(t)) wmax = Math.max(wmax, w);
 	const follow = activePhrases(profile, 'follow');
 	const mean = meanCtr(profile, now);
 	const tokenLists = candidates.map((c) =>
 		tokenize([c.title, ...(c.keywords ?? [])].join(' '), bigrams)
 	);
 	const idf = idfTable(tokenLists);
+	const seedTokens = new Map<string, Set<string>>();
+	const seedTokensOf = (id: string) => {
+		let set = seedTokens.get(id);
+		if (!set) seedTokens.set(id, (set = new Set(tokenize(ctx.titles?.[id] ?? ''))));
+		return set;
+	};
 
-	return candidates.map((c, i) => {
+	const scored = candidates.map((c, i): Scored | null => {
 		const tokens = tokenLists[i];
 		const view = channelView(profile, c.channelId, now);
-		const affinity = AFFINITY_BASE[c.source] + AFFINITY_SCALE * affinityNorm(view);
+		const outside = c.source !== 'subscription' && !followedIds.has(c.channelId);
 		const ctrFactor = ctrFactorOf(view, mean);
 
 		let s = 0;
@@ -237,8 +293,8 @@ export function scoreCandidates(candidates: Candidate[], profile: Profile, now: 
 		if (wmax > 0) {
 			for (const t of [...tokens].sort(cmpStr)) {
 				const w = weights.get(t);
-				if (!w) continue;
-				const v = (w / wmax) * idf(t);
+				if (!w || isWeakTopic(t)) continue;
+				const v = Math.sqrt(w / wmax) * idf(t);
 				s += v;
 				if (v > topVal) {
 					topVal = v;
@@ -251,14 +307,35 @@ export function scoreCandidates(candidates: Candidate[], profile: Profile, now: 
 
 		const text = words([c.title, ...(c.keywords ?? [])].join(' ')).join(' ');
 		const followed = follow.find((f) => containsPhrase(text, f));
+		let interest = affinityNorm(view);
+		if (outside) {
+			if (
+				c.source === 'takeoutChannel' &&
+				c.publishedMs !== null &&
+				now - c.publishedMs > TAKEOUT_MAX_AGE_DAYS * DAY_MS
+			)
+				return null;
+			interest = Math.max(
+				interest,
+				EVIDENCE_TOPIC * topicSim,
+				c.seedVideoId ? seedEvidence(tokens, seedTokensOf(c.seedVideoId)) : 0,
+				(c.seedCount ?? 1) > 1 ? EVIDENCE_SEEDS : 0
+			);
+			const asked =
+				ctx.asked || followed !== undefined || priorityOf(profile, c.channelId) === 'more';
+			if (interest < bar && !asked) return null;
+		}
+		const affinity = AFFINITY_BASE[outside ? c.source : 'subscription'] + AFFINITY_SCALE * interest;
+		const shownTimes = Math.max(0, (ctx.seen?.[c.videoId] ?? 0) - SEEN_FREE);
 		const rel = round6(
 			affinity *
 				ctrFactor *
 				topicBoost *
-				freshness(c, now) *
+				freshness(c, now, outside) *
+				Math.pow(SEEN_FACTOR, shownTimes) *
 				PRIORITY_FACTOR[priorityOf(profile, c.channelId) as 'more' | 'normal' | 'less'] *
 				(followed ? FOLLOW_TOPIC_FACTOR : 1) *
-				SOURCE_BOOST[c.source]
+				SOURCE_BOOST[outside ? c.source : 'subscription']
 		);
 
 		let reason: string;
@@ -282,9 +359,10 @@ export function scoreCandidates(candidates: Candidate[], profile: Profile, now: 
 			relN: 0,
 			tokens,
 			reason,
-			pool: isDiscoverSource(c.source) ? 'explore' : 'main'
+			pool: outside ? 'explore' : 'main'
 		};
 	});
+	return scored.filter((s): s is Scored => s !== null);
 }
 
 function byRel(a: Scored, b: Scored) {
@@ -316,7 +394,10 @@ export function rank(
 	const limit = opts.limit ?? DEFAULT_LIMIT;
 	const lambda = mmrLambda(discovery);
 
-	const all = scoreCandidates(filterCandidates(candidates, profile, opts), profile, now)
+	const all = scoreCandidates(filterCandidates(candidates, profile, opts), profile, now, {
+		...opts,
+		discovery
+	})
 		.sort(byRel)
 		.slice(0, CANDIDATE_CAP);
 	let main = all.filter((s) => s.pool === 'main');
@@ -331,6 +412,8 @@ export function rank(
 
 	const eligible = (s: Scored, relax: number, i: number) => {
 		if (s.c.isLive && live >= MAX_LIVE) return false;
+		if (s.pool === 'explore' && (perChannel.get(s.c.channelId) ?? 0) >= OUTSIDE_CHANNEL_MAX)
+			return false;
 		if (
 			relax < 1 &&
 			selected.length > 0 &&

@@ -5,6 +5,7 @@ import {
 	LIKE_TOPIC_WEIGHT,
 	MINUTE_MS,
 	NOT_INTERESTED_TOPIC_PENALTY,
+	NOT_INTERESTED_TOPIC_SHARE,
 	TOPIC_CHANNEL_HASHES,
 	WATCH_MIN_SECONDS
 } from './constants';
@@ -17,6 +18,7 @@ import {
 	r3,
 	setHidden,
 	setPriority,
+	topicWeights,
 	type ChannelEntry,
 	type Priority,
 	type Profile,
@@ -136,7 +138,8 @@ export interface NotInterestedSignal {
 /**
  * "Not interested" in a video: the video is hidden, the channel is pushed down a step (anything above Less
  * often becomes Less often; a second one on a channel already there makes it Never on Home), and every topic
- * of the title the profile already knows loses NOT_INTERESTED_TOPIC_PENALTY of weight on this device. A
+ * of the title the profile already knows loses NOT_INTERESTED_TOPIC_SHARE of its weight, and at least
+ * NOT_INTERESTED_TOPIC_PENALTY, on this device. A
  * topic the profile has never seen is left alone: there is nothing to take weight from.
  */
 export function recordNotInterested(
@@ -156,8 +159,16 @@ export function recordNotInterested(
 		);
 	}
 	const tokens = tokenize([v.title, ...(v.keywords ?? [])].join(' '), knownBigrams(out));
+	const weights = topicWeights(out, now);
 	for (const t of tokens)
-		if (out.topics[t]) addTopicWeight(out, dev, t, -NOT_INTERESTED_TOPIC_PENALTY, now);
+		if (out.topics[t])
+			addTopicWeight(
+				out,
+				dev,
+				t,
+				-Math.max(NOT_INTERESTED_TOPIC_PENALTY, NOT_INTERESTED_TOPIC_SHARE * (weights.get(t) ?? 0)),
+				now
+			);
 	return out;
 }
 
@@ -181,8 +192,18 @@ export function undoNotInterested(
 	let out = setHidden(p, 'hiddenVideos', v.videoId, false, now);
 	if (v.channelId) out = setPriority(out, v.channelId, before, now);
 	const tokens = tokenize([v.title, ...(v.keywords ?? [])].join(' '), knownBigrams(out));
+	const weights = topicWeights(out, now);
+	// The share was taken from the weight before: what is left is (1 - share) of it.
+	const back = NOT_INTERESTED_TOPIC_SHARE / (1 - NOT_INTERESTED_TOPIC_SHARE);
 	for (const t of tokens)
-		if (out.topics[t]) addTopicWeight(out, dev, t, NOT_INTERESTED_TOPIC_PENALTY, now);
+		if (out.topics[t])
+			addTopicWeight(
+				out,
+				dev,
+				t,
+				Math.max(NOT_INTERESTED_TOPIC_PENALTY, back * (weights.get(t) ?? 0)),
+				now
+			);
 	return out;
 }
 

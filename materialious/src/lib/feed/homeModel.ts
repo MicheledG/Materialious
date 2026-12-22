@@ -18,7 +18,11 @@ export function toCandidate(
 	seedVideoId?: string
 ): Candidate | undefined {
 	const feedItem = source === 'subscription' || source === 'takeoutChannel';
-	return engineCandidate(feedItem ? { ...item, short: isShortItem(item) } : item, source, seedVideoId);
+	return engineCandidate(
+		feedItem ? { ...item, short: isShortItem(item) } : item,
+		source,
+		seedVideoId
+	);
 }
 
 /** The blocks of a vertical Home without a Shorts shelf (the web's new UI draws its own). */

@@ -4,15 +4,23 @@ import { get, writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
 import { createStorage } from '#lib/stores/storage';
 import { isMaterialiousAccountActive } from '#lib/backend';
-import { addOrUpdateKeyValue, deleteKeyValue, getKeyValuesStrict } from '#lib/api/backend/keyvalue';
+import { getKeyValuesStrict, replaceKeyValues } from '#lib/api/backend/keyvalue';
 import { syncWithGuard } from './syncGuard';
 import { feedProfileKeys } from './profileKeys';
+import type { Seen } from './seen';
 import { emptyProfile, resetLearning, type Profile } from './engine/profile';
 
 export const feedProfileStore: Writable<Profile> = persist(
 	writable<Profile>(emptyProfile()),
 	createStorage(),
 	'feedProfile'
+);
+
+/** How often each card was shown on this device: see `seen.ts`. */
+export const feedSeenStore: Writable<Seen> = persist(
+	writable<Seen>({}),
+	createStorage(),
+	'feedSeen'
 );
 
 export const feedDeviceStore: Writable<string> = persist(
@@ -58,8 +66,8 @@ export function syncProfile(): Promise<void> {
 					const rows = await getKeyValuesStrict(feedProfileKeys);
 					return rows as Map<string, unknown>;
 				},
-				write: (key, value) => addOrUpdateKeyValue(key, value),
-				remove: (key) => deleteKeyValue(key),
+				write: (rows, remove) => replaceKeyValues(rows, remove),
+				wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 				local: () => get(feedProfileStore) ?? emptyProfile(),
 				setLocal: (profile) => feedProfileStore.set(profile),
 				now: Date.now

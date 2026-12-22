@@ -448,6 +448,33 @@ export function serializeProfile(p: Profile, now: number, maxBytes = MAX_PROFILE
 	}
 }
 
+const counter = (x: unknown) => Number.isInteger(x) && (x as number) >= 0;
+
+/** A channel entry as this engine writes it; a damaged copy may hold numbers glued from two entries. */
+function isChannelEntry(e: unknown): boolean {
+	return (
+		Array.isArray(e) &&
+		e.length === 7 &&
+		e.slice(0, 3).every((x) => Number.isFinite(x) && x >= 0) &&
+		e.slice(3).every(counter)
+	);
+}
+function isTopicEntry(e: unknown): boolean {
+	return Array.isArray(e) && e.length >= 2 && Number.isFinite(e[0]) && e.slice(1).every(counter);
+}
+/** The entries that hold, by owner; an owner left with none is dropped. */
+function soundEntries<T>(
+	map: Record<string, Record<string, T>>,
+	sound: (e: unknown) => boolean
+): Record<string, Record<string, T>> {
+	const out: Record<string, Record<string, T>> = {};
+	for (const [key, devs] of Object.entries(map)) {
+		const kept = Object.entries(devs ?? {}).filter(([, e]) => sound(e));
+		if (kept.length) out[key] = Object.fromEntries(kept);
+	}
+	return out;
+}
+
 export function parseProfile(text: string): Profile {
 	const raw = JSON.parse(text) as Partial<Profile> | null;
 	if (!raw || raw.v !== 1) return emptyProfile();
@@ -458,8 +485,8 @@ export function parseProfile(text: string): Profile {
 		v: 1,
 		...epoch,
 		...seeded,
-		channels: raw.channels ?? {},
-		topics: raw.topics ?? {},
+		channels: soundEntries(raw.channels ?? {}, isChannelEntry),
+		topics: soundEntries(raw.topics ?? {}, isTopicEntry),
 		prefs: { ...base.prefs, ...(raw.prefs ?? {}) }
 	};
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	emptyProfile,
+	parseProfile,
 	resetLearning,
 	serializeProfile,
 	type Profile
@@ -25,10 +26,12 @@ function rowsOf(p: Profile): Map<string, string> {
 function fake(remote: Map<string, unknown> | Error, local: Profile) {
 	const writes: string[] = [];
 	const removed: string[] = [];
+	const waits = { count: 0 };
 	let current = local;
 	return {
 		writes,
 		removed,
+		waits,
 		get local() {
 			return current;
 		},
@@ -37,8 +40,11 @@ function fake(remote: Map<string, unknown> | Error, local: Profile) {
 				if (remote instanceof Error) throw remote;
 				return remote;
 			},
-			write: async (key: string) => void writes.push(key),
-			remove: async (key: string) => void removed.push(key),
+			write: async (rows: [string, string][], remove: string[]) => {
+				writes.push(...rows.map(([key]) => key));
+				removed.push(...remove);
+			},
+			wait: async () => void waits.count++,
 			local: () => current,
 			setLocal: (p: Profile) => void (current = p),
 			now: () => NOW
@@ -60,32 +66,69 @@ test('a first sync merges the download before it uploads', async () => {
 	assert.ok(f.writes.length > 0);
 });
 
-test('a remote copy with missing chunks is never overwritten', async () => {
-	const rows = rowsOf(withChannels(60));
-	rows.set('feedProfile.n', '3');
-	rows.delete('feedProfile.1');
-	const f = fake(rows, withChannels(1));
-	assert.equal((await syncWithGuard(f.ports)).status, 'unreadable-remote');
-	assert.deepEqual(f.writes, []);
-	assert.deepEqual(f.removed, []);
-});
-
-test('a remote copy that does not parse is never overwritten', async () => {
-	const f = fake(
+test('a copy damaged by two writers is replaced once it stays damaged', async () => {
+	for (const rows of [
 		new Map<string, unknown>([
 			['feedProfile.n', '1'],
 			['feedProfile.0', '{not json']
 		]),
-		withChannels(1)
-	);
+		(() => {
+			const cut = rowsOf(withChannels(120));
+			cut.delete('feedProfile.1');
+			return cut;
+		})(),
+		new Map<string, unknown>([['feedProfile.0', '{"v":1}']])
+	]) {
+		const f = fake(rows, withChannels(2));
+		assert.equal((await syncWithGuard(f.ports)).status, 'written');
+		assert.equal(f.waits.count, 1);
+		assert.ok(f.writes.includes('feedProfile.0'));
+		assert.equal(Object.keys(f.local.channels).length, 2);
+	}
+});
+
+test('a damaged copy that changes while waiting is left to its writer', async () => {
+	const f = fake(new Map(), withChannels(2));
+	let reads = 0;
+	f.ports.read = async () =>
+		new Map([
+			['feedProfile.n', '1'],
+			['feedProfile.0', `{broken ${reads++}`]
+		]);
 	assert.equal((await syncWithGuard(f.ports)).status, 'unreadable-remote');
 	assert.deepEqual(f.writes, []);
 });
 
-test('chunks without their count are not a profile to replace', async () => {
-	const f = fake(new Map<string, unknown>([['feedProfile.0', '{"v":1}']]), withChannels(1));
+test('a copy whole again after the wait is merged, not replaced', async () => {
+	const f = fake(new Map(), withChannels(2, 'l'));
+	let reads = 0;
+	f.ports.read = async () =>
+		reads++ === 0 ? new Map([['feedProfile.n', '4']]) : rowsOf(withChannels(3, 'r'));
+	assert.equal((await syncWithGuard(f.ports)).status, 'written');
+	assert.equal(Object.keys(f.local.channels).length, 5);
+});
+
+test('a device that has learned nothing does not replace a damaged copy', async () => {
+	const f = fake(new Map([['feedProfile.n', '4']]), emptyProfile());
 	assert.equal((await syncWithGuard(f.ports)).status, 'unreadable-remote');
 	assert.deepEqual(f.writes, []);
+});
+
+test('the size budget may trim a few channels, and the sync goes on', async () => {
+	const f = fake(rowsOf(withChannels(10)), withChannels(1, 'new'));
+	f.ports.serialize = (p, now) => {
+		const copy = JSON.parse(JSON.stringify(p)) as Profile;
+		for (const id of Object.keys(copy.channels).slice(9)) delete copy.channels[id];
+		return serializeProfile(copy, now);
+	};
+	assert.equal((await syncWithGuard(f.ports)).status, 'written');
+});
+
+test('an entry glued from two writes is dropped, the rest is kept', () => {
+	const p = withChannels(2);
+	p.channels.c0.d1 = [0.967, 0.677, 0, 20722, 2995397.865, 0, 20795];
+	const text = JSON.stringify(p);
+	assert.deepEqual(Object.keys(parseProfile(text).channels), ['c1']);
 });
 
 test('nothing on the server yet: the local profile is uploaded', async () => {

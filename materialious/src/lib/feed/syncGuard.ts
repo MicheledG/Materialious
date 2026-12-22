@@ -1,6 +1,7 @@
-// The profile sync with the clobber guard the native app has: a copy on the server that cannot be
-// read is never written over, a first sync only uploads what it has merged with the download, and a
-// write that would leave fewer channels than the server holds is refused unless a newer reset won.
+// The profile sync with the clobber guard the native app has: when the server cannot be read nothing is
+// written, a first sync only uploads what it has merged with the download, and a write that would lose
+// many of the server's channels is refused unless a newer reset won. A copy that arrives whole but is
+// damaged (two devices wrote their rows at once) is replaced by this device's own.
 // Pure: every effect is a port, unit tested with a fake store (test/feed-sync-guard.test.ts).
 import {
 	emptyProfile,
@@ -22,8 +23,10 @@ export type SyncOutcome =
 export interface SyncPorts {
 	/** Every feedProfile row the server holds, decrypted; throws when it cannot say. */
 	read: () => Promise<Map<string, string | unknown>>;
-	write: (key: string, value: string) => Promise<void>;
-	remove: (key: string) => Promise<void>;
+	/** Stores and deletes rows as one step: a reader sees all of it or none. */
+	write: (rows: [string, string][], remove: string[]) => Promise<void>;
+	/** Waits before a damaged copy is read again. */
+	wait: (ms: number) => Promise<void>;
 	local: () => Profile;
 	setLocal: (profile: Profile) => void;
 	now: () => number;
@@ -33,51 +36,79 @@ export interface SyncPorts {
 
 const channelCount = (p: Profile) => Object.keys(p.channels).length;
 
+/** A device that writes row by row takes about a second; a copy still damaged after this will stay so. */
+export const DAMAGED_WAIT_MS = 5000;
+/** The size budget may trim a tenth of the channels at a time; a bigger loss is a bug, and is not uploaded. */
+const MIN_KEPT = 0.8;
+
+type Remote =
+	| { kind: 'absent'; chunks: number; rows: Map<string, string> }
+	| { kind: 'found'; profile: Profile; chunks: number; rows: Map<string, string> }
+	| { kind: 'damaged'; chunks: number; rows: Map<string, string> };
+
+/** The server's copy. Throws when it cannot be read, or a row does not decrypt. */
+async function readRemote(ports: SyncPorts): Promise<Remote> {
+	const rows = new Map<string, string>();
+	for (const [key, value] of await ports.read())
+		if (value !== null && value !== undefined) rows.set(key, String(value));
+	const stored = [...rows.keys()].filter((key) => /^feedProfile\.\d+$/.test(key));
+	const chunks = stored.reduce((most, key) => Math.max(most, Number(key.slice(12)) + 1), 0);
+	if (rows.size === 0) return { kind: 'absent', chunks, rows };
+	const text = readChunks((key) => rows.get(key));
+	if (text) {
+		try {
+			JSON.parse(joinChunks(text));
+			return { kind: 'found', profile: parseProfile(joinChunks(text)), chunks, rows };
+		} catch {
+			// Chunks of two different writes.
+		}
+	}
+	return { kind: 'damaged', chunks, rows };
+}
+
+const sameRows = (a: Map<string, string>, b: Map<string, string>) =>
+	a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
+
 export async function syncWithGuard(ports: SyncPorts): Promise<SyncOutcome> {
-	let stored: Map<string, unknown>;
+	let remote: Remote;
 	try {
-		stored = await ports.read();
+		remote = await readRemote(ports);
+		if (remote.kind === 'damaged') {
+			// Perhaps another device is in the middle of a write: look again. A copy that stays damaged holds
+			// nothing to lose, and refusing to replace it would stop every device's sync for good.
+			await ports.wait(DAMAGED_WAIT_MS);
+			const again = await readRemote(ports);
+			if (again.kind === 'damaged' && !sameRows(again.rows, remote.rows))
+				return { status: 'unreadable-remote' };
+			remote = again;
+		}
 	} catch {
 		// Offline, refused or undecryptable rows: nothing was downloaded, so nothing is uploaded.
 		return { status: 'read-failed' };
 	}
-	const read = new Map<string, string>();
-	for (const [key, value] of stored) if (typeof value === 'string') read.set(key, value);
 
-	const n = stored.get('feedProfile.n');
-	const hasRemote = n !== undefined && n !== null;
-	let remote: Profile | undefined;
-	if (hasRemote) {
-		const chunks = readChunks((key) => read.get(key));
-		if (!chunks) return { status: 'unreadable-remote' };
-		try {
-			remote = parseProfile(joinChunks(chunks));
-		} catch {
-			return { status: 'unreadable-remote' };
-		}
-	} else if (stored.has('feedProfile.0')) {
-		// Chunks without their count: a copy that is not whole.
+	const local = ports.local() ?? emptyProfile();
+	const theirs = remote.kind === 'found' ? remote.profile : undefined;
+	// A device that has learned nothing leaves the repair to one that has.
+	if (remote.kind === 'damaged' && channelCount(local) === 0)
 		return { status: 'unreadable-remote' };
-	}
 
-	const merged = mergeProfiles(ports.local() ?? emptyProfile(), remote ?? emptyProfile());
+	const merged = mergeProfiles(local, theirs ?? emptyProfile());
 	const text = (ports.serialize ?? serializeProfile)(merged, ports.now());
 	const next = parseProfile(text);
 	ports.setLocal(next);
 
 	if (
-		remote &&
-		channelCount(next) < channelCount(remote) &&
-		(next.epoch ?? 0) <= (remote.epoch ?? 0)
+		theirs &&
+		channelCount(next) < channelCount(theirs) * MIN_KEPT &&
+		(next.epoch ?? 0) <= (theirs.epoch ?? 0)
 	) {
 		return { status: 'fewer-channels' };
 	}
 
-	const serverChunks = Number.isInteger(Number(n)) ? Number(n) : 0;
-	const plan = planWrites(text, serverChunks, (key) => read.get(key));
-	for (const [key, value] of plan.rows) await ports.write(key, value);
-	for (const key of plan.remove) await ports.remove(key);
-	return plan.rows.length || plan.remove.length
-		? { status: 'written', rows: plan.rows.length }
-		: { status: 'unchanged' };
+	const { rows } = remote;
+	const plan = planWrites(text, remote.chunks, (key) => rows.get(key));
+	if (!plan.rows.length && !plan.remove.length) return { status: 'unchanged' };
+	await ports.write(plan.rows, plan.remove);
+	return { status: 'written', rows: plan.rows.length };
 }

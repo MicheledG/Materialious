@@ -16,6 +16,7 @@
 		loadTopicSources,
 		type HomeSources
 	} from '#lib/feed/homeData';
+	import { noteShown } from '#lib/feed/feedActions';
 	import { interleaveShorts, SHORTS_CHANNELS, TV_ROW_LIMIT, tvRows } from '#lib/feed/engine/home';
 	import { chipLabel, topicChips } from '#lib/feed/engine/chips';
 	import { feedProfileStore, syncProfile } from '#lib/feed/profileStore';
@@ -40,6 +41,7 @@
 	let body: HTMLElement | undefined = $state();
 	let scrolled = $state(false);
 	let heroTimer: ReturnType<typeof setTimeout> | undefined;
+	let shownTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const guest = $derived($activeProfileIdStore === GUEST_PROFILE_ID);
 
@@ -55,7 +57,6 @@
 	let chips = $state<string[]>([]);
 	let topic = $state<string | undefined>();
 	let topicSources: HomeSources['recommendations'] = [];
-	let tail: Row[] = [];
 	const tabs = $derived([
 		{ id: 'all', label: $_('newUi.chips.all') },
 		...chips.map((chip) => ({ id: chip, label: chipLabel(chip) }))
@@ -180,7 +181,7 @@
 		target?.focus();
 	}
 
-	// Rebuilds the engine's rows in place; the Shorts and Trending rows stay where they are.
+	// Rebuilds the engine's rows in place; the Shorts row stays where it is.
 	function setEngineRows() {
 		const was = focusedCard();
 		rebuildEngineRows();
@@ -197,9 +198,9 @@
 	}
 
 	function rebuildEngineRows() {
-		if (!topic) tail = rows.filter((row) => row.id === 'trending');
 		const fresh = engineRows();
-		rows = topic ? fresh : [...fresh, ...tail];
+		// The engine's own rows replace the Trending an empty account started with.
+		if (fresh.length || topic) rows = fresh;
 		if (!hero && rows[0]?.items[0]) hero = rows[0].items[0];
 	}
 
@@ -248,6 +249,14 @@
 		return result;
 	}
 
+	async function trendingRow(): Promise<Row> {
+		const items = unique(await getTrending().catch(() => [])).map((entry) => ({
+			...entry,
+			home: true
+		}));
+		return { id: 'trending', title: $_('tv.trending'), items };
+	}
+
 	async function load() {
 		status = 'loading';
 		try {
@@ -256,17 +265,11 @@
 				next.push({ id: 'trending', title: $_('tv.trending'), items: unique(await getTrending()) });
 			} else {
 				await syncProfile();
-				const [feed, trending] = await Promise.all([
-					getFeed(100, 1),
-					getTrending().catch(() => [])
-				]);
+				const feed = await getFeed(100, 1);
 				feedList = [...feed.notifications, ...feed.videos];
 				next.push(...engineRows());
-				next.push({
-					id: 'trending',
-					title: $_('tv.trending'),
-					items: unique(trending).map((entry) => ({ ...entry, home: true }))
-				});
+				// Trending is for an account with nothing of its own to show yet.
+				if (next.length === 0) next.push(await trendingRow());
 			}
 			rows = next.filter((row) => row.items.length > 0);
 			hero = rows[0]?.items[0];
@@ -356,9 +359,10 @@
 	async function quietRefresh(watchFeed: boolean) {
 		const was = focusedCard();
 		const wasRow = was ? rows.findIndex((row) => row.id === was.row) : -1;
-		const front = () => (rows.find((row) => row.id === 'subs') ?? rows[0])?.items.map((i) => i.id) ?? [];
+		const front = () =>
+			(rows.find((row) => row.id === 'subs') ?? rows[0])?.items.map((i) => i.id) ?? [];
 		const before = front();
-		const previous = { rows, feedList, tail };
+		const previous = { rows, feedList };
 		forgetSources();
 		if (guest) {
 			const items = unique(await getTrending());
@@ -366,30 +370,22 @@
 			rows = [{ id: 'trending', title: $_('tv.trending'), items }];
 		} else {
 			await syncProfile();
-			const [feed, trending] = await Promise.all([
-				getFeed(100, 1),
-				getTrending().catch(() => [])
-			]);
+			const feed = await getFeed(100, 1);
 			feedList = [...feed.notifications, ...feed.videos];
-			const row: Row = {
-				id: 'trending',
-				title: $_('tv.trending'),
-				items: unique(trending).map((entry) => ({ ...entry, home: true }))
-			};
-			const others = rows.filter((entry) => entry.id !== 'trending');
-			rows = row.items.length ? [...others, row] : others;
-			tail = [...tail.filter((entry) => entry.id !== 'trending'), ...(row.items.length ? [row] : [])];
 			rebuildEngineRows();
 		}
 		const after = front();
 		if (before.length > 0 && after.length === 0) {
 			// An answer with nothing in it is no news: the viewer keeps what was on screen.
-			({ rows, feedList, tail } = previous);
+			({ rows, feedList } = previous);
 			throw new Error('empty feed');
 		}
 		loadedAt = Date.now();
 		const changed = changedShare(before, after);
-		const placement = refreshPlacement(was ? { row: wasRow, index: was.index } : undefined, changed);
+		const placement = refreshPlacement(
+			was ? { row: wasRow, index: was.index } : undefined,
+			changed
+		);
 		reportResume(`home placement ${placement} changed=${changed.toFixed(2)}`);
 		await tick();
 		if (placement === 'top') {
@@ -416,6 +412,7 @@
 			stopFeedWatch?.();
 			clearTimeout(retryTimer);
 			clearTimeout(heroTimer);
+			clearTimeout(shownTimer);
 		};
 	});
 
@@ -434,6 +431,9 @@
 	function follow(item: TvItem, rowIndex: number, heroFollows = true) {
 		clearTimeout(heroTimer);
 		if (heroFollows) heroTimer = setTimeout(() => (hero = item), 400);
+		// A card that held focus and was moved on from has been offered.
+		clearTimeout(shownTimer);
+		if (item.home) shownTimer = setTimeout(() => noteShown(item.id, item.channelId ?? ''), 1500);
 		if (!body) return;
 		const heading = body.querySelectorAll<HTMLElement>('.tv-row-title')[rowIndex];
 		const offset = rowIndex === 0 || !heading ? 0 : Math.max(0, heading.offsetTop - ANCHOR);

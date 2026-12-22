@@ -73,7 +73,7 @@ prefs {
 - Reading a channel (`channelView`) sums the decayed `n, c, l` over devices and
   the raw impressions and clicks over devices.
 - `affinityRaw = n * (0.5 + 0.5 * avg) + 2 * l` with `avg = min(1, c / n)`
-  (0 when `n = 0`); `affinityNorm = raw / (raw + 3)`; 0 when `n <= 0 and l <= 0`.
+  (0 when `n = 0`); `affinityNorm = raw / (raw + 8)`; 0 when `n <= 0 and l <= 0`.
 - `meanCtr = (sum clicks + 1) / (sum impressions + 5)` over all channels.
 - Topic weight at `now` = sum over devices of `w * decay(now - u * 60000)`.
 
@@ -122,7 +122,7 @@ branch's job.) Readers merge the stored blob into the local profile with
   the channel's priority steps down, `normal` or `more` to `less`, and `less` (a
   second one) to `never`, which stays `never`; every title token (title and
   keywords, known bigrams) that already exists in `topics` gets
-  `weight -= 0.5` on the device that pressed it (tokens the profile has never
+  `weight -= max(0.5, 25 % of its weight over all devices)` on the device that pressed it (tokens the profile has never
   seen are left alone). Topic weights read as 0 when their sum is not positive.
   Without a channel id only the video and the topics are touched.
 - Don't recommend channel (`recordDontRecommend`): priority `never` and
@@ -281,6 +281,19 @@ history and CSV files are read whole. The seed of the owner's real Italian zip
 (37 000 history blocks) is reported by `materialious/scripts/feed-takeout-report.ts`,
 which prints aggregates only.
 
+### Damaged copies
+
+`parseProfile` drops a channel entry that is not 7 numbers with whole, non-negative day, minute, impressions and
+clicks, and a topic entry whose fields after the weight are not whole numbers: a copy mixed from two writes can be
+valid JSON and still hold numbers glued from two entries (one such entry once put the profile's mean click rate at 280).
+
+The rows of the profile are written in one transaction (`POST /api/user/keyValue`, `{rows, remove}`), because two
+devices writing row by row left a copy made of both. When the server's rows all decrypt but are not a whole profile, a
+device waits 5 seconds and reads again: a copy that changed is left to its writer, one that is whole is merged, one that
+is still the same is replaced with the device's own profile, unless that is empty. Refusing to write instead, as the
+clients did until 2026-12-22, stops the sync of every device for good. The other guards stay: a failed read or a row
+that does not decrypt writes nothing, and so does a result with less than 80 % of the server's channels.
+
 ## Ranker (`rank.ts`)
 
 Candidate: `{videoId, title, channelId, publishedMs|null, lengthSeconds, isLive,
@@ -333,18 +346,42 @@ the stranger's live that used to count in the idf batch no longer does.
 ### Relevance
 
 ```
-affinity   = BASE[source] + 0.85 * affinityNorm(channel)
-BASE       = subscription .15, takeoutChannel .10, others .30
+outside    = source is not `subscription` and the channel is not in options.subscribed
+interest   = affinityNorm(channel); when outside, max of it and the evidence below
+affinity   = BASE + 0.85 * interest          BASE = .15 inside, .05 outside
 ctr        = (clicks + 1) / (impressions + 5)
 ctrFactor  = clamp(ctr / meanCtr, 0.2, 1.25)
-s          = sum over candidate tokens in profile topics of (w / wmax) * idf   (tokens sorted)
+s          = sum over candidate tokens in profile topics, weak ones left out, of sqrt(w / wmax) * idf   (tokens sorted;
+             wmax over the topics that are not weak)
 topicSim   = s / (s + 1)            topicBoost = 1 + 0.5 * topicSim
-freshness  = unknown date: 0.35; else max(0.05, 0.5 ^ (ageDays / 3))
+freshness  = unknown date: 0.35; inside max(0.05, 0.5 ^ (ageDays / 3)); outside max(0.2, 0.5 ^ (ageDays / 30))
+seen       = 0.6 ^ max(0, options.seen[videoId] - 2)
 priority   = more 1.6, normal 1, less 0.4
 follow     = 1.5 when a follow phrase matches, else 1
-source     = subscription 1, takeoutChannel .9, relatedRecent/Liked .8, trending .5, popular .4
-rel        = round6(affinity * ctrFactor * topicBoost * freshness * priority * follow * source)
+source     = inside 1; outside takeoutChannel .6, relatedRecent/Liked .8, trending .5, popular .4
+rel        = round6(affinity * ctrFactor * topicBoost * freshness * seen * priority * follow * source)
 ```
+
+**A video from outside the subscriptions needs a reason.** Its evidence of interest is the largest of:
+
+- `affinityNorm` of its channel;
+- `0.6 * topicSim` (one strong topic is not enough, two are);
+- what its title shares with the watched video it is related to (`options.titles[seedVideoId]`): single-word tokens
+  in common that are not weak, one gives .35, two or more .55;
+- .5 when two or more watched videos lead to it (`seedCount`).
+
+Below `evidenceBar(discovery) = round6(0.3 * min(1, (100 - discovery) / 70))` it is left out: .3 up to the default
+discovery of 30, then lower, 0 at 100. A follow phrase, priority `more`, and a list the viewer picked (`options.asked`,
+set for a topic chip and a group) need no evidence. Views are never a reason. A `takeoutChannel` upload older than 30
+days is left out as well.
+
+**Weak topics** (`isWeakTopic`, list in `topics.ts`) are words of titles and hashtags of Shorts that name no subject
+("shorts", "funny", "time", "storia"). They stay in the profile and inside pairs ("max verstappen"), but a topic made
+only of weak or stop words neither matches, nor sets `wmax`, nor becomes a chip. A pair whose one word contains the
+other ("gymhumor gym") is no chip either.
+
+`affinityNorm = raw / (raw + 8)`: with 3 half the subscriptions sat above .5 and only freshness told them apart.
+
 
 Why the CTR term fixes a flood: a channel shown 200 times and clicked twice has
 `ctr = 3/205 = 0.015`, far under the mean, so its factor is the 0.2 floor and
@@ -354,7 +391,7 @@ all its videos fall to a fifth of their score.
 
 `discovery` (0..100, default from the profile) gives
 `lambda = round6(0.85 - 0.003 * discovery)` (0.85 .. 0.55) and the explore
-share. Keep the best 300 by `rel` (ties: id). With `discovery = 0` the explore
+share. The explore pool is every outside candidate, whatever list it came from. Keep the best 600 by `rel` (ties: id). With `discovery = 0` the explore
 pool is empty (if the main pool is also empty, everything is main). Each pool's
 scores are divided by the pool's maximum (`relN`).
 
@@ -371,7 +408,7 @@ channel, then allow more than 2 per channel; the third pass exists only at
 positions 20 and later, where the cap does not apply: inside the first 20 the
 cap is never broken and the list ends early instead): at most 2 per channel within the
 first 20 slots; no two consecutive items of the same channel; at most 1 live
-item in the whole list (never relaxed). The list stops at `limit` (default 100)
+item, and at most 2 videos of one outside channel, in the whole list (never relaxed). The list stops at `limit` (default 100)
 or when nothing is left.
 
 ### Reason codes
@@ -515,6 +552,24 @@ carrying support). Every vector whose profile has topics changed shape (the entr
 gained `videos` and hashes); `topic-chips` and `topic-chip-filter` also gained
 watches on a second channel.
 
+## Changes of 2026-12-22
+
+Home showed videos the viewer had no interest in. Measured on a real account: a third of For you came from old uploads
+of channels watched long ago and never followed, and unknown neighbours of the last five watched videos; the feed page
+spanned 1.6 days; ages of related and channel lists were unknown. New vectors: `outside-needs-a-reason`,
+`outside-bar-lowered`, `outside-bar-gone`, `seen-cards-sink`, `home-ages-in-words`. The strangers of the `quality-*`
+vectors gained `seedCount: 2`, so the floor is still what drops them.
+
+- `relatedSeeds(history, profile, now, count, skip)`: videos over 60 seconds watched to half or more, by
+  `round6(completion * 0.5 ^ (ageDays / 7) * (0.3 + 0.7 * affinityNorm(channel)))`, one per channel, then the second of
+  each, and so on. 15 items per seed, 3 uploads per Takeout channel.
+- `interleaveRelated` counts in how many lists an item is (`seedCount`, present when over 1).
+- `age.ts`: `publishedText` ("2 days ago", "3 giorni fa") gives the age when `published` is missing.
+- Clients join pages 2 and 3 of the subscription feed (100 each) to the first, and ask neither trending nor popular.
+- Clients keep on the device, not synced, how often each card was shown (`seen.ts`: 600 videos, 14 days) and pass it as
+  `HomeInput.seen`. On the TV a card counts when it held focus for 1.5 seconds.
+- Digest shelves are for followed channels only.
+
 ## Home assembly (`home.ts`)
 
 Everything between the lists a Home fetches and the page it draws lives in `home.ts`, so the TV, the web's
@@ -522,13 +577,13 @@ new UI and the native app cannot drift. Each platform fetches the lists its own 
 web and the TV, InnerTube in Kotlin on the phone) and hands them over as `HomeItem`s. The golden vectors
 `home-*.json` hold the Kotlin port to the same answer.
 
-- `relatedSeeds(history)`: the watched videos asked for related lists, newest first, those watched to half
-  or more (`RELATED_SEEDS` = 5 a round, `RELATED_PER_SEED` = 10 from each list).
+- `relatedSeeds(history, profile, now)`: the watched videos asked for related lists, the most telling first (order
+  under "Changes of 2026-12-22"; `RELATED_SEEDS` = 5 a round, `RELATED_PER_SEED` = 15 from each list).
 - `interleaveRelated(lists)`: one item from each seed in turn, repeats dropped; source `relatedRecent`,
   seeded by the video the list belongs to.
 - `pickTakeoutChannels(profile, subscribed, now)`: up to `TAKEOUT_CHANNELS` = 6 Takeout channels not
   subscribed to, best affinity first (ties by id); `withTakeoutChannels(related, lists, trending)` appends
-  the first `TAKEOUT_PER_CHANNEL` = 5 uploads of each (source `takeoutChannel`) and then the trending list.
+  the first `TAKEOUT_PER_CHANNEL` = 3 uploads of each (source `takeoutChannel`) and then the trending list.
 - `toCandidate(item, source, seed)`: a list item as a candidate. Feed sources (`subscription`,
   `takeoutChannel`) read the platform's Short rule from `item.short`; any other source takes a video of
   1 to 60 seconds, or type `shortVideo`, for a Short. No id or no channel: no candidate.

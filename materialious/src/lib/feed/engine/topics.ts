@@ -9,6 +9,19 @@ const STOP_IT =
 		' '
 	);
 
+// Words that say nothing about a subject on their own: the vocabulary of titles and the hashtags of Shorts. They stay
+// in the profile and in pairs ("max verstappen", "world cup"), but alone they are neither a topic nor a match.
+const WEAK =
+	'shorts short viral fyp foryou foryoupage pov funny comedy humor humour meme memes sketch relatable moments moment trending reel reels tiktok challenge gymhumor gymcomedy gymtok why first second third time times day days week month year years every watch watching show shows world made big small great good bad better worst real true life people man men guy guys woman women girl boy friend friends home house start end old young pro max plus ultra mini one two three four five ten hour hours minute minutes story stories explained explains review reaction interview highlights highlight goals goal game games play players race team music song songs feat ita eng sub italia italian italiano italiana italiani italiane storia storie vita mondo anno anni giorno giorni volta volte persone gente uomo donna amici casa parte spiegato spiegata spiega recensione intervista partita gara squadra musica canzone gol primo prima secondo seconda ultimo ultima grande grandi bello bella brutto vero vera don doesn isn can won let'.split(
+		' '
+	);
+const WEAK_WORDS = new Set<string>(WEAK.map((w) => fold(w)));
+
+/** A topic made only of words that say nothing about a subject. */
+export function isWeakTopic(token: string): boolean {
+	return token.split(' ').every((w) => WEAK_WORDS.has(w) || STOPWORDS.has(w));
+}
+
 const STOPWORDS = new Set<string>([...STOP_EN, ...STOP_IT].map(fold));
 
 /** Lowercase, strip diacritics, keep letters and digits as words. */

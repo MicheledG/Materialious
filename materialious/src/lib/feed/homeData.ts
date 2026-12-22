@@ -2,10 +2,10 @@
 // What is done with them (candidates, the sections, the order of the page) is the engine's `home.ts`.
 import {
 	getChannelContent,
+	getFeed,
 	getRelatedVideos,
 	getSearch,
 	getSubscriptions,
-	getTrending,
 	getWatchHistory
 } from '#lib/api/index';
 import type { VideoWatchHistory } from '#lib/api/model';
@@ -26,7 +26,8 @@ import {
 import type { Profile } from './engine/profile';
 import type { Section } from './engine/shelves';
 import { seedProfileFromHistory } from './historySeed';
-import { feedProfileStore, syncProfile, updateProfile } from './profileStore';
+import { feedProfileStore, feedSeenStore, syncProfile, updateProfile } from './profileStore';
+import { seenCounts } from './seen';
 import { get } from 'svelte/store';
 
 type Raw = Record<string, unknown> & { videoId: string };
@@ -35,10 +36,16 @@ export interface HomeSources {
 	history: VideoWatchHistory[];
 	/** Every suggestion with the item as its list gave it, the source it came from and the video it relates to. */
 	recommendations: (HomeRecommendation & { item: Raw })[];
+	/** The next pages of the subscription feed: the first one alone spans little more than a day. */
+	older: Record<string, unknown>[];
 	/** How many of the history's started videos have been asked for related videos so far. */
 	seedsUsed?: number;
 	at: number;
 }
+
+/** Feed pages joined to the first one, of FEED_PAGE videos each. */
+const OLDER_PAGES = [2, 3];
+const FEED_PAGE = 100;
 
 const TTL = 30 * 60 * 1000;
 const cache = new Map<string, { at: number; value: unknown }>();
@@ -85,11 +92,7 @@ function withShort<T extends object>(item: T): T & { short: boolean } {
 async function relatedOf(seeds: readonly VideoWatchHistory[]) {
 	return Promise.all(
 		seeds.map((seed) =>
-			cached(
-				`seed:${seed.videoId}`,
-				() => getRelatedVideos(seed.videoId),
-				[]
-			).then((list) => ({
+			cached(`seed:${seed.videoId}`, () => getRelatedVideos(seed.videoId), []).then((list) => ({
 				seedVideoId: seed.videoId,
 				items: list.slice(0, RELATED_PER_SEED) as unknown as Raw[]
 			}))
@@ -108,22 +111,29 @@ export async function loadSources(profile: Profile): Promise<HomeSources> {
 	}).catch(() => false);
 	profile = get(feedProfileStore) ?? profile;
 	const entries = historyOf(history);
-	const seeds = relatedSeeds(entries).map((e) => history.find((h) => h.videoId === e.videoId)!);
-	const related = interleaveRelated(await relatedOf(seeds));
-	// Popular is not asked for: most instances switch it off (the proxy answers 403 for it), and a
-	// refusal is not remembered, so each Home build would ask again. Trending gives the same shelf.
-	const [trending, takeout] = await Promise.all([
-		cached('trending', () => getTrending(), []),
-		takeoutChannelVideos(profile)
+	const seeds = relatedSeeds(entries, profile, Date.now()).map((e) =>
+		history.find((h) => h.videoId === e.videoId)!
+	);
+	// Neither trending nor popular is asked for: what everyone watches is no reason to show it to this viewer.
+	const [lists, takeout, ...older] = await Promise.all([
+		relatedOf(seeds),
+		takeoutChannelVideos(profile),
+		...OLDER_PAGES.map((page) =>
+			cached(
+				`feed:${page}`,
+				async () => (await getFeed(FEED_PAGE, page)).videos as unknown as Record<string, unknown>[],
+				[]
+			)
+		)
 	]);
 	const recommendations = withTakeoutChannels(
-		related,
-		takeout.map((l) => l.map(withShort)),
-		trending
+		interleaveRelated(lists),
+		takeout.map((l) => l.map(withShort))
 	);
 	return {
 		history,
 		recommendations: recommendations as HomeSources['recommendations'],
+		older: older.flat(),
 		seedsUsed: RELATED_SEEDS,
 		at: Date.now()
 	};
@@ -135,7 +145,13 @@ export async function loadSources(profile: Profile): Promise<HomeSources> {
  */
 export async function loadMoreSources(sources: HomeSources): Promise<HomeSources | undefined> {
 	const used = sources.seedsUsed ?? RELATED_SEEDS;
-	const started = relatedSeeds(historyOf(sources.history), RELATED_SEEDS, used);
+	const started = relatedSeeds(
+		historyOf(sources.history),
+		get(feedProfileStore),
+		Date.now(),
+		RELATED_SEEDS,
+		used
+	);
 	const seeds = started.map((e) => sources.history.find((h) => h.videoId === e.videoId)!);
 	if (!seeds.length) return undefined;
 	const known = new Set(sources.recommendations.map((r) => r.item.videoId));
@@ -202,7 +218,7 @@ export interface HomeResult {
 }
 
 export function buildHome(
-	feed: readonly Record<string, unknown>[],
+	firstPage: readonly Record<string, unknown>[],
 	sources: HomeSources | undefined,
 	profile: Profile,
 	options: {
@@ -213,6 +229,8 @@ export function buildHome(
 		subscribed?: readonly string[];
 	}
 ): HomeResult {
+	const known = new Set(firstPage.map((item) => item.videoId));
+	const feed = [...firstPage, ...(sources?.older ?? []).filter((item) => !known.has(item.videoId))];
 	const raw = new Map<string, Raw>();
 	const items = feed.map((item) => withShort(item) as HomeItem);
 	for (const item of feed)
@@ -235,6 +253,7 @@ export function buildHome(
 		extra: options.extra,
 		history: historyOf(history),
 		profile,
+		seen: seenCounts(get(feedSeenStore) ?? {}, options.now),
 		now: options.now,
 		groupId: options.groupId,
 		topic: options.topic,

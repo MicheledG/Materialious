@@ -20,7 +20,9 @@ import {
 	undoNotInterested,
 	type NotInterestedSignal
 } from './engine/signals';
-import { feedProfileStore, updateProfile } from './profileStore';
+import { IMPRESSION_MIN_MS } from './engine/constants';
+import { feedProfileStore, feedSeenStore, updateProfile } from './profileStore';
+import { addSeen } from './seen';
 import { get } from 'svelte/store';
 
 export function hideVideo(videoId: string): () => void {
@@ -109,11 +111,15 @@ export function noteWatch(video: {
 // Impressions: counted once per video per session, and written in batches.
 const tracker = new ImpressionTracker();
 let pending: string[] = [];
+let pendingVideos: string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
 function flush() {
 	const channels = pending;
 	pending = [];
+	const videos = pendingVideos;
+	pendingVideos = [];
+	if (videos.length) feedSeenStore.update((seen) => addSeen(seen ?? {}, videos, Date.now()));
 	if (channels.length)
 		updateProfile((p, now, device) => recordImpressions(p, device, now, channels));
 }
@@ -121,10 +127,20 @@ function flush() {
 /** A visibility report for a card; true when it completed an impression. */
 export function reportVisible(videoId: string, channelId: string, ratio: number): boolean {
 	const counted = tracker.report(videoId, ratio, Date.now());
-	if (counted && channelId) {
-		pending.push(channelId);
-		clearTimeout(flushTimer);
-		flushTimer = setTimeout(flush, 3000);
-	}
+	if (counted) count(videoId, channelId);
 	return counted;
+}
+
+function count(videoId: string, channelId: string) {
+	if (channelId) pending.push(channelId);
+	pendingVideos.push(videoId);
+	clearTimeout(flushTimer);
+	flushTimer = setTimeout(flush, 3000);
+}
+
+/** A card the TV has kept on screen or in focus: counted once per session, as `reportVisible` does. */
+export function noteShown(videoId: string, channelId: string): void {
+	const now = Date.now();
+	tracker.report(videoId, 1, now - IMPRESSION_MIN_MS);
+	if (tracker.report(videoId, 1, now)) count(videoId, channelId);
 }

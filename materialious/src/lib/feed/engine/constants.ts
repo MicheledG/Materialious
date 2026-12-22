@@ -10,6 +10,9 @@ export const AFFINITY_HALF_LIFE_DAYS = 90;
 export const FRESHNESS_HALF_LIFE_DAYS = 3;
 export const FRESHNESS_UNKNOWN = 0.35;
 export const FRESHNESS_FLOOR = 0.05;
+/** A suggestion ages slower than a followed channel's upload: a good explainer is still good next month. */
+export const DISCOVER_HALF_LIFE_DAYS = 30;
+export const DISCOVER_FRESHNESS_FLOOR = 0.2;
 
 export const WATCH_MIN_SECONDS = 10;
 /** Completion assumed for a Takeout history entry (Takeout has no progress). */
@@ -21,7 +24,7 @@ export const IMPRESSION_MIN_RATIO = 0.5;
 export const IMPRESSION_MIN_MS = 1000;
 
 /** affNorm = raw / (raw + AFFINITY_K). */
-export const AFFINITY_K = 3;
+export const AFFINITY_K = 8;
 export const LIKE_AFFINITY = 2;
 export const LIKE_TOPIC_WEIGHT = 1;
 
@@ -32,17 +35,17 @@ export const CTR_FACTOR_MAX = 1.25;
 
 export const AFFINITY_BASE = {
 	subscription: 0.15,
-	takeoutChannel: 0.1,
-	relatedRecent: 0.3,
-	relatedLiked: 0.3,
-	trending: 0.3,
-	popular: 0.3
+	takeoutChannel: 0.05,
+	relatedRecent: 0.05,
+	relatedLiked: 0.05,
+	trending: 0.05,
+	popular: 0.05
 } as const;
 export const AFFINITY_SCALE = 0.85;
 
 export const SOURCE_BOOST = {
 	subscription: 1,
-	takeoutChannel: 0.9,
+	takeoutChannel: 0.6,
 	relatedRecent: 0.8,
 	relatedLiked: 0.8,
 	trending: 0.5,
@@ -51,6 +54,26 @@ export const SOURCE_BOOST = {
 
 export const PRIORITY_FACTOR = { more: 1.6, normal: 1, less: 0.4 } as const;
 export const FOLLOW_TOPIC_FACTOR = 1.5;
+/**
+ * Evidence of interest in a video from outside the subscriptions, in [0, 1): the best of the channel's affinity
+ * and of these weights. Below EVIDENCE_MIN the video is not shown at all: popularity is not a reason. A viewer who
+ * raises the discovery setting above its default lowers the bar, down to none at 100.
+ */
+export const EVIDENCE_MIN = 0.3;
+/** Times topicSim: one strong topic is not enough, two are. */
+export const EVIDENCE_TOPIC = 0.6;
+/** The title shares one, or two or more, telling words with the watched video it is related to. */
+export const EVIDENCE_SEED_ONE = 0.35;
+export const EVIDENCE_SEED_TWO = 0.55;
+/** Two or more watched videos lead to it. */
+export const EVIDENCE_SEEDS = 0.5;
+/** A Takeout channel's upload older than this is not news from it. */
+export const TAKEOUT_MAX_AGE_DAYS = 30;
+/** Videos of one channel outside the subscriptions in the whole list. */
+export const OUTSIDE_CHANNEL_MAX = 2;
+/** A card shown this often without being opened starts to lose score, by SEEN_FACTOR for each time more. */
+export const SEEN_FREE = 2;
+export const SEEN_FACTOR = 0.6;
 /** boost = 1 + TOPIC_BOOST_MAX * topicSim, topicSim in [0, 1). */
 export const TOPIC_BOOST_MAX = 0.5;
 export const TOPIC_SIM_SATURATION = 1;
@@ -63,7 +86,10 @@ export const DISCOVERY_PERMILLE_PER_POINT = 5;
 export const MMR_LAMBDA_MAX = 0.85;
 export const MMR_LAMBDA_PER_POINT = 0.003;
 
-export const CANDIDATE_CAP = 300;
+/** Half-life of a watched video as a seed for related lists, in days. */
+export const SEED_HALF_LIFE_DAYS = 7;
+
+export const CANDIDATE_CAP = 600;
 export const DEFAULT_LIMIT = 100;
 /** Topic chips shown after All on Home. */
 export const CHIP_MAX = 8;
@@ -88,6 +114,8 @@ export const SPAM_HASHTAGS_MIN = 3;
 export const SPAM_HASHTAG_SHARE = 0.4;
 /** Weight taken from each known topic of a video the viewer is not interested in. */
 export const NOT_INTERESTED_TOPIC_PENALTY = 0.5;
+/** ...or this share of what the topic weighs, when that is more. */
+export const NOT_INTERESTED_TOPIC_SHARE = 0.25;
 export const WATCHED_DROP = 0.9;
 
 export const CONTINUE_MIN = 0.05;

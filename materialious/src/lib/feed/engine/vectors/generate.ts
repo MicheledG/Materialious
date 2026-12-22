@@ -1619,7 +1619,8 @@ const strangerLive = () =>
 	cand('live1', 'chStranger', 'Guess the face live', 1, 'relatedRecent', {
 		isLive: true,
 		viewCount: 57,
-		seedVideoId: 'w1'
+		seedVideoId: 'w1',
+		seedCount: 2
 	});
 add(
 	'quality-stranger-live-dropped',
@@ -1636,7 +1637,8 @@ add(
 					viewCount: 90_000
 				}),
 				cand('plain1', 'chStranger3', 'A calm ordinary upload', 30, 'relatedRecent', {
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				})
 			],
 			options: qualityOptions
@@ -1655,7 +1657,8 @@ add(
 				cand('live1', 'chFollowed', 'Followed channel streaming', 1, 'relatedRecent', {
 					isLive: true,
 					viewCount: 12,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
 				strangerLive()
 			],
@@ -1674,19 +1677,23 @@ add(
 				...qualityMain(),
 				cand('v0', 'chS0', 'Zero views upload', 0.1, 'relatedRecent', {
 					viewCount: 0,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
 				cand('vnull', 'chS1', 'Unknown views upload', 20, 'relatedRecent', {
 					viewCount: null,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
 				cand('v999', 'chS2', 'Nine hundred ninety nine views', 200, 'relatedRecent', {
 					viewCount: 999,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
 				cand('v1000', 'chS3', 'One thousand views upload', 200, 'relatedRecent', {
 					viewCount: 1000,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
 				cand('vfresh', 'chS4', 'Fresh with few views', 2, 'trending', { viewCount: 250 })
 			],
@@ -1704,14 +1711,25 @@ add(
 			candidates: [
 				...qualityMain(),
 				cand('h3', 'chH3', 'one two three four five six seven #a #b #c', 40, 'relatedRecent', {
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
-				cand('hshare', 'chH4', 'Cute cat #cats #funny', 40, 'relatedRecent', { seedVideoId: 'w1' }),
-				cand('hedge', 'chH5', 'a b c #d #e', 40, 'relatedRecent', { seedVideoId: 'w1' }),
+				cand('hshare', 'chH4', 'Cute cat #cats #funny', 40, 'relatedRecent', {
+					seedVideoId: 'w1',
+					seedCount: 2
+				}),
+				cand('hedge', 'chH5', 'a b c #d #e', 40, 'relatedRecent', {
+					seedVideoId: 'w1',
+					seedCount: 2
+				}),
 				cand('hlong', 'chH6', 'Great cat video compilation #cats #funny', 40, 'relatedRecent', {
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
-				cand('hhash', 'chH7', 'Issue # 5 and C# tips', 40, 'relatedRecent', { seedVideoId: 'w1' })
+				cand('hhash', 'chH7', 'Issue # 5 and C# tips', 40, 'relatedRecent', {
+					seedVideoId: 'w1',
+					seedCount: 2
+				})
 			],
 			options: qualityOptions
 		}
@@ -1726,6 +1744,7 @@ add(
 			profile: (() => {
 				let p = qualityProfile();
 				p.channels.chTakeout = { tk: [2, 1.4, 0, 20000, 29_000_000, 0, 0] };
+				p.channels.chPicked = { tk: [12, 8.4, 0, 20000, 29_000_000, 0, 0] };
 				p = setPriority(p, 'chMore', 'more', NOW - DAY_MS);
 				return p;
 			})(),
@@ -1733,22 +1752,26 @@ add(
 				...qualityMain(),
 				cand('k1', 'chTakeout', 'Takeout channel small upload', 5, 'relatedRecent', {
 					viewCount: 3,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
 				cand('k2', 'chMore', 'More often channel #a #b #c #d', 7, 'relatedRecent', {
 					viewCount: 0,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
 				cand('k3', 'chSub', 'Subscribed small upload', 11, 'relatedRecent', {
 					viewCount: null,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				}),
 				cand('k4', 'chPicked', 'Takeout pick latest upload', 13, 'takeoutChannel', {
 					viewCount: 10
 				}),
 				cand('s1', 'chStranger', 'Stranger small upload', 15, 'relatedRecent', {
 					viewCount: 10,
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				})
 			],
 			options: { ...qualityOptions, subscribed: ['chSub'] }
@@ -1869,17 +1892,20 @@ add(
 				{
 					item: item('r1', 'chS1', 'Guess the face LIVE', 1, { liveNow: true, viewCount: 57 }),
 					source: 'relatedRecent',
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				},
 				{
 					item: item('r2', 'chS2', 'Zero views', 1, { viewCount: 0 }),
 					source: 'relatedRecent',
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				},
 				{
 					item: item('r3', 'chS3', 'Spam #asmr #satisfying #relaxing', 30, { viewCount: 40_000 }),
 					source: 'relatedRecent',
-					seedVideoId: 'w1'
+					seedVideoId: 'w1',
+					seedCount: 2
 				},
 				{
 					item: item('r4', 'chFollowed', 'Followed channel live', 1, {
@@ -1887,12 +1913,14 @@ add(
 						viewCount: 20
 					}),
 					source: 'relatedRecent',
-					seedVideoId: 'w2'
+					seedVideoId: 'w2',
+					seedCount: 2
 				},
 				{
 					item: item('r5', 'chS5', 'A solid upload', 40, { viewCount: 120_000 }),
 					source: 'relatedRecent',
-					seedVideoId: 'w2'
+					seedVideoId: 'w2',
+					seedCount: 2
 				},
 				{
 					item: item('r6', 'chS6', 'No count known', 40, { viewCount: undefined }),
@@ -1901,6 +1929,116 @@ add(
 			],
 			history: homeHistory,
 			subscribed: ['chFollowed'],
+			shorts: false
+		}
+	}
+);
+
+/* ---- a reason for every video from outside the subscriptions ---- */
+const outsideCandidates = () => [
+	...qualityMain(),
+	cand('none', 'chO1', 'Ten million people saw this', 20, 'relatedRecent', {
+		seedVideoId: 'w1',
+		viewCount: 10_000_000
+	}),
+	cand('trend', 'chO2', 'Everyone talks about it', 20, 'trending', { viewCount: 10_000_000 }),
+	cand('two', 'chO3', 'Rust tutorial from a stranger', 20, 'relatedRecent', { seedVideoId: 'w1' }),
+	cand('one', 'chO4', 'Barbero on empires', 20, 'relatedRecent', { seedVideoId: 'w2' }),
+	cand('both', 'chO5', 'Barbero and Ukraine', 20, 'relatedRecent', { seedVideoId: 'w2' }),
+	cand('weak', 'chO6', 'The story of a day', 20, 'relatedRecent', { seedVideoId: 'w3' }),
+	cand('seeds', 'chO7', 'Suggested twice', 20, 'relatedRecent', {
+		seedVideoId: 'w1',
+		seedCount: 2
+	}),
+	cand('topic', 'chO8', 'Cooking pasta for a crowd', 20, 'trending'),
+	cand('asked', 'chMore', 'Nothing in common', 20, 'relatedRecent', { seedVideoId: 'w1' }),
+	cand('news', 'chTk', 'Takeout channel this week', 48, 'takeoutChannel'),
+	cand('news2', 'chTk', 'Takeout channel last week', 24 * 9, 'takeoutChannel'),
+	cand('news3', 'chTk', 'Takeout channel again', 24 * 10, 'takeoutChannel'),
+	cand('stale', 'chTk2', 'Takeout channel last year', 24 * 300, 'takeoutChannel'),
+	cand('follow', 'chSub', 'Followed, through a related list', 20, 'relatedRecent', {
+		seedVideoId: 'w1'
+	})
+];
+const outsideTitles = {
+	w1: 'Something else entirely',
+	w2: 'Barbero explains Ukraine',
+	w3: 'The story of a day at home'
+};
+const outsideProfile = () => {
+	const p = setPriority(qualityProfile(), 'chMore', 'more', NOW - DAY_MS);
+	for (const ch of ['chTk', 'chTk2'])
+		p.channels[ch] = { tk: [12, 8.4, 0, 20000, Math.floor(NOW / 60_000), 0, 0] };
+	return p;
+};
+for (const [name, discovery, what] of [
+	['outside-needs-a-reason', 30, 'At the default discovery'],
+	['outside-bar-lowered', 70, 'With discovery at 70 the bar is lower'],
+	['outside-bar-gone', 100, 'With discovery at 100 there is no bar']
+] as const)
+	add(
+		name,
+		`${what}: a video from outside the subscriptions needs a watched channel, a topic, a title in common with its seed, two seeds or More often; views alone are none. A Takeout upload over 30 days old is out, and an outside channel has two videos at most.`,
+		{
+			kind: 'rank',
+			input: {
+				profile: outsideProfile(),
+				candidates: outsideCandidates(),
+				options: { now: NOW, discovery, subscribed: ['chSub'], titles: outsideTitles }
+			}
+		}
+	);
+add(
+	'seen-cards-sink',
+	'A card shown more than twice without being opened loses score with each showing more; two showings cost nothing.',
+	{
+		kind: 'rank',
+		input: {
+			profile: emptyProfile(),
+			candidates: [
+				cand('s0', 'chA', 'Alpha', 4),
+				cand('s2', 'chB', 'Bravo', 4),
+				cand('s3', 'chC', 'Charlie', 4),
+				cand('s9', 'chD', 'Delta', 4),
+				cand('old', 'chE', 'Echo', 60)
+			],
+			options: { now: NOW, seen: { s2: 2, s3: 3, s9: 9 } }
+		}
+	}
+);
+add(
+	'home-ages-in-words',
+	'An item without a timestamp takes its age from the words of the list, in English or Italian; words that are no age leave it unknown.',
+	{
+		kind: 'home',
+		input: {
+			profile: homeProfile(100),
+			now: NOW,
+			feed: [],
+			recommendations: [
+				['x1', '3h ago'],
+				['x2', '2 weeks ago'],
+				['x3', 'Streamed 1 day ago'],
+				['x4', '5 mesi fa'],
+				['x5', "un'ora fa"],
+				['x6', '11y ago'],
+				['x7', 'Premieres soon'],
+				['x8', undefined]
+			].map(([id, publishedText]) => ({
+				item: {
+					videoId: id,
+					title: `Upload ${id}`,
+					authorId: `ch-${id}`,
+					type: 'video',
+					lengthSeconds: 600,
+					viewCount: 50_000,
+					...(publishedText ? { publishedText } : {})
+				},
+				source: 'relatedRecent' as const,
+				seedVideoId: 'w1'
+			})),
+			history: homeHistory,
+			seen: { x1: 5 },
 			shorts: false
 		}
 	}
