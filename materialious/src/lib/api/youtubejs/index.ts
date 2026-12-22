@@ -27,7 +27,10 @@ export function getInnertube(): Promise<Innertube> {
 
 async function createInnertube(): Promise<Innertube> {
 	// The library is large and only the first YouTube.js call needs it.
-	const { default: Innertube, UniversalCache } = await import('youtubei.js');
+	const { default: Innertube, Parser, UniversalCache } = await import('youtubei.js');
+	// A renderer the library does not know is skipped either way; by default it also prints a class
+	// written for it, pages of text for every video opened, which costs a TV more than the parsing.
+	Parser.setParserErrorHandler(() => {});
 	innertube = await Innertube.create({
 		// The session never reaches YouTube itself, which answers a browser
 		// page's cross-origin requests with a refusal: every request it makes
