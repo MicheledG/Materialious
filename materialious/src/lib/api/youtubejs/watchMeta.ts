@@ -55,7 +55,8 @@ export function watchMetaOf(video: WatchMetaSource, publishDate?: string): Watch
 	const viewLabel = counts?.view_count?.toString() ?? '';
 	let viewCount = Number(video.basic_info.view_count || 0);
 	if (!viewCount) {
-		viewCount = counts?.original_view_count ?? digitsOf(viewLabel);
+		// For a video that is not live YouTube sends an original count of 0 beside the real label.
+		viewCount = counts?.original_view_count || digitsOf(viewLabel);
 		if (!Number.isFinite(viewCount)) viewCount = 0;
 	}
 	const viewCountText = video.basic_info.view_count

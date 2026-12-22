@@ -2,7 +2,8 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { resolve } from '$app/paths';
 	import type { VideoPlay } from '#lib/api/model';
-	import { _ } from '#lib/i18n/index';
+	import { dayLabel } from '#lib/dayLabel';
+	import { _, locale } from '#lib/i18n/index';
 	import { cleanNumber } from '#lib/numbers';
 	import { interfaceAutoExpandDesc } from '#lib/store';
 	import { Badge } from '#lib/newui/ui/badge/index.js';
@@ -14,6 +15,12 @@
 		description,
 		onSeek
 	}: { video: VideoPlay; description: string; onSeek?: (time: number) => void } = $props();
+
+	const posted = $derived(
+		video.published > 0
+			? dayLabel(new Date(video.published * 1000), $locale ?? undefined)
+			: video.publishedText
+	);
 
 	let open = $state($interfaceAutoExpandDesc);
 
@@ -40,7 +47,7 @@
 		>
 			<span>
 				{cleanNumber(video.viewCount)}
-				{$_('views')} · {video.publishedText}
+				{$_('views')} · {posted}
 			</span>
 			<ChevronDown class={['size-4 shrink-0 transition-transform', open && 'rotate-180']} />
 		</Collapsible.Trigger>

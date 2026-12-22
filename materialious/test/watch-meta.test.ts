@@ -60,3 +60,11 @@ test('nothing anywhere gives empty values, not invented ones', () => {
 		publishedText: ''
 	});
 });
+
+test('an original count of 0 beside a real label is not the count', () => {
+	const meta = watchMetaOf({
+		basic_info: {},
+		primary_info: { view_count: { original_view_count: 0, view_count: '1,234,567 views' } }
+	});
+	assert.equal(meta.viewCount, 1234567);
+});
