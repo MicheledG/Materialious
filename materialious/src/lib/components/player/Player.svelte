@@ -3,11 +3,7 @@
 	import { getBestThumbnail } from '#lib/images';
 	import { videoLength } from '#lib/numbers';
 	import { resumeNoticeTime } from '#lib/player/resume';
-	import {
-		canApplyLatePosition,
-		positionWaitMs,
-		waitAtMost
-	} from '#lib/player/latePosition';
+	import { canApplyLatePosition, positionWaitMs, waitAtMost } from '#lib/player/latePosition';
 	import { generateChapterWebVTT, type ParsedDescription } from '#lib/description';
 	import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 	import Mousetrap from 'mousetrap';
@@ -51,6 +47,7 @@
 		playerMiniplayerEnabled,
 		playerAutoplayNextByDefaultStore,
 		videoQueueStore,
+		playerPlaylistHistory,
 		invidiousInstanceStore
 	} from '#lib/store';
 	import { setStatusBarColor } from '#lib/theme/index';
@@ -117,7 +114,12 @@
 		undoTarget
 	} from '#lib/player/sponsorSkip';
 	import { autoMinHeight } from '#lib/player/autoFloor';
-	import { NUDGE_SECONDS, nudgeDue, TV_BUFFER_BEHIND, TV_GAP_PADDING } from '#lib/player/tvStreaming';
+	import {
+		NUDGE_SECONDS,
+		nudgeDue,
+		TV_BUFFER_BEHIND,
+		TV_GAP_PADDING
+	} from '#lib/player/tvStreaming';
 	import { bufferedText, traceActive, traceLine } from '#lib/player/startupTrace';
 	import PlayerNotice from './PlayerNotice.svelte';
 	import { getPublicEnv } from '#lib/env';
@@ -481,6 +483,21 @@
 	let volumeBeforeMute = 0;
 	let playerVideoEndTimePretty: string = $state('');
 	let playerIsFullscreen = $state(false);
+	// Follows Escape and the system's own exit, which `toggleFullscreen` never hears of.
+	let documentFullscreen = $state(false);
+	const coarsePointerQuery =
+		typeof window !== 'undefined' ? window.matchMedia?.('(pointer: coarse)') : undefined;
+	let coarsePointer = $state(coarsePointerQuery?.matches ?? false);
+	onMount(() => {
+		const onPointerKind = () => (coarsePointer = coarsePointerQuery?.matches ?? false);
+		const onFullscreen = () => (documentFullscreen = !!document.fullscreenElement);
+		coarsePointerQuery?.addEventListener?.('change', onPointerKind);
+		document.addEventListener('fullscreenchange', onFullscreen);
+		return () => {
+			coarsePointerQuery?.removeEventListener?.('change', onPointerKind);
+			document.removeEventListener('fullscreenchange', onFullscreen);
+		};
+	});
 	let playerInitalInteract = $state(true);
 	let pictureInPictureListener: { remove: () => Promise<void> } | undefined;
 	let pictureInPictureRatio = $state(16 / 9);
@@ -644,7 +661,11 @@
 			return;
 		const target = skipTracker.skipTarget(segment, Date.now());
 		if (target === null) {
-			traceLine('skips', `sponsor ${segment.category} ${segment.startTime}-${segment.endTime} left to play`, position);
+			traceLine(
+				'skips',
+				`sponsor ${segment.category} ${segment.startTime}-${segment.endTime} left to play`,
+				position
+			);
 			return;
 		}
 		if (!seekPlayer(target)) return;
@@ -1304,7 +1325,9 @@
 			})
 		) {
 			decoderNudges++;
-			console.warn(`[Player] The decoder is stuck at ${currentTime.toFixed(2)}, nudge ${decoderNudges}`);
+			console.warn(
+				`[Player] The decoder is stuck at ${currentTime.toFixed(2)}, nudge ${decoderNudges}`
+			);
 			playerElement.currentTime = currentTime + NUDGE_SECONDS;
 			stallWatchdogLastTime = playerElement.currentTime;
 			return;
@@ -1462,22 +1485,23 @@
 			// Only a YouTube.js video has a SABR session. Its module (YouTube.js, about 170 KB over the
 			// wire) is already loaded by then; any other video never fetches it.
 			// A video on plain streams has no SABR session, so its chunk is not even fetched.
-			const adapter = !data.video.ytjs || data.video.plain
-				? null
-				: await (
-						await import('#lib/player/sabr/index')
-					).injectSabr(
-						data.video,
-						player,
-						controller.signal,
-						(active) => {
-							if (controller.signal.aborted) return;
-							sabrSegmentActive = active;
-						},
-						() => {
-							if (!controller.signal.aborted) sabrMediaDeliveredAt = performance.now();
-						}
-					);
+			const adapter =
+				!data.video.ytjs || data.video.plain
+					? null
+					: await (
+							await import('#lib/player/sabr/index')
+						).injectSabr(
+							data.video,
+							player,
+							controller.signal,
+							(active) => {
+								if (controller.signal.aborted) return;
+								sabrSegmentActive = active;
+							},
+							() => {
+								if (!controller.signal.aborted) sabrMediaDeliveredAt = performance.now();
+							}
+						);
 			if (controller.signal.aborted) {
 				adapter?.dispose();
 				return;
@@ -1554,7 +1578,7 @@
 				}
 
 				startupMarkOnce(data.video.videoId, 'load-prepared');
-				const startTime = resumeTime ?? (await startTimePromise ?? 0);
+				const startTime = resumeTime ?? (await startTimePromise) ?? 0;
 				startupMarkOnce(data.video.videoId, 'history-ready');
 				if (controller.signal.aborted) return;
 				pendingStartTime = startTime;
@@ -1566,7 +1590,8 @@
 					openDetailsGate(startedVideoId);
 				};
 				const frameElement = playerElement as HTMLVideoElement | undefined;
-				if (frameElement?.requestVideoFrameCallback) frameElement.requestVideoFrameCallback(firstFrame);
+				if (frameElement?.requestVideoFrameCallback)
+					frameElement.requestVideoFrameCallback(firstFrame);
 				// An engine without it (the TV's Chromium 69) reports the start by the media event.
 				else frameElement?.addEventListener('playing', firstFrame, { once: true });
 				const resumed = resumeNoticeTime(startTime, resumeTime === undefined && resumedFromHistory);
@@ -1779,6 +1804,9 @@
 	}
 
 	function onPlayerMouseActivity() {
+		// A finger's tap also sends mouse events: they showed the bar just before the tap itself
+		// was read, which then found it shown and hid it again.
+		if (touchLayout) return;
 		// Let the user move the cursor away after hiding without revealing the UI again.
 		if (performance.now() < ignoreMouseUntil) return;
 		showPlayerUI();
@@ -1845,11 +1873,45 @@
 		showPlayerUiTimeout = setTimeout(() => {
 			// A paused video keeps its control bar on screen.
 			if (holdControls || playerElement?.paused) return;
+			// An open player menu closes with the bar: wait for it.
+			if (!isAndroidTv() && playerContainer?.querySelector('button:focus > menu')) {
+				showPlayerUI();
+				return;
+			}
 
 			showControls = false;
 			playerInitalInteract = true;
 		}, 5000);
 	}
+
+	// The restyled bar, for the web player only: the TV screen and the embeds keep theirs.
+	const plain = $derived($newInterfaceActive && !isEmbed && !isAndroidTv() && !audioOnly);
+	// A finger gets its own arrangement, as in the YouTube app.
+	const touchLayout = $derived(plain && coarsePointer && !playerIsPip);
+	const fullscreen = $derived(documentFullscreen || $playerIsInWindowFullscreen);
+	const hasQueue = $derived(!!data.playlistId || $videoQueueStore.length > 0);
+
+	const touchActions = $derived([
+		...(typeof document !== 'undefined' && document.pictureInPictureEnabled
+			? [
+					{
+						icon: 'pip',
+						label: $_('player.controls.pip'),
+						run: () => void (playerElement as HTMLVideoElement).requestPictureInPicture()
+					}
+				]
+			: []),
+		...(Capacitor.getPlatform() !== 'android'
+			? [
+					{
+						icon: 'fit_screen',
+						label: $_('player.controls.fitScreen'),
+						run: toggleInWindowFullscreen
+					}
+				]
+			: []),
+		{ icon: 'visibility_off', label: $_('player.controls.hideUI'), run: hidePlayerUI }
+	]);
 
 	// Uses the video's intrinsic size, independent of backend and player layout.
 	// Assumes landscape until metadata has loaded.
@@ -2026,7 +2088,10 @@
 	 * The debug beacon's view of a video's first seconds: every seek (where from and where to),
 	 * gap jump, stall and buffering change, with the buffered ranges. Only when something listens.
 	 */
-	function traceStartup(shakaPlayer: shaka.Player | undefined, element: HTMLMediaElement | undefined) {
+	function traceStartup(
+		shakaPlayer: shaka.Player | undefined,
+		element: HTMLMediaElement | undefined
+	) {
 		if (!element) return;
 		let before = 0;
 		const media = () => element.currentTime;
@@ -2040,7 +2105,10 @@
 			)
 		);
 		element.addEventListener('seeked', () =>
-			traceLine('skips', `seeked at ${element.currentTime.toFixed(2)} buffered=${bufferedText(element.buffered)}`)
+			traceLine(
+				'skips',
+				`seeked at ${element.currentTime.toFixed(2)} buffered=${bufferedText(element.buffered)}`
+			)
 		);
 		for (const name of ['loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'pause'])
 			element.addEventListener(name, () =>
@@ -2051,16 +2119,27 @@
 			return active ? `${active.height}p` : 'none';
 		};
 		shakaPlayer?.addEventListener('gapjumped', () =>
-			traceLine('skips', `shaka gapjumped to ${element.currentTime.toFixed(2)} buffered=${bufferedText(element.buffered)}`)
+			traceLine(
+				'skips',
+				`shaka gapjumped to ${element.currentTime.toFixed(2)} buffered=${bufferedText(element.buffered)}`
+			)
 		);
 		shakaPlayer?.addEventListener('stalldetected', () =>
 			traceLine('skips', `shaka stalldetected`, media())
 		);
 		shakaPlayer?.addEventListener('buffering', (event) =>
-			traceLine('startup', `shaka buffering=${(event as unknown as { buffering: boolean }).buffering}`, media())
+			traceLine(
+				'startup',
+				`shaka buffering=${(event as unknown as { buffering: boolean }).buffering}`,
+				media()
+			)
 		);
-		shakaPlayer?.addEventListener('variantchanged', () => traceLine('startup', `variant ${rung()}`, media()));
-		shakaPlayer?.addEventListener('loaded', () => traceLine('startup', `shaka loaded rung=${rung()}`, media()));
+		shakaPlayer?.addEventListener('variantchanged', () =>
+			traceLine('startup', `variant ${rung()}`, media())
+		);
+		shakaPlayer?.addEventListener('loaded', () =>
+			traceLine('startup', `shaka loaded rung=${rung()}`, media())
+		);
 	}
 
 	onMount(async () => {
@@ -2654,7 +2733,11 @@
 			if (playerElement && !playerElement.seeking) lastPlayedTime = playerElement.currentTime;
 		});
 		playerElement?.addEventListener('seeking', () => {
-			if (!lateSeekOwn && playerElement && Math.abs(playerElement.currentTime - lastPlayedTime) > 1.5)
+			if (
+				!lateSeekOwn &&
+				playerElement &&
+				Math.abs(playerElement.currentTime - lastPlayedTime) > 1.5
+			)
 				userSeekedSinceLoad = true;
 		});
 
@@ -2777,7 +2860,10 @@
 		const pending = getVideoWatchHistoryPrefetched(data.video.videoId);
 		const waited = await waitAtMost(pending, positionWaitMs(isTizenTv()), POSITION_TIMED_OUT);
 		if (waited === POSITION_TIMED_OUT) {
-			traceLine('skips', `saved position missed the ${positionWaitMs(isTizenTv())} ms wait: starts at 0, may seek later`);
+			traceLine(
+				'skips',
+				`saved position missed the ${positionWaitMs(isTizenTv())} ms wait: starts at 0, may seek later`
+			);
 			// Start now; seek to the position if it turns up while the video has barely played.
 			latePositionPending = true;
 			void applyLatePosition(pending, controller);
@@ -2916,6 +3002,92 @@
 	});
 </script>
 
+{#snippet playButton()}
+	<button
+		class="surface-container-highest play-button"
+		aria-label={playerCurrentPlaybackState
+			? $_('player.controls.pause')
+			: $_('player.controls.play')}
+		onclick={toggleVideoPlaybackStatus}
+	>
+		<i aria-hidden="true">
+			{#if playerCurrentPlaybackState}
+				pause
+			{:else}
+				play_arrow
+			{/if}
+		</i>
+	</button>
+{/snippet}
+
+{#snippet timeLabel()}
+	{#if data.video.liveNow}
+		<button class="time-label live" onclick={seekToLiveEdge}>{$_('thumbnail.live')}</button>
+	{:else}
+		<p class="time-label">{videoLength(currentTime)} / {videoLength(playerMaxKnownTime)}</p>
+	{/if}
+{/snippet}
+
+{#snippet chapterMenu()}
+	<ChapterMenu
+		timestamps={data.content.timestamps}
+		{currentTime}
+		onSeek={(time) => {
+			if (playerElement) playerElement.currentTime = time;
+			showPlayerUI();
+		}}
+	/>
+{/snippet}
+
+{#snippet playerMenus()}
+	{#if playerElement && !playerIsPip}
+		{#if !audioOnly}
+			<CaptionSettings video={data.video} />
+		{/if}
+		{#if touchLayout}
+			{@render castButtons(playerElement)}
+		{/if}
+		<Settings
+			{player}
+			{playerElement}
+			{audioOnly}
+			actions={touchLayout ? touchActions : []}
+			onAudioOnlyChange={(value) => {
+				audioOnlyOverride = { videoId: data.video.videoId, value };
+			}}
+		/>
+		{#if !touchLayout}
+			{@render castButtons(playerElement)}
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet castButtons(element: HTMLMediaElement)}
+	<Airplay playerElement={element} />
+	<Cast
+		playerElement={element}
+		{castSource}
+		onCastRequest={loadTicketedSource}
+		castMeta={() => ({
+			title: data.video.title,
+			subtitle: data.video.author,
+			poster: getBestThumbnail(data.video.videoThumbnails, 800, 800),
+			startTime: (element as HTMLMediaElement).currentTime,
+			live: Boolean(data.video.liveNow)
+		})}
+	/>
+{/snippet}
+
+{#snippet fullscreenToggle()}
+	{#if !audioOnly}
+		<FullscreenToggle
+			{toggleFullscreen}
+			playerIsFullscreen={fullscreen ||
+				(Capacitor.getPlatform() === 'android' && $playerIsInWindowFullscreen)}
+		/>
+	{/if}
+{/snippet}
+
 <svelte:window onkeydown={onPlayerKeyDown} />
 
 <div
@@ -2936,8 +3108,12 @@
 	onmouseenter={onPlayerMouseActivity}
 	onmousemove={onPlayerMouseActivity}
 	onscroll={showPlayerUI}
+	onclickcapture={(event) => {
+		// Using a control keeps the bar up for another while.
+		if (touchLayout && (event.target as HTMLElement).closest('#player-controls')) showPlayerUI();
+	}}
 	onmouseleave={() => {
-		if (isAndroidTv()) return;
+		if (isAndroidTv() || touchLayout) return;
 		showControls = false;
 		playerInitalInteract = true;
 	}}
@@ -2972,8 +3148,14 @@
 			{playerElement}
 			showControls={showControls || holdControls}
 		/>
-		{#if !playerIsPip && !audioOnly && !isAndroidPictureInPicture && !isAndroidTv()}
-			<div id="player-top-controls" class="hide" class:show={showControls} inert={!showControls}>
+		{#if !playerIsPip && !audioOnly && !isAndroidPictureInPicture && !isAndroidTv() && !touchLayout}
+			<div
+				id="player-top-controls"
+				class="hide"
+				class:plain
+				class:show={showControls}
+				inert={!showControls}
+			>
 				<button
 					type="button"
 					class="circle surface-container-highest"
@@ -3020,8 +3202,13 @@
 			<svelte:element
 				this={audioOnly ? 'article' : 'div'}
 				id="player-controls"
-				class="hide"
-				class:show={showControls || audioOnly}
+				class={[
+					!touchLayout && 'hide',
+					touchLayout && 'touch',
+					plain && !touchLayout && 'plain',
+					(showControls || audioOnly) && 'show',
+					fullscreen && 'fullscreen'
+				]}
 				class:surface-container-low={audioOnly}
 			>
 				{#if audioOnly}
@@ -3038,6 +3225,49 @@
 						{/if}
 					</div>
 				{/if}
+				{#if touchLayout}
+					<div class="chrome scrim"></div>
+					<div class="chrome touch-top">
+						{#if fullscreen && playerVideoEndTimePretty}
+							<span class="touch-clock">{playerVideoEndTimePretty}</span>
+						{/if}
+						{@render playerMenus()}
+					</div>
+					{#if !endScreenOpen && autoplayLeft === undefined}
+						<div
+							class="chrome touch-center"
+							class:busy={playerIsBuffering}
+							class:seeking={userManualSeeking}
+						>
+							{#if hasQueue}
+								<button
+									class="skip-video"
+									aria-label={$_('playlist.previous')}
+									disabled={$playerPlaylistHistory.length < 2}
+									onclick={() => goToPreviousVideo(data.playlistId)}
+								>
+									<i aria-hidden="true">skip_previous</i>
+								</button>
+							{/if}
+							{@render playButton()}
+							{#if hasQueue}
+								<button
+									class="skip-video"
+									aria-label={$_('playlist.next')}
+									onclick={() => void goToNextVideo(data.video, data.playlistId, true)}
+								>
+									<i aria-hidden="true">skip_next</i>
+								</button>
+							{/if}
+						</div>
+					{/if}
+					<div class="chrome touch-bottom" data-controls-bar>
+						{@render timeLabel()}
+						{@render chapterMenu()}
+						<div class="spacer"></div>
+						{@render fullscreenToggle()}
+					</div>
+				{/if}
 				<Timeline
 					{playerElement}
 					{currentTime}
@@ -3049,109 +3279,68 @@
 					bind:userManualSeeking
 					bind:playerMaxKnownTime
 				/>
-				<ChapterMenu
-					timestamps={data.content.timestamps}
-					{currentTime}
-					onSeek={(time) => {
-						if (playerElement) playerElement.currentTime = time;
-						showPlayerUI();
-					}}
-				/>
-				<nav>
-					{#if !isAndroidTv()}
-						<nav class="no-wrap">
-							<button
-								class="surface-container-highest"
-								aria-label={playerCurrentPlaybackState
-									? $_('player.controls.pause')
-									: $_('player.controls.play')}
-								onclick={toggleVideoPlaybackStatus}
-							>
-								<i aria-hidden="true">
-									{#if playerCurrentPlaybackState}
-										pause
-									{:else}
-										play_arrow
-									{/if}
-								</i>
-							</button>
-							{#if !isMobile() && !playerIsPip}
-								<div class="volume-control m l">
-									<i aria-hidden="true">{playerVolume === 0 ? 'volume_off' : 'volume_up'}</i>
-									<div class="player-slider volume" {...playerVolumeSlider.root}>
-										<div class="track">
-											<div class="range"></div>
-											<div {...playerVolumeSlider.thumb} aria-label="Volume"></div>
+				{#if !touchLayout}
+					{#if !plain}
+						{@render chapterMenu()}
+					{/if}
+					<nav>
+						{#if !isAndroidTv()}
+							<nav class="no-wrap">
+								{@render playButton()}
+								{#if !isMobile() && !playerIsPip}
+									<div class="volume-control m l">
+										<i aria-hidden="true">{playerVolume === 0 ? 'volume_off' : 'volume_up'}</i>
+										<div class="player-slider volume" {...playerVolumeSlider.root}>
+											<div class="track">
+												<div class="range"></div>
+												<div {...playerVolumeSlider.thumb} aria-label="Volume"></div>
+											</div>
 										</div>
 									</div>
-								</div>
-							{/if}
-						</nav>
-					{/if}
-
-					<div class="max"></div>
-
-					<nav class="no-wrap">
-						{#if data.video.liveNow}
-							<button class="chip m l" style="height: 100%;" onclick={seekToLiveEdge}>
-								{$_('thumbnail.live')}
-							</button>
-						{:else}
-							<p class="chip m l" style="height: 100%;">
-								{videoLength(currentTime)} / {videoLength(playerMaxKnownTime)}
-							</p>
+								{/if}
+							</nav>
 						{/if}
-						{#if !isAndroidTv() && !playerIsPip}
-							{#if !audioOnly}
-								<CaptionSettings video={data.video} />
+
+						{#if plain}
+							{@render timeLabel()}
+							{@render chapterMenu()}
+						{/if}
+
+						<div class="max"></div>
+
+						<nav class="no-wrap">
+							{#if !plain}
+								{#if data.video.liveNow}
+									<button class="chip m l" style="height: 100%;" onclick={seekToLiveEdge}>
+										{$_('thumbnail.live')}
+									</button>
+								{:else}
+									<p class="chip m l" style="height: 100%;">
+										{videoLength(currentTime)} / {videoLength(playerMaxKnownTime)}
+									</p>
+								{/if}
 							{/if}
-							{#if playerElement}
-								<Settings
-									{player}
-									{playerElement}
-									{audioOnly}
-									onAudioOnlyChange={(value) => {
-										audioOnlyOverride = { videoId: data.video.videoId, value };
-									}}
-								/>
-								<Airplay {playerElement} />
-								<Cast
-									{playerElement}
-									{castSource}
-									onCastRequest={loadTicketedSource}
-									castMeta={() => ({
-										title: data.video.title,
-										subtitle: data.video.author,
-										poster: getBestThumbnail(data.video.videoThumbnails, 800, 800),
-										startTime: (playerElement as HTMLMediaElement).currentTime,
-										live: Boolean(data.video.liveNow)
-									})}
-								/>
+							{#if !isAndroidTv() && !playerIsPip}
+								{@render playerMenus()}
 								{#if !audioOnly}
 									<Pip {playerElement} />
 								{/if}
+								{#if !audioOnly && Capacitor.getPlatform() !== 'android'}
+									<button
+										class="surface-container-highest"
+										class:primary={$playerIsInWindowFullscreen}
+										aria-label={$_('player.controls.fitScreen')}
+										title={$_('player.controls.fitScreen')}
+										onclick={toggleInWindowFullscreen}
+									>
+										<i>fit_screen</i>
+									</button>
+								{/if}
+								{@render fullscreenToggle()}
 							{/if}
-							{#if !audioOnly && Capacitor.getPlatform() !== 'android'}
-								<button
-									class="surface-container-highest"
-									class:primary={$playerIsInWindowFullscreen}
-									aria-label={$_('player.controls.fitScreen')}
-									title={$_('player.controls.fitScreen')}
-									onclick={toggleInWindowFullscreen}
-								>
-									<i>fit_screen</i>
-								</button>
-							{/if}
-							{#if !audioOnly}
-								<FullscreenToggle
-									{toggleFullscreen}
-									playerIsFullscreen={playerIsFullscreen ||
-										(Capacitor.getPlatform() === 'android' && $playerIsInWindowFullscreen)}
-								/>
-							{/if}
-						{/if}
+						</nav>
 					</nav>
-				</nav>
+				{/if}
 			</svelte:element>
 		{/if}
 		{#if endScreenOpen && endScreen}
@@ -3389,7 +3578,7 @@
 		white-space: nowrap;
 	}
 
-	.controls-hidden-manually #player-controls,
+	.controls-hidden-manually #player-controls:not(.touch),
 	.controls-hidden-manually #player-top-controls {
 		opacity: 0 !important;
 		visibility: hidden !important;
@@ -3399,6 +3588,260 @@
 	#mobile-time .chip {
 		border: none;
 		margin: 0;
+	}
+
+	/* The web player's bar: white icons over a soft gradient, no box behind each. */
+	#player-controls.plain {
+		padding: 2rem 10px 6px;
+		background: linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.45) 55%, transparent);
+		color: #fff;
+	}
+
+	#player-top-controls.plain {
+		background: linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent);
+	}
+
+	/* The buttons carry a filled surface class of their own, set with !important. */
+	#player-controls.plain :global(:is(button, .chip, .volume-control)),
+	#player-controls.touch :global(button),
+	#player-top-controls.plain :is(button, .chip) {
+		background-color: transparent !important;
+		color: #fff !important;
+	}
+
+	#player-controls :global(menu) {
+		color: var(--on-surface);
+		text-align: start;
+	}
+
+	#player-controls.plain > nav {
+		margin-top: 0;
+	}
+
+	#player-controls.plain > nav > .max {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	/* A thin volume bar in the row's own white, not a second seek bar. */
+	#player-controls.plain .volume-control {
+		padding-block: 0;
+	}
+
+	#player-controls.plain .player-slider.volume {
+		width: 5rem;
+		height: 4px;
+	}
+
+	#player-controls.plain .player-slider.volume :global(.range) {
+		background: #fff;
+		opacity: 1;
+	}
+
+	#player-controls.plain .player-slider.volume :global(.track) {
+		background: rgb(255 255 255 / 0.35);
+	}
+
+	#player-controls.plain .player-slider.volume :global([data-melt-slider-thumb]) {
+		width: 0.75rem;
+		height: 0.75rem;
+		border-radius: 50%;
+		background: #fff;
+	}
+
+	.time-label {
+		flex: none;
+		margin: 0;
+		font-size: 0.875rem;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	button.time-label {
+		min-block-size: 2.75rem;
+		padding-inline: 0.5rem;
+	}
+
+	#player-controls:is(.plain, .touch) :global(.chapter-row) {
+		margin: 0;
+		min-width: 0;
+		flex: 0 1 auto;
+	}
+
+	#player-controls:is(.plain, .touch) :global(.chapter-button) {
+		block-size: 2.75rem;
+		min-width: 0;
+		margin: 0;
+		padding-inline: 0.5rem;
+		font-size: 0.875rem;
+	}
+
+	#player-controls:is(.plain, .touch) :global(.chapter-button > i) {
+		display: none;
+	}
+
+	#player-controls:is(.plain, .touch) :global(.chapter-title::before) {
+		content: '· ';
+	}
+
+	#player-controls.touch {
+		--inset: 0.25rem;
+		--bar: 0px;
+		top: 0;
+		padding: 0;
+		color: #fff;
+		pointer-events: none;
+	}
+
+	#player-controls.touch.fullscreen {
+		--inset: max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+		--bar: max(1rem, env(safe-area-inset-bottom));
+	}
+
+	#player-controls.touch .chrome {
+		position: absolute;
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		transition:
+			opacity 200ms linear,
+			visibility 200ms;
+	}
+
+	#player-controls.touch:not(.show) .chrome {
+		opacity: 0;
+		visibility: hidden;
+	}
+
+	#player-controls.touch .scrim {
+		inset: 0;
+		background: rgb(0 0 0 / 0.4);
+	}
+
+	#player-controls.touch .touch-top {
+		top: var(--bar);
+		left: var(--inset);
+		right: var(--inset);
+	}
+
+	#player-controls.touch .touch-top {
+		justify-content: flex-end;
+	}
+
+	#player-controls.touch .touch-clock {
+		margin-inline-end: auto;
+	}
+
+	#player-controls.touch .spacer {
+		flex: 1;
+	}
+
+	#player-controls.touch .touch-center {
+		/* A little high: the captions sit above the bottom row. */
+		top: 45%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		gap: 2rem;
+	}
+
+	#player-controls.touch .touch-bottom {
+		left: var(--inset);
+		right: var(--inset);
+		bottom: calc(var(--bar) + 0.875rem);
+	}
+
+	#player-controls.touch .touch-bottom > .time-label {
+		padding-inline-start: 0.5rem;
+	}
+
+	#player-controls.touch :global(button:not(.chapter-button, .time-label)) {
+		flex: none;
+		inline-size: 2.75rem;
+		min-inline-size: 2.75rem;
+		block-size: 2.75rem;
+		padding: 0;
+		margin: 0;
+	}
+
+	#player-controls.touch :global(button) {
+		pointer-events: auto;
+	}
+
+	#player-controls.touch .touch-center :global(button) {
+		border-radius: 50% !important;
+		background-color: rgb(0 0 0 / 0.35) !important;
+	}
+
+	#player-controls.touch .touch-center button > i {
+		font-size: 2rem;
+	}
+
+	#player-controls.touch .touch-center :global(button.play-button) {
+		inline-size: 4rem;
+		min-inline-size: 4rem;
+		block-size: 4rem;
+	}
+
+	#player-controls.touch .touch-center :global(.play-button > i) {
+		font-size: 2.75rem;
+	}
+
+	/* The seek preview takes the middle while the bar is dragged. */
+	#player-controls.touch .touch-center.seeking {
+		visibility: hidden;
+	}
+
+	/* The buffering ring takes the middle. */
+	#player-controls.touch .touch-center.busy :global(.play-button) {
+		visibility: hidden;
+	}
+
+	#player-controls.touch .touch-clock {
+		padding-inline-start: 0.5rem;
+		font-size: 0.875rem;
+	}
+
+	#player-controls.touch .touch-top :global(menu.player-settings) {
+		position: fixed;
+	}
+
+	/* The seek bar lies on the bottom edge; its target reaches up into the picture. */
+	#player-controls.touch :global(.player-slider.full-width) {
+		position: absolute;
+		left: var(--inset);
+		right: var(--inset);
+		bottom: var(--bar);
+		width: auto;
+		height: 1rem;
+		pointer-events: auto;
+	}
+
+	#player-controls.touch :global(.player-slider.full-width::before) {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: -1rem;
+		bottom: 0;
+	}
+
+	#player-controls.touch:not(.show) :global(.player-slider.full-width) {
+		pointer-events: none;
+	}
+
+	#player-controls.touch:not(.show) :global([data-melt-slider-thumb]),
+	#player-controls.touch.fullscreen:not(.show) :global(.player-slider.full-width) {
+		visibility: hidden;
+	}
+
+	/* The top left is free on a finger's layout: the skip offer and notices go there. */
+	#player-container:has(#player-controls.touch)
+		> :global(:is(.player-skip, .player-notice).raised) {
+		top: 4px;
+		bottom: auto;
+		left: 4px;
+		right: auto;
+		max-width: calc(100% - 9rem);
 	}
 
 	.contain-video {

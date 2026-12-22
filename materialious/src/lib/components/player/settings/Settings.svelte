@@ -26,12 +26,15 @@
 		player,
 		playerElement,
 		audioOnly,
-		onAudioOnlyChange
+		onAudioOnlyChange,
+		actions = []
 	}: {
 		player: shaka.Player;
 		playerElement: HTMLMediaElement;
 		audioOnly: boolean;
 		onAudioOnlyChange: (value: boolean) => void;
+		/** Controls a narrow player has no room for on its bar. */
+		actions?: { icon: string; label: string; run: () => void }[];
 	} = $props();
 
 	let playerSettings: 'quality' | 'speed' | 'language' | 'root' = $state('root');
@@ -70,6 +73,7 @@
 <button
 	bind:this={settingsButton}
 	class="surface-container-highest"
+	aria-label={$_('settings')}
 	onclick={onSettingsClick}
 	onblur={onSettingsBlur}
 >
@@ -160,6 +164,19 @@
 					</span>
 				</nav>
 			</li>
+			{#each actions as action (action.icon)}
+				<li
+					role="presentation"
+					onclick={() => {
+						settingsOpen = false;
+						settingsButton?.blur();
+						action.run();
+					}}
+				>
+					<i>{action.icon}</i>
+					{action.label}
+				</li>
+			{/each}
 		{:else if playerSettings === 'quality'}
 			<li
 				role="presentation"
