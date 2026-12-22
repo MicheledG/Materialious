@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
+
 	import {
 		deletePersonalPlaylist,
 		getPersonalPlaylists,
@@ -11,7 +11,7 @@
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
 	import { _ } from '#lib/i18n/index';
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
-	import { Badge } from '#lib/newui/ui/badge/index.js';
+
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Dialog from '#lib/newui/ui/dialog/index.js';
 	import * as Field from '#lib/newui/ui/field/index.js';
@@ -35,6 +35,10 @@
 	const materialiousAvailable = $derived(!!$rawMasterKeyStore && isMaterialiousAccountActive());
 	const invidiousAvailable = $derived(!!$invidiousAuthStore && !isYTBackend());
 	const privacyOptions = ['public', 'unlisted', 'private'] as const;
+
+	const sourceOf = (playlistId: string) =>
+		isMaterialiousPlaylist(playlistId) ? 'Materialious' : 'Invidious';
+	const mixed = $derived(new Set(playlists.map((item) => sourceOf(item.playlistId))).size > 1);
 
 	async function remove(playlistId: string) {
 		await deletePersonalPlaylist(playlistId);
@@ -135,22 +139,11 @@
 
 	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
 		{#each playlists as playlist (playlist.playlistId)}
-			<div class="flex min-w-0 flex-col gap-2">
-				<PlaylistCard {playlist} />
-				<div class="flex items-center justify-between gap-2">
-					<Badge variant="outline">
-						{isMaterialiousPlaylist(playlist.playlistId) ? 'Materialious' : 'Invidious'}
-					</Badge>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={$_('newUi.delete')}
-						onclick={() => remove(playlist.playlistId)}
-					>
-						<Trash2 />
-					</Button>
-				</div>
-			</div>
+			<PlaylistCard
+				{playlist}
+				source={mixed ? sourceOf(playlist.playlistId) : undefined}
+				onDelete={() => remove(playlist.playlistId)}
+			/>
 		{/each}
 	</div>
 </div>

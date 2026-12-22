@@ -5,7 +5,10 @@
 	import { deleteWatchHistory, deleteWatchHistoryItem, getWatchHistory } from '#lib/api/index';
 	import type { VideoWatchHistory } from '#lib/api/model';
 	import { filterHistory } from '#lib/historySearch';
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import type { FeedItem } from '#lib/feed';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { dayLabel } from '#lib/dayLabel';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import { Input } from '#lib/newui/ui/input/index.js';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
@@ -16,6 +19,11 @@
 
 	const MAX_SEARCH_PAGES = 40;
 	let videos = $derived<VideoWatchHistory[]>(data.videos);
+
+	// A phone lists the history in short rows under the day each video was watched.
+	const compact = new MediaQuery('max-width: 39.99rem');
+	const day = (item: FeedItem) =>
+		'watched' in item ? dayLabel(new Date(item.watched as Date), $locale ?? undefined) : '';
 
 	// Searches what is loaded: the title or the channel.
 	let query = $state('');
@@ -85,7 +93,7 @@
 <div data-slot="history" class="flex flex-col gap-4 p-4">
 	{#if videos.length > 0}
 		<div class="relative max-w-md">
-			<Search class="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
+			<Search class="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
 			<Input
 				type="search"
 				class="pl-9"
@@ -96,7 +104,12 @@
 		</div>
 	{/if}
 	{#if searching}<div class="flex justify-center"><Spinner /></div>{/if}
-	<ItemGrid items={shown} onRemove={removeSelected}>
+	<ItemGrid
+		items={shown}
+		onRemove={removeSelected}
+		compact={compact.current}
+		heading={compact.current ? day : undefined}
+	>
 		{#snippet actions()}
 			{#if videos.length > 0}
 				<Button variant="outline" aria-label={$_('deleteAllHistory')} onclick={deleteAll}>

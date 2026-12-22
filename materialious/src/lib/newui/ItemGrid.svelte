@@ -37,6 +37,10 @@
 		shelf?: Snippet;
 		/** Home: the recommendation actions of each video's menu. */
 		home?: HomeCardActions;
+		/** Short rows with small thumbnails, in place of the grid. */
+		compact?: boolean;
+		/** A heading above each run of items that share one. */
+		heading?: (item: FeedItem) => string;
 	}
 
 	let {
@@ -48,7 +52,9 @@
 		toolbar,
 		actions,
 		shelf,
-		home
+		home,
+		compact = false,
+		heading
 	}: Props = $props();
 	const list = $derived(layout === 'list');
 
@@ -160,18 +166,22 @@
 	{/if}
 
 	<div
-		class={list
+		class={list || compact
 			? 'mx-auto flex w-full max-w-5xl flex-col gap-4'
 			: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6'}
 	>
 		{#each visible as item, index (index)}
 			{@const id = extractUniqueId(item)}
+			{#if heading && (index === 0 || heading(visible[index - 1]) !== heading(item))}
+				<h2 class="col-span-full text-sm font-semibold">{heading(item)}</h2>
+			{/if}
 			{#if 'videoId' in item}
 				<VideoCard
 					video={item as ThumbnailVideo}
 					{playlistId}
 					{selecting}
 					horizontal={list}
+					{compact}
 					selected={selectedIds.has(id)}
 					onselect={() => toggle(id)}
 					{home}

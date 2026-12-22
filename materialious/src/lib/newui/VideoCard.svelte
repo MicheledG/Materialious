@@ -24,6 +24,7 @@
 		selecting = false,
 		selected = false,
 		horizontal = false,
+		compact = false,
 		onselect,
 		home
 	}: {
@@ -33,6 +34,8 @@
 		selected?: boolean;
 		/** Thumbnail beside the text from 40rem up, as in YouTube's result list. */
 		horizontal?: boolean;
+		/** A short row with a small thumbnail, as a phone lists history in YouTube. */
+		compact?: boolean;
 		onselect?: () => void;
 		/** Home: the recommendation actions, and the signals the card sends. */
 		home?: HomeCardActions;
@@ -74,6 +77,7 @@
 	);
 	const showAvatar = $derived(
 		!horizontal &&
+			!compact &&
 			(!!avatarThumbnails ||
 				('authorId' in video && !!video.authorId && !!$channelAvatarUrls[video.authorId]))
 	);
@@ -120,10 +124,17 @@
 			class={[
 				'h-full gap-0 overflow-hidden py-0',
 				horizontal && 'sm:flex-row',
+				compact && 'flex-row items-start bg-transparent shadow-none ring-0',
 				selected && 'ring-primary ring-2'
 			]}
 		>
-			<div class={['relative aspect-video w-full', horizontal && 'sm:w-72 sm:shrink-0']}>
+			<div
+				class={[
+					'relative aspect-video',
+					compact ? 'w-[160px] max-w-[42%] shrink-0 overflow-hidden rounded-lg' : 'w-full',
+					horizontal && 'sm:w-72 sm:shrink-0'
+				]}
+			>
 				{#await imageHandleCors(cover) then source}
 					{#if source}
 						<img src={source} alt="" loading="lazy" class="size-full object-cover" />
@@ -145,7 +156,13 @@
 					/>
 				{/if}
 			</div>
-			<Card.Header class={['gap-1 py-3 ps-3 pe-9', horizontal && 'content-start sm:flex-1']}>
+			<Card.Header
+				class={[
+					'gap-1 py-3 ps-3 pe-9',
+					horizontal && 'content-start sm:flex-1',
+					compact && 'min-w-0 flex-1 content-start py-0 pe-[44px] break-words'
+				]}
+			>
 				<div class="flex min-w-0 gap-3">
 					{#if showAvatar}
 						<ChannelAvatar
@@ -176,7 +193,7 @@
 			authorId={'authorId' in video ? video.authorId : undefined}
 			title={video.title}
 			home={home ? { video, actions: home } : undefined}
-			class="absolute right-1 bottom-1"
+			class={['absolute right-1', compact ? 'top-0' : 'bottom-1']}
 		/>
 	{/if}
 	{#if selecting}
