@@ -377,8 +377,8 @@ days is left out as well.
 
 **Weak topics** (`isWeakTopic`, list in `topics.ts`) are words of titles and hashtags of Shorts that name no subject
 ("shorts", "funny", "time", "storia"). They stay in the profile and inside pairs ("max verstappen"), but a topic made
-only of weak or stop words neither matches, nor sets `wmax`, nor becomes a chip. A pair whose one word contains the
-other ("gymhumor gym") is no chip either.
+only of weak or stop words neither matches, nor sets `wmax`, nor becomes a chip. A pair is no chip (`isFillerPair`)
+when one word contains the other ("gymrat gym") or either is a hashtag of Shorts ("gym viral").
 
 `affinityNorm = raw / (raw + 8)`: with 3 half the subscriptions sat above .5 and only freshness told them apart.
 

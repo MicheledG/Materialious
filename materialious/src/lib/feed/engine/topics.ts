@@ -17,6 +17,20 @@ const WEAK =
 	);
 const WEAK_WORDS = new Set<string>(WEAK.map((w) => fold(w)));
 
+// The hashtags of Shorts among them: a pair that holds one ("gym viral") is two hashtags, not a subject.
+const HASHTAG_FILLER = new Set<string>(
+	'shorts short viral fyp foryou foryoupage pov funny humor humour meme memes relatable trending reel reels tiktok challenge gymhumor gymcomedy gymtok'.split(
+		' '
+	)
+);
+
+/** A pair of words that Home would not offer as a topic of its own. */
+export function isFillerPair(token: string): boolean {
+	const [a, b] = token.split(' ');
+	if (b === undefined) return false;
+	return HASHTAG_FILLER.has(a) || HASHTAG_FILLER.has(b) || a.includes(b) || b.includes(a);
+}
+
 /** A topic made only of words that say nothing about a subject. */
 export function isWeakTopic(token: string): boolean {
 	return token.split(' ').every((w) => WEAK_WORDS.has(w) || STOPWORDS.has(w));

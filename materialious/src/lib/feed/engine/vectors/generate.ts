@@ -2044,6 +2044,24 @@ add(
 	}
 );
 
+add(
+	'chips-hashtag-filler',
+	'Hashtags of Shorts make no chip: not alone, not in a pair, and neither does a pair of one word in two spellings. "max verstappen" stays.',
+	{
+		kind: 'chips',
+		input: {
+			profile: (() => {
+				const p = emptyProfile();
+				for (const t of ['gym viral', 'gymrat gym', 'viral', 'max verstappen', 'max', 'telescope'])
+					for (const ch of ['chA', 'chB'])
+						for (let i = 0; i < 2; i++) addTopicWeight(p, 'd1', t, 1, NOW, ch);
+				return p;
+			})(),
+			now: NOW
+		}
+	}
+);
+
 const dir = fileURLToPath(new URL('.', import.meta.url));
 for (const v of out) writeFileSync(`${dir}${v.name}.json`, JSON.stringify(v, null, 1) + '\n');
 console.log(`${out.length} vectors written`);
