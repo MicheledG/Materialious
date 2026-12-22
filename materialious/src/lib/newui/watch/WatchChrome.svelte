@@ -27,7 +27,7 @@
 	import Description from './Description.svelte';
 	import DownloadDialog from './DownloadDialog.svelte';
 	import LikeButton from './LikeButton.svelte';
-	import LikeCounts from './LikeCounts.svelte';
+
 	import SaveMenu from './SaveMenu.svelte';
 	import ShareMenu from './ShareMenu.svelte';
 	import SleepTimerDialog from './SleepTimerDialog.svelte';
@@ -136,10 +136,52 @@
 			{:else}
 				<ChannelRow channel={video} />
 			{/if}
-			<div class="flex flex-wrap items-center gap-2">
+			<!-- A phone scrolls the labelled actions sideways, edge to edge. -->
+			<div
+				class="flex flex-wrap items-center gap-2 @max-2xl:-mx-4 @max-2xl:-my-1 @max-2xl:w-[calc(100%+2rem)] @max-2xl:flex-nowrap @max-2xl:overflow-x-auto @max-2xl:px-4 @max-2xl:py-1"
+			>
 				{#if !video.detailsPending}
-					<LikeButton {video} />
-					<LikeCounts {video} {returnYTDislikes} />
+					<LikeButton {video} {returnYTDislikes} />
+				{/if}
+				<ShareMenu {shares} withTimestamp labelled />
+				<SaveMenu videoId={video.videoId} />
+				<ActionTip label={$_('transcript')}>
+					{#snippet trigger({ props })}
+						<Button
+							{...props}
+							variant={showTranscript ? 'default' : 'secondary'}
+							size="icon"
+							class="@max-2xl:w-auto @max-2xl:gap-1.5 @max-2xl:px-3"
+							aria-label={$_('transcript')}
+							aria-pressed={showTranscript}
+							onclick={onToggleTranscript}
+						>
+							<FileText />
+							<span class="@2xl:hidden">{$_('transcript')}</span>
+						</Button>
+					{/snippet}
+				</ActionTip>
+				{#if sleepTimer.available || sleepTimer.remaining > 0}
+					<ActionTip label={$_('player.pauseTimer')}>
+						{#snippet trigger({ props })}
+							<Button
+								{...props}
+								variant={sleepTimer.remaining > 0 ? 'default' : 'secondary'}
+								size={sleepTimer.remaining > 0 ? 'default' : 'icon'}
+								class="@max-2xl:w-auto @max-2xl:gap-1.5 @max-2xl:px-3"
+								aria-label={$_('player.pauseTimer')}
+								aria-haspopup="dialog"
+								onclick={() => (sleepOpen = true)}
+							>
+								<AlarmClock />
+								{#if sleepTimer.remaining > 0}
+									{humanizeSeconds(sleepTimer.remaining, $locale)}
+								{:else}
+									<span class="@2xl:hidden">{$_('player.pauseTimer')}</span>
+								{/if}
+							</Button>
+						{/snippet}
+					</ActionTip>
 				{/if}
 				<div class="hidden @4xl:block">
 					<ActionTip label={$_('player.theatreMode')}>
@@ -157,40 +199,7 @@
 						{/snippet}
 					</ActionTip>
 				</div>
-				{#if sleepTimer.available || sleepTimer.remaining > 0}
-					<ActionTip label={$_('player.pauseTimer')}>
-						{#snippet trigger({ props })}
-							<Button
-								{...props}
-								variant={sleepTimer.remaining > 0 ? 'default' : 'secondary'}
-								size={sleepTimer.remaining > 0 ? 'default' : 'icon'}
-								aria-label={$_('player.pauseTimer')}
-								aria-haspopup="dialog"
-								onclick={() => (sleepOpen = true)}
-							>
-								<AlarmClock />
-								{#if sleepTimer.remaining > 0}{humanizeSeconds(sleepTimer.remaining, $locale)}{/if}
-							</Button>
-						{/snippet}
-					</ActionTip>
-				{/if}
-				<ActionTip label={$_('transcript')}>
-					{#snippet trigger({ props })}
-						<Button
-							{...props}
-							variant={showTranscript ? 'default' : 'secondary'}
-							size="icon"
-							aria-label={$_('transcript')}
-							aria-pressed={showTranscript}
-							onclick={onToggleTranscript}
-						>
-							<FileText />
-						</Button>
-					{/snippet}
-				</ActionTip>
-				<ShareMenu {shares} withTimestamp />
 				<DownloadDialog {video} />
-				<SaveMenu videoId={video.videoId} />
 				{#if isOwnBackend() !== null}
 					<PlayOnTv videoId={video.videoId} {playlistId} {playerElement} />
 				{/if}
@@ -201,6 +210,7 @@
 								{...props}
 								variant="secondary"
 								size="icon"
+								class="@max-2xl:w-auto @max-2xl:gap-1.5 @max-2xl:px-3"
 								aria-label={$_('player.watchOnYouTube')}
 								onclick={() =>
 									window.open(
@@ -210,6 +220,7 @@
 									)}
 							>
 								<ExternalLink />
+								<span class="@2xl:hidden">YouTube</span>
 							</Button>
 						{/snippet}
 					</ActionTip>

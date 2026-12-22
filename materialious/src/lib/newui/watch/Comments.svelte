@@ -11,6 +11,8 @@
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import { inview } from '#lib/newui/inview';
+	import { MediaQuery } from 'svelte/reactivity';
+	import ChannelAvatar from '../ChannelAvatar.svelte';
 	import CommentRow from './CommentRow.svelte';
 
 	let {
@@ -29,7 +31,10 @@
 		onSeek: (time: number) => void;
 	} = $props();
 
-	let open = $state($interfaceAutoExpandComments);
+	// A phone starts with the one line, so what follows stays in reach.
+	const compact = new MediaQuery('max-width: 47.99rem');
+	let open = $state(!compact.current && $interfaceAutoExpandComments);
+	const top = $derived(comments.comments[0]);
 	let loadingMore = false;
 	async function loadMore() {
 		if (loadingMore) return;
@@ -53,7 +58,15 @@
 			<Collapsible.Trigger
 				class="flex w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium"
 			>
-				<span>{numberWithCommas(comments.commentCount)} {$_('comments')}</span>
+				<span class="flex min-w-0 flex-1 flex-col gap-2">
+					<span>{numberWithCommas(comments.commentCount)} {$_('comments')}</span>
+					{#if compact.current && !open}
+						<span class="flex min-w-0 items-center gap-2 font-normal">
+							<ChannelAvatar label={top.author} thumbnails={top.authorThumbnails} size="sm" />
+							<span class="truncate">{top.content}</span>
+						</span>
+					{/if}
+				</span>
 				<ChevronDown class={['size-4 shrink-0 transition-transform', open && 'rotate-180']} />
 			</Collapsible.Trigger>
 			<Collapsible.Content>

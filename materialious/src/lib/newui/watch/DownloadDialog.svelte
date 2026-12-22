@@ -246,6 +246,7 @@
 				{...props}
 				variant="secondary"
 				size={downloading && progress >= 0 ? 'default' : 'icon'}
+				class="@max-2xl:w-auto @max-2xl:gap-1.5 @max-2xl:px-3"
 				aria-label={$_('player.download')}
 				disabled={downloading}
 				onclick={openDialog}
@@ -255,6 +256,7 @@
 					{#if progress >= 0}{Math.round(progress)}%{/if}
 				{:else}
 					<Download />
+					<span class="@2xl:hidden">{$_('player.download')}</span>
 				{/if}
 			</Button>
 		{/snippet}

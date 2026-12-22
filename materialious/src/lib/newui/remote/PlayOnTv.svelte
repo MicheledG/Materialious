@@ -33,11 +33,13 @@
 			{...props}
 			variant={$remoteSession.receiver ? 'default' : 'secondary'}
 			size="icon"
+			class="@max-2xl:w-auto @max-2xl:gap-1.5 @max-2xl:px-3"
 			aria-label={$_('remote.playOnTv')}
 			data-testid="play-on-tv"
 			onclick={send}
 		>
 			<Cast />
+			<span class="@2xl:hidden">{$_('remote.playOnTv')}</span>
 		</Button>
 	{/snippet}
 </ActionTip>

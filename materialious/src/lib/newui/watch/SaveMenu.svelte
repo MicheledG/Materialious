@@ -65,9 +65,11 @@
 							{...mergeProps(props, menuProps)}
 							variant="secondary"
 							size="icon"
+							class="@max-2xl:w-auto @max-2xl:gap-1.5 @max-2xl:px-3"
 							aria-label={$_('player.addToPlaylist')}
 						>
 							<ListPlus />
+							<span class="@2xl:hidden">{$_('newUi.settingsPage.save')}</span>
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>

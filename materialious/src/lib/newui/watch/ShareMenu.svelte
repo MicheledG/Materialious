@@ -20,8 +20,14 @@
 	let {
 		shares,
 		withTimestamp = false,
-		size = 'icon'
-	}: { shares: ShareLink[]; withTimestamp?: boolean; size?: 'icon' | 'icon-sm' } = $props();
+		size = 'icon',
+		labelled = false
+	}: {
+		shares: ShareLink[];
+		withTimestamp?: boolean;
+		size?: 'icon' | 'icon-sm';
+		labelled?: boolean;
+	} = $props();
 
 	const shareBase = $derived({
 		invidious: $invidiousInstanceStore,
@@ -50,9 +56,11 @@
 						{...mergeProps(props, menuProps)}
 						variant="secondary"
 						{size}
+						class={labelled ? '@max-2xl:w-auto @max-2xl:gap-1.5 @max-2xl:px-3' : ''}
 						aria-label={$_('player.share.title')}
 					>
 						<Share2 />
+						{#if labelled}<span class="@2xl:hidden">{$_('newUi.share')}</span>{/if}
 					</Button>
 				{/snippet}
 			</DropdownMenu.Trigger>

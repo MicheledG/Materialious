@@ -2,7 +2,9 @@
 	import Bell from '@lucide/svelte/icons/bell';
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Star from '@lucide/svelte/icons/star';
+	import UserMinus from '@lucide/svelte/icons/user-minus';
 	import { onMount } from 'svelte';
 	import { amSubscribed, deleteUnsubscribe, postSubscribe } from '#lib/api/index';
 	import { isYTBackend } from '#lib/backend';
@@ -69,28 +71,40 @@
 
 {#if $invidiousAuthStore || isYTBackend()}
 	<div class="flex flex-wrap items-center gap-1">
-		<Button variant={subscribed ? 'secondary' : 'default'} onclick={toggleSubscribed}>
-			{subscribed ? $_('unsubscribe') : $_('subscribe')}
-		</Button>
-		{#if bell && subscribed}
+		{#if !subscribed}
+			<Button onclick={toggleSubscribed}>{$_('subscribe')}</Button>
+		{:else}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
-						<Button {...props} variant="secondary" size="icon" aria-label={$_('newUi.bell.title')}>
-							{#if level === 'more'}<BellRing />{:else if level === 'less'}<BellOff />{:else}<Bell
-								/>{/if}
+						<Button {...props} variant="secondary">
+							{#if bell}
+								{#if level === 'more'}<BellRing />{:else if level === 'less'}<BellOff />{:else}<Bell
+									/>{/if}
+							{/if}
+							{$_('tv.subscribed')}
+							<ChevronDown />
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end">
-					<DropdownMenu.RadioGroup
-						value={level === 'never' ? 'less' : level}
-						onValueChange={(value) => prioritise(authorId, value as Priority)}
-					>
-						{#each BELL as entry (entry.value)}
-							<DropdownMenu.RadioItem value={entry.value}>{$_(entry.label)}</DropdownMenu.RadioItem>
-						{/each}
-					</DropdownMenu.RadioGroup>
+				<DropdownMenu.Content align="end" class="w-auto min-w-48">
+					{#if bell}
+						<DropdownMenu.RadioGroup
+							value={level === 'never' ? 'less' : level}
+							onValueChange={(value) => prioritise(authorId, value as Priority)}
+						>
+							{#each BELL as entry (entry.value)}
+								<DropdownMenu.RadioItem value={entry.value}
+									>{$_(entry.label)}</DropdownMenu.RadioItem
+								>
+							{/each}
+						</DropdownMenu.RadioGroup>
+						<DropdownMenu.Separator />
+					{/if}
+					<DropdownMenu.Item onclick={toggleSubscribed}>
+						<UserMinus />
+						{$_('unsubscribe')}
+					</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 		{/if}
