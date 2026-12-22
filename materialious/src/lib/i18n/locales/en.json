@@ -320,7 +320,8 @@
 			"fitScreen": "Fit to window"
 		},
 		"resumedAt": "Resumed at {{time}}",
-		"replay": "Replay"
+		"replay": "Replay",
+		"closePlayer": "Close player"
 	},
 	"quickConnect": {
 		"title": "Quick connect",
@@ -878,7 +879,8 @@
 			"help": "Keyboard shortcuts",
 			"seeking": "Seeking"
 		},
-		"installApp": "Install app"
+		"installApp": "Install app",
+		"privacy": "Privacy"
 	},
 	"tv": {
 		"like": "Like",

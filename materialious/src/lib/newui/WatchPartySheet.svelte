@@ -371,7 +371,7 @@
 						{#if connectionState === 'connected'}
 							<Check />{$_('newUi.connected')}
 						{:else}
-							<Spinner />{$_('connecting')}
+							<Spinner />{$_('quickConnect.connecting')}
 						{/if}
 					</Badge>
 				{/if}
@@ -381,7 +381,7 @@
 			{#if !room}
 				<Button onclick={createRoom} disabled={creating}>
 					{#if creating}<Spinner />{:else}<Users />{/if}
-					{creating ? $_('connecting') : $_('watchParty.createRoom')}
+					{creating ? $_('quickConnect.connecting') : $_('watchParty.createRoom')}
 				</Button>
 				<form
 					onsubmit={(event) => {

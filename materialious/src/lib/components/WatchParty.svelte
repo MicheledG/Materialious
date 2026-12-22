@@ -355,7 +355,7 @@
 				{#if room}
 					<span class="chip" class:primary-container={connectionState === 'connected'}>
 						<span class="status-dot" class:online={connectionState === 'connected'}></span>
-						{connectionState === 'connected' ? 'Connected' : $_('connecting')}
+						{connectionState === 'connected' ? 'Connected' : $_('quickConnect.connecting')}
 					</span>
 				{/if}
 				<button
@@ -371,7 +371,7 @@
 				<div class="room-actions">
 					<button onclick={createRoom} disabled={creating} class="primary">
 						<i>groups</i>
-						<span>{creating ? $_('connecting') : $_('watchParty.createRoom')}</span>
+						<span>{creating ? $_('quickConnect.connecting') : $_('watchParty.createRoom')}</span>
 					</button>
 					<nav class="group join-room">
 						<div class="field label surface-container-highest left-round">

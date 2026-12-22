@@ -73,7 +73,7 @@
 <button
 	bind:this={settingsButton}
 	class="surface-container-highest"
-	aria-label={$_('settings')}
+	aria-label={$_('layout.settings')}
 	onclick={onSettingsClick}
 	onblur={onSettingsBlur}
 >
