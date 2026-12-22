@@ -3848,7 +3848,7 @@
 		bottom: auto;
 		left: 4px;
 		right: auto;
-		max-width: calc(100% - 9rem);
+		max-width: calc(100% - 10rem);
 	}
 
 	.contain-video {

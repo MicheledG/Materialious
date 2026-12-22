@@ -77,6 +77,10 @@
 		animation: player-notice-in 0.18s ease-out;
 	}
 
+	.player-notice-text {
+		padding: 8px 0;
+	}
+
 	.player-notice-action {
 		margin-left: 8px;
 		min-height: 48px;
@@ -92,7 +96,9 @@
 
 	.player-skip {
 		right: 12px;
-		padding: 0 20px;
+		/* The page's own buttons have a fixed height, which would squeeze a label on two lines. */
+		height: auto;
+		padding: 8px 20px;
 		border: 0;
 		font: inherit;
 		font-weight: 600;

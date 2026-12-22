@@ -1,7 +1,7 @@
 // SponsorBlock split checks: the default modes, the auto-skip notice with Undo, the manual Skip
 // button, and the settings rows (at 200 % text), against a mocked Invidious and SponsorBlock.
 //
-//   flock /tmp/heavy-job.lock node scripts/sbShots.mjs --base http://127.0.0.1:5731 --out /tmp/sb
+//   node scripts/sbShots.mjs --base http://127.0.0.1:5731 --out /tmp/sb
 import { T, file, launch, base, open, print, waitPage } from './webrHarness.mjs';
 
 const SEGMENTS = [
@@ -69,9 +69,14 @@ for (const envName of ['phone', 'd1440']) {
 	await page.screenshot({ path: file(envName, 'auto-skip-notice') });
 	const box = await notice.boundingBox();
 	const player = await page.locator('video').first().boundingBox();
+	// A finger's layout with its controls up keeps the bottom for them: the notice goes top left.
+	const raisedOnPhone =
+		envName === 'phone' && (await notice.evaluate((el) => el.classList.contains('raised')));
 	check(
-		'notice-bottom-start',
-		box.x - player.x < 40 && player.y + player.height - (box.y + box.height) < 120,
+		raisedOnPhone ? 'notice-top-start' : 'notice-bottom-start',
+		box.x - player.x < 40 &&
+			(raisedOnPhone ? box.y - player.y : player.y + player.height - (box.y + box.height)) <
+				(raisedOnPhone ? 40 : 120),
 		{ box, player }
 	);
 	const bg = await notice.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -125,19 +130,26 @@ for (const envName of ['phone', 'd1440']) {
 	check('manual-did-not-skip', pos < 45, { pos });
 	await manual.page.screenshot({ path: file(envName, 'manual-skip-button') });
 	const skipBox = await skip.boundingBox();
+	const frame = await manual.page.locator('video').first().boundingBox();
+	const skipRaisedOnPhone =
+		envName === 'phone' && (await skip.evaluate((el) => el.classList.contains('raised')));
 	check(
-		'skip-bottom-end',
-		skipBox.x + skipBox.width >
-			(await manual.page
-				.locator('video')
-				.first()
-				.boundingBox()
-				.then((b) => b.x + b.width)) -
-				40,
-		{
-			skipBox
-		}
+		skipRaisedOnPhone ? 'skip-top-start' : 'skip-bottom-end',
+		skipRaisedOnPhone
+			? skipBox.x - frame.x < 40 && skipBox.y - frame.y < 40
+			: skipBox.x + skipBox.width > frame.x + frame.width - 40 &&
+					skipBox.y + skipBox.height > frame.y + frame.height - 120,
+		{ skipBox, frame }
 	);
+	// A label on two lines keeps clear of the pill's edges.
+	const air = await skip.evaluate((el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		const text = range.getBoundingClientRect();
+		const pill = el.getBoundingClientRect();
+		return Math.min(text.top - pill.top, pill.bottom - text.bottom);
+	});
+	check('skip-label-padding', air >= 6, { air });
 	await skip.click();
 	await T(500);
 	const skipped = await time(manual.page);
@@ -150,7 +162,7 @@ for (const envName of ['phone', 'd1440']) {
 	const { context, page } = await open(browser, envName, { scale: 2 });
 	await page.goto(`${base}/settings?section=sponsorblock`, { waitUntil: 'domcontentloaded' });
 	await waitPage(page, 3000);
-	
+
 	const trigger = page.locator('#sponsorblock-intro');
 	await trigger.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: file(envName, 'settings-200') });
