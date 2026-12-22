@@ -431,7 +431,6 @@
 		const failed = () => (starting = false);
 		starting = true;
 		const begin = () => {
-			if (startTime && startTime > 0) element.currentTime = startTime;
 			sync();
 		};
 		element.addEventListener('pause', sync);
@@ -1066,6 +1065,7 @@
 					bind:segments
 					holdControls={controls}
 					notices={false}
+					startAt={startTime}
 					isEmbed={true}
 					onEnded={ended}
 					{data}
@@ -1120,7 +1120,7 @@
 						{/if}
 					</button>
 					<div class="tv-times">
-						<span>{timeLabel(position)}{#if chapter}<span class="tv-chapter-name"> · {chapter.title}</span>{/if}</span>
+						<span>{timeLabel(position)}{#if chapter}<span class="tv-chapter-name">&nbsp;· {chapter.title}</span>{/if}</span>
 						<span>{timeLabel(total)}</span>
 					</div>
 				{/if}

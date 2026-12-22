@@ -48,6 +48,11 @@ ghcr.io/micheledg/materialious:latest
 
 It runs like the image described in [DOCKER-FULL](./DOCKER-FULL.md): SQLite by default on `/materialious-data`, `COOKIE_SECRET` of at least 16 characters, `PUBLIC_INTERNAL_AUTH=true`.
 
+**Watchtower must not touch the container.** The image is loaded on the NAS by hand under the tag
+`ghcr.io/micheledg/materialious:latest`, and the registry's `:latest` can be older. Watchtower pulled that
+older one every night (18 to 22 December 2026) and undid each deploy. The stack sets
+`com.centurylinklabs.watchtower.enable=false` on the service; `/api/config` shows the running build.
+
 ## Android app
 
 `.github/workflows/fork-android.yml` builds a signed APK of the standard edition — no Android TV build, no bundle for Play.

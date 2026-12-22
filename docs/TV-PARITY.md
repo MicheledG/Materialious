@@ -323,3 +323,31 @@ Simulator: 792 of 792 (788 plus the four skips checks that failed only because e
 3. Close the app (or leave it in the background) for over 10 minutes and reopen: `[resume]` lines `signal visible|wake`, `home placement keep|top changed=...`, `home refreshed in N ms`, `subscriptions refreshed`.
 4. A jump after the first frame with `saved position missed the 1500 ms wait` followed by `late saved position` is the late saved position, not the gap padding.
 5. SponsorBlock skips read `sponsor <category> a-b auto skip to X` and only after the picture plays.
+
+## Round 20: the lock-up and the slow start (2026-12-22, branch `tv-r20`)
+
+Measured on the Q60 (Tizen 5.5, 1080p60 clip) with the debug beacon. The desktop simulator showed none
+of this: its numbers are not evidence about the set.
+
+| | before | after |
+|---|---|---|
+| first frame | 20.6 s | 3.7 s |
+| main thread blocked, per 5 s | 1000-1700 ms | 1-190 ms |
+| bundle | 8.8 MB | 7.4 MB |
+
+- **Segments are fetched with XHR, not fetch.** Reading a fetch stream froze the page 0.65-1.5 s per
+  4 MB segment, which also blocked the remote. `Player.svelte` registers `shaka.net.HttpXHRPlugin` on Tizen.
+- **YouTube's player script is no longer analysed at start.** `/player` is asked with a signature
+  timestamp computed from the date; the script is loaded (`ensurePlayer`) only for a SABR stream.
+- **Home asks the related lists from `/next` alone** (`getRelatedYTjs`). It used to open four or five
+  videos in full, streams and playback token included, on every load.
+- **A stuck decoder is nudged.** After an underrun the set can sit at readyState 4 with 34 s buffered and
+  a still picture; a 0.2 s seek (`nudgeDue`) restarts it. Back buffer 20 s.
+- **The app lets go of the decoder when hidden** and reopens the video at the same position.
+- **Start position:** `startAt` on the player; a time from the phone or a link wins over the saved position.
+- **Layout:** the hero's text stands on the chips; the channel page's shelves align with the page and run to
+  the screen edge; Home has a house icon and Subscriptions its own; "Restore hidden channels" shows only
+  when there are some; the playlist step of the card menu has its own title.
+
+The beacon prints a `health` line every 5 s: free memory, heap, seconds buffered, blocked time.
+The simulator's fixed waits fail at random on a loaded machine: rerun a failed scenario alone first.

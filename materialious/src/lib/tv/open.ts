@@ -4,6 +4,8 @@ import { noteClick } from '#lib/feed/feedActions';
 
 /** What choosing a card does; `siblings` are the cards of its shelf (a Shorts shelf plays on). */
 export function openItem(item: TvItem, playlistId?: string | null, siblings?: TvItem[]): void {
+	// A press can land on a card its page is just taking away.
+	if (!item) return;
 	if (item.short) {
 		shorts.ids = (siblings ?? [item]).filter((entry) => entry.short).map((entry) => entry.id);
 		openVideo(item.id, null, undefined, true);

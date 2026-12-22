@@ -25,7 +25,7 @@
 		$derived([
 			{ kind: 'search', icon: 'search', label: $_('newUi.search') },
 			{ kind: 'home', icon: 'home', label: $_('tv.home') },
-			{ kind: 'subs', icon: 'channels', label: $_('newUi.subscriptions'), guestHidden: true },
+			{ kind: 'subs', icon: 'subscriptions', label: $_('newUi.subscriptions'), guestHidden: true },
 			{ kind: 'library', icon: 'library', label: $_('tv.library'), guestHidden: true },
 			{ kind: 'settings', icon: 'settings', label: $_('newUi.settings') }
 		]);

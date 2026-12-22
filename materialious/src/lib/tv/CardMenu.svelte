@@ -145,7 +145,7 @@
 </script>
 
 <div class="tv-cardmenu" data-tv-modal bind:this={root}>
-	<div class="tv-menu-title">{$_('tv.actions')}</div>
+	<div class="tv-menu-title">{step === 'save' ? $_('tv.addToPlaylist') : $_('tv.actions')}</div>
 	<div class="tv-cardmenu-sub">{item.title}</div>
 	{#if step === 'actions'}
 		<button

@@ -10,7 +10,8 @@ const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /**
  * Up to CHIP_MAX topic tokens by weight at `now`. Only topics seen in at least CHIP_MIN_VIDEOS
  * watched videos from at least CHIP_MIN_CHANNELS channels qualify. Bigrams come first (by weight,
- * then token), then unigrams (same order) that are not a word of a chosen bigram. Fewer than
+ * then token), each sharing no word with a stronger one ("fisica quantistica" leaves out
+ * "quantistica spiegata"), then unigrams (same order) that are not a word of a chosen bigram. Fewer than
  * CHIP_MIN_TOPICS eligible topics gives no chips.
  */
 export function topicChips(profile: Profile, now: number, max = CHIP_MAX): string[] {
@@ -26,8 +27,10 @@ export function topicChips(profile: Profile, now: number, max = CHIP_MAX): strin
 	const used = new Set<string>();
 	for (const [t] of bigrams) {
 		if (out.length >= max) break;
+		const words = t.split(' ');
+		if (words.some((w) => used.has(w))) continue;
 		out.push(t);
-		for (const w of t.split(' ')) used.add(w);
+		for (const w of words) used.add(w);
 	}
 	for (const [t] of unigrams) {
 		if (out.length >= max) break;

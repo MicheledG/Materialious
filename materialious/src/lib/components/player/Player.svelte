@@ -171,6 +171,8 @@
 		notices?: boolean;
 		// A Short: always starts from the beginning and plays in a loop.
 		short?: boolean;
+		// Where to start, over the saved position (a link with a time, a hand-over from the phone).
+		startAt?: number;
 		// TV gets its own control overlay (TvControls) instead of the inline bar.
 	}
 
@@ -189,7 +191,8 @@
 		segments = $bindable([]),
 		onEnded = undefined,
 		notices = true,
-		short = false
+		short = false,
+		startAt = undefined
 	}: Props = $props();
 
 	$effect(() => {
@@ -2766,6 +2769,7 @@
 		resumedFromHistory = false;
 		const urlTime = timeFromUrl();
 		if (urlTime !== undefined) return urlTime;
+		if (startAt !== undefined && startAt > 0) return startAt;
 		if (short || !$playerSavePlaybackPositionStore) return 0;
 
 		let toSetTime = 0;

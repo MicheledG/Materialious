@@ -713,6 +713,25 @@ const chipsProfile = () => {
 	p = watched(p, 'chTech', 'Mechanical keyboards explained', 1, 20);
 	return p;
 };
+const overlapping = () => {
+	let p = emptyProfile();
+	for (const phrase of ['fisica quantistica', 'quantistica spiegata', 'lievito madre'])
+		addTopicWeight(p, 'd1', phrase, 0.5, NOW);
+	const title = 'La fisica quantistica spiegata';
+	p = watched(p, 'chScienza', title, 1, 1);
+	p = watched(p, 'chUni', title, 1, 2);
+	p = watched(p, 'chScienza', title, 1, 3);
+	p = watched(p, 'chUni', 'Fisica quantistica oggi', 1, 4);
+	p = watched(p, 'chPane', 'Lievito madre', 1, 1);
+	p = watched(p, 'chForno', 'Lievito madre', 1, 2);
+	p = watched(p, 'chPane', 'Lievito madre', 1, 3);
+	return p;
+};
+add(
+	'chips-overlapping-phrases',
+	'Two phrases of the same title that share a word give one chip: the stronger one. Its other words come back as single words only when no chosen phrase holds them.',
+	{ kind: 'chips', input: { profile: overlapping(), now: NOW, max: 8 } }
+);
 add(
 	'topic-chips',
 	'The strongest topics: bigrams first, unigrams that are a word of a chosen bigram skipped, at most max; labels title-cased.',

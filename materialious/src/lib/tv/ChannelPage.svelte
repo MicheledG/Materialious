@@ -215,7 +215,7 @@
 		<Tabs tabs={labels} active={tab} onpick={pick} />
 		{#if tab === 'home'}
 			{#if homeStatus === 'ready'}
-				<div class="tv-vframe">
+				<div class="tv-vframe tv-shelf-frame">
 					<div class="tv-vbody tv-shelves">
 						{#each shelves as shelf (shelf)}
 							{@const list = tabs[shelf].items.slice(0, 10)}

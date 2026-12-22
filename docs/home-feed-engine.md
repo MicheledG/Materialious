@@ -476,6 +476,10 @@ then token ascending; then unigrams in the same order, skipping any unigram that
 is a word of a chosen bigram; at most `max` (CHIP_MAX = 8). `chipLabel(token)`:
 each word with its first letter upper-cased.
 
+**Overlap.** A phrase that shares a word with a stronger chosen phrase is skipped, so
+one title gives "Fisica Quantistica" and not also "Quantistica Spiegata" (vector
+`chips-overlapping-phrases`).
+
 **Eligibility.** A topic is a chip candidate only when `topicSupport` says it was seen
 in at least CHIP_MIN_VIDEOS = 3 watched videos from at least CHIP_MIN_CHANNELS = 2
 channels. If fewer than CHIP_MIN_TOPICS = 2 topics are eligible, there are no chips

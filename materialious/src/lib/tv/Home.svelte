@@ -469,7 +469,7 @@
 >
 	{#if status === 'ready'}
 		<div class="tv-home-body" bind:this={body}>
-			<div class="tv-hero">
+			<div class="tv-hero" class:tv-hero-with-chips={chips.length > 0}>
 				{#if hero?.thumb}<Thumb src={hero.thumb} className="tv-hero-art" />{/if}
 				<div class="tv-hero-shade"></div>
 				{#if hero}

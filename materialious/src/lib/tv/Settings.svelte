@@ -53,6 +53,12 @@
 			(channel) => $feedProfileStore.prefs.hiddenChannels[channel][0]
 		)
 	);
+	// The row leaves with the last hidden channel, so the focus moves to the row above first.
+	function restoreChannels(event: MouseEvent) {
+		const row = (event.currentTarget as HTMLElement).previousElementSibling;
+		if (row instanceof HTMLElement) row.focus();
+		unhideAllChannels(hiddenChannels);
+	}
 	const locked = $derived(profileHasPin(id) && !!$pinsStore[id]);
 
 	function next<T>(list: T[], current: T): T {
@@ -177,11 +183,10 @@
 			<span class="tv-setting-label">{$_('layout.hideShorts')}</span>
 			<span class="tv-setting-value">{$interfaceHideShorts ? $_('player.controls.on') : $_('player.controls.off')}</span>
 		</button>
-		{#if !guest}
+		{#if !guest && hiddenChannels.length > 0}
 			<button
 				class="tv-setting"
-				disabled={hiddenChannels.length === 0}
-				onclick={() => unhideAllChannels(hiddenChannels)}
+				onclick={restoreChannels}
 			>
 				<span class="tv-setting-label">{$_('newUi.home.resetHiddenChannels')}</span>
 				<span class="tv-setting-value">{hiddenChannels.length}</span>
