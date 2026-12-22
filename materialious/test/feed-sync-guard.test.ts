@@ -163,3 +163,12 @@ test('an unchanged profile is not written back', async () => {
 	assert.equal((await syncWithGuard(f.ports)).status, 'unchanged');
 	assert.deepEqual(f.writes, []);
 });
+
+test('a write carries every row, so none of another device stays beside it', async () => {
+	const remote = rowsOf(withChannels(60));
+	const local = withChannels(60);
+	local.channels.zz = { d1: [1, 1, 0, 1, 1, 0, 0] };
+	const f = fake(remote, local);
+	assert.equal((await syncWithGuard(f.ports)).status, 'written');
+	assert.deepEqual(f.writes, [...rowsOf(f.local).keys()]);
+});

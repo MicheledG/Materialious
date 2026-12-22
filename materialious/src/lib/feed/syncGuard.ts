@@ -109,6 +109,9 @@ export async function syncWithGuard(ports: SyncPorts): Promise<SyncOutcome> {
 	const { rows } = remote;
 	const plan = planWrites(text, remote.chunks, (key) => rows.get(key));
 	if (!plan.rows.length && !plan.remove.length) return { status: 'unchanged' };
-	await ports.write(plan.rows, plan.remove);
-	return { status: 'written', rows: plan.rows.length };
+	// Every row, not only the changed ones: another device may have written since the read, and its rows
+	// must not end up beside ours.
+	const whole = planWrites(text, remote.chunks);
+	await ports.write(whole.rows, whole.remove);
+	return { status: 'written', rows: whole.rows.length };
 }
