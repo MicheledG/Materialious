@@ -76,6 +76,9 @@ A profile is a Materialious account remembered on this device. What exists alrea
 Added by the new interface:
 
 - **Picker.** A dialog with tiles (avatar initial, name), plus Guest and Add. Shown at launch when two or more profiles exist or the active one has a PIN, once per browser session (`sessionStorage`), so the reload that finishes a switch does not show it again. On the TV it has no timeout.
+- **You (phone).** The last item of the bottom nav is the page `/you`: profile, history, playlists, then notifications, queue, TV, watch party and settings.
+- **Menus on a phone** rise from the bottom edge (`tailwind.css`, one rule for every dropdown). Their rows ignore the first 350 ms: the tap that opened the menu ends over one of them.
+- **Shorts.** Like, comments, Share and the video menu stand in a column over the clip (`ShortsActions.svelte`); captions stay above it.
 - **Switcher.** The avatar in the top bar opens a dropdown menu: profiles, Add profile, Settings, Sign out.
 - **Add profile.** Reuses the existing add-account flow (`addAccount()` reserves an id and reloads onto the sign-in page, which finishes by loading the new slot): the new device shows a code and a signed-in device approves it (Settings > Account > Quick connect), or username and password. With the new interface on, the sign-in page shows a Code / Password tab card (`AddProfile`). The quick-connect receiver path is fixed to save into the reserved profile instead of overwriting the account in use.
 - **Guest.** A pseudo profile with id `guest`, never listed in the registry: switching to it saves the outgoing credentials, loads an empty slot (all live keys cleared) and reloads. Guest has no history, subscriptions or playlists; the home page is trending.
