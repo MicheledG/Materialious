@@ -38,7 +38,7 @@
 	import { currentId, GUEST_PROFILE_ID, pickerRows, type Book } from './book';
 	import { loadSubscribedChannels, orderedChannels, subscribedChannels } from './channels';
 	import { pickerWanted, pinsStore } from './state';
-	import type { ShellTools } from './tools';
+	import { shellSession, type ShellTools } from './tools';
 	import './tailwind.css';
 
 	interface Props {
@@ -88,11 +88,23 @@
 	// Open at 80rem (1280 px at default text size) and wider, icons only below.
 	let sidebarOpen = $state(window.matchMedia('(min-width: 80rem)').matches);
 
+	const OVERLAYS = ['dialog', 'alert-dialog', 'sheet', 'dropdown-menu', 'select', 'popover']
+		.map((kind) => `[data-slot='${kind}-content'][data-state='open']`)
+		.join();
+
 	let scroller: HTMLDivElement | undefined = $state();
 	let cancelRestore = () => {};
 
 	// Back puts the page where it was; any other navigation starts at the top.
-	beforeNavigate(({ from }) => {
+	beforeNavigate(({ from, type, cancel }) => {
+		// Back closes what lies over the page (a menu, a dialog, a sheet) and leaves the page itself.
+		if (type === 'popstate' && document.querySelector(OVERLAYS)) {
+			cancel();
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+			);
+			return;
+		}
 		cancelRestore();
 		if (from && scroller) rememberScroll(scrollKey(from.url), scroller.scrollTop);
 	});
@@ -170,11 +182,6 @@
 	const barItems = $derived(
 		items.filter((item) => item.id === 'home' || item.id === 'shorts' || item.id === 'subs')
 	);
-	const youLinks = $derived(
-		items.filter(
-			(item) => item.id === 'library' || item.id === 'playlists' || item.id === 'history'
-		)
-	);
 
 	function isActive(href: string): boolean {
 		const target = resolvePath(href);
@@ -184,6 +191,8 @@
 
 	// The pages of the list carry no heading of their own; the others (watch, channel, settings) do.
 	const pageHeading = $derived(items.find((item) => isActive(item.href))?.label);
+
+	$effect(() => shellSession.set({ accountLoggedIn, onLogin, tools }));
 
 	$effect(() => {
 		if (hasSubscriptions && accountLoggedIn) void loadSubscribedChannels();
@@ -232,7 +241,7 @@
 										{#snippet child({ props })}
 											<a {...props} href={resolvePath(item.href)}>
 												<item.icon />
-												<span>{item.label}</span>
+												<span class="group-data-[collapsible=icon]:hidden">{item.label}</span>
 											</a>
 										{/snippet}
 									</Sidebar.MenuButton>
@@ -261,7 +270,7 @@
 														size="sm"
 														class="-ms-1"
 													/>
-													<span>{channel.author}</span>
+													<span class="group-data-[collapsible=icon]:hidden">{channel.author}</span>
 												</a>
 											{/snippet}
 										</Sidebar.MenuButton>
@@ -371,22 +380,21 @@
 						<span class="max-w-full truncate max-[21.99rem]:sr-only">{item.label}</span>
 					</Button>
 				{/each}
-				<ProfileMenu {accountLoggedIn} {onLogin} {tools} links={youLinks} trigger={youTrigger} />
+				<Button
+					variant="ghost"
+					href={resolve('/(app)/you')}
+					class={[
+						'relative h-auto min-w-0 flex-col gap-1 rounded-none px-1 py-2 text-xs',
+						isActive('/you') && 'text-primary'
+					]}
+				>
+					<User />
+					<span class="max-w-full truncate max-[21.99rem]:sr-only">{$_('newUi.you')}</span>
+				</Button>
 			</div>
 		{/if}
 	</Sidebar.Inset>
 </Sidebar.Provider>
-
-{#snippet youTrigger({ props }: { props: Record<string, unknown> })}
-	<Button
-		{...props}
-		variant="ghost"
-		class="h-auto min-w-0 flex-col gap-1 rounded-none px-1 py-2 text-xs"
-	>
-		<User />
-		<span class="max-w-full truncate max-[21.99rem]:sr-only">{$_('newUi.you')}</span>
-	</Button>
-{/snippet}
 
 <SearchDialog bind:open={searchOpen} initial={searchText} />
 <ShortcutsDialog />

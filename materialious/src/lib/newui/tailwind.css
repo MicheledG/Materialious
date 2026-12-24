@@ -167,6 +167,46 @@
 	}
 }
 
+/* On a phone a menu rises from the bottom edge over a dimmed page, as in YouTube: anchored to
+   a card it ran off the screen. The popper's wrapper is positioned inline, hence !important. */
+@media (max-width: 47.99rem) {
+	[data-bits-floating-content-wrapper]:has(
+			> :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'])
+		) {
+		position: fixed !important;
+		inset: auto 0 0 0 !important;
+		z-index: 60 !important;
+		width: auto !important;
+		min-width: 0 !important;
+		transform: none !important;
+	}
+
+	[data-bits-floating-content-wrapper]
+		> :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content']) {
+		width: 100% !important;
+		max-width: none !important;
+		max-height: 75svh !important;
+		overflow-y: auto !important;
+		padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom)) !important;
+		border-radius: 1rem 1rem 0 0 !important;
+		box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5) !important;
+		--tw-enter-scale: 1 !important;
+		--tw-exit-scale: 1 !important;
+		--tw-enter-translate-y: 2rem !important;
+	}
+}
+
+/* The player's own settings list, drawn by the old interface, in this one's colours. */
+[data-newui-player] menu.player-settings {
+	background-color: var(--popover);
+	color: var(--popover-foreground);
+}
+
+[data-newui-player] menu.player-settings li.selected {
+	background-color: var(--accent);
+	color: var(--accent-foreground);
+}
+
 /* Phone watch page: the player stays at the top of the scrolling content while the description and comments pass under it. */
 @container (max-width: 55.99rem) {
 	[data-newui-pin] > [data-newui-player] {

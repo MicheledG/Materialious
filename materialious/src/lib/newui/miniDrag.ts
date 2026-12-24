@@ -144,6 +144,11 @@ export function miniDrag(node: HTMLElement, options: MiniDragOptions) {
 		const dx = event.clientX - startX;
 		const dy = event.clientY - startY;
 		if (!engaged) {
+			// A press held for 2x drifts: it is not a drag, and its release belongs to the player.
+			if (node.querySelector('[data-holding]')) {
+				pointer = undefined;
+				return;
+			}
 			if (mode === 'mini' && opts.onDismiss && startsHorizontal(dx, dy)) {
 				axis = 'x';
 			} else {

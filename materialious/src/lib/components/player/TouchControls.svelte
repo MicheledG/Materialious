@@ -261,6 +261,8 @@
 			onpointermove={onPointerMove}
 			onpointerup={onPointerUp}
 			onpointercancel={onPointerCancel}
+			onlostpointercapture={onPointerCancel}
+			data-holding={holdActive ? '' : undefined}
 			oncontextmenu={(event) => event.preventDefault()}
 		>
 			{#if seekOverlay}

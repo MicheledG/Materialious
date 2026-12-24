@@ -184,6 +184,7 @@
 					{compact}
 					selected={selectedIds.has(id)}
 					onselect={() => toggle(id)}
+					onremove={onRemove ? () => onRemove([item]) : undefined}
 					{home}
 				/>
 			{:else if 'playlistId' in item}

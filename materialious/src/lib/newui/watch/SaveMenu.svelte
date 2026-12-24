@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ListPlus from '@lucide/svelte/icons/list-plus';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { mergeProps } from 'bits-ui';
 	import {
 		addPlaylistVideo,
@@ -18,6 +19,7 @@
 	} from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
+	import CreatePlaylist from '../CreatePlaylist.svelte';
 	import ActionTip from './ActionTip.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 
@@ -27,6 +29,7 @@
 	const narrow = new MediaQuery('max-width: 47.99rem');
 	let working = $state('');
 	let failure = $state('');
+	let creating = $state(false);
 
 	const usingYouTube = $derived($backendInUseStore === 'yt' && isYTBackend());
 	const canManage = $derived(
@@ -93,7 +96,13 @@
 			{:else}
 				<DropdownMenu.Label>{$_('player.noPlaylists')}</DropdownMenu.Label>
 			{/each}
+			<DropdownMenu.Separator />
+			<DropdownMenu.Item onSelect={() => (creating = true)}>
+				<Plus />
+				{$_('playlist.createPlaylist')}
+			</DropdownMenu.Item>
 			{#if failure}<DropdownMenu.Label class="text-destructive">{failure}</DropdownMenu.Label>{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
+	<CreatePlaylist bind:open={creating} oncreated={(id) => addPlaylistVideo(id, videoId)} />
 {/if}

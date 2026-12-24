@@ -174,7 +174,9 @@
 		{
 			id: 'expand-comments',
 			label: 'layout.expandComments',
-			state: fromStore(interfaceAutoExpandComments)
+			state: fromStore(interfaceAutoExpandComments),
+			// A phone always starts with the one line.
+			show: () => !window.matchMedia('(max-width: 47.99rem)').matches
 		},
 		{
 			id: 'hide-shorts',

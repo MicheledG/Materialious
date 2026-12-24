@@ -135,11 +135,13 @@
 		}
 	}
 
-	// The new interface's menu, loaded only with it (docs/NEW-UI.md, "Isolation").
-	let VideoMenu = $state<typeof import('#lib/newui/VideoMenu.svelte').default | null>(null);
+	// The new interface's actions, loaded only with it (docs/NEW-UI.md, "Isolation").
+	let ShortsActions = $state<typeof import('#lib/newui/ShortsActions.svelte').default | null>(null);
 	$effect(() => {
-		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !VideoMenu)
-			void import('#lib/newui/VideoMenu.svelte').then((module) => (VideoMenu = module.default));
+		if ($newInterfaceActive && !import.meta.env.TIZEN_BUILD && !ShortsActions)
+			void import('#lib/newui/ShortsActions.svelte').then(
+				(module) => (ShortsActions = module.default)
+			);
 	});
 
 	const near = (index: number) => Math.abs(index - active) <= 1;
@@ -149,7 +151,8 @@
 		playerState.set(undefined);
 		void ensureSubscriptionFeed().then(() => ensureChannelShorts());
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') close();
+			// A menu or the comments over the clip take the key first.
+			if (event.key === 'Escape' && !event.defaultPrevented) close();
 		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);
@@ -217,12 +220,15 @@
 						{#if index === active}
 							<div class="actions">
 								{#if $newInterfaceActive}
-									{#if VideoMenu}
-										<VideoMenu
+									{#if ShortsActions}
+										<ShortsActions
 											videoId={clip.videoId}
 											authorId={clip.authorId}
 											title={clip.title}
-											class="text-white"
+											likeCount={data && data !== 'failed' ? data.video.likeCount : 0}
+											onseek={(time) => {
+												if (playerElement) playerElement.currentTime = time;
+											}}
 										/>
 									{/if}
 								{:else}

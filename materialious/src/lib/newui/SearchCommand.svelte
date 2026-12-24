@@ -39,7 +39,7 @@
 		timer = setTimeout(async () => {
 			try {
 				const found = (await getSearchSuggestions(text)).suggestions;
-				if (text === query.trim()) suggestions = found;
+				if (text === query.trim()) suggestions = found.filter((entry) => entry.trim() !== text);
 			} catch {
 				suggestions = [];
 			}

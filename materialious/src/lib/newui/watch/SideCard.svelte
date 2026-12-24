@@ -31,7 +31,11 @@
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
 </script>
 
-<a {href} class="block min-w-0 rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none" id={video.videoId}>
+<a
+	{href}
+	class="block min-w-0 rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none"
+	id={video.videoId}
+>
 	<!-- Row card in the column beside the player and on a phone; a tile (thumbnail above the text) in the two-column grid of a tablet in portrait. -->
 	<Card.Root
 		class={['flex-row gap-0 py-0 @2xl:flex-col @4xl:flex-row', current && 'ring-primary ring-2']}

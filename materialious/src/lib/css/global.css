@@ -350,6 +350,12 @@ menu.player-settings li.selected i {
 		transform: unset !important;
 	}
 
+	/* As tall as its rows: a full-height grid stretched them. */
+	menu.mobile.player-settings {
+		height: auto !important;
+		max-height: 70vh !important;
+	}
+
 	main.root {
 		scrollbar-width: none !important;
 	}

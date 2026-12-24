@@ -74,7 +74,10 @@
 	/>
 {:else}
 	<Dialog.Root open onOpenChange={(open) => !open && pick(currentId(book), '')}>
-		<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl" showCloseButton={false}>
+		<Dialog.Content
+			class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
+			showCloseButton={false}
+		>
 			<Dialog.Header>
 				<Dialog.Title>{$_('newUi.profiles')}</Dialog.Title>
 			</Dialog.Header>

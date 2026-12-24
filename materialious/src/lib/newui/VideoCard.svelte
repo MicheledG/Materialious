@@ -25,7 +25,9 @@
 		selected = false,
 		horizontal = false,
 		compact = false,
+		small = false,
 		onselect,
+		onremove,
 		home
 	}: {
 		video: ThumbnailVideo;
@@ -36,7 +38,11 @@
 		horizontal?: boolean;
 		/** A short row with a small thumbnail, as a phone lists history in YouTube. */
 		compact?: boolean;
+		/** A shelf's narrow card: no avatar, no menu. */
+		small?: boolean;
 		onselect?: () => void;
+		/** Adds Remove to the card's menu. */
+		onremove?: () => void | Promise<void>;
 		/** Home: the recommendation actions, and the signals the card sends. */
 		home?: HomeCardActions;
 	} = $props();
@@ -158,13 +164,14 @@
 			</div>
 			<Card.Header
 				class={[
-					'gap-1 py-3 ps-3 pe-9',
+					'gap-1 py-3 ps-3',
+					small ? 'pe-3' : 'pe-9',
 					horizontal && 'content-start sm:flex-1',
 					compact && 'min-w-0 flex-1 content-start py-0 pe-[44px] break-words'
 				]}
 			>
 				<div class="flex min-w-0 gap-3">
-					{#if showAvatar}
+					{#if showAvatar && !small}
 						<ChannelAvatar
 							label={video.author}
 							channelId={'authorId' in video ? video.authorId : undefined}
@@ -187,12 +194,13 @@
 			</Card.Header>
 		</Card.Root>
 	</a>
-	{#if !selecting}
+	{#if !selecting && !small}
 		<VideoMenu
 			videoId={video.videoId}
 			authorId={'authorId' in video ? video.authorId : undefined}
 			title={video.title}
 			home={home ? { video, actions: home } : undefined}
+			{onremove}
 			class={compact ? 'absolute top-0 right-1' : 'absolute right-1 bottom-1'}
 		/>
 	{/if}

@@ -5,6 +5,11 @@
 	import ThumbsDown from '@lucide/svelte/icons/thumbs-down';
 	import ThumbsUp from '@lucide/svelte/icons/thumbs-up';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import Link from '@lucide/svelte/icons/link';
+	import ListPlus from '@lucide/svelte/icons/list-plus';
+	import CircleUser from '@lucide/svelte/icons/circle-user';
+	import Tv from '@lucide/svelte/icons/tv';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import { resolve } from '$app/paths';
 	import { addPlaylistVideo, ensurePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
@@ -25,6 +30,7 @@
 		authorId,
 		title,
 		home,
+		onremove,
 		class: className
 	}: {
 		videoId: string;
@@ -32,6 +38,8 @@
 		title: string;
 		/** Home only: the recommendation actions. */
 		home?: { video: ThumbnailVideo; actions: HomeCardActions };
+		/** Takes the video out of the list it is shown in (history, a playlist of the viewer's). */
+		onremove?: () => void | Promise<void>;
 		class?: string;
 	} = $props();
 
@@ -98,7 +106,7 @@
 				{$_('watchLater.title')}
 			</DropdownMenu.Item>
 			<DropdownMenu.Sub>
-				<DropdownMenu.SubTrigger>{$_('newUi.addToPlaylist')}</DropdownMenu.SubTrigger>
+				<DropdownMenu.SubTrigger><ListPlus />{$_('newUi.addToPlaylist')}</DropdownMenu.SubTrigger>
 				<DropdownMenu.SubContent class="max-h-72 overflow-y-auto">
 					{#each $personalPlaylistsCacheStore ?? [] as playlist (playlist.playlistId)}
 						<DropdownMenu.Item onSelect={() => save(playlist.playlistId)}>
@@ -109,14 +117,21 @@
 			</DropdownMenu.Sub>
 		{/if}
 		{#if $remoteSession.receiver}
-			<DropdownMenu.Item onSelect={playNowOnTv}>{$_('remote.playOnTv')}</DropdownMenu.Item>
-			<DropdownMenu.Item onSelect={queueOnTv}>{$_('remote.addToQueue')}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={playNowOnTv}><Tv />{$_('remote.playOnTv')}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={queueOnTv}><Tv />{$_('remote.addToQueue')}</DropdownMenu.Item>
 		{/if}
 		<DropdownMenu.Item
 			onSelect={() => shareURL(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`)}
 		>
+			<Link />
 			{$_('player.share.copyXLink', { linkType: 'YouTube' })}
 		</DropdownMenu.Item>
+		{#if onremove}
+			<DropdownMenu.Item onSelect={() => void onremove()}>
+				<Trash2 />
+				{$_('newUi.remove')}
+			</DropdownMenu.Item>
+		{/if}
 		{#if home}
 			<DropdownMenu.Item onSelect={() => home.actions.why(home.video)}>
 				<CircleHelp />
@@ -145,6 +160,7 @@
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
 					<a {...props} href={resolve('/(app)/channel/[slug]', { slug: authorId })}>
+						<CircleUser />
 						{$_('newUi.openChannel')}
 					</a>
 				{/snippet}
