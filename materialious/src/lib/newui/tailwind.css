@@ -196,6 +196,21 @@
 	}
 }
 
+/* The tap that opened the sheet ends over one of its rows: the rows wait for the next one. */
+@media (max-width: 47.99rem) {
+	[data-slot='dropdown-menu-content'] [role^='menuitem'],
+	[data-slot='dropdown-menu-sub-content'] [role^='menuitem'] {
+		animation: menu-arm 350ms !important;
+	}
+}
+
+@keyframes menu-arm {
+	from,
+	99% {
+		pointer-events: none;
+	}
+}
+
 /* The player's own settings list, drawn by the old interface, in this one's colours. */
 [data-newui-player] menu.player-settings {
 	background-color: var(--popover);

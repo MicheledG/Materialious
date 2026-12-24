@@ -5,6 +5,7 @@
 	import ThumbsDown from '@lucide/svelte/icons/thumbs-down';
 	import ThumbsUp from '@lucide/svelte/icons/thumbs-up';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Link from '@lucide/svelte/icons/link';
 	import ListPlus from '@lucide/svelte/icons/list-plus';
@@ -22,6 +23,7 @@
 	import { saveToWatchLater } from '#lib/watchLater';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import type { HomeCardActions } from '#lib/feed/homeCard';
+	import CreatePlaylist from '#lib/newui/CreatePlaylist.svelte';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 
@@ -43,6 +45,7 @@
 		class?: string;
 	} = $props();
 
+	let creating = $state(false);
 	const canManage = $derived(
 		($rawMasterKeyStore && isMaterialiousAccountActive()) || ($invidiousAuthStore && !isYTBackend())
 	);
@@ -113,6 +116,11 @@
 							<span class="truncate">{playlist.title}</span>
 						</DropdownMenu.Item>
 					{/each}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item onSelect={() => (creating = true)}>
+						<Plus />
+						{$_('playlist.createPlaylist')}
+					</DropdownMenu.Item>
 				</DropdownMenu.SubContent>
 			</DropdownMenu.Sub>
 		{/if}
@@ -168,3 +176,6 @@
 		{/if}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
+{#if creating}
+	<CreatePlaylist bind:open={creating} oncreated={(id) => addPlaylistVideo(id, videoId)} />
+{/if}

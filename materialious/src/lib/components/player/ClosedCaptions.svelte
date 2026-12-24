@@ -309,7 +309,9 @@
 		if (!parent) return;
 		// The web player's bar is #player-controls; the TV watch screen keeps its own
 		// bar beside the player, so the captions rise above that one.
+		// A Short has no bar: its captions stay above the column of actions.
 		const controls =
+			parent.closest('.slide')?.querySelector<HTMLElement>('.actions') ??
 			parent.querySelector<HTMLElement>('[data-controls-bar]') ??
 			parent.querySelector<HTMLElement>('#player-controls') ??
 			parent.closest('.tv-watch')?.querySelector<HTMLElement>('.tv-controls-bottom') ??

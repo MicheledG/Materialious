@@ -2260,7 +2260,7 @@
 			}
 		});
 
-		if (playerElement) playerElement.loop = $playerAlwaysLoopStore;
+		if (playerElement) playerElement.loop = short || $playerAlwaysLoopStore;
 
 		if ($playerState) {
 			playerState.set({ ...$playerState, playerElement: playerElement });
@@ -3146,7 +3146,7 @@
 		<ClosedCaptions
 			video={data.video}
 			{playerElement}
-			showControls={showControls || holdControls}
+			showControls={showControls || holdControls || short}
 		/>
 		{#if !playerIsPip && !audioOnly && !isAndroidPictureInPicture && !isAndroidTv() && !touchLayout}
 			<div

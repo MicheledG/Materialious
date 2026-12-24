@@ -55,6 +55,15 @@ async function likedList() {
 	return list;
 }
 
+function mark(videoId: string, liked: boolean) {
+	likedIds.update((ids) => {
+		const next = new Set(ids);
+		if (liked) next.add(videoId);
+		else next.delete(videoId);
+		return next;
+	});
+}
+
 /** Likes or unlikes. Returns whether the video is liked afterwards. */
 export async function toggleLike(video: {
 	videoId: string;
@@ -62,20 +71,22 @@ export async function toggleLike(video: {
 	authorId?: string;
 }): Promise<boolean> {
 	await ensureLikedIds();
-	const list = await likedList();
-	if (!list) return get(likedIds).has(video.videoId);
-	if (get(likedIds).has(video.videoId)) {
-		for (const entry of await findPersonalPlaylistVideoEntries(list, video.videoId))
-			await removePlaylistVideo(list.playlistId, entry.indexId);
-		likedIds.update((ids) => {
-			const next = new Set(ids);
-			next.delete(video.videoId);
-			return next;
-		});
-		return false;
+	const like = !get(likedIds).has(video.videoId);
+	// The thumb answers the tap at once and goes back if the list could not be changed.
+	mark(video.videoId, like);
+	try {
+		const list = await likedList();
+		if (!list) throw new Error('no account for likes');
+		if (!like) {
+			for (const entry of await findPersonalPlaylistVideoEntries(list, video.videoId))
+				await removePlaylistVideo(list.playlistId, entry.indexId);
+			return false;
+		}
+		await addPlaylistVideo(list.playlistId, video.videoId);
+	} catch (error) {
+		mark(video.videoId, !like);
+		throw error;
 	}
-	await addPlaylistVideo(list.playlistId, video.videoId);
-	likedIds.update((ids) => new Set(ids).add(video.videoId));
 	const channelId = video.authorId;
 	if (channelId)
 		updateProfile((p, now, device) =>

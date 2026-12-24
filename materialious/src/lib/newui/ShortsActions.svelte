@@ -86,7 +86,7 @@
 		<Button
 			variant="ghost"
 			size="icon"
-			class="rounded-full bg-black/40 text-white hover:bg-black/60 hover:text-white"
+			class="rounded-full! bg-black/40 text-white hover:bg-black/60 hover:text-white"
 			aria-label={label}
 			aria-pressed={on || undefined}
 			{onclick}
@@ -117,7 +117,7 @@
 		{videoId}
 		{authorId}
 		{title}
-		class="rounded-full bg-black/40 text-white hover:bg-black/60 hover:text-white"
+		class="rounded-full! bg-black/40 text-white hover:bg-black/60 hover:text-white"
 	/>
 </div>
 
