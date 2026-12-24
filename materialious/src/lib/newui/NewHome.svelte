@@ -51,7 +51,11 @@
 	const feed = $derived(($feedCacheStore.subscription ?? []) as FeedItems);
 	const groups = $derived(activeGroups($feedProfileStore));
 	let shownChips: string[] = [];
-	const chips = $derived((shownChips = steadyChips(shownChips, topicChips(snapshot, now))));
+	function inPlace(next: string[]): string[] {
+		shownChips = steadyChips(shownChips, next);
+		return shownChips;
+	}
+	const chips = $derived(inPlace(topicChips(snapshot, now)));
 	const topic = $derived(groupId.startsWith('topic:') ? groupId.slice(6) : undefined);
 	let topicSources = $state<HomeSources['recommendations']>([]);
 	$effect(() => {
