@@ -14,6 +14,7 @@
 	import { isTizenTv } from '#lib/platform';
 	import { installTizenSpatialNavigation } from '#lib/tizen/spatial';
 	import { tvUiActive, TV_ROUTE } from '#lib/tv/active';
+	import { newInterfaceActive } from '#lib/newui/state';
 	import { openAddress } from '#lib/tv/nav';
 	import { routePathname } from '#lib/route';
 	import ui from 'beercss';
@@ -280,6 +281,15 @@
 			.item-select:focus {
 				outline: none;
 				box-shadow: none;
+			}
+		</style>
+	{:else if $newInterfaceActive}
+		<style>
+			/* The components draw their own focus ring, for the keyboard only. */
+			:focus:not(:focus-visible),
+			#main-content:focus,
+			[tabindex='-1']:focus {
+				outline: none;
 			}
 		</style>
 	{:else}
