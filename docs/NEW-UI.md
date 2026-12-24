@@ -1,12 +1,12 @@
-# New interface (experimental)
+# New interface
 
 Spec: `design/proposals/new-ui-phone-web` and `design/proposals/new-ui-tv`, variant A. This note decides how it is built. The first slice is phone, tablet and desktop (web, PWA, APK); the TV shell follows.
 
 ## Switch
 
-- Settings > Interface > "New interface (experimental)", a switch.
+- Settings > Interface > "New interface", a switch.
 - Stored in device storage (`createGlobalStorage()`, key `newInterface`), not in the per-account namespace: the profile picker has to render before any account is chosen, and a profile switch must not flip the interface.
-- Default off on web, PWA and APK. `newInterfaceActive()` in `src/lib/newui/active.ts` is the single check.
+- Default on for web, PWA and APK since 2026-12-24 (a new browser used to open on the old interface); a device that stored a choice keeps it. `newInterfaceActive()` in `src/lib/newui/active.ts` is the single check.
 - Tizen: the new interface will be forced and the switch hidden. In this slice the TV shell does not exist yet, so Tizen keeps the current interface and the switch is already hidden there; forcing is one line in `newInterfaceActive()` once the TV shell lands.
 
 ## Structure

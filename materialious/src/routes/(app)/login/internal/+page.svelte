@@ -170,14 +170,16 @@
 	async function onLogin(event: Event) {
 		event.preventDefault();
 
-		if (captchaState !== 'solved' && !captchaDisabled) {
-			return;
-		}
-
 		if (isLoading || !derivePassword) return;
 		isLoading = true;
 		failed = false;
 		registrationError = 'failed';
+		// The check starts with the page and takes seconds on a slow phone: a sign-in sent before
+		// it ends waits for it.
+		if (captchaState !== 'solved' && !(await solveCaptchaChallenge())) {
+			isLoading = false;
+			return;
+		}
 		try {
 			const result = needToRegister
 				? await createUserBackend(username, rawPassword, captchaPayload, derivePassword)
@@ -262,8 +264,6 @@
 				: needToRegister
 					? $_(registrationError === USERNAME_TAKEN ? 'usernameTaken' : 'registrationFailed')
 					: $_(twoFactorRequired ? 'twoFactor.loginFailed' : 'invalidPassword')}
-			blocked={captchaState !== 'solved' && !captchaDisabled}
-			solving={captchaState === 'solving'}
 			canCancel={addingAccount}
 			onsubmit={onLogin}
 			oncancel={cancel}
@@ -442,7 +442,7 @@
 									<div class="tooltip bottom">{$_('registrationDisabled')}</div>
 								{/if}
 							</span>
-							<button type="submit" disabled={captchaState !== 'solved' && !captchaDisabled}>
+							<button type="submit">
 								<i>done</i>
 								<span>{$_(needToRegister ? 'createAccount' : 'login')}</span>
 							</button>

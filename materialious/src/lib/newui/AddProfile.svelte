@@ -41,9 +41,6 @@
 		registrationAllowed: boolean;
 		/** A message for the form, or empty. */
 		error: string;
-		/** The sign-in cannot be sent yet (captcha unsolved). */
-		blocked: boolean;
-		solving: boolean;
 		canCancel: boolean;
 		onsubmit: (event: Event) => void;
 		oncancel: () => void;
@@ -70,8 +67,6 @@
 		needToRegister,
 		registrationAllowed,
 		error,
-		blocked,
-		solving,
 		canCancel,
 		onsubmit,
 		oncancel,
@@ -204,6 +199,9 @@
 									<Input
 										id="username"
 										name="username"
+										autocomplete="username"
+										autocapitalize="none"
+										spellcheck="false"
 										bind:value={username}
 										disabled={twoFactorRequired}
 										required
@@ -215,6 +213,7 @@
 										id="password"
 										name="password"
 										type="password"
+										autocomplete={needToRegister ? 'new-password' : 'current-password'}
 										bind:value={password}
 										disabled={twoFactorRequired}
 										required
@@ -251,11 +250,7 @@
 									</div>
 								{/if}
 								{#if error}<Field.Error>{error}</Field.Error>{/if}
-								{#if solving}
-									<p class="text-muted-foreground flex items-center gap-2 text-sm">
-										<Spinner />{$_('verifyingCaptcha')}
-									</p>
-								{:else if captchaFailed}
+								{#if captchaFailed}
 									<p class="text-destructive flex items-center gap-2 text-sm" role="alert">
 										<span class="min-w-0 flex-1">{$_('captchaFailed')}</span>
 										<Button
@@ -280,16 +275,13 @@
 												{$_('cancel')}
 											</Button>
 										{/if}
-										<Button
-											type="button"
-											variant="ghost"
-											disabled={!registrationAllowed}
-											onclick={ontoggleRegister}
-										>
-											{$_(needToRegister ? 'needLogin' : 'needRegister')}
-										</Button>
+										{#if registrationAllowed}
+											<Button type="button" variant="ghost" onclick={ontoggleRegister}>
+												{$_(needToRegister ? 'needLogin' : 'needRegister')}
+											</Button>
+										{/if}
 									{/if}
-									<Button type="submit" disabled={blocked}>
+									<Button type="submit">
 										{$_(needToRegister ? 'createAccount' : 'login')}
 									</Button>
 								</Field.Field>

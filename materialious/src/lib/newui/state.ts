@@ -21,14 +21,14 @@ import { shouldShowPicker, type Book } from './book';
 // Device storage on purpose: the picker renders before any account is chosen,
 // and switching profile must not flip the interface.
 export const newInterfaceStore: Writable<boolean> = persist(
-	writable(false),
+	writable(true),
 	createGlobalStorage(),
 	'newInterface'
 );
 
 /**
- * The new interface is on. On a Tizen TV it will be forced; until the TV shell
- * exists the TV keeps the current interface, whatever the switch says.
+ * The new interface is on: the default since 2026-12-24, a device that turned it off
+ * keeps its choice. A Tizen TV has an interface of its own, whatever the switch says.
  */
 export const newInterfaceActive: Readable<boolean> = derived(
 	newInterfaceStore,
