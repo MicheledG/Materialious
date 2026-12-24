@@ -12,6 +12,7 @@ import {
 	mergeProfiles,
 	resetLearning,
 	setDiscovery,
+	setHidden,
 	setPriority,
 	setTopicPref,
 	upsertGroup,
@@ -401,6 +402,32 @@ add(
 						at: NOW - 9 * HOUR,
 						completion: 1
 					}
+				]
+			}
+		}
+	}
+);
+
+add(
+	'continue-hidden',
+	'Continue leaves out a video marked Not interested and a channel hidden from Home.',
+	{
+		kind: 'feed',
+		input: {
+			profile: setHidden(
+				setHidden(emptyProfile(), 'hiddenVideos', 'p1', true, NOW - HOUR),
+				'hiddenChannels',
+				'chB',
+				true,
+				NOW - HOUR
+			),
+			candidates: [],
+			ctx: {
+				now: NOW,
+				partial: [
+					{ videoId: 'p1', title: 'hidden', channelId: 'chA', progress: 0.4, at: NOW - HOUR },
+					{ videoId: 'p2', title: 'kept', channelId: 'chA', progress: 0.5, at: NOW - 2 * HOUR },
+					{ videoId: 'p3', title: 'gone', channelId: 'chB', progress: 0.6, at: NOW - 3 * HOUR }
 				]
 			}
 		}

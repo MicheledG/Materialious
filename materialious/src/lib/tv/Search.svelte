@@ -47,7 +47,8 @@
 
 	async function run(text: string, focusResults = false) {
 		const trimmed = text.trim();
-		if (trimmed.length < 2) {
+		// Typing waits for a second letter; a search that was asked for runs as it is.
+		if (!trimmed || (trimmed.length < 2 && !focusResults)) {
 			results = [];
 			phase = 'idle';
 			return;
@@ -112,7 +113,7 @@
 		const text = query;
 		clearTimeout(suggestTimer);
 		clearTimeout(searchTimer);
-		if (text.trim().length < 2) {
+		if (!text.trim()) {
 			suggestions = [];
 			return;
 		}
@@ -126,7 +127,8 @@
 				}
 			}, 300);
 		}
-		if (text.trim() !== searched) searchTimer = setTimeout(() => void run(text), 900);
+		if (text.trim().length > 1 && text.trim() !== searched)
+			searchTimer = setTimeout(() => void run(text), 900);
 	});
 
 	onMount(() => {

@@ -29,7 +29,7 @@
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
 	import { setOffset } from './scroll';
-	import { currentScreen, stack } from './nav';
+	import { currentScreen, registerBack, stack } from './nav';
 	import { afterFeedUpdate } from './feedWatch';
 	import { changedShare, isStale, refreshPlacement, reportResume, watchResume } from './resume';
 
@@ -296,7 +296,13 @@
 			const items: TvItem[] = [];
 			for (const entry of interleaveShorts(lists as never[][])) {
 				const item = toItem(entry);
-				if (item) items.push({ ...item, short: true });
+				// A narrow card has room for the channel alone.
+				if (item)
+					items.push({
+						...item,
+						short: true,
+						parts: item.parts && { ...item.parts, views: '', age: '' }
+					});
 			}
 			if (items.length === 0) return;
 			shortsRow = { id: 'shorts', title: $_('tv.shorts'), items };
@@ -328,7 +334,7 @@
 		return !active || active === document.body || !!body?.contains(active);
 	}
 
-	async function refreshWhenStale(attempt = 0) {
+	async function refreshWhenStale(attempt = 0, returning = false) {
 		if (refreshing || status === 'loading' || !isStale(loadedAt, Date.now())) return;
 		// A video on top keeps the thread to itself; Home is read again when the viewer is back.
 		if (currentScreen()?.kind === 'watch') return;
@@ -339,14 +345,15 @@
 				await load();
 				if (isReady()) void Promise.all([loadShorts(), loadSourcesLater()]);
 			} else {
-				await quietRefresh(true);
+				await quietRefresh(true, returning);
 			}
 			reportResume(`home refreshed in ${Date.now() - started}ms status=${status}`);
 		} catch {
 			// A set waking from standby may have no network yet: the rows on screen stay, and one
 			// more try follows shortly.
 			reportResume(`home refresh failed, attempt ${attempt + 1}`);
-			if (attempt < 3) retryTimer = setTimeout(() => void refreshWhenStale(attempt + 1), 8000);
+			if (attempt < 3)
+				retryTimer = setTimeout(() => void refreshWhenStale(attempt + 1, returning), 8000);
 		} finally {
 			refreshing = false;
 		}
@@ -355,8 +362,9 @@
 	/**
 	 * Reads the feed again and swaps the rows in place. A viewer deep in a row keeps the card they
 	 * were on; one at the top, or one whose front rows are mostly new, starts over from the top.
+	 * `returning` from a video opened here, they keep their place whatever is new.
 	 */
-	async function quietRefresh(watchFeed: boolean) {
+	async function quietRefresh(watchFeed: boolean, returning = false) {
 		const was = focusedCard();
 		const wasRow = was ? rows.findIndex((row) => row.id === was.row) : -1;
 		const front = () =>
@@ -382,10 +390,10 @@
 		}
 		loadedAt = Date.now();
 		const changed = changedShare(before, after);
-		const placement = refreshPlacement(
-			was ? { row: wasRow, index: was.index } : undefined,
-			changed
-		);
+		const placement =
+			returning && was
+				? 'keep'
+				: refreshPlacement(was ? { row: wasRow, index: was.index } : undefined, changed);
 		reportResume(`home placement ${placement} changed=${changed.toFixed(2)}`);
 		await tick();
 		if (placement === 'top') {
@@ -400,14 +408,23 @@
 		if (watchFeed && !guest) {
 			// YouTube.js reads the channels one after another; what they bring lands as the feed updates.
 			stopFeedWatch?.();
-			stopFeedWatch = afterFeedUpdate(() => void quietRefresh(false).catch(() => {}));
+			stopFeedWatch = afterFeedUpdate(() => void quietRefresh(false, returning).catch(() => {}));
 		}
 	}
 
+	// Back from down the page goes to its top first; from there it asks to leave.
+	function backToTop(): boolean {
+		if (!scrolled || !onTop() || !focusHere()) return false;
+		focusFirstCard();
+		return true;
+	}
+
 	onMount(() => {
+		const releaseBack = registerBack(backToTop);
 		void load().then(() => Promise.all([loadShorts(), loadSourcesLater()]));
 		const stopResume = watchResume(() => void refreshWhenStale());
 		return () => {
+			releaseBack();
 			stopResume();
 			stopFeedWatch?.();
 			clearTimeout(retryTimer);
@@ -419,7 +436,10 @@
 	// Back on Home from a video that played for a while: the feed may be old by then.
 	$effect(() => {
 		const entry = $stack[$stack.length - 1];
-		if (entry?.kind === 'home') untrack(() => void refreshWhenStale());
+		if (entry?.kind !== 'home') return;
+		// Focus goes back to the card first: the refresh reads the viewer's place from it.
+		const timer = setTimeout(() => void refreshWhenStale(0, true), 100);
+		return () => clearTimeout(timer);
 	});
 
 	// Where the focused row's heading sits once focus is below the first row: the

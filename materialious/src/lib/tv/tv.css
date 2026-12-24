@@ -1546,8 +1546,7 @@
 	width: 112px;
 	height: 112px;
 	border-radius: 56px;
-	background: #fff;
-	color: #0f0f0f;
+	background: rgba(255, 255, 255, 0.22);
 }
 
 .tv-root .tv-round:focus {
@@ -1555,10 +1554,6 @@
 	color: #0f0f0f;
 	-webkit-transform: scale(1.12);
 	transform: scale(1.12);
-}
-
-.tv-root .tv-round-main:focus {
-	box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.55);
 }
 
 .tv-root .tv-drawer-dim {
@@ -1676,6 +1671,8 @@
 
 .tv-root .tv-menu-row {
 	display: flex;
+	width: 100%;
+	text-align: left;
 	align-items: center;
 	justify-content: space-between;
 	height: 84px;
@@ -1743,10 +1740,25 @@
 	overflow: hidden;
 }
 
-.tv-root .tv-ending-hint {
-	margin-top: 12px;
-	font-size: 22px;
-	color: #b8b8b8;
+.tv-root .tv-ending-choices {
+	display: flex;
+	margin-top: 14px;
+}
+
+.tv-root .tv-ending-choice {
+	height: 52px;
+	padding: 0 22px;
+	margin-right: 12px;
+	border-radius: 26px;
+	background: rgba(255, 255, 255, 0.22);
+	font-size: 26px;
+	line-height: 52px;
+	white-space: nowrap;
+}
+
+.tv-root .tv-ending-choice-on {
+	background: #fff;
+	color: #0f0f0f;
 }
 
 /* ---- watch: actions, panels, seek preview */
@@ -1813,7 +1825,7 @@
 	-webkit-line-clamp: 3;
 	white-space: normal;
 	overflow: hidden;
-	margin-top: 6px;
+	margin: 6px 0 0;
 	font-size: 28px;
 	line-height: 34px;
 }
@@ -2065,9 +2077,15 @@
 	width: 660px;
 	height: 100%;
 	padding: 54px 96px 54px 56px;
-	background: rgba(24, 24, 24, 0.97);
+	background: #181818;
 	overflow: hidden;
-	z-index: 5;
+	z-index: 21;
+}
+
+/* Every action of a card on one screen: up to eleven rows. */
+.tv-root .tv-cardmenu .tv-menu-row {
+	height: 74px;
+	margin-bottom: 2px;
 }
 
 .tv-root .tv-cardmenu-sub {

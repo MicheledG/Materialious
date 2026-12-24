@@ -57,7 +57,12 @@
 		playlistId = null,
 		startTime,
 		short = false
-	}: { videoId: string; playlistId?: string | null; startTime?: number; short?: boolean } = $props();
+	}: {
+		videoId: string;
+		playlistId?: string | null;
+		startTime?: number;
+		short?: boolean;
+	} = $props();
 
 	type Data = { video: VideoPlay; content: ParsedDescription; playlistId: string | null };
 
@@ -72,14 +77,7 @@
 
 	let controls = $state(false);
 	type MenuKind =
-		| 'captions'
-		| 'speed'
-		| 'quality'
-		| 'chapters'
-		| 'save'
-		| 'description'
-		| 'comments'
-		| 'more';
+		'captions' | 'speed' | 'quality' | 'chapters' | 'save' | 'description' | 'comments' | 'more';
 	let menu = $state<null | MenuKind>(null);
 	// The up-next drawer: a peek at the bottom edge, pulled up with Down from the buttons.
 	let drawer = $state(false);
@@ -101,6 +99,8 @@
 	// Until the first frame plays; the one spinner covers it as it covers a later stall.
 	let starting = $state(true);
 	let ending = $state<number | null>(null);
+	// Which of the two buttons of the countdown card OK presses.
+	let endChoice = $state<'play' | 'cancel'>('play');
 	let seekOffset = $state(0);
 	let hud = $state(false);
 	let upNext = $state<TvItem[]>([]);
@@ -151,8 +151,7 @@
 	const fraction = $derived(total > 0 ? Math.min(1, Math.max(0, position / total)) : 0);
 	const chapter = $derived(
 		chapters.filter((entry) => entry.time <= position).slice(-1)[0] as
-			| { title: string; time: number }
-			| undefined
+			{ title: string; time: number } | undefined
 	);
 
 	function clamp(time: number): number {
@@ -287,7 +286,6 @@
 		clearTimeout(hudTimer);
 		stopCountdown?.();
 	});
-
 
 	// ---- phone as remote (docs/REMOTE-AND-CAST.md)
 
@@ -508,7 +506,9 @@
 		drawer = true;
 		clearTimeout(hideTimer);
 		void tick().then(() => {
-			rootElement?.querySelector<HTMLElement>('.tv-upnext .tv-card')?.focus({ preventScroll: true });
+			rootElement
+				?.querySelector<HTMLElement>('.tv-upnext .tv-card')
+				?.focus({ preventScroll: true });
 		});
 	}
 
@@ -526,7 +526,8 @@
 		// Holding the key goes faster: 10 s, then 30 s, then a minute at a time.
 		const step = SEEK_STEP * (held > 12 ? 6 : held > 5 ? 3 : 1);
 		seekOffset += direction * step;
-		if (clamp(seekBase + seekOffset) !== seekBase + seekOffset) seekOffset = clamp(seekBase + seekOffset) - seekBase;
+		if (clamp(seekBase + seekOffset) !== seekBase + seekOffset)
+			seekOffset = clamp(seekBase + seekOffset) - seekBase;
 		hud = true;
 		clearTimeout(hudTimer);
 		clearTimeout(seekTimer);
@@ -612,6 +613,7 @@
 			return;
 		}
 		stopCountdown?.();
+		endChoice = 'play';
 		stopCountdown = startCountdown(
 			AUTOPLAY_SECONDS,
 			(left) => (ending = left),
@@ -658,7 +660,6 @@
 	async function likeToggle() {
 		if (!data) return;
 		const video = data.video;
-		closeMenu();
 		try {
 			const now = await toggleLike({
 				videoId: video.videoId,
@@ -745,7 +746,13 @@
 		});
 	}
 
-	const replyCount = (comment: Comment) => comment.replies?.replyCount ?? (comment.getReplies ? 1 : 0);
+	const replyCount = (comment: Comment) =>
+		comment.replies?.replyCount ?? (comment.getReplies ? 1 : 0);
+
+	const replyText = (comment: Comment) => {
+		const count = replyCount(comment);
+		return count === 0 ? '' : count === 1 ? $_('tv.oneReply') : $_('tv.replies', { n: count });
+	};
 
 	async function nextComments() {
 		const next = moreComments;
@@ -775,6 +782,21 @@
 		seekTo(Number(found[1] ?? 0) * 3600 + Number(found[2]) * 60 + Number(found[3]));
 	}
 
+	// Where Back leads from a panel: the row of More it was opened from, or the button of the bar.
+	let menuOpener: HTMLElement | null = null;
+	let menuParentRow = -1;
+
+	const menuRows = () =>
+		Array.from(rootElement?.querySelectorAll<HTMLElement>('.tv-menu .tv-menu-row') ?? []);
+
+	function leaveMenu() {
+		const row = menuParentRow;
+		if (row < 0) return closeMenu();
+		menuParentRow = -1;
+		menu = 'more';
+		void tick().then(() => menuRows()[row]?.focus({ preventScroll: true }));
+	}
+
 	function openMenu(kind: MenuKind) {
 		if (kind === 'save' && !playlists) void loadPlaylists();
 		if (kind === 'comments') {
@@ -795,6 +817,13 @@
 			activeQuality = active ? trackLabel(active) : 0;
 		}
 		if (kind === 'speed' && playerElement) speed = playerElement.playbackRate;
+		const active = document.activeElement as HTMLElement | null;
+		if (!menu) {
+			menuOpener = controlsHas(active) ? active : null;
+			menuParentRow = -1;
+		} else if (menu === 'more' && kind !== 'more') {
+			menuParentRow = menuRows().indexOf(active as HTMLElement);
+		}
 		menu = kind;
 		clearTimeout(hideTimer);
 		void tick().then(() => {
@@ -803,7 +832,9 @@
 	}
 
 	function focusMenu(force = false) {
-		const inside = document.activeElement && rootElement?.querySelector('.tv-menu')?.contains(document.activeElement);
+		const inside =
+			document.activeElement &&
+			rootElement?.querySelector('.tv-menu')?.contains(document.activeElement);
 		if (inside && !force) return;
 		const selected = rootElement?.querySelector<HTMLElement>('.tv-menu .tv-selected');
 		const first = rootElement?.querySelector<HTMLElement>('.tv-menu [data-tv-first]');
@@ -821,7 +852,11 @@
 
 	function closeMenu() {
 		menu = null;
-		showControls(true);
+		const opener = menuOpener;
+		menuOpener = null;
+		menuParentRow = -1;
+		if (opener?.isConnected) opener.focus({ preventScroll: true });
+		showControls(!opener?.isConnected);
 	}
 
 	function pickQuality(track?: shaka.extern.VideoTrack) {
@@ -871,10 +906,18 @@
 		};
 	});
 	const autoText = $derived(
-		playingQuality ? `${$_('player.controls.auto')} (${playingQuality}p)` : $_('player.controls.auto')
+		playingQuality
+			? `${$_('player.controls.auto')} (${playingQuality}p)`
+			: $_('player.controls.auto')
 	);
 	const qualityLabel = $derived(
-		shakaPlayer ? (abrOn ? autoText : playingQuality ? `${playingQuality}p` : $_('player.controls.auto')) : ''
+		shakaPlayer
+			? abrOn
+				? autoText
+				: playingQuality
+					? `${playingQuality}p`
+					: $_('player.controls.auto')
+			: ''
 	);
 	const speedLabel = $derived(`${playerElement?.playbackRate ?? $playerDefaultPlaybackSpeed}x`);
 	const captionsOn = $derived($activeCaptionTrack !== null);
@@ -921,15 +964,19 @@
 			return true;
 		}
 		if (key === 'forward' || key === 'rewind') {
+			if (ending !== null) cancelCountdown();
 			seekBy(key === 'forward' ? 1 : -1, event.repeat);
 			return true;
 		}
 		if (key === 'stop') return false;
 
 		if (ending !== null) {
-			if (key === 'ok') {
+			if (key === 'left' || key === 'right') endChoice = key === 'left' ? 'play' : 'cancel';
+			else if (key === 'ok' && !event.repeat) {
+				const play = endChoice === 'play';
 				cancelCountdown();
-				void playNext();
+				if (play) void playNext();
+				else showControls(true);
 			}
 			return key !== 'back';
 		}
@@ -954,7 +1001,8 @@
 
 		// As on YouTube TV, the first press with the bar hidden only shows it; the ones after act.
 		// Holding that key does not act either: its repeats are swallowed until it is released.
-		const pressed = key === 'left' || key === 'right' || key === 'up' || key === 'down' || key === 'ok';
+		const pressed =
+			key === 'left' || key === 'right' || key === 'up' || key === 'down' || key === 'ok';
 		if (!pressed) return false;
 		if (event.repeat && revealKey === key) return true;
 		if (!event.repeat) revealKey = null;
@@ -1015,7 +1063,7 @@
 			return true;
 		}
 		if (menu) {
-			closeMenu();
+			leaveMenu();
 			return true;
 		}
 		if (drawer) {
@@ -1047,33 +1095,41 @@
 	const previewLeft = $derived(Math.round(Math.min(1728 - 160, Math.max(160, fraction * 1728))));
 </script>
 
-<div class="tv-watch" class:tv-watch-short={short} bind:this={rootElement} tabindex="-1" data-tv-watch>
+<div
+	class="tv-watch"
+	class:tv-watch-short={short}
+	bind:this={rootElement}
+	tabindex="-1"
+	data-tv-watch
+>
 	{#if status === 'ready' && data}
 		<div class="tv-player-layer lrud-ignore" bind:this={layer}>
 			{#if !away}{#key data.video.videoId}
-				<Player
-					bind:playerElement
-					onShakaPlayer={(player) => {
-						shakaPlayer = player;
-						// The debug beacon (a TIZEN_DEBUG_BEACON build) reads the active variant from it.
-						if ((window as unknown as { __tizenBeacon?: boolean }).__tizenBeacon)
-							(window as unknown as { __tvShaka?: shaka.Player }).__tvShaka = player;
-					}}
-					bind:currentTime
-					bind:userManualSeeking
-					bind:showControls={showControlsBound}
-					bind:segments
-					holdControls={controls}
-					notices={false}
-					startAt={startTime}
-					isEmbed={true}
-					onEnded={ended}
-					{data}
-				/>
-			{/key}{/if}
+					<Player
+						bind:playerElement
+						onShakaPlayer={(player) => {
+							shakaPlayer = player;
+							// The debug beacon (a TIZEN_DEBUG_BEACON build) reads the active variant from it.
+							if ((window as unknown as { __tizenBeacon?: boolean }).__tizenBeacon)
+								(window as unknown as { __tvShaka?: shaka.Player }).__tvShaka = player;
+						}}
+						bind:currentTime
+						bind:userManualSeeking
+						bind:showControls={showControlsBound}
+						bind:segments
+						holdControls={controls}
+						notices={false}
+						startAt={startTime}
+						isEmbed={true}
+						onEnded={ended}
+						{data}
+					/>
+				{/key}{/if}
 		</div>
 
-		{#if starting || (buffering && !paused)}<div class="tv-buffering"><span class="tv-spinner"></span></div>{/if}
+		{#if starting || (buffering && !paused)}<div class="tv-buffering">
+				<span class="tv-spinner"></span>
+			</div>{/if}
 
 		{#if $playerNotice}
 			<div class="tv-notice" class:tv-notice-raised={controls} role="status" data-tv-notice>
@@ -1086,12 +1142,23 @@
 		{/if}
 		{#if $skipOffer}
 			{@const offer = $skipOffer}
-			<button class="tv-skip" class:tv-notice-raised={controls} data-tv-skip onclick={() => offer.run()}>
+			<button
+				class="tv-skip"
+				class:tv-notice-raised={controls}
+				data-tv-skip
+				onclick={() => offer.run()}
+			>
 				{offer.label}
 			</button>
 		{/if}
 
-		<div class="tv-controls" class:tv-controls-on={controls} class:tv-controls-ending={ending !== null} class:tv-controls-seeking={!!previewTile} class:tv-controls-drawer={drawer}>
+		<div
+			class="tv-controls"
+			class:tv-controls-on={controls}
+			class:tv-controls-ending={ending !== null}
+			class:tv-controls-seeking={!!previewTile}
+			class:tv-controls-drawer={drawer}
+		>
 			<div class="tv-controls-top">
 				<div class="tv-watch-title">{data.video.title}</div>
 				<div class="tv-watch-channel">
@@ -1120,7 +1187,11 @@
 						{/if}
 					</button>
 					<div class="tv-times">
-						<span>{timeLabel(position)}{#if chapter}<span class="tv-chapter-name">&nbsp;· {chapter.title}</span>{/if}</span>
+						<span
+							>{timeLabel(position)}{#if chapter}<span class="tv-chapter-name"
+									>&nbsp;· {chapter.title}</span
+								>{/if}</span
+						>
 						<span>{timeLabel(total)}</span>
 					</div>
 				{/if}
@@ -1128,7 +1199,9 @@
 				<div class="tv-buttons">
 					<div class="tv-buttons-side">
 						{#if shakaPlayer && !live}
-							<button class="tv-pill" onclick={() => openMenu('quality')}>{qualityLabel || $_('player.controls.quality')}</button>
+							<button class="tv-pill" onclick={() => openMenu('quality')}
+								>{qualityLabel || $_('player.controls.quality')}</button
+							>
 						{/if}
 						<button class="tv-pill" onclick={() => openMenu('speed')}>{speedLabel}</button>
 						{#if chapters.length > 0}
@@ -1150,7 +1223,9 @@
 						>
 							<Icon name="previous" size={44} />
 						</button>
-						<button class="tv-round tv-round-text" onclick={() => seekBy(-1, false)}>&minus;10</button>
+						<button class="tv-round tv-round-text" onclick={() => seekBy(-1, false)}
+							>&minus;10</button
+						>
 						<button
 							class="tv-round tv-round-main"
 							bind:this={playButton}
@@ -1170,6 +1245,16 @@
 						</button>
 					</div>
 					<div class="tv-buttons-side tv-buttons-end">
+						{#if signedIn && !short}
+							<button
+								class="tv-pill"
+								class:tv-pill-on={liked}
+								aria-label={liked ? $_('tv.unlike') : $_('tv.like')}
+								onclick={() => void likeToggle()}
+							>
+								<Icon name={liked ? 'liked' : 'like'} size={40} />
+							</button>
+						{/if}
 						{#if hasCaptions}
 							<button
 								class="tv-pill"
@@ -1187,7 +1272,8 @@
 						{/if}
 						<button
 							class="tv-pill"
-							onclick={() => playerAutoplayNextByDefaultStore.set(!$playerAutoplayNextByDefaultStore)}
+							onclick={() =>
+								playerAutoplayNextByDefaultStore.set(!$playerAutoplayNextByDefaultStore)}
 						>
 							{$playerAutoplayNextByDefaultStore ? $_('tv.autoplayOn') : $_('tv.autoplayOff')}
 						</button>
@@ -1210,7 +1296,9 @@
 									<span class="tv-thumb">
 										<Thumb src={item.thumb} className="tv-thumb-img" />
 										{#if item.duration}<span class="tv-badge">{item.duration}</span>{/if}
-										{#if item.progress > 0}<span class="tv-progress"><span style="width:{Math.round(item.progress * 100)}%"></span></span>{/if}
+										{#if item.progress > 0}<span class="tv-progress"
+												><span style="width:{Math.round(item.progress * 100)}%"></span></span
+											>{/if}
 									</span>
 									<span class="tv-card-title">{item.title}</span>
 								</button>
@@ -1223,25 +1311,43 @@
 
 		{#if hud && !controls}
 			<div class="tv-hud">
-				<div class="tv-hud-offset">{seekOffset > 0 ? '+' : seekOffset < 0 ? '−' : ''}{Math.abs(seekOffset)} s</div>
+				<div class="tv-hud-offset">
+					{seekOffset > 0 ? '+' : seekOffset < 0 ? '−' : ''}{Math.abs(seekOffset)} s
+				</div>
 				<div class="tv-hud-bar">
 					<span style="width:{fraction * 100}%"></span>
-					{#if previewTile}<Preview tile={previewTile} label={timeLabel(position)} left={previewLeft} />{/if}
+					{#if previewTile}<Preview
+							tile={previewTile}
+							label={timeLabel(position)}
+							left={previewLeft}
+						/>{/if}
 				</div>
 				<div class="tv-hud-time">{timeLabel(position)} / {timeLabel(total)}</div>
 			</div>
 		{/if}
 
 		{#if menu}
-			<div class="tv-menu" class:tv-menu-wide={menu === 'description' || menu === 'comments'} data-tv-modal>
+			<div
+				class="tv-menu"
+				class:tv-menu-wide={menu === 'description' || menu === 'comments'}
+				data-tv-modal
+			>
 				{#if menu === 'captions'}
 					<div class="tv-menu-title">{$_('player.controls.subtitles')}</div>
-					<button class="tv-menu-row" class:tv-selected={$activeCaptionTrack === null} onclick={() => pickCaptions(null)}>
+					<button
+						class="tv-menu-row"
+						class:tv-selected={$activeCaptionTrack === null}
+						onclick={() => pickCaptions(null)}
+					>
 						<span>{$_('player.controls.off')}</span>
 						{#if $activeCaptionTrack === null}<Icon name="check" size={36} />{/if}
 					</button>
 					{#each data.video.captions as track (track.url)}
-						<button class="tv-menu-row" class:tv-selected={$activeCaptionTrack === track.url} onclick={() => pickCaptions(track.url)}>
+						<button
+							class="tv-menu-row"
+							class:tv-selected={$activeCaptionTrack === track.url}
+							onclick={() => pickCaptions(track.url)}
+						>
 							<span>{track.label}</span>
 							{#if $activeCaptionTrack === track.url}<Icon name="check" size={36} />{/if}
 						</button>
@@ -1257,8 +1363,14 @@
 						</button>
 					{/if}
 					{#if signedIn && subscribed !== undefined}
-						<button class="tv-menu-row" onclick={() => { void toggleSubscribe(); closeMenu(); }}>
-							<span>{subscribed ? $_('tv.subscribed') : $_('tv.subscribe')}</span>
+						<button
+							class="tv-menu-row"
+							onclick={() => {
+								void toggleSubscribe();
+								closeMenu();
+							}}
+						>
+							<span>{subscribed ? $_('tv.unsubscribe') : $_('tv.subscribe')}</span>
 						</button>
 					{/if}
 					<button class="tv-menu-row" onclick={() => openMenu('description')}>
@@ -1267,17 +1379,14 @@
 					<button class="tv-menu-row" onclick={() => openMenu('comments')}>
 						<span>{$_('tv.comments')}</span>
 					</button>
-					{#if signedIn}
-						<!-- Last, so the rows people already reach by habit keep their places. -->
-						<button class="tv-menu-row" onclick={() => void likeToggle()}>
-							<span>{liked ? $_('tv.unlike') : $_('tv.like')}</span>
-							{#if liked}<Icon name="check" size={36} />{/if}
-						</button>
-					{/if}
 				{:else if menu === 'speed'}
 					<div class="tv-menu-title">{$_('player.controls.playbackSpeed')}</div>
 					{#each SPEEDS as rate (rate)}
-						<button class="tv-menu-row" class:tv-selected={speed === rate} onclick={() => pickSpeed(rate)}>
+						<button
+							class="tv-menu-row"
+							class:tv-selected={speed === rate}
+							onclick={() => pickSpeed(rate)}
+						>
 							<span>{rate}x</span>
 							{#if speed === rate}<Icon name="check" size={36} />{/if}
 						</button>
@@ -1289,7 +1398,11 @@
 						{#if autoQuality}<Icon name="check" size={36} />{/if}
 					</button>
 					{#each qualities as [label, track] (label)}
-						<button class="tv-menu-row" class:tv-selected={!autoQuality && activeQuality === label} onclick={() => pickQuality(track)}>
+						<button
+							class="tv-menu-row"
+							class:tv-selected={!autoQuality && activeQuality === label}
+							onclick={() => pickQuality(track)}
+						>
 							<span>{label}p</span>
 							{#if !autoQuality && activeQuality === label}<Icon name="check" size={36} />{/if}
 						</button>
@@ -1301,13 +1414,15 @@
 					{:else if playlists.length === 0}
 						<div class="tv-menu-note">{$_('player.noPlaylists')}</div>
 					{:else}
-						<div class="tv-vframe tv-menu-frame"><div class="tv-vbody">
-							{#each playlists as list (list.playlistId)}
-								<button class="tv-menu-row" onclick={() => void saveTo(list)}>
-									<span>{list.title}</span>
-								</button>
-							{/each}
-						</div></div>
+						<div class="tv-vframe tv-menu-frame">
+							<div class="tv-vbody">
+								{#each playlists as list (list.playlistId)}
+									<button class="tv-menu-row" onclick={() => void saveTo(list)}>
+										<span>{list.title}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
 					{/if}
 				{:else if menu === 'description'}
 					<div class="tv-menu-title">{$_('tv.description')}</div>
@@ -1316,16 +1431,28 @@
 					{/if}
 					<div class="tv-desc-stats">
 						{[
-							data.video.viewCount > 0 ? $_('tv.viewCount', { n: compactCount(data.video.viewCount) }) : '',
-							data.video.likeCount > 0 ? $_('tv.likeCount', { n: compactCount(data.video.likeCount) }) : '',
-							data.video.published > 0 ? localeFormat.ago(data.video.published, Date.now()) : data.video.publishedText
-						].filter(Boolean).join(' · ')}
+							data.video.viewCount > 0
+								? $_('tv.viewCount', { n: compactCount(data.video.viewCount) })
+								: '',
+							data.video.likeCount > 0
+								? $_('tv.likeCount', { n: compactCount(data.video.likeCount) })
+								: '',
+							data.video.published > 0
+								? localeFormat.ago(data.video.published, Date.now())
+								: data.video.publishedText
+						]
+							.filter(Boolean)
+							.join(' · ')}
 					</div>
-					<div class="tv-vframe tv-menu-frame tv-menu-frame-desc"><div class="tv-vbody">
-						{#each descriptionLines as line, index (index)}
-							<button class="tv-menu-row tv-desc-line" onclick={() => seekFromLine(line)}>{line}</button>
-						{/each}
-					</div></div>
+					<div class="tv-vframe tv-menu-frame tv-menu-frame-desc">
+						<div class="tv-vbody">
+							{#each descriptionLines as line, index (index)}
+								<button class="tv-menu-row tv-desc-line" onclick={() => seekFromLine(line)}
+									>{line}</button
+								>
+							{/each}
+						</div>
+					</div>
 				{:else if menu === 'comments' && replyTo}
 					<div class="tv-menu-title">{$_('tv.repliesTitle')}</div>
 					<div class="tv-desc-stats">{replyTo.author}</div>
@@ -1336,14 +1463,21 @@
 					{:else if repliesStatus === 'empty'}
 						<div class="tv-menu-note">{$_('tv.noReplies')}</div>
 					{:else}
-						<div class="tv-vframe tv-menu-frame tv-menu-frame-desc"><div class="tv-vbody">
-							{#each replyList as reply, index (index)}
-								<button class="tv-menu-row tv-comment" data-tv-first={index === 0 ? '' : undefined}>
-									<span class="tv-comment-head">{reply.author}{reply.publishedText ? ` · ${reply.publishedText}` : ''}</span>
-									<span class="tv-comment-text">{reply.content}</span>
-								</button>
-							{/each}
-						</div></div>
+						<div class="tv-vframe tv-menu-frame tv-menu-frame-desc">
+							<div class="tv-vbody">
+								{#each replyList as reply, index (index)}
+									<button
+										class="tv-menu-row tv-comment"
+										data-tv-first={index === 0 ? '' : undefined}
+									>
+										<span class="tv-comment-head"
+											>{reply.author}{reply.publishedText ? ` · ${reply.publishedText}` : ''}</span
+										>
+										<span class="tv-comment-text">{reply.content}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
 					{/if}
 				{:else if menu === 'comments'}
 					<div class="tv-menu-title">{$_('tv.comments')}</div>
@@ -1354,27 +1488,37 @@
 					{:else if commentsStatus === 'empty'}
 						<div class="tv-menu-note">{$_('tv.noComments')}</div>
 					{:else}
-						<div class="tv-vframe tv-menu-frame"><div class="tv-vbody">
-							<button class="tv-menu-row tv-sort" onclick={toggleSort}>
-								<span>{commentSort === 'top' ? $_('tv.sortTop') : $_('tv.sortNew')}</span>
-							</button>
-							{#each comments as comment, index (index)}
-								<button
-									class="tv-menu-row tv-comment"
-									data-tv-first={index === 0 ? '' : undefined}
-									onclick={() => void openReplies(comment, index)}
-									onfocus={() => index >= comments.length - 3 && void nextComments()}
-								>
-									<span class="tv-comment-head">{comment.author}{comment.publishedText ? ` · ${comment.publishedText}` : ''}{#if replyCount(comment) > 0} · {replyCount(comment) === 1 ? $_('tv.oneReply') : $_('tv.replies', { n: replyCount(comment) })}{/if}</span>
-									<span class="tv-comment-text">{comment.content}</span>
+						<div class="tv-vframe tv-menu-frame">
+							<div class="tv-vbody">
+								<button class="tv-menu-row tv-sort" onclick={toggleSort}>
+									<span>{commentSort === 'top' ? $_('tv.sortTop') : $_('tv.sortNew')}</span>
 								</button>
-							{/each}
-						</div></div>
+								{#each comments as comment, index (index)}
+									<button
+										class="tv-menu-row tv-comment"
+										data-tv-first={index === 0 ? '' : undefined}
+										onclick={() => void openReplies(comment, index)}
+										onfocus={() => index >= comments.length - 3 && void nextComments()}
+									>
+										<span class="tv-comment-head"
+											>{[comment.author, comment.publishedText, replyText(comment)]
+												.filter(Boolean)
+												.join(' · ')}</span
+										>
+										<span class="tv-comment-text">{comment.content}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
 					{/if}
 				{:else}
 					<div class="tv-menu-title">{$_('player.chapters')}</div>
 					{#each chapters as entry (entry.time)}
-						<button class="tv-menu-row" class:tv-selected={chapter?.time === entry.time} onclick={() => seekTo(entry.time)}>
+						<button
+							class="tv-menu-row"
+							class:tv-selected={chapter?.time === entry.time}
+							onclick={() => seekTo(entry.time)}
+						>
 							<span class="tv-menu-time">{entry.timePretty}</span>
 							<span>{entry.title}</span>
 						</button>
@@ -1389,7 +1533,14 @@
 				<div class="tv-ending-text">
 					<div class="tv-muted">{$_('player.upNextIn', { count: ending })}</div>
 					<div class="tv-ending-title">{nextItem.title}</div>
-					<div class="tv-ending-hint">{$_('player.playNow')} · {$_('cancel')}</div>
+					<div class="tv-ending-choices">
+						<span class="tv-ending-choice" class:tv-ending-choice-on={endChoice === 'play'}
+							>{$_('player.playNow')}</span
+						>
+						<span class="tv-ending-choice" class:tv-ending-choice-on={endChoice === 'cancel'}
+							>{$_('cancel')}</span
+						>
+					</div>
 				</div>
 			</div>
 		{/if}

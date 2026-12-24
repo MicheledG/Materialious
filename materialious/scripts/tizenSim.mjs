@@ -467,7 +467,7 @@ const MEASURE = `(function () {
 	}
 	var top = document.querySelector('.tv-cardmenu') || document.querySelector('.tv-watch') || document.querySelector('.tv-screen-top') || document.querySelector('.tv-root');
 	var texts = [];
-	var nodes = top.querySelectorAll('.tv-card-title,.tv-card-meta,.tv-row-title,.tv-page-title,.tv-hero-title,.tv-hero-channel,.tv-hero-meta,.tv-setting,.tv-suggest-row,.tv-watch-title,.tv-watch-channel,.tv-times,.tv-chapter-name,.tv-pill,.tv-menu-title,.tv-menu-row,.tv-hud-offset,.tv-hud-time,.tv-ending-title,.tv-ending-hint,.tv-upnext-title,.tv-chip-name,.tv-tab,.tv-comment-head,.tv-comment-text,.tv-desc-line,.tv-desc-stats,.tv-cardmenu-sub,.tv-preview-time,.tv-menu-note,.tv-status-text');
+	var nodes = top.querySelectorAll('.tv-card-title,.tv-card-meta,.tv-row-title,.tv-page-title,.tv-hero-title,.tv-hero-channel,.tv-hero-meta,.tv-setting,.tv-suggest-row,.tv-watch-title,.tv-watch-channel,.tv-times,.tv-chapter-name,.tv-pill,.tv-menu-title,.tv-menu-row,.tv-hud-offset,.tv-hud-time,.tv-ending-title,.tv-ending-choice,.tv-upnext-title,.tv-chip-name,.tv-tab,.tv-comment-head,.tv-comment-text,.tv-desc-line,.tv-desc-stats,.tv-cardmenu-sub,.tv-preview-time,.tv-menu-note,.tv-status-text');
 	var menu = top.querySelector('.tv-menu') || top.querySelector('.tv-ending') || (top.classList.contains('tv-cardmenu') ? top : null);
 	for (var i = 0; i < nodes.length; i++) {
 		// An open menu or the next-video card covers what is under it.

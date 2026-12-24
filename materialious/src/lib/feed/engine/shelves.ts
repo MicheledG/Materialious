@@ -24,6 +24,7 @@ import {
 	activeGroups,
 	channelView,
 	discoveryOf,
+	isHidden,
 	meanCtr,
 	priorityOf,
 	type Profile
@@ -99,6 +100,8 @@ export function buildFeed(
 				p.progress >= CONTINUE_MIN &&
 				p.progress < CONTINUE_MAX &&
 				priorityOf(profile, p.channelId) !== 'never' &&
+				!isHidden(profile, 'hiddenVideos', p.videoId) &&
+				!isHidden(profile, 'hiddenChannels', p.channelId) &&
 				(!groupSet || groupSet.has(p.channelId))
 		)
 		.sort((a, b) => b.at - a.at || cmpStr(a.videoId, b.videoId))
