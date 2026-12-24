@@ -10,6 +10,7 @@ import {
 	toCandidate
 } from '../src/lib/feed/homeModel.ts';
 import { joinChunks } from '../src/lib/feed/engine/profile.ts';
+import { steadyChips } from '../src/lib/feed/engine/chips.ts';
 import { interleaveShorts, layoutHome, tvRows } from '../src/lib/feed/engine/home.ts';
 
 const item = (videoId: string) => ({ videoId, reason: 'subscribed' }) as never;
@@ -149,6 +150,22 @@ test('tvRows orders For you, Shorts, Continue, then the shelves, and drops empty
 		tvRows(sections).map((r) => r.kind),
 		['forYou', 'continue', 'because', 'explore']
 	);
+});
+
+test('a topic chip is that topic alone', () => {
+	const sections = [
+		{ kind: 'continue', items: [item('c')] },
+		{ kind: 'group', groupId: 'topic:f1', items: [item('t')] }
+	] as never;
+	assert.deepEqual(
+		tvRows(sections, { shorts: true }).map((r) => r.kind),
+		['topic']
+	);
+});
+
+test('chips on screen keep their place when the ranking changes', () => {
+	assert.deepEqual(steadyChips(['a', 'b', 'c'], ['c', 'd', 'a']), ['a', 'c', 'd']);
+	assert.deepEqual(steadyChips([], ['c', 'a']), ['c', 'a']);
 });
 
 test('interleaveShorts takes one clip from each channel in turn and drops repeats', () => {

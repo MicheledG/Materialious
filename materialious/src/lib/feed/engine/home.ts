@@ -394,8 +394,8 @@ export function tvRows(sections: readonly Section[], options: { shorts?: boolean
 			shelves.push({ kind: 'digest', channelId: s.channelId, items: s.items });
 		else shelves.push({ kind: 'explore', items: s.items });
 	}
-	// A topic chip lists the topic alone (and what the viewer was in the middle of, ahead of it).
-	if (topic) return [...(continuing ? [continuing] : []), ...shelves];
+	// A topic chip lists the topic alone.
+	if (topic) return shelves;
 	if (forYou) rows.push(forYou);
 	if (options.shorts) rows.push({ kind: 'shorts' });
 	if (continuing) rows.push(continuing);

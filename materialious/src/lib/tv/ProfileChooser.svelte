@@ -145,7 +145,7 @@
 			<span class="tv-panel-label">{$_('newUi.addProfile')}</span>
 		</button>
 		<button class="tv-panel-row" onclick={onclose}>
-			<Avatar label="" size={72} add />
+			<Avatar label="" size={72} all />
 			<span class="tv-panel-label">{$_('tv.allProfiles')}</span>
 		</button>
 	</div>

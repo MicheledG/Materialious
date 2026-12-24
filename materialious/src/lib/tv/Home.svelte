@@ -18,7 +18,7 @@
 	} from '#lib/feed/homeData';
 	import { noteShown } from '#lib/feed/feedActions';
 	import { interleaveShorts, SHORTS_CHANNELS, TV_ROW_LIMIT, tvRows } from '#lib/feed/engine/home';
-	import { chipLabel, topicChips } from '#lib/feed/engine/chips';
+	import { chipLabel, steadyChips, topicChips } from '#lib/feed/engine/chips';
 	import { feedProfileStore, syncProfile } from '#lib/feed/profileStore';
 	import { GUEST_PROFILE_ID } from '#lib/profiles/credentialKeys';
 	import Avatar from './Avatar.svelte';
@@ -92,7 +92,7 @@
 
 	function engineRows(): Row[] {
 		const profile = get(feedProfileStore);
-		chips = topicChips(profile, Date.now(), TV_CHIPS);
+		chips = steadyChips(chips, topicChips(profile, Date.now(), TV_CHIPS));
 		if (topic && !chips.includes(topic)) topic = undefined;
 		const result = buildHome(feedList as never[], sources, profile, {
 			now: Date.now(),

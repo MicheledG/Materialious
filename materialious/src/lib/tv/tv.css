@@ -287,7 +287,7 @@
 }
 
 .tv-root .tv-grid-4 {
-	grid-template-columns: repeat(4, 340px);
+	grid-template-columns: repeat(4, 380px);
 }
 
 .tv-root .tv-grid-2 {
@@ -304,6 +304,14 @@
 	text-align: left;
 	-webkit-transform-origin: 50% 40%;
 	transform-origin: 50% 40%;
+}
+
+.tv-root .tv-grid-4 .tv-card {
+	width: 380px;
+}
+
+.tv-root .tv-grid-4 .tv-thumb {
+	height: 214px;
 }
 
 .tv-root .tv-grid-2 .tv-card {
@@ -1877,7 +1885,9 @@
 	top: auto;
 	width: auto;
 	height: auto;
-	padding: 0;
+	/* Room for the focused card's ring, which this page clips. */
+	margin-left: -24px;
+	padding: 0 0 0 24px;
 	-webkit-flex: 1 1 auto;
 	flex: 1 1 auto;
 	min-height: 0;

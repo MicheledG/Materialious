@@ -94,7 +94,8 @@ export function buildFeed(
 	const group = ctx.groupId ? activeGroups(profile).find((g) => g.id === ctx.groupId) : undefined;
 	const groupSet = group ? new Set(group.channelIds) : null;
 
-	const continueItems: ShelfItem[] = (ctx.partial ?? [])
+	// A topic chip asks for that topic alone.
+	const continueItems: ShelfItem[] = (ctx.topic ? [] : (ctx.partial ?? []))
 		.filter(
 			(p) =>
 				p.progress >= CONTINUE_MIN &&

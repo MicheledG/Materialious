@@ -7,13 +7,14 @@
 		size = 72,
 		guest = false,
 		add = false,
+		all = false,
 		lock = false
-	}: { label: string; size?: number; guest?: boolean; add?: boolean; lock?: boolean } = $props();
+	}: { label: string; size?: number; guest?: boolean; add?: boolean; all?: boolean; lock?: boolean } = $props();
 
 	const background = $derived(
 		guest
 			? '#4a4a4a'
-			: add
+			: add || all
 				? '#2f2f2f'
 				: `hsl(${avatarHue(label)}, 42%, 38%)`
 	);
@@ -25,6 +26,8 @@
 >
 	{#if guest}
 		<Icon name="person" size={Math.round(size * 0.6)} />
+	{:else if all}
+		<Icon name="channels" size={Math.round(size * 0.6)} />
 	{:else if add}
 		<Icon name="add" size={Math.round(size * 0.6)} />
 	{:else}

@@ -6,7 +6,7 @@
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import type { FeedItem, FeedItems } from '#lib/feed';
-	import { chipLabel, topicChips } from '#lib/feed/engine/chips';
+	import { chipLabel, steadyChips, topicChips } from '#lib/feed/engine/chips';
 	import { activeGroups, priorityOf } from '#lib/feed/engine/profile';
 	import type { ShelfItem } from '#lib/feed/engine/shelves';
 	import { dontRecommendChannel, notInterested, prioritise } from '#lib/feed/feedActions';
@@ -50,7 +50,8 @@
 
 	const feed = $derived(($feedCacheStore.subscription ?? []) as FeedItems);
 	const groups = $derived(activeGroups($feedProfileStore));
-	const chips = $derived(topicChips(snapshot, now));
+	let shownChips: string[] = [];
+	const chips = $derived((shownChips = steadyChips(shownChips, topicChips(snapshot, now))));
 	const topic = $derived(groupId.startsWith('topic:') ? groupId.slice(6) : undefined);
 	let topicSources = $state<HomeSources['recommendations']>([]);
 	$effect(() => {

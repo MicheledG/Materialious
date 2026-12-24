@@ -40,6 +40,12 @@ export function topicChips(profile: Profile, now: number, max = CHIP_MAX): strin
 	return out;
 }
 
+/** `next` with the chips already on screen in the order they had: a chip never moves under a finger. */
+export function steadyChips(shown: readonly string[], next: readonly string[]): string[] {
+	const kept = shown.filter((chip) => next.includes(chip));
+	return [...kept, ...next.filter((chip) => !kept.includes(chip))];
+}
+
 /** The label of a chip: each word with its first letter in capitals. */
 export function chipLabel(token: string): string {
 	return token
