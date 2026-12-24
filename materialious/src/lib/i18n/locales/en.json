@@ -665,6 +665,8 @@
 		"finished": "Playlist exported."
 	},
 	"newUi": {
+		"close": "Close",
+		"sidebar": "Sidebar",
 		"library": "Library",
 		"watchLater": "Watch later",
 		"liked": "Liked videos",

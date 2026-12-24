@@ -102,7 +102,7 @@
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="end" class="min-w-48">
+	<DropdownMenu.Content align="end" class="min-w-64">
 		{#if canManage}
 			<DropdownMenu.Item onSelect={later}>
 				<Clock />

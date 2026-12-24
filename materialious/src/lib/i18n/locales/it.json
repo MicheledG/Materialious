@@ -128,6 +128,8 @@
 		"closePlayer": "Chiudi player"
 	},
 	"newUi": {
+		"close": "Chiudi",
+		"sidebar": "Barra laterale",
 		"library": "Libreria",
 		"watchLater": "Guarda più tardi",
 		"liked": "Video piaciuti",

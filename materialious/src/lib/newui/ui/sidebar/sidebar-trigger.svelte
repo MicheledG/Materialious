@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '#lib/i18n/index';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { Button } from "#lib/newui/ui/button/index.js";
 	import { cn } from "#lib/newui/utils.js";
@@ -32,5 +33,5 @@
 	{...restProps}
 >
 	<PanelLeftIcon class="cn-rtl-flip" />
-	<span class="sr-only">Toggle Sidebar</span>
+	<span class="sr-only">{$_('newUi.sidebar')}</span>
 </Button>
