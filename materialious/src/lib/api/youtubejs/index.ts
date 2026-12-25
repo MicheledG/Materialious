@@ -4,6 +4,7 @@ import { interfaceRegionStore } from '#lib/store';
 import { get } from 'svelte/store';
 import type Innertube from 'youtubei.js';
 import { youTubeJsProxyFetch } from '#lib/player/backendRouteFetch';
+import { withOriginalTitles } from './originalTitles';
 
 let innertube: Innertube | undefined;
 /** The session being made: callers that arrive meanwhile share it, since each one analyses the player script (seconds of CPU). */
@@ -36,7 +37,7 @@ async function createInnertube(): Promise<Innertube> {
 		// page's cross-origin requests with a refusal: every request it makes
 		// is built as YouTube.js builds it and sent through this backend's
 		// proxy (src/lib/player/backendRouteFetch.ts).
-		fetch: youTubeJsProxyFetch,
+		fetch: withOriginalTitles(youTubeJsProxyFetch),
 		cache: new UniversalCache(true),
 		location: normalizeContentRegion(get(interfaceRegionStore)) ?? 'US',
 		// The context says WEB, so the user agent is one YouTube's web

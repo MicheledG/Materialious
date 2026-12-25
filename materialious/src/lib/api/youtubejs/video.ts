@@ -342,7 +342,12 @@ async function loadFullPage(
 
 	const page: VideoPlay = {
 		type: 'video',
-		title: video.primary_info?.title?.toString() || '',
+		// The player's title is the author's own; the page's may be a translation (originalTitles.ts).
+		title:
+			(plainAnswer.source === 'plain' ? plainAnswer.details?.title : undefined) ||
+			video.basic_info.title ||
+			video.primary_info?.title?.toString() ||
+			'',
 		viewCount: meta.viewCount,
 		viewCountText: meta.viewCountText,
 		likeCount: video.basic_info.like_count || 0,

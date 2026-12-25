@@ -3,6 +3,7 @@ import { convertToSeconds } from '#lib/time';
 import { YT, YTNodes } from 'youtubei.js';
 import { getInnertube } from '.';
 import { allBadges, badgesOf, lockupStats, overlaysOf, recommendationsOf } from './lockup';
+import { jointByline } from './originalTitles';
 
 type WatchNextFeed = YT.VideoInfo['watch_next_feed'];
 
@@ -52,7 +53,9 @@ export function recommendationVideosOf(feed: WatchNextFeed): VideoBase[] {
 			...(stats.viewCount !== undefined ? { viewCount: stats.viewCount } : {}),
 			...(stats.liveNow ? { liveNow: true } : {}),
 			...(stats.isUpcoming ? { isUpcoming: true } : {}),
-			author: rows[0]?.metadata_parts?.[0]?.text?.text ?? '',
+			author: recommended.metadata?.image?.is(YTNodes.AvatarStackView)
+				? jointByline(rows[0]?.metadata_parts?.[0]?.text?.text ?? '')
+				: (rows[0]?.metadata_parts?.[0]?.text?.text ?? ''),
 			lengthSeconds,
 			authorId:
 				recommended.metadata?.image?.renderer_context?.command_context?.on_tap?.payload?.browseId ||

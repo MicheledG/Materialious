@@ -3,6 +3,7 @@ import { convertToSeconds } from '#lib/time';
 import type { Channel, Playlist, Thumbnail, Video } from '../model';
 import { Helpers, YTNodes } from 'youtubei.js';
 import { allBadges, badgesOf, lockupStats, overlaysOf, playlistVideoCountOf } from './lockup';
+import { jointByline } from './originalTitles';
 
 export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Playlist | undefined {
 	if (item.is(YTNodes.Video)) {
@@ -24,7 +25,8 @@ export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Pla
 			liveNow: false,
 			isUpcoming: false,
 			premium: false,
-			author: item.author.name,
+			// A video made by several channels has their names in one text and no channel of its own.
+			author: /^UC/.test(item.author.id) ? item.author.name : jointByline(item.author.name),
 			lengthSeconds: item.length_text?.text ? convertToSeconds(item.length_text.text) : 0
 		};
 	} else if (item.is(YTNodes.Channel)) {
