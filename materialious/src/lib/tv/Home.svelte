@@ -14,7 +14,8 @@
 		loadSources,
 		loadSubscribedIds,
 		loadTopicSources,
-		type HomeSources
+		type HomeSources,
+		type KnownVideo
 	} from '#lib/feed/homeData';
 	import { noteShown } from '#lib/feed/feedActions';
 	import { interleaveShorts, SHORTS_CHANNELS, TV_ROW_LIMIT, tvRows } from '#lib/feed/engine/home';
@@ -75,7 +76,10 @@
 		setEngineRows();
 		void refocusChip();
 		if (!next) return;
-		const found = await loadTopicSources(next, sources?.history);
+		const found = await loadTopicSources(next, [
+			...(sources?.history ?? []),
+			...feedList
+		] as KnownVideo[]);
 		if (topic !== next) return;
 		topicSources = found;
 		setEngineRows();

@@ -25,7 +25,7 @@ import {
 } from './engine/home';
 import type { Profile } from './engine/profile';
 import type { Section } from './engine/shelves';
-import { topicQuery } from './engine/chips';
+import { carriesCompanion, topicCompanion, topicQuery } from './engine/chips';
 import { seedProfileFromHistory } from './historySeed';
 import { feedProfileStore, feedSeenStore, syncProfile, updateProfile } from './profileStore';
 import { seenCounts } from './seen';
@@ -170,18 +170,18 @@ export async function loadMoreSources(sources: HomeSources): Promise<HomeSources
 	};
 }
 
+/** A video the viewer watched or whose channel they follow. */
+export type KnownVideo = { title: string; author?: string };
+
 /**
  * Videos the search API finds for a topic chip, remembered for the cache's 30 minutes. They join
  * the candidates as trending ones: the chip keeps only those that carry the topic.
  */
 export async function loadTopicSources(
 	topic: string,
-	history: readonly { title: string }[] = []
+	known: readonly KnownVideo[] = []
 ): Promise<HomeSources['recommendations']> {
-	const query = topicQuery(
-		topic,
-		history.map((h) => h.title)
-	);
+	const query = topicQuery(topic, known);
 	const results = await cached(
 		`topic:${query}`,
 		async () =>
@@ -244,11 +244,17 @@ export function buildHome(
 	for (const item of feed)
 		if (typeof item.videoId === 'string' && !raw.has(item.videoId))
 			raw.set(item.videoId, item as Raw);
-	const recommendations = sources?.recommendations ?? [];
-	const extra = options.topic ? (options.extra ?? []) : [];
+	const history = sources?.history ?? [];
+	// Outside the subscriptions a topic's words alone find other subjects: "grand prix" is also a film of 1966.
+	const companion = options.topic
+		? topicCompanion(options.topic, [...history, ...feed] as unknown as KnownVideo[])
+		: undefined;
+	const fits = ({ item }: { item: Raw }) =>
+		!companion || carriesCompanion(item as unknown as KnownVideo, companion);
+	const recommendations = (sources?.recommendations ?? []).filter(fits);
+	const extra = options.topic ? (options.extra ?? []).filter(fits) : [];
 	for (const { item } of [...recommendations, ...extra])
 		if (!raw.has(item.videoId)) raw.set(item.videoId, item);
-	const history = sources?.history ?? [];
 	// The subscription feed holds only followed channels' videos, so its authors are followed whatever the list says.
 	const subscribed = new Set(options.subscribed ?? []);
 	for (const item of feed) {
@@ -258,7 +264,7 @@ export function buildHome(
 	const { sections, titles } = assembleHome({
 		feed: items,
 		recommendations,
-		extra: options.extra,
+		extra: options.topic ? extra : options.extra,
 		history: historyOf(history),
 		profile,
 		seen: seenCounts(get(feedSeenStore) ?? {}, options.now),

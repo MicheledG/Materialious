@@ -15,7 +15,8 @@
 		loadMoreSources,
 		loadSources,
 		loadTopicSources,
-		type HomeSources
+		type HomeSources,
+		type KnownVideo
 	} from '#lib/feed/homeData';
 	import type { HomeCardActions } from '#lib/feed/homeCard';
 	import { layoutSections, reasonText } from '#lib/feed/homeModel';
@@ -63,7 +64,7 @@
 		if (!wanted) return void (topicSources = []);
 		void loadTopicSources(
 			wanted,
-			untrack(() => sources?.history)
+			untrack(() => [...(sources?.history ?? []), ...feed] as KnownVideo[])
 		).then((found) => {
 			if (topic === wanted) topicSources = found;
 		});

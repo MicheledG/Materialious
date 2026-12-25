@@ -20,7 +20,7 @@ import {
 	splitChunks,
 	type Profile
 } from '../src/lib/feed/engine/profile.ts';
-import { topicQuery } from '../src/lib/feed/engine/chips.ts';
+import { carriesCompanion, topicQuery } from '../src/lib/feed/engine/chips.ts';
 import { rank, type Candidate } from '../src/lib/feed/engine/rank.ts';
 import { runVector, type VectorFile } from '../src/lib/feed/engine/runVector.ts';
 import {
@@ -493,11 +493,20 @@ test('a topic is searched with the word that goes with it in the watched titles'
 		"Grand Prix d'Italia: la gara di F1",
 		'F1: Grand Prix del Belgio 2026',
 		'How to bake bread'
-	];
+	].map((title) => ({ title }));
 	assert.equal(topicQuery('grand prix', races), 'grand prix f1');
 	// Two titles are a chance, and a rare word does not stand for the topic.
 	assert.equal(topicQuery('grand prix', races.slice(1)), 'grand prix');
-	const others = Array.from({ length: 6 }, (_, i) => `Grand Prix number${i}`);
+	const others = Array.from({ length: 6 }, (_, i) => ({
+		title: `Grand Prix number${i}`
+	}));
 	assert.equal(topicQuery('grand prix', [...races, ...others]), 'grand prix');
 	assert.equal(topicQuery('grand prix', []), 'grand prix');
+	const followed = ['Monaco', 'Italian', 'Belgian'].map((race) => ({
+		title: `${race} Grand Prix`,
+		author: 'FORMULA 1'
+	}));
+	assert.equal(topicQuery('grand prix', followed), 'grand prix formula');
+	assert.ok(carriesCompanion({ title: 'Monaco Grand Prix', author: 'FORMULA 1' }, 'formula'));
+	assert.ok(!carriesCompanion({ title: 'Grand Prix (1966)', author: 'Films' }, 'formula'));
 });
