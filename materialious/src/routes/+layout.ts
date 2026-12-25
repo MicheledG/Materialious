@@ -36,7 +36,13 @@ import { preloadNewInterface } from '#lib/newui/preload';
 // layout on the server during the build, where the browser code it imports
 // cannot run.
 
+// The default page is where opening the app lands: a later visit to Home, in the same page, stays.
+let opening = true;
+
 export async function load({ url }) {
+	const firstLoad = opening;
+	opening = false;
+
 	if (browser) {
 		const base = resolve('/(app)');
 		const route = routePathname(url);
@@ -119,6 +125,7 @@ export async function load({ url }) {
 	const defaultPage = get(interfaceDefaultPage);
 
 	if (
+		firstLoad &&
 		defaultPage &&
 		defaultPage !== '/' &&
 		defaultPage.startsWith('/') &&
