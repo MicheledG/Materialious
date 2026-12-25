@@ -155,6 +155,11 @@ export function upsertActiveProfile(
 	const result = upsertProfile(profiles, id, kind, { ...details, label }, now);
 	profilesStore.set(result.profiles);
 	forgetDroppedProfiles(result.dropped);
+	// Folded into a profile saved before: nothing stays under the id the sign-in used.
+	if (result.id !== id) {
+		eraseSavedCredentials(id);
+		eraseProfileStorage(id);
+	}
 	if (result.id !== get(activeProfileIdStore)) setActiveProfile(result.id);
 
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;
