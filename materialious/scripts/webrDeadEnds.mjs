@@ -303,6 +303,31 @@ await scenario('sleep-countdown', async (page) => {
 	check('sleep-then-play', true);
 });
 
+await scenario('sleep-next-key', async (page) => {
+	await page.addInitScript(() => {
+		const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
+		window.__media = {};
+		navigator.mediaSession.setActionHandler = (action, handler) => {
+			window.__media[action] = handler;
+			set(action, handler);
+		};
+	});
+	await page.clock.install();
+	await page.goto(`${base}/watch/vid00000001`);
+	await playing(page);
+	await page.getByRole('button', { name: 'Sleep timer' }).first().click();
+	const preset = page.getByRole('dialog').locator('.grid button').first();
+	const minutes = parseInt(await preset.innerText(), 10);
+	await preset.click();
+	await page.clock.fastForward(minutes * 60_000 + 1000);
+	await page.waitForFunction(() => document.querySelector('video').paused);
+	// A lock screen or headset key: nothing reaches the page but the media session's call.
+	await page.evaluate(() => window.__media.nexttrack({ action: 'nexttrack' }));
+	await page.waitForURL((url) => !url.href.includes('vid00000001'), { timeout: 10000 });
+	await playing(page);
+	check('sleep-next-key', true);
+});
+
 await scenario('card-queue', async (page) => {
 	await page.goto(`${base}/channel/UC_anna`);
 	await waitPage(page, 1500);
@@ -435,6 +460,42 @@ await scenario('remove-to-locked', async (page) => {
 	check('remove-to-locked', (await stored(page, 'authToken')) === session('Anna'), {
 		active: await stored(page, 'activeProfile')
 	});
+});
+
+// Profile #1 signed out: choosing it saves the account in use before the sign-in page, so
+// signing in there cannot overwrite it.
+await scenario('sign-in-again', async (page) => {
+	await seed(page, {
+		materialiousBackendUrl: serialize('http://mock.backend'),
+		rawMasterKey: serialize('bW9jay1tYXN0ZXIta2V5'),
+		materialiousAuthToken: serialize('mock-session'),
+		activeProfile: serialize('2'),
+		authToken: session('Bea'),
+		profiles: serialize([profile('1', 'Anna'), profile('2', 'Bea')])
+	});
+	await page.goto(`${base}/`);
+	await waitPage(page, 2500);
+	await page
+		.locator('[data-slot="sidebar-inset"] > div')
+		.first()
+		.locator('[data-slot="dropdown-menu-trigger"]')
+		.last()
+		.click();
+	await page.getByRole('menuitem', { name: /Anna/ }).click();
+	await page.waitForURL(/login\/internal/, { timeout: 20000 });
+	await waitPage(page, 2000);
+	const now = {
+		active: await stored(page, 'activeProfile'),
+		live: await stored(page, 'authToken'),
+		saved: await stored(page, '2:authToken')
+	};
+	check(
+		'sign-in-again',
+		now.active === serialize('1') &&
+			[null, serialize(null)].includes(now.live) &&
+			now.saved === session('Bea'),
+		now
+	);
 });
 
 await browser.close();
