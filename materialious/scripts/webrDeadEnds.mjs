@@ -801,6 +801,62 @@ for (const [name, leave] of [
 	});
 }
 
+// The sign-in page left by a link of the app: no new page is loaded by the link itself.
+await scenario('add-left-in-app', async (page) => {
+	const reads = [];
+	await seed(page, anna());
+	await page.goto(`${base}/`);
+	await waitPage(page, 2500);
+	await addAccount(page);
+	page.on('request', (request) => {
+		if (decodeURIComponent(request.url()).includes('keyValue/themeColor')) reads.push(1);
+	});
+	await page.locator('a[href$="/subscriptions"]').first().click();
+	await waitPage(page, 3000);
+	const got = {
+		pending: await stored(page, 'pendingProfile'),
+		synced: reads.length > 0,
+		copy: await stored(page, '1:materialiousAuthToken'),
+		path: new URL(page.url()).pathname
+	};
+	check(
+		'add-left-in-app',
+		JSON.stringify(got) ===
+			JSON.stringify({ pending: null, synced: true, copy: null, path: '/subscriptions' }),
+		got
+	);
+});
+
+// An install made before, with no room left: it starts, and what was learned is moved.
+await scenario('update-storage-full', async (page) => {
+	await seed(page, {
+		profiles: serialize([profile('1', 'Anna')]),
+		authToken: session('Anna'),
+		...before,
+		feedProfile: serialize('x'.repeat(100_000))
+	});
+	// Runs after the seeding, on the first load only.
+	await page.addInitScript(() => {
+		if (sessionStorage.getItem('filled')) return;
+		sessionStorage.setItem('filled', '1');
+		for (let size = 1 << 22, n = 0; size >= 1; ) {
+			try {
+				localStorage.setItem(`filler${n++}`, 'x'.repeat(size));
+			} catch {
+				size >>= 1;
+			}
+		}
+	});
+	await page.goto(`${base}/`);
+	await waitPage(page, 4000);
+	const got = {
+		started: (await page.locator('[data-slot="sidebar"] a[href="/"]').count()) > 0,
+		moved: (await stored(page, '1:feedProfile'))?.length > 100_000,
+		past: await pastSearches(page)
+	};
+	check('update-storage-full', got.started && got.moved, got);
+});
+
 // The app opened in a second tab while the first is signing the new account in.
 await scenario('add-with-second-tab', async (page) => {
 	await mockSignIn(page, 'Carl');
