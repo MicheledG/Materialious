@@ -396,6 +396,7 @@
 					playlistId={top.playlistId ?? null}
 					startTime={top.time}
 					short={top.short ?? false}
+					shortIds={top.shortIds ?? []}
 					played={top.played ?? []}
 				/>
 			{/key}

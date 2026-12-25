@@ -20,7 +20,7 @@
 	import type { ParsedDescription } from '#lib/description';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { loadEntirePlaylist } from '#lib/playlist';
-	import { goToNextVideo, goToPreviousVideo } from '#lib/player/index';
+	import { goToNextVideo } from '#lib/player/index';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { getWatchDetails } from '#lib/watch';
 	import { mergeWatchDetails } from '#lib/watchDetails';
@@ -30,11 +30,11 @@
 		playerAutoplayNextByDefaultStore,
 		playerDefaultPlaybackSpeed,
 		invidiousAuthStore,
-		playerPlaylistHistory,
 		rawMasterKeyStore,
 		videoQueueStore
 	} from '#lib/store';
 	import Avatar from './Avatar.svelte';
+	import Confirm from './Confirm.svelte';
 	import { localeFormat } from './format';
 	import Icon from './Icon.svelte';
 	import Preview from './Preview.svelte';
@@ -52,9 +52,11 @@
 		push,
 		registerBack,
 		registerKeys,
-		shorts,
 		showToast,
-		unsubscribed
+		subscriptionChange,
+		unsubscribed,
+		whenGone,
+		type Played
 	} from './nav';
 	import { playerNotice, skipOffer } from '#lib/player/playerNotice';
 	import { ensureLikedIds, likedIds, toggleLike } from '#lib/liked';
@@ -68,13 +70,15 @@
 		playlistId = null,
 		startTime,
 		short = false,
+		shortIds = [],
 		played = []
 	}: {
 		videoId: string;
 		playlistId?: string | null;
 		startTime?: number;
 		short?: boolean;
-		played?: string[];
+		shortIds?: string[];
+		played?: Played[];
 	} = $props();
 
 	type Data = { video: VideoPlay; content: ParsedDescription; playlistId: string | null };
@@ -90,7 +94,15 @@
 
 	let controls = $state(false);
 	type MenuKind =
-		'captions' | 'speed' | 'quality' | 'chapters' | 'save' | 'description' | 'comments' | 'more';
+		| 'captions'
+		| 'speed'
+		| 'quality'
+		| 'chapters'
+		| 'save'
+		| 'description'
+		| 'comments'
+		| 'more'
+		| 'unsubscribe';
 	let menu = $state<null | MenuKind>(null);
 	// The up-next drawer: a peek at the bottom edge, pulled up with Down from the buttons.
 	let drawer = $state(false);
@@ -128,6 +140,12 @@
 	let seekBase = 0;
 	let held = 0;
 	let loadId = 0;
+
+	// This player's place in the stack, and the watch an earlier one left there when the channel
+	// covered it: it is recorded once, when the screen is left for good.
+	const screen = currentScreen();
+	const earlier = screen?.watch;
+	earlier?.cancel();
 
 	// The set has one hardware decoder and little memory: an app sent to the background gives both
 	// back, and picks the video up from where it was when it returns.
@@ -242,6 +260,7 @@
 				unsubscribed.set({ id: data.video.authorId, name: data.video.author });
 			} else await postSubscribe(data.video.authorId, data.video.author);
 			subscribed = !subscribed;
+			subscriptionChange.set({ id: data.video.authorId, subscribed });
 			showToast(subscribed ? $_('tv.subscribed') : $_('tv.unsubscribed'));
 		} catch {
 			showToast($_('tv.loadFailed'));
@@ -287,14 +306,19 @@
 	});
 
 	onDestroy(() => {
-		if (data) {
-			noteWatch({
-				authorId: data.video.authorId,
-				title: data.video.title,
-				keywords: data.video.keywords,
-				watchedSeconds: currentTime,
-				durationSeconds: data.video.lengthSeconds
-			});
+		const signal = data
+			? {
+					channelId: data.video.authorId,
+					title: data.video.title,
+					keywords: data.video.keywords,
+					watchedSeconds: currentTime,
+					durationSeconds: data.video.lengthSeconds
+				}
+			: earlier?.signal;
+		if (signal && screen) {
+			signal.watchedSeconds = Math.max(currentTime, earlier?.signal.watchedSeconds ?? 0);
+			const record = () => noteWatch({ ...signal, authorId: signal.channelId });
+			screen.watch = { signal, cancel: whenGone(screen.uid, record) };
 		}
 		clearTimeout(hideTimer);
 		clearTimeout(seekTimer);
@@ -572,8 +596,8 @@
 
 	// A Shorts shelf plays on through its clips: Up and Down go back and forth.
 	function shortAt(step: number): string | undefined {
-		const index = shorts.ids.indexOf(videoId);
-		return index === -1 ? undefined : shorts.ids[index + step];
+		const index = shortIds.indexOf(videoId);
+		return index === -1 ? undefined : shortIds[index + step];
 	}
 
 	function goShort(step: number): boolean {
@@ -601,13 +625,11 @@
 		else showToast($_('tv.noNext'));
 	}
 
-	const inPlaylistHistory = $derived($playerPlaylistHistory.length > 1 && !!playlistId);
-	const canPrevious = $derived(short ? !!shortAt(-1) : inPlaylistHistory || played.length > 0);
+	const canPrevious = $derived(short ? !!shortAt(-1) : played.length > 0);
 
 	function playPrevious() {
 		if (!data || !canPrevious) return;
 		if (short) goShort(-1);
-		else if (inPlaylistHistory) void goToPreviousVideo(playlistId);
 		else openPrevious();
 	}
 
@@ -627,7 +649,11 @@
 	function ended() {
 		if (!data) return;
 		if (short) {
-			goShort(1);
+			// A panel is being read: the clip goes round again instead of taking it away.
+			if (menu && playerElement) {
+				playerElement.currentTime = 0;
+				void playerElement.play().catch(() => {});
+			} else goShort(1);
 			return;
 		}
 		showControls(false);
@@ -1379,7 +1405,18 @@
 			</div>
 		{/if}
 
-		{#if menu}
+		{#if menu === 'unsubscribe'}
+			<Confirm
+				title={$_('tv.unsubscribe')}
+				note={$_('tv.unsubscribeFrom', { name: data.video.author })}
+				action={$_('tv.unsubscribe')}
+				onconfirm={() => {
+					void toggleSubscribe();
+					closeMenu();
+				}}
+				oncancel={leaveMenu}
+			/>
+		{:else if menu}
 			<div
 				class="tv-menu"
 				class:tv-menu-wide={menu === 'description' || menu === 'comments'}
@@ -1419,6 +1456,7 @@
 						<button
 							class="tv-menu-row"
 							onclick={() => {
+								if (subscribed) return openMenu('unsubscribe');
 								void toggleSubscribe();
 								closeMenu();
 							}}

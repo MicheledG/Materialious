@@ -1,5 +1,6 @@
 // Where the TV interface is: a stack of screens, with one root per rail entry.
 import { get, writable } from 'svelte/store';
+import type { WatchSignal } from '#lib/feed/engine/signals';
 
 export type Screen =
 	| { kind: 'home' }
@@ -19,11 +20,25 @@ export type Screen =
 			time?: number;
 			/** Opened from a Shorts shelf: up and down move between the clips. */
 			short?: boolean;
+			/** The clips of the Shorts shelf this one was opened from, in order. */
+			shortIds?: string[];
 			/** The videos this one replaced, oldest first: what Previous goes back to. */
-			played?: string[];
+			played?: Played[];
 	  };
 
-export type Entry = Screen & { uid: number; returnFocus?: HTMLElement | null };
+export type Played = {
+	videoId: string;
+	playlistId?: string | null;
+	short?: boolean;
+	shortIds?: string[];
+};
+
+export type Entry = Screen & {
+	uid: number;
+	returnFocus?: HTMLElement | null;
+	/** A watch not yet recorded: the screen is still under another one. */
+	watch?: { signal: WatchSignal; cancel: () => void };
+};
 
 let counter = 0;
 
@@ -46,8 +61,8 @@ export const removedFromList = writable<{ listId: string; indexId: string } | nu
 /** A channel just unsubscribed from, so the lists showing it can drop it. */
 export const unsubscribed = writable<{ id: string; name: string } | null>(null);
 
-/** The clips of the Shorts shelf the viewer is in, in order. */
-export const shorts = { ids: [] as string[] };
+/** The last subscription change made in the player, for the channel page under it. */
+export const subscriptionChange = writable<{ id: string; subscribed: boolean } | null>(null);
 
 /** Set by the root layout when the app is opened on a watch address. */
 export const bootTarget = { video: null as null | { videoId: string; playlistId?: string | null } };
@@ -92,20 +107,44 @@ export function pop(): boolean {
 	return true;
 }
 
+/** Runs once the screen leaves the stack, at once if it already has. Returns the way to cancel. */
+export function whenGone(uid: number, run: () => void): () => void {
+	const there = (list: Entry[]) => list.some((entry) => entry.uid === uid);
+	if (!there(get(stack))) {
+		run();
+		return () => {};
+	}
+	const release = stack.subscribe((list) => {
+		if (there(list)) return;
+		release();
+		run();
+	});
+	return release;
+}
+
 /** Opens a video; from a video it replaces, so Back does not walk through every autoplay. */
 export function openVideo(
 	videoId: string,
 	playlistId?: string | null,
 	time?: number,
-	short?: boolean
+	short?: boolean,
+	shortIds?: string[]
 ): void {
-	const screen: Screen = { kind: 'watch', videoId, playlistId, time, short };
 	const current = currentScreen();
+	const screen: Screen = { kind: 'watch', videoId, playlistId, time, short };
+	if (short)
+		screen.shortIds = shortIds ?? (current?.kind === 'watch' ? current.shortIds : undefined);
 	if (current?.kind !== 'watch') return push(screen);
 	const played = current.played ?? [];
+	const left: Played = {
+		videoId: current.videoId,
+		playlistId: current.playlistId,
+		short: current.short,
+		shortIds: current.shortIds
+	};
 	replaceTop({
 		...screen,
-		played: current.videoId === videoId ? played : [...played, current.videoId].slice(-50)
+		played: current.videoId === videoId ? played : [...played, left].slice(-50)
 	});
 }
 
@@ -115,7 +154,7 @@ export function openPrevious(): void {
 	if (current?.kind !== 'watch' || !current.played?.length) return;
 	replaceTop({
 		kind: 'watch',
-		videoId: current.played[current.played.length - 1],
+		...current.played[current.played.length - 1],
 		played: current.played.slice(0, -1)
 	});
 }

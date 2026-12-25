@@ -22,6 +22,7 @@
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
 	import Avatar from './Avatar.svelte';
 	import Card from './Card.svelte';
+	import Confirm from './Confirm.svelte';
 	import Grid from './Grid.svelte';
 	import Status from './Status.svelte';
 	import Tabs from './Tabs.svelte';
@@ -29,7 +30,7 @@
 	import { compactCount, pickThumbnail, toItem, type TvItem } from './items';
 	import { openItem } from './open';
 	import { localeFormat } from './format';
-	import { registerBack, showToast, unsubscribed } from './nav';
+	import { registerBack, showToast, subscriptionChange, unsubscribed } from './nav';
 
 	let { id, name = '' }: { id: string; name?: string } = $props();
 
@@ -186,7 +187,6 @@
 
 	let wasSubscribed = false;
 	let confirming = $state(false);
-	let panel: HTMLElement | undefined = $state();
 	let subscribeButton: HTMLElement | undefined = $state();
 	let releaseBack: (() => void) | undefined;
 
@@ -196,9 +196,6 @@
 			closeConfirm();
 			return true;
 		});
-		void tick().then(() =>
-			panel?.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true })
-		);
 	}
 
 	function closeConfirm() {
@@ -218,6 +215,11 @@
 			showToast($_('tv.loadFailed'));
 		}
 	}
+
+	$effect(() => {
+		const change = $subscriptionChange;
+		if (change?.id === id) subscribed = change.subscribed;
+	});
 
 	// Told on leaving: the lists below move focus to their grid when they hear of it.
 	onDestroy(() => {
@@ -312,21 +314,14 @@
 </div>
 
 {#if confirming}
-	<div class="tv-scrim"></div>
-	<div class="tv-cardmenu" data-tv-modal bind:this={panel}>
-		<div class="tv-menu-title">{$_('tv.unsubscribe')}</div>
-		<div class="tv-menu-note">{$_('tv.unsubscribeFrom', { name: info?.author ?? name })}</div>
-		<button
-			class="tv-menu-row"
-			onclick={() => {
-				closeConfirm();
-				void toggle();
-			}}
-		>
-			<span>{$_('tv.unsubscribe')}</span>
-		</button>
-		<button class="tv-menu-row" data-first onclick={closeConfirm}>
-			<span>{$_('tv.cancel')}</span>
-		</button>
-	</div>
+	<Confirm
+		title={$_('tv.unsubscribe')}
+		note={$_('tv.unsubscribeFrom', { name: info?.author ?? name })}
+		action={$_('tv.unsubscribe')}
+		onconfirm={() => {
+			closeConfirm();
+			void toggle();
+		}}
+		oncancel={closeConfirm}
+	/>
 {/if}

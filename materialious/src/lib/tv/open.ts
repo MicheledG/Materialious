@@ -1,4 +1,4 @@
-import { push, openVideo, shorts } from './nav';
+import { push, openVideo } from './nav';
 import type { TvItem } from './items';
 import { noteClick } from '#lib/feed/feedActions';
 
@@ -7,8 +7,8 @@ export function openItem(item: TvItem, playlistId?: string | null, siblings?: Tv
 	// A press can land on a card its page is just taking away.
 	if (!item) return;
 	if (item.short) {
-		shorts.ids = (siblings ?? [item]).filter((entry) => entry.short).map((entry) => entry.id);
-		openVideo(item.id, null, undefined, true);
+		const ids = (siblings ?? [item]).filter((entry) => entry.short).map((entry) => entry.id);
+		openVideo(item.id, null, undefined, true, ids);
 	} else if (item.kind === 'channel') push({ kind: 'channel', id: item.id, name: item.title });
 	else if (item.kind === 'playlist') push({ kind: 'playlist', id: item.id, title: item.title });
 	else {
