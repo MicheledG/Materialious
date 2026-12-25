@@ -126,11 +126,9 @@ export function idfTable(batch: readonly (readonly string[])[]): (token: string)
 	return (token) => (m === 0 ? 0 : Math.log(1 + m / (1 + (df.get(token) ?? 0))) / norm);
 }
 
-export function jaccard(a: readonly string[], b: readonly string[]): number {
-	if (a.length === 0 || b.length === 0) return 0;
-	const sb = new Set(b);
-	const sa = new Set(a);
+export function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+	if (a.size === 0 || b.size === 0) return 0;
 	let inter = 0;
-	for (const t of sa) if (sb.has(t)) inter++;
-	return inter / (sa.size + sb.size - inter);
+	for (const t of a) if (b.has(t)) inter++;
+	return inter / (a.size + b.size - inter);
 }

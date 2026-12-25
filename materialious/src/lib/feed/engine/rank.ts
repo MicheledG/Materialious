@@ -125,7 +125,9 @@ export interface Scored {
 	c: Candidate;
 	rel: number;
 	relN: number;
-	tokens: string[];
+	tokenSet: ReadonlySet<string>;
+	/** The likeness to the closest video already placed. */
+	maxSim: number;
 	reason: string;
 	pool: Pool;
 }
@@ -357,7 +359,8 @@ export function scoreCandidates(
 			c,
 			rel,
 			relN: 0,
-			tokens,
+			tokenSet: new Set(tokens),
+			maxSim: 0,
 			reason,
 			pool: outside ? 'explore' : 'main'
 		};
@@ -435,12 +438,7 @@ export function rank(
 		let bestVal = 0;
 		for (const s of pool) {
 			if (!eligible(s, relax, i)) continue;
-			let maxSim = 0;
-			for (const t of selected) {
-				const sim = t.c.channelId === s.c.channelId ? 1 : jaccard(s.tokens, t.tokens);
-				if (sim > maxSim) maxSim = sim;
-			}
-			const val = round6(lambda * s.relN - (1 - lambda) * maxSim);
+			const val = round6(lambda * s.relN - (1 - lambda) * s.maxSim);
 			if (best === null || val > bestVal || (val === bestVal && byRel(s, best) < 0)) {
 				best = s;
 				bestVal = val;
@@ -468,6 +466,13 @@ export function rank(
 		if (!chosen || !from) break;
 		from.splice(from.indexOf(chosen), 1);
 		selected.push(chosen);
+		// Each video is compared once with each placed one: doing it again for every slot took seconds on a TV.
+		for (const pool of order) {
+			for (const s of pool) {
+				const sim = s.c.channelId === chosen.c.channelId ? 1 : jaccard(s.tokenSet, chosen.tokenSet);
+				if (sim > s.maxSim) s.maxSim = sim;
+			}
+		}
 		perChannel.set(chosen.c.channelId, (perChannel.get(chosen.c.channelId) ?? 0) + 1);
 		if (chosen.c.isLive) live++;
 	}
