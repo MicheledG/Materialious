@@ -2149,6 +2149,13 @@
 	margin-bottom: 2px;
 }
 
+/* The list of playlists scrolls under the title and the video's name. */
+.tv-root .tv-cardmenu .tv-menu-frame {
+	height: 790px;
+	margin-left: -8px;
+	padding-left: 8px;
+}
+
 .tv-root .tv-cardmenu-sub {
 	margin: -10px 0 22px;
 	font-size: 26px;

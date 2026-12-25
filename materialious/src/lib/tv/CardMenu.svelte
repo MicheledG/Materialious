@@ -271,10 +271,14 @@
 	{:else if playlists.length === 0}
 		<div class="tv-menu-note">{$_('player.noPlaylists')}</div>
 	{:else}
-		{#each playlists as list (list.playlistId)}
-			<button class="tv-menu-row" onclick={() => void saveTo(list)}>
-				<span>{list.title}</span>
-			</button>
-		{/each}
+		<div class="tv-vframe tv-menu-frame">
+			<div class="tv-vbody">
+				{#each playlists as list (list.playlistId)}
+					<button class="tv-menu-row" onclick={() => void saveTo(list)}>
+						<span>{list.title}</span>
+					</button>
+				{/each}
+			</div>
+		</div>
 	{/if}
 </div>
