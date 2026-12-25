@@ -4,11 +4,10 @@
 	import { createUserBackend, loginUserBackend, type DerivePassword } from '#lib/api/backend/index';
 	import { backendFetch } from '#lib/api/backend/request';
 	import {
-		cancelAddingAccount,
+		leaveAddingAccount,
 		completeSignIn,
 		openSignedIn,
 		isAddingAccount,
-		readAddingAccountOrigin,
 		syncAuthTokenFromCloud
 	} from '#lib/auth';
 	import { materialiousBackendStore } from '#lib/store';
@@ -80,17 +79,12 @@
 
 	async function cancel() {
 		if (isLoading) return;
-		cancelAddingAccount();
-
-		const returning = readAddingAccountOrigin();
-		if (!returning) {
+		if (!addingAccount) {
 			await goto(resolve('/(app)'), { replace: true });
 			return;
 		}
 
-		// The way back is the app itself: no page reload, the account in use
-		// never left it.
-		await goto(returning, { replace: true });
+		await leaveAddingAccount();
 	}
 
 	onMount(() => {

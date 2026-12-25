@@ -5,13 +5,12 @@
 	import { isAndroidTv } from '#lib/utils';
 	import PageLoading from '#lib/components/PageLoading.svelte';
 	import {
-		cancelAddingAccount,
+		leaveAddingAccount,
 		clearCaches,
 		finishAddingAccount,
 		goToInvidiousLogin,
 		isAddingAccount,
 		placeSignedInCredential,
-		readAddingAccountOrigin,
 		completeSignIn,
 		openSignedIn
 	} from '#lib/auth';
@@ -45,8 +44,7 @@
 			return;
 		}
 
-		cancelAddingAccount();
-		await goto(readAddingAccountOrigin() ?? resolve('/(app)'), { replace: true });
+		await leaveAddingAccount();
 	}
 
 	function selectMethod(selected: 'token' | 'password') {

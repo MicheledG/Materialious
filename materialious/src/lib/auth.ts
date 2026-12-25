@@ -46,12 +46,14 @@ import {
 	GUEST_PROFILE_ID,
 	invidiousKey,
 	LEGACY_PROFILE_ID,
+	liveCredentialKeys,
 	masterKeyKey,
 	tokenKey
 } from './profiles/credentialKeys';
 import { allocateProfileId, makeProfileId, type PendingProfile } from './profiles/pending';
 import { isStorageNamespaceStale } from './stores/storage';
 import { resetInnertube } from './api/youtubejs';
+import { routePathname } from './route';
 import { isReachableUnauthorized } from './api/sessionBearer';
 
 export function clearCaches() {
@@ -100,6 +102,24 @@ function setPendingProfile(pending: PendingProfile | null): void {
 	} catch {
 		// Storage is unavailable: the sign-in then simply cannot outlive a reload.
 	}
+}
+
+// Another tab opening the app drops a sign-in it takes for abandoned (see `+layout.ts`): the
+// page still on it takes it back, or finishing it would sign over the account in use.
+globalThis.window?.addEventListener('storage', (event) => {
+	if (event.key !== PENDING_PROFILE_KEY || event.newValue || !event.oldValue) return;
+	if (!isSignInPath(routePathname(new URL(location.href))) || followOtherTabs()) return;
+
+	localStorage.setItem(PENDING_PROFILE_KEY, event.oldValue);
+	persistActiveCredentials();
+});
+
+export function isSignInPath(pathname: string): boolean {
+	return (
+		pathname.endsWith('/login/internal') ||
+		pathname.endsWith('/login/invidious') ||
+		pathname.endsWith('/login/invidious/callback')
+	);
 }
 
 /** True while an "Add account" sign-in is in progress: the device is still the previous profile's. */
@@ -488,6 +508,27 @@ export function cancelAddingAccount(): void {
 }
 
 /**
+ * An "Add account" left without cancelling (Back, a closed tab) ends when the app is opened
+ * on any other page. True when that changed the live keys, which this page's stores have read.
+ */
+export function dropAbandonedSignIn(): boolean {
+	const live = () => liveCredentialKeys.map((key) => localStorage.getItem(key)).join('\n');
+	const before = live();
+	cancelAddingAccount();
+	return live() !== before;
+}
+
+/**
+ * Cancels "Add account" and goes back to where it was started from, on a new page: this one's
+ * settings were never tied to the account in use.
+ */
+export async function leaveAddingAccount(): Promise<void> {
+	const returnTo = readAddingAccountOrigin();
+	cancelAddingAccount();
+	await openFreshPage(returnTo ?? resolve('/(app)'));
+}
+
+/**
  * A credential entered by an account being added, put where it belongs.
  *
  * While an "Add account" sign-in is in progress the profile in use is still
@@ -550,14 +591,19 @@ export async function completeSignIn(): Promise<void> {
  * in use needs a new page: this one's stores read and write another profile's keys.
  */
 export async function openSignedIn(path: string): Promise<void> {
-	const stale = isStorageNamespaceStale(getActiveProfileId());
-	if (stale && !isFileOrigin()) {
+	if (isStorageNamespaceStale(getActiveProfileId())) return openFreshPage(path);
+
+	await goto(path, { replace: true });
+}
+
+async function openFreshPage(path: string): Promise<void> {
+	if (!isFileOrigin()) {
 		location.replace(new URL(path, location.href).href);
 		return;
 	}
 
 	await goto(path, { replace: true });
-	if (stale) reloadNow();
+	reloadNow();
 }
 
 /**

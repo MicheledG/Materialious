@@ -20,7 +20,12 @@ import {
 } from '#lib/store';
 import { get } from 'svelte/store';
 import { isFileOrigin, isYTBackend } from '#lib/backend';
-import { rememberActiveProfile } from '#lib/auth';
+import {
+	dropAbandonedSignIn,
+	isAddingAccount,
+	isSignInPath,
+	rememberActiveProfile
+} from '#lib/auth';
 import { isOwnBackend } from '#lib/shared/index';
 import '#lib/fetchProxy.js';
 import { installHasMain } from '#lib/tizen/hasMain';
@@ -58,6 +63,18 @@ export async function load({ url }) {
 
 	await resolvePlatform();
 
+	// The route's pathname, which the hash router of the Tizen build keeps in the
+	// hash rather than in the location (src/lib/route.ts).
+	const pathname = routePathname(url);
+
+	// The TV's sign-in is not a route: its own screen resumes and cancels it.
+	if (browser && firstLoad && isAddingAccount() && !tvUiActive() && !isSignInPath(pathname)) {
+		if (dropAbandonedSignIn()) {
+			location.reload();
+			return {};
+		}
+	}
+
 	if (get(materialiousBackendStore)) {
 		const config = await configBackend();
 		if (!config) return;
@@ -83,9 +100,6 @@ export async function load({ url }) {
 		}
 	}
 
-	// The route's pathname, which the hash router of the Tizen build keeps in the
-	// hash rather than in the location (src/lib/route.ts).
-	const pathname = routePathname(url);
 	const resolvedRoot = resolve('/(app)');
 
 	// The TV interface decides for itself what to show (sign-in, profiles, home):
@@ -141,9 +155,7 @@ export async function load({ url }) {
 	}
 
 	const isLoginPage =
-		pathname.endsWith('/login/internal') ||
-		pathname.endsWith('/login/invidious') ||
-		pathname.endsWith('/login/invidious/callback') ||
+		isSignInPath(pathname) ||
 		// A scanned code lands here signed out: the page decides what to do with it,
 		// and a redirect would lose the code.
 		pathname.endsWith('/link');
