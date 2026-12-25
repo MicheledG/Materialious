@@ -155,7 +155,24 @@ function baseStorage(): StorageInterface<any> | SelfUpdateStorageInterface<any> 
 		return androidStorage;
 	}
 
-	return createLocalStorage(true);
+	return keepRunning(createLocalStorage(true));
+}
+
+/**
+ * A store writes its value as it is created, at import: with storage full, a key it does not
+ * have yet would otherwise stop the app from starting.
+ */
+function keepRunning(storage: ReturnType<typeof createLocalStorage>) {
+	return {
+		...storage,
+		setValue(key: string, value: any) {
+			try {
+				storage.setValue(key, value);
+			} catch (error) {
+				console.error(`Failed to save preference "${key}"`, error);
+			}
+		}
+	};
 }
 
 // Everything persisted through `createStorage()`, bar the device's own keys, belongs to the

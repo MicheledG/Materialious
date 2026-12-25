@@ -149,3 +149,46 @@ test('the active profile is #1 until another is chosen', () => {
 	assert.equal(readActiveProfileId(storage({ activeProfile: serialize(null) })), '1');
 	assert.equal(readActiveProfileId(storage({ activeProfile: serialize('bea') })), 'bea');
 });
+
+/** A storage holding at most `spare` characters more than `entries`, names and values. */
+function full(entries: Record<string, string>, spare: number) {
+	const data = new Map(Object.entries(entries));
+	const used = () => [...data].reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+	const capacity = used() + spare;
+	return {
+		data,
+		getItem: (key: string) => data.get(key) ?? null,
+		setItem: (key: string, value: string) => {
+			const old = data.has(key) ? key.length + data.get(key)!.length : 0;
+			if (used() - old + key.length + value.length > capacity) {
+				throw new DOMException('full', 'QuotaExceededError');
+			}
+			data.set(key, value);
+		},
+		removeItem: (key: string) => void data.delete(key)
+	};
+}
+
+test('with no room for a second copy, everything learned is still moved', () => {
+	// Room for the longer names and the marker, not for a copy of the largest value.
+	const device = full({ ...before(['1']), feedProfile: serialize('x'.repeat(500)) }, 40);
+	migrateProfileStorage(device, profilesNamespaceKeys);
+
+	assert.equal(device.getItem('1:feedProfile'), serialize('x'.repeat(500)));
+	for (const key of personal) {
+		assert.ok(device.data.has(`1:${key}`), key);
+		assert.ok(!device.data.has(key), key);
+	}
+	assert.ok(device.data.has(MIGRATION_KEY));
+});
+
+test('with storage completely full, the move still ends and loses the least', () => {
+	const device = full(before(['1']), 0);
+	migrateProfileStorage(device, profilesNamespaceKeys);
+
+	assert.ok(device.data.has(MIGRATION_KEY));
+	const lost = personal.filter((key) => !device.data.has(`1:${key}`));
+	assert.equal(lost.length, 1, lost.join());
+	assert.notEqual(lost[0], 'feedProfile');
+	assert.ok(personal.every((key) => !device.data.has(key)));
+});

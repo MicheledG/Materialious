@@ -83,3 +83,20 @@ test('another account in a namespace finds nothing learned, in storage or in the
 	page.claimPersonalData('2', 'cleo', 'dora');
 	assert.equal(resets, 1);
 });
+
+test('a write with storage full does not stop whoever made it', async () => {
+	data.clear();
+	data.set('profileNamespaces', serialize(true));
+	const page = await import(`../src/lib/stores/storage.ts?${'full'}`);
+	const stores = page.createStorage();
+	const set = localStorage.setItem;
+	localStorage.setItem = () => {
+		throw new DOMException('full', 'QuotaExceededError');
+	};
+	try {
+		assert.doesNotThrow(() => stores.setValue('searchHistory', []));
+		assert.doesNotThrow(() => page.createGlobalStorage().setValue('activeProfile', null));
+	} finally {
+		localStorage.setItem = set;
+	}
+});

@@ -61,6 +61,38 @@ export function readActiveProfileId(storage: KeyStorage): string {
 	return typeof id === 'string' && id ? id : LEGACY_PROFILE_ID;
 }
 
+function isStorageFull(error: unknown): boolean {
+	const name = (error as Error | undefined)?.name;
+	return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED';
+}
+
+/** False when there is no room for it. */
+function write(storage: KeyStorage, key: string, value: string): boolean {
+	try {
+		storage.setItem(key, value);
+		return true;
+	} catch (error) {
+		if (isStorageFull(error)) return false;
+		throw error;
+	}
+}
+
+/**
+ * Copies before removing. With no room for two, the original goes first, and a copy that still
+ * does not fit is lost: what was learned is worth less than an app that starts.
+ */
+function moveValue(storage: KeyStorage, from: string, to: readonly string[]): void {
+	const value = storage.getItem(from);
+	if (value === null) return;
+
+	for (const name of to) {
+		if (write(storage, name, value)) continue;
+		storage.removeItem(from);
+		write(storage, name, value);
+	}
+	storage.removeItem(from);
+}
+
 /**
  * Until now every profile read and wrote the unprefixed keys. With one saved profile they are
  * its own: the settings go under its prefix when it is not #1, what was learned under its id.
@@ -99,11 +131,11 @@ export function migrateProfileStorage(storage: KeyStorage, keys: readonly string
 		// The only profile, and #1 too when the device was on it rather than on that one.
 		const heirs = moved ? [owner] : [];
 		if (!moved || active !== owner) heirs.push(LEGACY_PROFILE_ID);
-		for (const key of personalStorageKeys) {
-			const value = storage.getItem(key);
-			if (value === null) continue;
-			for (const id of heirs) storage.setItem(`${personalPrefix(id)}${key}`, value);
-			storage.removeItem(key);
+		// Smallest first: with no room left, the least is lost to make room for the rest.
+		const size = (key: string) => storage.getItem(key)?.length ?? 0;
+		for (const key of [...personalStorageKeys].sort((a, b) => size(a) - size(b))) {
+			const names = heirs.map((id) => `${personalPrefix(id)}${key}`);
+			moveValue(storage, key, names);
 		}
 	}
 
