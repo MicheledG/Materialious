@@ -77,6 +77,16 @@ export function markChosen(): void {
 	writeSession(CHOSEN_KEY, true);
 }
 
+/** The choice made at launch no longer holds: the picker is asked again. */
+export function clearChosen(): void {
+	writeSession(CHOSEN_KEY, false);
+}
+
+/** A profile whose PIN has not been entered yet: it is never opened on the viewer's behalf. */
+export function profileLocked(profileId: string): boolean {
+	return profileHasPin(profileId) && !unlockedProfiles().has(profileId);
+}
+
 /** Profiles whose PIN was entered in this browser session. */
 export function unlockedProfiles(): Set<string> {
 	return new Set(readSession<string[]>(UNLOCKED_KEY, []));

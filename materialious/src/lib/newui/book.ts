@@ -86,13 +86,17 @@ export function renameInBook(book: Book, id: string, label: string): Book {
 
 /**
  * Whether the picker opens at launch: when there is a choice to make (two or
- * more profiles) or the profile in use is locked, and nobody has chosen yet
+ * more profiles) or a saved profile is locked, and nobody has chosen yet
  * in this browser session.
  */
 export function shouldShowPicker(book: Book, chosenThisSession: boolean): boolean {
 	if (chosenThisSession) return false;
 	if (book.profiles.length >= 2) return true;
-	return hasPin(book.pins, currentId(book));
+	// The one saved profile may not be the one in use (signed out of that): its PIN opens it.
+	return (
+		hasPin(book.pins, currentId(book)) ||
+		book.profiles.some((profile) => hasPin(book.pins, profile.id))
+	);
 }
 
 export function avatarInitial(label: string): string {

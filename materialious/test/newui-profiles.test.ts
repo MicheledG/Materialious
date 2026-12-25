@@ -213,3 +213,10 @@ test('channels with something new come first and keep their order', () => {
 		['b', 'c', 'a', 'd']
 	);
 });
+
+test('a lone locked profile left behind by a sign-out still opens through the picker', () => {
+	const kept = withTwo().profiles.slice(1);
+	const left = { ...withTwo(), profiles: kept, pins: { [kept[0].id]: pin } };
+	assert.ok(shouldShowPicker({ ...left, activeId: null }, false));
+	assert.ok(!shouldShowPicker({ ...left, activeId: null }, true));
+});

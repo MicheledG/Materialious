@@ -1,4 +1,5 @@
 import { goto } from '$app/navigation';
+import { clearChosen, profileLocked } from './newui/state';
 import { resolve } from '$app/paths';
 import { get } from 'svelte/store';
 import {
@@ -338,8 +339,10 @@ export async function signOut() {
 
 	// Another account still saved on this device takes over, with its own
 	// credentials: signing out of one is never signing out of all.
+	// A profile with a PIN is not opened by signing out of another one: the picker asks for it.
 	const next = otherSavedProfile();
-	if (!next || !hasSavedCredentials(next.id)) {
+	if (next && profileLocked(next.id)) clearChosen();
+	if (!next || !hasSavedCredentials(next.id) || profileLocked(next.id)) {
 		await goto(resolve('/(app)/login/internal')).catch(() => {
 			// The reload below shows the sign-in page.
 		});

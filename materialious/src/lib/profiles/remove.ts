@@ -1,7 +1,7 @@
 import { eraseProfileDb } from '../dexie';
 import { clearCaches } from '../auth';
 import { setStorageNamespace } from '../stores/storage';
-import { clearProfilePin } from '../newui/state';
+import { clearChosen, clearProfilePin, profileLocked } from '../newui/state';
 import {
 	getActiveProfileId,
 	hasSavedCredentials,
@@ -32,10 +32,15 @@ export async function removeSavedProfile(id: string): Promise<void> {
 
 	clearCaches();
 
-	const next = listProfiles().find((profile) => hasSavedCredentials(profile.id));
+	// Never a locked one: its PIN has to be entered first, in the picker.
+	const next = listProfiles().find(
+		(profile) => hasSavedCredentials(profile.id) && !profileLocked(profile.id)
+	);
 	if (next) {
 		loadProfileCredentials(next.id);
 		setStorageNamespace(next.id);
+	} else {
+		clearChosen();
 	}
 
 	location.reload();

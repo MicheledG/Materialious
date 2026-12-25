@@ -8,6 +8,15 @@
 	import { removeSavedProfile } from '#lib/profiles/remove';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
 	import { LEGACY_PROFILE_ID } from '#lib/profiles/credentialKeys';
+	import { chooseProfile } from '#lib/newui/book';
+	import PinDialog from '#lib/newui/PinDialog.svelte';
+	import {
+		currentBook,
+		markChosen,
+		tryProfilePin,
+		unlockedProfiles,
+		waitSeconds
+	} from '#lib/newui/state';
 	import type { Profile } from '#lib/profiles/registry';
 	import ProfileAvatar from '#lib/newui/ProfileAvatar.svelte';
 	import * as AlertDialog from '#lib/newui/ui/alert-dialog/index.js';
@@ -46,8 +55,27 @@
 
 	let error = $state('');
 
+	// The profile waiting for its PIN.
+	let asking = $state<Profile | null>(null);
+
+	async function checkPin(pin: string): Promise<string | null> {
+		const target = asking;
+		if (!target) return null;
+		const result = await tryProfilePin(target.id, pin);
+		if (result === 'wait') return $_('newUi.pinWait', { seconds: waitSeconds() });
+		if (result === 'wrong') return $_('newUi.pinWrong');
+		asking = null;
+		await switchTo(target);
+		return null;
+	}
+
 	async function switchTo(profile: Profile) {
 		if (busy || profile.id === activeId) return;
+		if (chooseProfile(currentBook(), profile.id, unlockedProfiles()).kind === 'pin') {
+			asking = profile;
+			return;
+		}
+		markChosen();
 		busy = true;
 		error = '';
 		try {
@@ -151,3 +179,11 @@
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
+
+{#if asking}
+	<PinDialog
+		title={$_('newUi.pinFor', { name: rowName(asking) })}
+		onsubmit={checkPin}
+		oncancel={() => (asking = null)}
+	/>
+{/if}
