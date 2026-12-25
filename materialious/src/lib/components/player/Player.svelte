@@ -2701,7 +2701,7 @@
 			// The last entry of a playlist counts down to nothing: it stops on the end screen.
 			const listOver = await playlistIsOver(data.video.videoId, data.playlistId);
 			// Replayed or sought back while the playlist was looked up.
-			if (listOver && playerElement && !playerElement.ended) return;
+			if (isDestroyed || (listOver && playerElement && !playerElement.ended)) return;
 			const counting =
 				!listOver &&
 				shouldCountdown({
