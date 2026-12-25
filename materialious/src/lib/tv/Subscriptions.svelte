@@ -35,7 +35,6 @@
 		).map((line) => line.chip)
 	);
 	let videos = $state<TvItem[]>([]);
-	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
 
 	async function read() {
 		const [channels, feed] = await Promise.all([getSubscriptions(), getFeed(100, 1)]);
@@ -83,6 +82,20 @@
 	let stopFeedWatch: (() => void) | undefined;
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
+	// A new order moves the chips' elements, and the engine drops focus from one that moves: it is
+	// put back on the same chip.
+	$effect.pre(() => {
+		void chips;
+		const held = document.activeElement as HTMLElement | null;
+		if (!held?.classList.contains('tv-chip') || !page?.contains(held)) return;
+		void tick().then(() => {
+			if (document.activeElement !== document.body) return;
+			const target = held.isConnected ? held : page?.querySelector<HTMLElement>('.tv-chip');
+			target?.focus({ preventScroll: true });
+		});
+	});
+	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
+
 	async function refreshWhenStale(attempt = 0) {
 		if (refreshing || status === 'loading' || !isStale(loadedAt, Date.now())) return;
 		if (currentScreen()?.kind === 'watch') return;
@@ -121,7 +134,10 @@
 		videos = list;
 		base = chipList;
 		loadedAt = Date.now();
-		const changed = changedShare(before, list.slice(0, 12).map((item) => item.id));
+		const changed = changedShare(
+			before,
+			list.slice(0, 12).map((item) => item.id)
+		);
 		// The grid has four cards a row: from the third row on, the viewer has gone somewhere.
 		const placement = refreshPlacement(
 			was ? { row: was.index >= 8 ? 1 : 0, index: 0 } : undefined,
