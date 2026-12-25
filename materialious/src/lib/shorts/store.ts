@@ -9,6 +9,7 @@ import {
 	interfaceHideShorts,
 	invidiousAuthStore
 } from '#lib/store';
+import type { ChannelContent, ChannelSortBy } from '#lib/api/model';
 import type { FeedItems } from '#lib/feed';
 import { isAndroidTv } from '#lib/utils';
 import { interleave, mergeShorts, shortsOf } from './shelf';
@@ -51,6 +52,30 @@ export async function ensureChannelShorts(): Promise<void> {
 	} catch {
 		channelsRequested = false;
 	}
+}
+
+/** A channel's Shorts, as its page showed them when one of them was opened. */
+export type ChannelShorts = {
+	channelId: string;
+	sortBy: ChannelSortBy;
+	content: Extract<ChannelContent, { videos: unknown }>;
+};
+
+/** What the channel page leaves for the pager; a pager opened from a link reads the channel itself. */
+export const openedChannel = writable<ChannelShorts | undefined>();
+
+export function channelLeft(channelId: string): ChannelShorts | undefined {
+	const opened = get(openedChannel);
+	return opened?.channelId === channelId ? opened : undefined;
+}
+
+export async function readChannelShorts(channelId: string): Promise<ChannelShorts> {
+	const content = await getChannelContent(channelId, { type: 'shorts' });
+	return {
+		channelId,
+		sortBy: 'newest',
+		content: 'videos' in content ? content : { videos: [] }
+	};
 }
 
 let requested: Promise<void> | undefined;

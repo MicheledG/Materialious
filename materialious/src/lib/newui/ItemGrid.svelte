@@ -28,6 +28,10 @@
 		selectable?: boolean;
 		/** A list is a single column of wide rows, as search results are in YouTube; Shorts have upright covers. */
 		layout?: 'grid' | 'list' | 'shorts';
+		/** With the Shorts layout: the channel they are of, which the Shorts pager goes on through. */
+		shortsOf?: string;
+		/** A card is opened. */
+		onopen?: () => void;
 		/** Bulk action removing the selected items from where they are listed (history). */
 		onRemove?: (items: FeedItem[]) => void | Promise<void>;
 		toolbar?: Snippet;
@@ -50,6 +54,8 @@
 		playlistId = '',
 		selectable = true,
 		layout = 'grid',
+		shortsOf = '',
+		onopen,
 		onRemove,
 		toolbar,
 		actions,
@@ -189,6 +195,8 @@
 					horizontal={list}
 					{compact}
 					upright={shorts}
+					shortsOf={shorts ? shortsOf : ''}
+					{onopen}
 					selected={selectedIds.has(id)}
 					onselect={() => toggle(id)}
 					onremove={onRemove ? () => onRemove([item]) : undefined}

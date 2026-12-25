@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { queueGetWatchHistory } from '#lib/api/historyPool';
 	import { authTokenStore } from '#lib/store';
 	import { resolveWatchHref } from '#lib/paths';
@@ -27,6 +28,8 @@
 		compact = false,
 		small = false,
 		upright = false,
+		shortsOf = '',
+		onopen,
 		onselect,
 		onremove,
 		home
@@ -43,6 +46,9 @@
 		small?: boolean;
 		/** A Short among Shorts: a 9:16 cover, no channel. */
 		upright?: boolean;
+		/** The channel whose Shorts the pager goes on through; without one the card opens the watch page. */
+		shortsOf?: string;
+		onopen?: () => void;
 		onselect?: () => void;
 		/** Adds Remove to the card's menu. */
 		onremove?: () => void | Promise<void>;
@@ -50,7 +56,11 @@
 		home?: HomeCardActions;
 	} = $props();
 
-	const href = $derived(resolveWatchHref(video.videoId, playlistId));
+	const href = $derived(
+		shortsOf
+			? `${resolve('/(app)/shorts')}?v=${encodeURIComponent(video.videoId)}&channel=${encodeURIComponent(shortsOf)}`
+			: resolveWatchHref(video.videoId, playlistId)
+	);
 	const cover = $derived(
 		'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails)
 	);
@@ -125,7 +135,10 @@
 		class="block h-full rounded-xl focus-visible:ring-ring/50 focus-visible:ring-[3px]! focus-visible:outline-none"
 		onclick={(event) => {
 			if (home && 'authorId' in video && !selecting) noteClick(video.authorId ?? '');
-			if (!selecting) return;
+			if (!selecting) {
+				onopen?.();
+				return;
+			}
 			event.preventDefault();
 			onselect?.();
 		}}

@@ -49,6 +49,12 @@ export function mergeShorts<T extends object>(
 	return out;
 }
 
+/** Each video once: a page can bring some of the one before again. */
+export function withoutRepeats<T extends { videoId: string }>(items: readonly T[]): T[] {
+	const seen = new Set<string>();
+	return items.filter((item) => !seen.has(item.videoId) && !!seen.add(item.videoId));
+}
+
 /** Channel by channel, one clip each in turn, so no channel's clips run together. */
 export function interleave<T>(lists: readonly (readonly T[])[], limit: number): T[] {
 	const out: T[] = [];

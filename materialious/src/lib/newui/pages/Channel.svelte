@@ -13,6 +13,8 @@
 		Video
 	} from '#lib/api/model';
 	import { isYTBackend } from '#lib/backend';
+	import { nextChannelPage } from '#lib/channelPaging';
+	import { openedChannel } from '#lib/shorts/store';
 	import { proxyGoogleImage } from '#lib/images';
 	import { _ } from '#lib/i18n/index';
 	import { cleanNumber } from '#lib/numbers';
@@ -167,35 +169,31 @@
 		// Another tab, sort or search may replace the list while this page is on its way.
 		const list = displayContent;
 
-		let completed: boolean;
-		let more: ChannelContent;
-		if (list.getContinuation) {
-			more = await list.getContinuation();
-			list.getContinuation = more.getContinuation;
-			completed = more.getContinuation === undefined;
-		} else {
-			if (typeof list.continuation === 'undefined') {
-				event.detail.complete();
-				return;
-			}
-			more = await getChannelContent(slug, {
-				type: tab,
-				continuation: list.continuation,
-				sortBy
-			});
-			completed = list.continuation === more.continuation;
-			list.continuation = more.continuation;
-		}
-
+		const { more, ended } = await nextChannelPage(
+			list,
+			slug,
+			{ type: tab, sortBy },
+			getChannelContent
+		);
 		if (list !== displayContent) return;
+		if (!more) {
+			event.detail.complete();
+			return;
+		}
 
 		if ('videos' in more && 'videos' in displayContent) {
 			displayContent.videos = [...displayContent.videos, ...more.videos];
 		} else if ('playlists' in more && 'playlists' in displayContent) {
 			displayContent.playlists = [...displayContent.playlists, ...more.playlists];
 		}
-		if (completed) event.detail.complete();
+		if (ended) event.detail.complete();
 		else event.detail.loaded();
+	}
+
+	/** The Shorts pager goes on through the list it was opened from, in the order it has here. */
+	function openShort() {
+		if (displayContent && 'videos' in displayContent)
+			openedChannel.set({ channelId: slug, sortBy, content: { ...displayContent } });
 	}
 
 	const banner = $derived(proxyGoogleImage(channel?.authorBanners?.[0]?.url ?? ''));
@@ -269,7 +267,12 @@
 			</div>
 		{:else}
 			{#if items}
-				<ItemGrid {items} layout={tab === 'shorts' ? 'shorts' : 'grid'}>
+				<ItemGrid
+					{items}
+					layout={tab === 'shorts' ? 'shorts' : 'grid'}
+					shortsOf={slug}
+					onopen={tab === 'shorts' ? openShort : undefined}
+				>
 					{#snippet toolbar()}
 						{#if tab !== 'playlists'}
 							<ToggleGroup.Root

@@ -3,4 +3,7 @@
 	import ShortsPager from '#lib/components/ShortsPager.svelte';
 </script>
 
-<ShortsPager start={page.url.searchParams.get('v')} />
+<ShortsPager
+	start={page.url.searchParams.get('v')}
+	channel={page.url.searchParams.get('channel')}
+/>

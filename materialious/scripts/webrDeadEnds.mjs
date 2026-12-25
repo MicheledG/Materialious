@@ -198,6 +198,46 @@ await scenario(
 		});
 		check('shorts-upright', cover === 1.78, { cover });
 		await page.screenshot({ path: file('d1440', 'channel-shorts') });
+
+		// A Short picked there opens the vertical pager, which goes on through the channel's list.
+		const slide = () =>
+			page.evaluate(() => {
+				const at = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+				return at?.closest('.slide')?.getAttribute('aria-label') ?? '';
+			});
+		await page
+			.getByRole('link', { name: /sho00000010/ })
+			.first()
+			.click();
+		await waitPage(page, 1500);
+		const picked = await slide();
+		check('channel-short-opens-there', picked.includes('sho00000010'), { picked });
+		await page.keyboard.press('ArrowDown');
+		await T(1500);
+		const after = await slide();
+		check('channel-short-next', after.includes('sho00000011'), { after });
+		await page.keyboard.press('ArrowDown');
+		await T(1500);
+		const paged = await slide();
+		check('channel-short-next-page', paged.includes('shp00000000'), { paged });
+		await page.screenshot({ path: file('d1440', 'channel-shorts-pager') });
+		await page.keyboard.press('Escape');
+		await waitPage(page, 1000);
+		check(
+			'channel-short-back',
+			page.url().includes('/channel/UC_anna') &&
+				(await page.locator('[data-testid=shorts-pager]').count()) === 0
+		);
+
+		// A link to it (a reload) starts at the same Short and still goes on through the channel.
+		await page.goto(`${base}/shorts?v=sho00000003&channel=UC_anna`);
+		await waitPage(page, 1500);
+		await page.keyboard.press('ArrowDown');
+		await T(1500);
+		const linked = await slide();
+		check('channel-short-link-goes-on', /sho0000000/.test(linked) && !linked.includes('00003'), {
+			linked
+		});
 	},
 	{
 		routes: {
@@ -210,7 +250,10 @@ await scenario(
 				url.includes('continuation')
 					? { videos: cards('two', 12) }
 					: { videos: cards('one', 12), continuation: 'next' },
-			'channels/UC_anna/shorts': { videos: cards('sho', 12) }
+			'channels/UC_anna/shorts': (url) =>
+				url.includes('continuation')
+					? { videos: cards('shp', 6) }
+					: { videos: cards('sho', 12), continuation: 'next' }
 		}
 	}
 );

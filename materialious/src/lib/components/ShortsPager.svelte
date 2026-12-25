@@ -8,33 +8,88 @@
 	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
 	import { _ } from '#lib/i18n/index';
 	import { newInterfaceActive } from '#lib/newui/state';
-	import { playerState } from '#lib/store';
-	import { startIndex } from '#lib/shorts/shelf';
-	import { ensureChannelShorts, ensureSubscriptionFeed, pagerShorts } from '#lib/shorts/store';
+	import { channelCacheStore, playerState } from '#lib/store';
+	import { getChannelContent } from '#lib/api/index';
+	import { nextChannelPage } from '#lib/channelPaging';
+	import { startIndex, withoutRepeats } from '#lib/shorts/shelf';
+	import {
+		ensureChannelShorts,
+		ensureSubscriptionFeed,
+		channelLeft,
+		pagerShorts,
+		readChannelShorts,
+		type ChannelShorts
+	} from '#lib/shorts/store';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import { getWatchDetails } from '#lib/watch';
 	import { canSaveToWatchLater, saveToWatchLater } from '#lib/watchLater';
 
-	let { start = null }: { start?: string | null } = $props();
+	let {
+		start = null,
+		channel = null
+	}: {
+		start?: string | null;
+		/** Pages through this channel's Shorts in place of the subscriptions'. */
+		channel?: string | null;
+	} = $props();
+
+	const channelName = $derived(channel ? $channelCacheStore[channel]?.channel?.author : undefined);
+	let opened = $state<ChannelShorts | undefined>(
+		untrack(() => (channel ? channelLeft(channel) : undefined))
+	);
+	// The clip asked for was not in the list when the page opened: it stays first, and the list
+	// that comes after it does not move it away from under the viewer.
+	let pinned = $state(false);
+	let ended = false;
+	let asking = false;
+
+	async function moreOfChannel() {
+		const list = opened;
+		if (!list || ended || asking) return;
+		asking = true;
+		try {
+			const page = await nextChannelPage(
+				list.content,
+				list.channelId,
+				{ type: 'shorts', sortBy: list.sortBy },
+				getChannelContent
+			);
+			ended = page.ended;
+			if (page.more && 'videos' in page.more)
+				list.content.videos = [...list.content.videos, ...page.more.videos];
+		} catch {
+			// Asked for again at the next clip.
+		}
+		asking = false;
+	}
 
 	type Clip = { videoId: string; title: string; author: string; authorId?: string; cover: string };
 
+	const source = $derived<{ videoId?: string }[]>(
+		channel ? withoutRepeats(opened?.content.videos ?? []) : $pagerShorts
+	);
+	const listed = (id: string | null) => source.some((entry) => entry.videoId === id);
+
 	const clips = $derived.by<Clip[]>(() => {
-		const list = $pagerShorts.map((entry) => {
+		const list = source.map((entry) => {
 			const video = entry as ThumbnailVideo;
 			return {
 				videoId: video.videoId,
 				title: video.title,
-				author: video.author,
-				authorId: 'authorId' in video ? video.authorId : undefined,
+				// A channel's Shorts tab names no channel.
+				author: video.author || channelName || '',
+				authorId: ('authorId' in video && video.authorId) || channel || undefined,
 				cover:
 					'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails)
 			};
 		});
 		// A link to one Short plays it even when the feed has not got it (or has not loaded yet).
-		if (start && !list.some((clip) => clip.videoId === start))
-			list.unshift({ videoId: start, title: '', author: '', authorId: undefined, cover: '' });
-		return list;
+		const wanted = list.find((clip) => clip.videoId === start);
+		if (!start || (wanted && !pinned)) return list;
+		return [
+			wanted ?? { videoId: start, title: '', author: '', authorId: undefined, cover: '' },
+			...list.filter((clip) => clip !== wanted)
+		];
 	});
 
 	let scroller: HTMLElement | undefined = $state();
@@ -80,10 +135,16 @@
 		if (clip) untrack(() => void load(clip.videoId));
 	});
 
+	// Three clips from the end the channel's next page is asked for.
+	$effect(() => {
+		if (channel && opened && active >= clips.length - 3) untrack(() => void moreOfChannel());
+	});
+
 	// First layout: land on the clip asked for, then follow the scrolling.
 	$effect(() => {
 		if (started || !scroller || clips.length === 0) return;
 		started = true;
+		pinned = !untrack(() => listed(start));
 		const at = startIndex(
 			clips.map((clip) => clip.videoId),
 			start
@@ -130,6 +191,11 @@
 		else playerElement.pause();
 	}
 
+	function step(by: 1 | -1) {
+		const next = scroller?.children[active + by];
+		if (next) next.scrollIntoView({ block: 'start', behavior: 'smooth' });
+	}
+
 	function close() {
 		if (history.length > 1) history.back();
 		else void goto(resolve('/(app)'));
@@ -160,10 +226,21 @@
 	onMount(() => {
 		// A video on the watch page or in the miniplayer stops: one video plays.
 		playerState.set(undefined);
-		void ensureSubscriptionFeed().then(() => ensureChannelShorts());
+		if (channel) {
+			if (!opened)
+				void readChannelShorts(channel)
+					.then((found) => (opened = found))
+					.catch(() => undefined);
+		} else void ensureSubscriptionFeed().then(() => ensureChannelShorts());
 		const onKey = (event: KeyboardEvent) => {
 			// A menu or the comments over the clip take the key first.
-			if (event.key === 'Escape' && !event.defaultPrevented) close();
+			if (event.defaultPrevented) return;
+			if (event.key === 'Escape') return close();
+			if ((event.target as Element | null)?.closest('input, textarea, [role=dialog], [role=menu]'))
+				return;
+			if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+			event.preventDefault();
+			step(event.key === 'ArrowDown' ? 1 : -1);
 		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);
