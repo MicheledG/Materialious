@@ -5,6 +5,18 @@
 const positions = new Map<string, number>();
 const MAX_ENTRIES = 50;
 
+let back = false;
+
+/** Told before each navigation: whether it is the browser's Back or Forward. */
+export function noteNavigation(type: string): void {
+	back = type === 'popstate';
+}
+
+/** The page now opening was reached with Back or Forward, so it opens as it was left. */
+export function cameBack(): boolean {
+	return back;
+}
+
 export function scrollKey(url: { pathname: string; search: string }): string {
 	return url.pathname + url.search;
 }

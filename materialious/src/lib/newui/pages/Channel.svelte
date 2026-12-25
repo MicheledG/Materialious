@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
 	import type { InfiniteEvent } from 'svelte-infinite-loading';
@@ -31,12 +32,12 @@
 	import ItemGrid from '#lib/newui/ItemGrid.svelte';
 	import LoadError from '#lib/newui/LoadError.svelte';
 	import ShareMenu from '#lib/newui/ShareMenu.svelte';
+	import { channelView, keepView, type ChannelView, type Tab } from '#lib/newui/channelViews';
+	import { cameBack } from '#lib/newui/scrollMemory';
 	import { markChannelSeen } from '#lib/newui/uploadsSeen';
 	import SubscribeButton from '#lib/newui/SubscribeButton.svelte';
 
 	let { data }: { data: { streamed?: { details?: Promise<unknown> } } } = $props();
-
-	type Tab = ChannelContentTypes | 'about';
 
 	let failed = $state(false);
 	$effect(() => {
@@ -53,6 +54,10 @@
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let displayContent = $state<ChannelContent | undefined>(undefined);
 
+	// Back from a video or the Shorts pager: the tab, the order and the pages it was left with.
+	const left = untrack(() => (cameBack() ? channelView(page.params.slug as string) : undefined));
+	if (left) ({ tab, sortBy, displayContent } = left);
+
 	const placeholders = Array.from({ length: 12 }, (_, index) => index);
 	const slug = $derived(page.params.slug as string);
 	const cached = $derived($channelCacheStore[slug]);
@@ -64,12 +69,17 @@
 	});
 
 	// The last list that was on screen: where a choice that cannot load goes back to.
-	let settled: { tab: Tab; sortBy: ChannelSortBy; displayContent: ChannelContent } | undefined;
+	let settled: ChannelView | undefined = left && { ...left };
 
 	$effect(() => {
-		if (!cached) return;
+		if (!cached || slug === left?.slug) return;
 		displayContent = cached.displayContent.videos;
-		settled = { tab: 'videos', sortBy: 'newest', displayContent: cached.displayContent.videos };
+		settled = {
+			slug,
+			tab: 'videos',
+			sortBy: 'newest',
+			displayContent: cached.displayContent.videos
+		};
 	});
 
 	const tabs = $derived(
@@ -93,8 +103,13 @@
 	let asked = 0;
 	function settle(content: ChannelContent) {
 		displayContent = content;
-		settled = { tab, sortBy, displayContent: content };
+		settled = { slug, tab, sortBy, displayContent: content };
 	}
+
+	onDestroy(() => {
+		remember();
+		if (settled) keepView(settled);
+	});
 
 	/** Before another choice: the list on screen, with the pages it has grown by. */
 	function remember() {

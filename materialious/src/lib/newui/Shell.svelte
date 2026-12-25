@@ -17,7 +17,13 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { resolvePath } from '#lib/paths';
-	import { recalledScroll, rememberScroll, restoreScroll, scrollKey } from './scrollMemory';
+	import {
+		noteNavigation,
+		recalledScroll,
+		rememberScroll,
+		restoreScroll,
+		scrollKey
+	} from './scrollMemory';
 	import { _ } from '#lib/i18n/index';
 	import type { Pages } from '#lib/navPages';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
@@ -107,6 +113,7 @@
 			);
 			return;
 		}
+		noteNavigation(type);
 		cancelRestore();
 		if (from && scroller) rememberScroll(scrollKey(from.url), scroller.scrollTop);
 	});

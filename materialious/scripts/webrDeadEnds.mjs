@@ -228,6 +228,11 @@ await scenario(
 			page.url().includes('/channel/UC_anna') &&
 				(await page.locator('[data-testid=shorts-pager]').count()) === 0
 		);
+		check(
+			'channel-back-as-left',
+			(await page.getByRole('tab', { name: 'Shorts' }).getAttribute('aria-selected')) === 'true' &&
+				(await page.getByRole('link', { name: /sho00000010/ }).count()) > 0
+		);
 
 		// A link to it (a reload) starts at the same Short and still goes on through the channel.
 		await page.goto(`${base}/shorts?v=sho00000003&channel=UC_anna`);

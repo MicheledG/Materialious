@@ -8,7 +8,8 @@
 	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
 	import { _ } from '#lib/i18n/index';
 	import { newInterfaceActive } from '#lib/newui/state';
-	import { channelCacheStore, playerState } from '#lib/store';
+	import { isContentFiltered } from '#lib/filtering/index';
+	import { channelCacheStore, filterContentListStore, playerState } from '#lib/store';
 	import { getChannelContent } from '#lib/api/index';
 	import { nextChannelPage } from '#lib/channelPaging';
 	import { startIndex, withoutRepeats } from '#lib/shorts/shelf';
@@ -43,6 +44,19 @@
 	let ended = false;
 	let asking = false;
 
+	// What failed is asked for again while the pager is open: at the last clip no swipe would do it.
+	let waiting: ReturnType<typeof setTimeout> | undefined;
+	function again(ask: () => void) {
+		clearTimeout(waiting);
+		waiting = setTimeout(ask, 5000);
+	}
+
+	function readChannel(id: string) {
+		readChannelShorts(id)
+			.then((found) => (opened = found))
+			.catch(() => again(() => readChannel(id)));
+	}
+
 	async function moreOfChannel() {
 		const list = opened;
 		if (!list || ended || asking) return;
@@ -58,16 +72,19 @@
 			if (page.more && 'videos' in page.more)
 				list.content.videos = [...list.content.videos, ...page.more.videos];
 		} catch {
-			// Asked for again at the next clip.
+			again(() => void moreOfChannel());
 		}
 		asking = false;
 	}
 
 	type Clip = { videoId: string; title: string; author: string; authorId?: string; cover: string };
 
-	const source = $derived<{ videoId?: string }[]>(
-		channel ? withoutRepeats(opened?.content.videos ?? []) : $pagerShorts
-	);
+	// The rules that hide a clip in the channel's grid hide it here.
+	const channelClips = $derived.by(() => {
+		void $filterContentListStore;
+		return withoutRepeats(opened?.content.videos ?? []).filter((clip) => !isContentFiltered(clip));
+	});
+	const source = $derived<{ videoId?: string }[]>(channel ? channelClips : $pagerShorts);
 	const listed = (id: string | null) => source.some((entry) => entry.videoId === id);
 
 	const clips = $derived.by<Clip[]>(() => {
@@ -227,10 +244,7 @@
 		// A video on the watch page or in the miniplayer stops: one video plays.
 		playerState.set(undefined);
 		if (channel) {
-			if (!opened)
-				void readChannelShorts(channel)
-					.then((found) => (opened = found))
-					.catch(() => undefined);
+			if (!opened) readChannel(channel);
 		} else void ensureSubscriptionFeed().then(() => ensureChannelShorts());
 		const onKey = (event: KeyboardEvent) => {
 			// A menu or the comments over the clip take the key first.
@@ -247,6 +261,7 @@
 	});
 
 	onDestroy(() => {
+		clearTimeout(waiting);
 		playerElement?.pause();
 	});
 </script>
@@ -269,6 +284,10 @@
 	{/if}
 	<div class="scroller" bind:this={scroller}>
 		{#each clips as clip, index (clip.videoId)}
+			{@const known = index === active && data && data !== 'failed' ? data.video : undefined}
+			{@const title = clip.title || known?.title || ''}
+			{@const author = clip.author || known?.author || ''}
+			{@const authorId = clip.authorId || known?.authorId}
 			<section class="slide" data-index={index} aria-label={clip.title}>
 				<div class="stage">
 					{#if index === active && data && data !== 'failed'}
@@ -310,19 +329,17 @@
 						<div class="status"><progress class="circle large indeterminate"></progress></div>
 					{/if}
 				</div>
-				{#if clip.title || clip.author}
+				{#if title || author}
 					<div class="meta">
 						<div class="text">
-							{#if clip.author}
-								{#if clip.authorId}
-									<a href={resolve('/(app)/channel/[slug]', { slug: clip.authorId })}
-										>{clip.author}</a
-									>
+							{#if author}
+								{#if authorId}
+									<a href={resolve('/(app)/channel/[slug]', { slug: authorId })}>{author}</a>
 								{:else}
-									<span>{clip.author}</span>
+									<span>{author}</span>
 								{/if}
 							{/if}
-							<p>{clip.title}</p>
+							<p>{title}</p>
 						</div>
 						{#if index === active}
 							<div class="actions">
@@ -330,8 +347,8 @@
 									{#if ShortsActions}
 										<ShortsActions
 											videoId={clip.videoId}
-											authorId={clip.authorId}
-											title={clip.title}
+											{authorId}
+											{title}
 											likeCount={data && data !== 'failed' ? data.video.likeCount : 0}
 											onseek={(time) => {
 												if (playerElement) playerElement.currentTime = time;

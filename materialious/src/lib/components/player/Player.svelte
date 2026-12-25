@@ -635,8 +635,8 @@
 	$effect(() => {
 		const volumeUp = $keybindStore.volumeUp;
 		const volumeDown = $keybindStore.volumeDown;
-		// Android TV reserves arrow keys for remote-control navigation.
-		if (isAndroidTv()) {
+		// Android TV reserves arrow keys for remote-control navigation; among Shorts they go to the next one.
+		if (isAndroidTv() || short) {
 			return;
 		}
 

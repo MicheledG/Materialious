@@ -59,8 +59,11 @@ function isShort(item: FeedItem): boolean {
 }
 
 export function isItemFiltered(item: FeedItem): boolean {
-	if (get(interfaceHideShorts) && isShort(item)) return true;
+	return (get(interfaceHideShorts) && isShort(item)) || isContentFiltered(item);
+}
 
+/** What the viewer's own rules hide, whatever Hide Shorts says. */
+export function isContentFiltered(item: FeedItem): boolean {
 	const filteredContent = get(filterContentListStore);
 	if (!filteredContent) return false;
 
