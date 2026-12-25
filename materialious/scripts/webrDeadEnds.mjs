@@ -2,10 +2,13 @@
 // pages that cannot load, channel tabs after one reached its end, a delete that asks first, a
 // locked profile in Settings, the keys under the mini player, signing out or removing next to a
 // locked profile, another video picked while the mini player moves on, typing into the search field
-// and a sleep timer ending on the 'Up next' countdown.
+// and a sleep timer ending on the 'Up next' countdown. Then saved profiles: each keeps its own
+// settings and searches, the update of an install made before, "Add account", and Home with another
+// default page.
 //
 //   node scripts/webrDeadEnds.mjs --base http://127.0.0.1:5611 --out ~/.cache/ux/webr
-import { serialize } from '@macfja/serializer';
+import { deserialize, serialize } from '@macfja/serializer';
+import sodium from 'libsodium-wrappers-sumo';
 import { makePinRecord } from '../src/lib/newui/pin.ts';
 import { T, base, file, launch, open, print, waitPage } from './webrHarness.mjs';
 
@@ -497,6 +500,274 @@ await scenario('sign-in-again', async (page) => {
 		now
 	);
 });
+
+// Saved profiles keep their own settings, search history and learned taste, across real reloads.
+const two = (more = {}) => ({
+	profiles: serialize([profile('1', 'Anna'), profile('2', 'Bea')]),
+	authToken: session('Anna'),
+	'2:authToken': session('Bea'),
+	...more
+});
+const json = async (page, key) => {
+	const raw = await stored(page, key);
+	return raw === null ? null : deserialize(raw);
+};
+const shorts = (page) => page.locator('[data-slot="sidebar"] a[href$="/shorts"]').count();
+const profileMenu = (page) =>
+	page
+		.locator('[data-slot="sidebar-inset"] > div')
+		.first()
+		.locator('[data-slot="dropdown-menu-trigger"]')
+		.last()
+		.click();
+const switchTo = async (page, label) => {
+	await profileMenu(page);
+	await Promise.all([
+		page.waitForEvent('load', { timeout: 20000 }),
+		page.getByRole('menuitem', { name: new RegExp(label) }).click({ timeout: 15000 })
+	]);
+	await waitPage(page, 2000);
+};
+const search = async (page, query) => {
+	await page.keyboard.press('/');
+	await page.getByRole('dialog').locator('input').fill(query);
+	await page.keyboard.press('Enter');
+	await page.waitForURL(/\/search\//);
+	await waitPage(page, 800);
+};
+const pastSearches = async (page) => {
+	await page.keyboard.press('/');
+	await page.getByRole('dialog').waitFor();
+	await T(500);
+	const text = await page.getByRole('dialog').innerText();
+	await page.keyboard.press('Escape');
+	await T(500);
+	return ['risotto', 'pesto'].filter((word) => text.includes(word));
+};
+
+await scenario('profiles-apart', async (page) => {
+	await seed(
+		page,
+		two({
+			profileNamespaces: serialize(true),
+			searchHistoryEnabled: serialize(true),
+			'2:searchHistoryEnabled': serialize(true),
+			'2:hideShorts': serialize(true)
+		})
+	);
+	await page.goto(`${base}/`);
+	await waitPage(page, 2500);
+	const seen = { annaShorts: await shorts(page) };
+	await search(page, 'risotto');
+	await switchTo(page, 'Bea');
+	seen.beaShorts = await shorts(page);
+	seen.beaBefore = await pastSearches(page);
+	await search(page, 'pesto');
+	await switchTo(page, 'Anna');
+	seen.annaShortsBack = await shorts(page);
+	seen.anna = await pastSearches(page);
+	await switchTo(page, 'Bea');
+	seen.bea = await pastSearches(page);
+	seen.stored = [await json(page, 'searchHistory'), await json(page, '2:searchHistory')];
+	check(
+		'profiles-apart',
+		JSON.stringify(seen) ===
+			JSON.stringify({
+				annaShorts: 1,
+				beaShorts: 0,
+				beaBefore: [],
+				annaShortsBack: 1,
+				anna: ['risotto'],
+				bea: ['pesto'],
+				stored: [['risotto'], ['pesto']]
+			}),
+		seen
+	);
+});
+
+// Installs made before: everything sits under the unprefixed keys.
+const before = {
+	hideShorts: serialize(true),
+	searchHistoryEnabled: serialize(true),
+	searchHistory: serialize(['risotto']),
+	feedSeen: serialize({ vid00000001: [1, 1] })
+};
+for (const [name, entries, expected] of [
+	[
+		'update-one-profile',
+		{ profiles: serialize([profile('1', 'Anna')]), authToken: session('Anna'), ...before },
+		{ past: ['risotto'], own: null }
+	],
+	[
+		'update-one-not-first',
+		{
+			profiles: serialize([profile('2', 'Bea')]),
+			activeProfile: serialize('2'),
+			authToken: session('Bea'),
+			...before
+		},
+		{ past: ['risotto'], own: ['risotto'] }
+	],
+	[
+		'update-two',
+		{
+			...two(before),
+			activeProfile: serialize('2'),
+			authToken: session('Bea'),
+			'2:authToken': null
+		},
+		{ past: [], own: [] }
+	]
+]) {
+	await scenario(name, async (page) => {
+		await seed(
+			page,
+			Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== null))
+		);
+		await page.goto(`${base}/`);
+		await waitPage(page, 2500);
+		await page.reload();
+		await waitPage(page, 2500);
+		const got = {
+			hidden: (await shorts(page)) === 0,
+			past: await pastSearches(page),
+			own: await json(page, '2:searchHistory'),
+			signedIn: (await json(page, 'authToken'))?.username,
+			marked: await json(page, 'profileNamespaces')
+		};
+		const wanted = {
+			hidden: true,
+			...expected,
+			signedIn: name === 'update-one-profile' ? 'Anna' : 'Bea',
+			marked: true
+		};
+		check(name, JSON.stringify(got) === JSON.stringify(wanted), got);
+	});
+}
+
+await scenario('home-with-default-page', async (page) => {
+	await seed(page, { defaultPage: serialize('/history') });
+	await page.goto(`${base}/`);
+	await page.waitForURL(/\/history/, { timeout: 20000 });
+	await waitPage(page, 1500);
+	await page.locator('[data-slot="sidebar"] a[href="/"]').first().click();
+	await T(2000);
+	check('home-with-default-page', new URL(page.url()).pathname === '/', { url: page.url() });
+});
+
+// "Add account" with a password: the added account starts from the defaults with no link of the
+// other's, and adding one already saved leaves nothing under the reserved id.
+await sodium.ready;
+const salt = new Uint8Array(16);
+const master = new Uint8Array(32).fill(7);
+const nonce = new Uint8Array(24);
+const key = sodium.crypto_pwhash(
+	sodium.crypto_secretbox_KEYBYTES,
+	'secret-password',
+	salt,
+	sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
+	sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
+	sodium.crypto_pwhash_ALG_DEFAULT
+);
+const b64 = (bytes) => sodium.to_base64(bytes);
+const account = (id, username) => ({
+	id,
+	kind: 'materialious',
+	label: username,
+	username,
+	backendUrl: 'http://mock.backend',
+	addedAt: Number(id)
+});
+for (const [name, username] of [
+	['add-account', 'Carl'],
+	['add-account-again', 'Anna']
+]) {
+	await scenario(name, async (page) => {
+		let signedIn = 'Anna';
+		const reply = (route, body, status = 200) =>
+			route.fulfill({
+				status,
+				contentType: 'application/json',
+				headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+				body: JSON.stringify(body)
+			});
+		await page.route(
+			(url) =>
+				/mock\.backend\/api\/user\/(login|me|[^/]+\/public)(\?|$)/.test(
+					decodeURIComponent(url.href)
+				),
+			(route) => {
+				if (route.request().method() === 'OPTIONS') return route.fallback();
+				// The proxy adds a query of its own.
+				const url = decodeURIComponent(route.request().url()).replace(/\?.*/, '');
+				if (url.endsWith('/me')) return reply(route, { id: signedIn, username: signedIn });
+				if (url.endsWith('/public'))
+					return reply(route, { passwordSalt: b64(salt), decryptionKeySalt: b64(salt) });
+				signedIn = username;
+				return reply(route, {
+					token: `session-${username}`,
+					masterKeyNonce: b64(nonce),
+					masterKeyCipher: b64(sodium.crypto_secretbox_easy(master, nonce, key))
+				});
+			}
+		);
+		await seed(page, {
+			profileNamespaces: serialize(true),
+			materialiousBackendUrl: serialize('http://mock.backend'),
+			rawMasterKey: serialize(b64(master)),
+			materialiousAuthToken: serialize('session-Anna'),
+			authToken: session('Anna'),
+			hideShorts: serialize(true),
+			profiles: serialize([account('1', 'Anna')])
+		});
+		await page.goto(`${base}/`);
+		await waitPage(page, 2500);
+		await profileMenu(page);
+		await page.getByRole('menuitem', { name: /Add/ }).click();
+		await page.waitForURL(/login\/internal/, { timeout: 20000 });
+		await waitPage(page, 2000);
+		// The card opens on this device's code: the password is its other tab.
+		const tab = page.getByRole('tab', { name: 'Password' });
+		if (await tab.count()) await tab.click();
+		await page.locator('#username').fill(username);
+		await page.locator('#password').fill('secret-password');
+		const loaded = page.waitForEvent('load', { timeout: 30000 }).catch(() => null);
+		await page.locator('#password').press('Enter');
+		if (username !== 'Anna') await loaded;
+		await page.waitForURL((url) => !url.pathname.includes('/login/'), { timeout: 30000 });
+		await waitPage(page, 3000);
+		const got = await page.evaluate(() => ({
+			keys: Object.keys(localStorage),
+			values: { ...localStorage }
+		}));
+		const value = (k) => (k in got.values ? deserialize(got.values[k]) : null);
+		const active = value('activeProfile') ?? '1';
+		const state = {
+			active: active === '1' ? '1' : 'new',
+			link: value('authToken')?.username ?? null,
+			shortsShown: (await shorts(page)) === 1,
+			annaKeeps: value('hideShorts'),
+			profiles: value('profiles').map((p) => p.username),
+			strays: got.keys.filter(
+				(k) =>
+					k.includes(':') &&
+					!k.startsWith('1:') &&
+					!value('profiles').some((p) => k.startsWith(`${p.id}:`))
+			)
+		};
+		const wanted =
+			username === 'Anna'
+				? { active: '1', shortsShown: false, profiles: ['Anna'] }
+				: { active: 'new', link: null, shortsShown: true, profiles: ['Anna', 'Carl'] };
+		check(
+			name,
+			Object.entries(wanted).every(([k, v]) => JSON.stringify(state[k]) === JSON.stringify(v)) &&
+				state.annaKeeps === true &&
+				state.strays.length === 0,
+			state
+		);
+	});
+}
 
 await browser.close();
 process.exitCode = failures ? 1 : 0;
