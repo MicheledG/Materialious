@@ -75,7 +75,7 @@
 		setEngineRows();
 		void refocusChip();
 		if (!next) return;
-		const found = await loadTopicSources(next);
+		const found = await loadTopicSources(next, sources?.history);
 		if (topic !== next) return;
 		topicSources = found;
 		setEngineRows();

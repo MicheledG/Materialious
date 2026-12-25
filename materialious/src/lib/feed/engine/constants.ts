@@ -99,6 +99,9 @@ export const CHIP_MIN_VIDEOS = 3;
 export const CHIP_MIN_CHANNELS = 2;
 /** Fewer eligible topics than this and Home shows no topic chips at all. */
 export const CHIP_MIN_TOPICS = 2;
+/** A word joins a topic's search when it is in this many watched titles with the topic, and in this share of them. */
+export const TOPIC_COMPANION_MIN_TITLES = 3;
+export const TOPIC_COMPANION_MIN_SHARE = 0.4;
 /** Channel hashes kept per topic entry; only "at least CHIP_MIN_CHANNELS" is ever asked. */
 export const TOPIC_CHANNEL_HASHES = 2;
 export const CHANNEL_CAP_WINDOW = 20;

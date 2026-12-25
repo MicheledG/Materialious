@@ -1,9 +1,16 @@
 // Topic chips on Home: the profile's strongest topics, and the filter a chip applies.
-import { CHIP_MAX, CHIP_MIN_CHANNELS, CHIP_MIN_TOPICS, CHIP_MIN_VIDEOS } from './constants';
+import {
+	CHIP_MAX,
+	CHIP_MIN_CHANNELS,
+	CHIP_MIN_TOPICS,
+	CHIP_MIN_VIDEOS,
+	TOPIC_COMPANION_MIN_SHARE,
+	TOPIC_COMPANION_MIN_TITLES
+} from './constants';
 import { topicSupport, topicWeights, type Profile } from './profile';
 import type { Candidate } from './rank';
 import { knownBigrams } from './signals';
-import { isFillerPair, isWeakTopic, tokenize } from './topics';
+import { isFillerPair, isWeakTopic, tokenize, words } from './topics';
 
 const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -44,6 +51,29 @@ export function topicChips(profile: Profile, now: number, max = CHIP_MAX): strin
 export function steadyChips(shown: readonly string[], next: readonly string[]): string[] {
 	const kept = shown.filter((chip) => next.includes(chip));
 	return [...kept, ...next.filter((chip) => !kept.includes(chip))];
+}
+
+/**
+ * What to search for a topic: the topic and the word that goes with it most often in the titles the viewer watched, so
+ * that "grand prix" asks for "grand prix f1" and not for any prize. A short word counts when it holds a digit ("f1").
+ */
+export function topicQuery(topic: string, titles: readonly string[]): string {
+	const own = topic.split(' ');
+	const counts = new Map<string, number>();
+	let held = 0;
+	for (const title of titles) {
+		const all = words(title);
+		if (!` ${all.join(' ')} `.includes(` ${topic} `)) continue;
+		held++;
+		for (const w of new Set(all)) {
+			if (own.includes(w) || /^\p{N}+$/u.test(w) || isWeakTopic(w)) continue;
+			if (w.length < 3 && !(w.length === 2 && /\p{N}/u.test(w))) continue;
+			counts.set(w, (counts.get(w) ?? 0) + 1);
+		}
+	}
+	const [best] = [...counts].sort((a, b) => b[1] - a[1] || cmpStr(a[0], b[0]));
+	if (!best || best[1] < TOPIC_COMPANION_MIN_TITLES) return topic;
+	return best[1] >= held * TOPIC_COMPANION_MIN_SHARE ? `${topic} ${best[0]}` : topic;
 }
 
 /** The label of a chip: each word with its first letter in capitals. */

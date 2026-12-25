@@ -20,6 +20,7 @@ import {
 	splitChunks,
 	type Profile
 } from '../src/lib/feed/engine/profile.ts';
+import { topicQuery } from '../src/lib/feed/engine/chips.ts';
 import { rank, type Candidate } from '../src/lib/feed/engine/rank.ts';
 import { runVector, type VectorFile } from '../src/lib/feed/engine/runVector.ts';
 import {
@@ -484,4 +485,19 @@ test('channel order does not depend on the input order and returns every channel
 		assert.equal(new Set(a).size, input.channels.length);
 		assert.deepEqual(run([...input.channels].reverse()), a);
 	}
+});
+
+test('a topic is searched with the word that goes with it in the watched titles', () => {
+	const races = [
+		'Monaco Grand Prix 2026 | F1 Highlights',
+		"Grand Prix d'Italia: la gara di F1",
+		'F1: Grand Prix del Belgio 2026',
+		'How to bake bread'
+	];
+	assert.equal(topicQuery('grand prix', races), 'grand prix f1');
+	// Two titles are a chance, and a rare word does not stand for the topic.
+	assert.equal(topicQuery('grand prix', races.slice(1)), 'grand prix');
+	const others = Array.from({ length: 6 }, (_, i) => `Grand Prix number${i}`);
+	assert.equal(topicQuery('grand prix', [...races, ...others]), 'grand prix');
+	assert.equal(topicQuery('grand prix', []), 'grand prix');
 });

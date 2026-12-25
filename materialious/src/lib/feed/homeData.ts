@@ -25,6 +25,7 @@ import {
 } from './engine/home';
 import type { Profile } from './engine/profile';
 import type { Section } from './engine/shelves';
+import { topicQuery } from './engine/chips';
 import { seedProfileFromHistory } from './historySeed';
 import { feedProfileStore, feedSeenStore, syncProfile, updateProfile } from './profileStore';
 import { seenCounts } from './seen';
@@ -173,11 +174,18 @@ export async function loadMoreSources(sources: HomeSources): Promise<HomeSources
  * Videos the search API finds for a topic chip, remembered for the cache's 30 minutes. They join
  * the candidates as trending ones: the chip keeps only those that carry the topic.
  */
-export async function loadTopicSources(topic: string): Promise<HomeSources['recommendations']> {
+export async function loadTopicSources(
+	topic: string,
+	history: readonly { title: string }[] = []
+): Promise<HomeSources['recommendations']> {
+	const query = topicQuery(
+		topic,
+		history.map((h) => h.title)
+	);
 	const results = await cached(
-		`topic:${topic}`,
+		`topic:${query}`,
 		async () =>
-			((await getSearch(topic, { type: 'video', sort_by: 'relevance' })) as unknown[]) ?? [],
+			((await getSearch(query, { type: 'video', sort_by: 'relevance' })) as unknown[]) ?? [],
 		[] as unknown[]
 	);
 	const out: HomeSources['recommendations'] = [];

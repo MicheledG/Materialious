@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 	import { getFeed } from '#lib/api/index';
 	import { addToast } from '#lib/components/Toast.svelte';
@@ -61,7 +61,10 @@
 	$effect(() => {
 		const wanted = topic;
 		if (!wanted) return void (topicSources = []);
-		void loadTopicSources(wanted).then((found) => {
+		void loadTopicSources(
+			wanted,
+			untrack(() => sources?.history)
+		).then((found) => {
 			if (topic === wanted) topicSources = found;
 		});
 	});
