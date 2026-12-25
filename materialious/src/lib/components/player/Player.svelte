@@ -120,6 +120,7 @@
 	import { autoMinHeight } from '#lib/player/autoFloor';
 	import {
 		NUDGE_SECONDS,
+		canPlayOn,
 		nudgeDue,
 		TV_BUFFER_BEHIND,
 		TV_GAP_PADDING
@@ -441,6 +442,10 @@
 	let stallRecoveryAttempts = 0;
 	// Seeks tried against a stuck TV decoder since playback last moved (tvStreaming.ts).
 	let decoderNudges = 0;
+	// Since when the video has had all it needs to move, on the timer clock.
+	let playableSince = 0;
+	// The start asks for little; once the video moves, a stall is filled further before it goes on.
+	let startGoal = true;
 	let stallRecoveryInProgress = false;
 	let lastStallRecoveryAt = 0;
 
@@ -1320,6 +1325,11 @@
 			stallWatchdogWallStart = now;
 			lastTimerProgress = timerNow;
 			decoderNudges = 0;
+			// Not on `playing`: a TV says that with Shaka still holding the video for the start's goal.
+			if (startGoal && !player.isBuffering()) {
+				startGoal = false;
+				player.configure({ streaming: { rebufferingGoal: REBUFFERING_GOAL } });
+			}
 
 			if (now - lastStallRecoveryAt > 10_000) {
 				stallRecoveryAttempts = 0;
@@ -1327,12 +1337,16 @@
 			return;
 		}
 
+		const aheadSeconds = bufferedAhead(playerElement);
+		const { readyState } = playerElement;
+		if (!canPlayOn({ aheadSeconds, readyState, held: player.isBuffering() }))
+			playableSince = timerNow;
 		if (
 			isTizenTv() &&
 			nudgeDue({
-				stillMs: stallElapsedMs(lastTimerProgress, timerNow),
-				aheadSeconds: bufferedAhead(playerElement),
-				readyState: playerElement.readyState,
+				stillMs: stallElapsedMs(Math.max(lastTimerProgress, playableSince), timerNow),
+				aheadSeconds,
+				readyState,
 				nudges: decoderNudges
 			})
 		) {
@@ -1456,6 +1470,7 @@
 		}
 		stopStallWatchdog();
 		player.configure({ streaming: { rebufferingGoal: START_REBUFFERING_GOAL } });
+		startGoal = true;
 		loadController?.abort();
 		const controller = new AbortController();
 		loadController = controller;
@@ -2766,8 +2781,6 @@
 
 		playerElement?.addEventListener('playing', async () => {
 			playingSince ??= performance.now();
-			// After the first frame, a stall is protected as before.
-			player?.configure({ streaming: { rebufferingGoal: REBUFFERING_GOAL } });
 			endScreenOpen = false;
 			playerCurrentPlaybackState = true;
 			playerIsBuffering = false;

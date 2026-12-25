@@ -24,10 +24,20 @@ const MAX_NUDGES = 2;
 /** How far a nudge moves the playhead: enough for the set to restart its decoder. */
 export const NUDGE_SECONDS = 0.2;
 
+/** The video has what it needs to move; `held` is Shaka keeping it still until enough has arrived. */
+export function canPlayOn(state: {
+	aheadSeconds: number;
+	readyState: number;
+	held: boolean;
+}): boolean {
+	return !state.held && state.readyState >= 3 && state.aheadSeconds >= STUCK_AHEAD_SECONDS;
+}
+
 /**
  * Whether to nudge a stuck decoder. After the buffer runs dry once, a Tizen set can stay on one
  * frame with `readyState` 4 and half a minute buffered; only a seek restarts it. `nudges` is how
- * many this stall already had: past two, the watchdog's own recovery takes over.
+ * many this stall already had: past two, the watchdog's own recovery takes over. `stillMs` counts
+ * from when it could play on: a slow start is no stuck decoder, and a seek would only delay it.
  */
 export function nudgeDue(state: {
 	stillMs: number;
