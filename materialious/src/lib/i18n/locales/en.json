@@ -205,7 +205,7 @@
 	"player": {
 		"captionsOn": "Captions on",
 		"captionsOff": "Captions off",
-		"upNextIn": "Up next in {{count}}",
+		"upNextIn": "Up next in {{count}} s",
 		"playNow": "Play now",
 		"captionRules": "Caption rules",
 		"captionRuleAny": "Any",

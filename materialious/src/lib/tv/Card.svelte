@@ -30,14 +30,14 @@
 
 {#if item.kind === 'channel'}
 	<button
-		class="tv-card tv-card-round"
+		class="tv-card tv-card-circle"
 		use:track={item}
 		onclick={() => onselect(item)}
 		onfocus={() => onfocusitem?.(item)}
 	>
-		<span class="tv-card-round-art">
+		<span class="tv-card-circle-art">
 			{#if item.thumb}
-				<Thumb src={item.thumb} className="tv-card-round-img" />
+				<Thumb src={item.thumb} className="tv-card-circle-img" />
 			{:else}
 				<Avatar label={item.title} size={200} />
 			{/if}
@@ -61,14 +61,22 @@
 				<span class="tv-badge">{item.duration}</span>
 			{/if}
 			{#if item.progress > 0}
-				<span class="tv-progress"><span style="width:{Math.round(item.progress * 100)}%"></span></span>
+				<span class="tv-progress"
+					><span style="width:{Math.round(item.progress * 100)}%"></span></span
+				>
 			{/if}
 		</span>
 		<span class="tv-card-title">{item.title}</span>
 		{#if item.parts}
 			{@const parts = item.parts}
 			<span class="tv-card-meta tv-card-meta-parts" use:fitMeta
-				><span class="tv-meta-channel">{parts.channel}</span>{#if parts.channel && parts.age}<span class="tv-meta-dot">&nbsp;·&nbsp;</span>{/if}{#if parts.views}<span class="tv-meta-views">{#if parts.channel && !parts.age}<span class="tv-meta-dot">&nbsp;·&nbsp;</span>{/if}{parts.views}{#if parts.age}<span class="tv-meta-dot">&nbsp;·&nbsp;</span>{/if}</span>{/if}<span class="tv-meta-age">{parts.age}</span></span
+				><span class="tv-meta-channel">{parts.channel}</span>{#if parts.channel && parts.age}<span
+						class="tv-meta-dot">&nbsp;·&nbsp;</span
+					>{/if}{#if parts.views}<span class="tv-meta-views"
+						>{#if parts.channel && !parts.age}<span class="tv-meta-dot">&nbsp;·&nbsp;</span
+							>{/if}{parts.views}{#if parts.age}<span class="tv-meta-dot">&nbsp;·&nbsp;</span
+							>{/if}</span
+					>{/if}<span class="tv-meta-age">{parts.age}</span></span
 			>
 		{:else}
 			<span class="tv-card-meta">{item.meta}</span>

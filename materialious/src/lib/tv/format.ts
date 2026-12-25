@@ -9,6 +9,8 @@ import type { TvFormat } from './items';
 export const localeFormat: TvFormat = {
 	views: (count) => get(_)('tv.viewCount', { n: count }),
 	videos: (count) => get(_)('tv.videoCount', { n: count }),
+	subscribers: (count) => `${count} ${get(_)('subscribers')}`,
+	decimal: () => ((1.5).toLocaleString(get(locale) ?? 'en').indexOf(',') === -1 ? '.' : ','),
 	ago: (epochSeconds, now) => dayjs(epochSeconds * 1000).from(dayjs(now))
 };
 

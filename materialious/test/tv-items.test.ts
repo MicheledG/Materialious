@@ -2,7 +2,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { clockText, compactCount, pickThumbnail, toItem } from '../src/lib/tv/items.js';
+import {
+	clockText,
+	commentChunks,
+	compactCount,
+	pickThumbnail,
+	toItem
+} from '../src/lib/tv/items.js';
 
 const NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
 
@@ -89,7 +95,7 @@ test('a channel and a playlist', () => {
 	});
 	assert.equal(channel?.kind, 'channel');
 	assert.equal(channel?.id, 'UC2');
-	assert.equal(channel?.meta, '1.3M');
+	assert.equal(channel?.meta, '1.3M subscribers');
 
 	const playlist = toItem({
 		type: 'playlist',
@@ -113,6 +119,8 @@ test('the meta line is worded by the format it is given, not by the server', () 
 	const format = {
 		views: (count: string) => `${count} visualizzazioni`,
 		videos: (count: number) => `${count} video`,
+		subscribers: (count: string) => `${count} iscritti`,
+		decimal: () => '.',
 		ago: (_seconds: number, _now: number) => '3 ore fa'
 	};
 	const item = toItem(
@@ -153,6 +161,8 @@ test('a video card keeps its meta line in parts, so a long one can drop the view
 	const format = {
 		views: (count: string) => `${count} visualizzazioni`,
 		videos: (count: number) => `${count} video`,
+		subscribers: (count: string) => `${count} iscritti`,
+		decimal: () => '.',
 		ago: (_seconds: number, _now: number) => '5 giorni fa'
 	};
 	const item = toItem(
@@ -210,6 +220,8 @@ test('a related video word its English age again in the UI locale', () => {
 	const format = {
 		views: (v: string) => v,
 		videos: (n: number) => `${n}`,
+		subscribers: (v: string) => v,
+		decimal: () => '.',
 		ago: (seconds: number, now: number) => `ago:${Math.round((now / 1000 - seconds) / 86400)}d`
 	};
 	assert.equal(
@@ -234,6 +246,8 @@ test('a views text with no number is worded again from its digits and suffix', (
 	const format = {
 		views: (count: string) => `${count} visualizzazioni`,
 		videos: (count: number) => `${count} video`,
+		subscribers: (count: string) => `${count} iscritti`,
+		decimal: () => '.',
 		ago: (_seconds: number, _now: number) => '3 ore fa'
 	};
 	const base = { type: 'video', videoId: 'v', title: 't', author: 'Geopop' };
@@ -243,4 +257,41 @@ test('a views text with no number is worded again from its digits and suffix', (
 	assert.equal(text('1.2M views'), '1.2M visualizzazioni · 3 ore fa');
 	assert.equal(text('1,234 views'), '1,234 visualizzazioni · 3 ore fa');
 	assert.equal(text('No views'), 'No views · 3 ore fa');
+});
+
+test('counts, views and subscribers use the decimal mark of the format', () => {
+	const format = {
+		views: (count: string) => `${count} visualizzazioni`,
+		videos: (count: number) => `${count} video`,
+		subscribers: (count: string) => `${count} iscritti`,
+		decimal: () => ',',
+		ago: () => '3 ore fa'
+	};
+	assert.equal(compactCount(1_300_000, format), '1,3M');
+	const channel = toItem(
+		{ type: 'channel', author: 'T', authorId: 'u', subCount: 1_250_000 },
+		NOW,
+		0,
+		format
+	);
+	assert.equal(channel?.meta, '1,3M iscritti');
+	const video = toItem(
+		{ type: 'video', videoId: 'v', title: 't', viewCountText: '1.2M views' },
+		NOW,
+		0,
+		format
+	);
+	assert.equal(video?.stats, '1,2M visualizzazioni');
+});
+
+test('a long comment is cut into pieces that lose no word', () => {
+	assert.deepEqual(commentChunks('Short one'), ['Short one']);
+	const long = Array.from({ length: 300 }, (_, i) => `word${i}`).join(' ');
+	const chunks = commentChunks(long, 10, 50);
+	assert.ok(chunks.length > 1);
+	assert.ok(chunks.every((chunk) => chunk.length <= 500));
+	assert.equal(chunks.join(' '), long);
+	const lines = Array.from({ length: 25 }, (_, i) => `line ${i}`).join('\n');
+	assert.deepEqual(commentChunks(lines, 10).length, 3);
+	assert.equal(commentChunks(lines, 10).join('\n'), lines);
 });

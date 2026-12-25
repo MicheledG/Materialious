@@ -9,7 +9,7 @@
 	"player": {
 		"captionsOn": "Sottotitoli attivi",
 		"captionsOff": "Sottotitoli disattivati",
-		"upNextIn": "Prossimo video tra {{count}}",
+		"upNextIn": "Prossimo video tra {{count}} s",
 		"playNow": "Riproduci ora",
 		"gestures": {
 			"seconds": "{{count}} secondi",

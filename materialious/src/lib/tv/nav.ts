@@ -19,6 +19,8 @@ export type Screen =
 			time?: number;
 			/** Opened from a Shorts shelf: up and down move between the clips. */
 			short?: boolean;
+			/** The videos this one replaced, oldest first: what Previous goes back to. */
+			played?: string[];
 	  };
 
 export type Entry = Screen & { uid: number; returnFocus?: HTMLElement | null };
@@ -37,6 +39,9 @@ export const cardItems = new WeakMap<Element, import('./items').TvItem>();
 
 /** Set to a video id when the actions menu removed it from the watch history. */
 export const removedHistory = writable<string | null>(null);
+
+/** A video the actions menu just took out of Watch later, Liked or a playlist. */
+export const removedFromList = writable<{ listId: string; indexId: string } | null>(null);
 
 /** A channel just unsubscribed from, so the lists showing it can drop it. */
 export const unsubscribed = writable<{ id: string; name: string } | null>(null);
@@ -95,8 +100,24 @@ export function openVideo(
 	short?: boolean
 ): void {
 	const screen: Screen = { kind: 'watch', videoId, playlistId, time, short };
-	if (currentScreen()?.kind === 'watch') replaceTop(screen);
-	else push(screen);
+	const current = currentScreen();
+	if (current?.kind !== 'watch') return push(screen);
+	const played = current.played ?? [];
+	replaceTop({
+		...screen,
+		played: current.videoId === videoId ? played : [...played, current.videoId].slice(-50)
+	});
+}
+
+/** Back to the video this one replaced; it is taken off the list, not added again. */
+export function openPrevious(): void {
+	const current = currentScreen();
+	if (current?.kind !== 'watch' || !current.played?.length) return;
+	replaceTop({
+		kind: 'watch',
+		videoId: current.played[current.played.length - 1],
+		played: current.played.slice(0, -1)
+	});
 }
 
 /**
@@ -108,7 +129,11 @@ export function openAddress(pathname: string, search: URLSearchParams): boolean 
 	const watch = pathname.match(/^\/(?:watch|tv)\/([^/]+)/);
 	if (watch) {
 		const time = Number(search.get('time') ?? search.get('t'));
-		openVideo(watch[1], search.get('playlist'), Number.isFinite(time) && time > 0 ? time : undefined);
+		openVideo(
+			watch[1],
+			search.get('playlist'),
+			Number.isFinite(time) && time > 0 ? time : undefined
+		);
 		return true;
 	}
 	const channel = pathname.match(/^\/channel\/([^/]+)/);

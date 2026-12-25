@@ -48,6 +48,8 @@
 	setTvFormat(localeFormat);
 
 	let phase = $state<'boot' | 'picker' | 'signin' | 'app'>('boot');
+	// The picker was asked for from inside the app, so Back returns there instead of leaving.
+	let pickerFromPanel = false;
 	let adding = $state(false);
 	let root: HTMLElement | undefined = $state();
 	let exitArmed = false;
@@ -59,6 +61,7 @@
 	const watching = $derived(phase === 'app' && top?.kind === 'watch');
 
 	function afterChoice() {
+		pickerFromPanel = false;
 		phase = guest || signedIn ? 'app' : 'signin';
 	}
 
@@ -121,7 +124,8 @@
 			if (!root || tries > 40) return clearInterval(focusTimer);
 			const scope = modal() ?? (root.querySelector('.tv-screen-top') as HTMLElement | null) ?? root;
 			const active = document.activeElement as HTMLElement | null;
-			if (active && active !== document.body && scope.contains(active)) return clearInterval(focusTimer);
+			if (active && active !== document.body && scope.contains(active))
+				return clearInterval(focusTimer);
 			if (watching) return clearInterval(focusTimer);
 			if (focusFirst(scope)) clearInterval(focusTimer);
 		}, 120);
@@ -183,7 +187,11 @@
 		let next = getNextFocus(active, ARROW_CODE[direction], scope);
 		if (next instanceof HTMLElement) {
 			const row = next.closest('.tv-row');
-			if ((direction === 'up' || direction === 'down') && row && row !== active.closest('.tv-row')) {
+			if (
+				(direction === 'up' || direction === 'down') &&
+				row &&
+				row !== active.closest('.tv-row')
+			) {
 				const memory = lastInRow.get(row);
 				if (memory && memory.isConnected) next = memory;
 			}
@@ -194,8 +202,8 @@
 			}
 		}
 		// Up from the cards reaches the strip at the chip that is chosen (All, at the start).
-		if (direction === 'up' && next instanceof HTMLElement && !active.closest('.tv-hero-chips')) {
-			const strip = next.closest('.tv-hero-chips');
+		if (direction === 'up' && next instanceof HTMLElement && !active.closest('.tv-tabs')) {
+			const strip = next.closest('.tv-tabs');
 			const chosen = strip?.querySelector<HTMLElement>('.tv-tab-on');
 			if (chosen) next = chosen;
 		}
@@ -236,6 +244,11 @@
 		if (runBack()) return;
 		if ($overlay) {
 			overlay.set(null);
+			return;
+		}
+		if (phase === 'picker' && pickerFromPanel) {
+			pickerFromPanel = false;
+			phase = 'app';
 			return;
 		}
 		if (phase !== 'app') return confirmExit();
@@ -318,7 +331,8 @@
 				}
 				return;
 			}
-			if (!event.repeat) active.click();
+			// A held delete key keeps deleting.
+			if (!event.repeat || active.classList.contains('tv-key-back')) active.click();
 			return;
 		}
 		if (key === 'up' || key === 'down' || key === 'left' || key === 'right') {
@@ -345,7 +359,12 @@
 			{#if !watching}<Rail />{/if}
 			{#each $stack as entry (entry.uid)}
 				{@const isTop = entry.uid === top?.uid}
-				<div class="tv-screen" class:tv-screen-top={isTop} class:lrud-ignore={!isTop} class:tv-screen-hidden={!isTop}>
+				<div
+					class="tv-screen"
+					class:tv-screen-top={isTop}
+					class:lrud-ignore={!isTop}
+					class:tv-screen-hidden={!isTop}
+				>
 					{#if entry.kind === 'home'}
 						<Home />
 					{:else if entry.kind === 'subs'}
@@ -377,6 +396,7 @@
 					playlistId={top.playlistId ?? null}
 					startTime={top.time}
 					short={top.short ?? false}
+					played={top.played ?? []}
 				/>
 			{/key}
 		{/if}
@@ -390,11 +410,12 @@
 				mode="panel"
 				onclose={() => {
 					overlay.set(null);
+					pickerFromPanel = true;
 					phase = 'picker';
 				}}
 				onpicked={() => overlay.set(null)}
 			/>
 		{/if}
 	{/if}
-	{#if $toast}<div class="tv-toast">{$toast}</div>{/if}
+	{#if $toast}<div class="tv-toast" class:tv-toast-watch={watching}>{$toast}</div>{/if}
 </div>

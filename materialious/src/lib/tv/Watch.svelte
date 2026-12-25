@@ -40,11 +40,22 @@
 	import Preview from './Preview.svelte';
 	import Status from './Status.svelte';
 	import Thumb from './Thumb.svelte';
-	import { clockText, compactCount, toItem, type TvItem } from './items';
+	import { clockText, commentChunks, compactCount, toItem, type TvItem } from './items';
 	import { previewAt, type Previews } from './previewLookup';
 	import { loadPreviews } from './storyboard';
 	import { WATCH_LATER } from './lists';
-	import { openVideo, pop, registerBack, registerKeys, shorts, showToast } from './nav';
+	import {
+		currentScreen,
+		openPrevious,
+		openVideo,
+		pop,
+		push,
+		registerBack,
+		registerKeys,
+		shorts,
+		showToast,
+		unsubscribed
+	} from './nav';
 	import { playerNotice, skipOffer } from '#lib/player/playerNotice';
 	import { ensureLikedIds, likedIds, toggleLike } from '#lib/liked';
 	import { applyLoad, applyQueueCommand, queueItems, tvReceiver } from './remote';
@@ -56,12 +67,14 @@
 		videoId,
 		playlistId = null,
 		startTime,
-		short = false
+		short = false,
+		played = []
 	}: {
 		videoId: string;
 		playlistId?: string | null;
 		startTime?: number;
 		short?: boolean;
+		played?: string[];
 	} = $props();
 
 	type Data = { video: VideoPlay; content: ParsedDescription; playlistId: string | null };
@@ -224,8 +237,10 @@
 	async function toggleSubscribe() {
 		if (!data) return;
 		try {
-			if (subscribed) await deleteUnsubscribe(data.video.authorId);
-			else await postSubscribe(data.video.authorId, data.video.author);
+			if (subscribed) {
+				await deleteUnsubscribe(data.video.authorId);
+				unsubscribed.set({ id: data.video.authorId, name: data.video.author });
+			} else await postSubscribe(data.video.authorId, data.video.author);
 			subscribed = !subscribed;
 			showToast(subscribed ? $_('tv.subscribed') : $_('tv.unsubscribed'));
 		} catch {
@@ -368,7 +383,7 @@
 				void playNext();
 				break;
 			case 'previous':
-				if (data && canPrevious) void goToPreviousVideo(playlistId);
+				playPrevious();
 				break;
 			case 'stop':
 				if (element) element.pause();
@@ -586,9 +601,23 @@
 		else showToast($_('tv.noNext'));
 	}
 
-	const canPrevious = $derived(
-		short ? !!shortAt(-1) : $playerPlaylistHistory.length > 1 && !!playlistId
-	);
+	const inPlaylistHistory = $derived($playerPlaylistHistory.length > 1 && !!playlistId);
+	const canPrevious = $derived(short ? !!shortAt(-1) : inPlaylistHistory || played.length > 0);
+
+	function playPrevious() {
+		if (!data || !canPrevious) return;
+		if (short) goShort(-1);
+		else if (inPlaylistHistory) void goToPreviousVideo(playlistId);
+		else openPrevious();
+	}
+
+	// Back from the channel builds the player again: the stack entry keeps the place.
+	function openChannel() {
+		if (!data) return;
+		const entry = currentScreen();
+		if (entry?.kind === 'watch') entry.time = live || currentTime <= 0 ? undefined : currentTime;
+		push({ kind: 'channel', id: data.video.authorId, name: data.video.author });
+	}
 	const canNext = $derived(
 		short
 			? !!shortAt(1)
@@ -717,11 +746,14 @@
 	}
 
 	async function openReplies(comment: Comment, index: number) {
-		if (!comment.replies && !comment.getReplies) return;
 		replyTo = comment;
 		replyAt = index;
 		replyList = [];
-		repliesStatus = 'loading';
+		// The comment itself is shown in full, so one without replies opens too.
+		const answered = !!comment.replies || !!comment.getReplies;
+		repliesStatus = answered ? 'loading' : 'ready';
+		void tick().then(() => focusMenu());
+		if (!answered) return;
 		try {
 			const found = comment.getReplies
 				? await comment.getReplies()
@@ -1097,6 +1129,24 @@
 	const previewLeft = $derived(Math.round(Math.min(1728 - 160, Math.max(160, fraction * 1728))));
 </script>
 
+<!-- A comment in full, in pieces short enough for Down to scroll through a long one. -->
+{#snippet fullComment(comment: Comment, root: boolean)}
+	{#each commentChunks(comment.content) as chunk, part (part)}
+		<button
+			class="tv-menu-row tv-comment tv-comment-full"
+			class:tv-comment-root={root}
+			data-tv-first={root && part === 0 ? '' : undefined}
+		>
+			{#if part === 0}
+				<span class="tv-comment-head"
+					>{[comment.author, comment.publishedText].filter(Boolean).join(' · ')}</span
+				>
+			{/if}
+			<span class="tv-comment-text">{chunk}</span>
+		</button>
+	{/each}
+{/snippet}
+
 <div
 	class="tv-watch"
 	class:tv-watch-short={short}
@@ -1218,27 +1268,27 @@
 					</div>
 					<div class="tv-buttons-main">
 						<button
-							class="tv-round"
+							class="tv-circle"
 							aria-label={$_('player.controls.back')}
 							disabled={!canPrevious}
-							onclick={() => (short ? goShort(-1) : data && goToPreviousVideo(playlistId))}
+							onclick={playPrevious}
 						>
 							<Icon name="previous" size={44} />
 						</button>
-						<button class="tv-round tv-round-text" onclick={() => seekBy(-1, false)}
+						<button class="tv-circle tv-circle-text" onclick={() => seekBy(-1, false)}
 							>&minus;10</button
 						>
 						<button
-							class="tv-round tv-round-main"
+							class="tv-circle tv-circle-main"
 							bind:this={playButton}
 							aria-label={paused ? $_('player.controls.play') : $_('player.controls.pause')}
 							onclick={togglePlay}
 						>
 							<Icon name={paused ? 'play' : 'pause'} size={72} />
 						</button>
-						<button class="tv-round tv-round-text" onclick={() => seekBy(1, false)}>+10</button>
+						<button class="tv-circle tv-circle-text" onclick={() => seekBy(1, false)}>+10</button>
 						<button
-							class="tv-round"
+							class="tv-circle"
 							aria-label={$_('tv.next')}
 							disabled={!canNext}
 							onclick={() => void playNext()}
@@ -1247,7 +1297,7 @@
 						</button>
 					</div>
 					<div class="tv-buttons-side tv-buttons-end">
-						{#if signedIn && !short}
+						{#if signedIn}
 							<button
 								class="tv-pill"
 								class:tv-pill-on={liked}
@@ -1267,18 +1317,19 @@
 								<Icon name="captions" size={40} />
 							</button>
 						{/if}
+						<button class="tv-pill" aria-label={$_('tv.more')} onclick={() => openMenu('more')}>
+							<Icon name="more" size={40} />
+						</button>
+						<!-- A short always goes on to the next one: there is nothing to switch. -->
 						{#if !short}
-							<button class="tv-pill" aria-label={$_('tv.more')} onclick={() => openMenu('more')}>
-								<Icon name="more" size={40} />
+							<button
+								class="tv-pill"
+								onclick={() =>
+									playerAutoplayNextByDefaultStore.set(!$playerAutoplayNextByDefaultStore)}
+							>
+								{$playerAutoplayNextByDefaultStore ? $_('tv.autoplayOn') : $_('tv.autoplayOff')}
 							</button>
 						{/if}
-						<button
-							class="tv-pill"
-							onclick={() =>
-								playerAutoplayNextByDefaultStore.set(!$playerAutoplayNextByDefaultStore)}
-						>
-							{$playerAutoplayNextByDefaultStore ? $_('tv.autoplayOn') : $_('tv.autoplayOff')}
-						</button>
 					</div>
 				</div>
 			</div>
@@ -1375,6 +1426,11 @@
 							<span>{subscribed ? $_('tv.unsubscribe') : $_('tv.subscribe')}</span>
 						</button>
 					{/if}
+					{#if data.video.authorId}
+						<button class="tv-menu-row" onclick={openChannel}>
+							<span>{$_('newUi.openChannel')}</span>
+						</button>
+					{/if}
 					<button class="tv-menu-row" onclick={() => openMenu('description')}>
 						<span>{$_('tv.description')}</span>
 					</button>
@@ -1456,31 +1512,25 @@
 						</div>
 					</div>
 				{:else if menu === 'comments' && replyTo}
-					<div class="tv-menu-title">{$_('tv.repliesTitle')}</div>
-					<div class="tv-desc-stats">{replyTo.author}</div>
-					{#if repliesStatus === 'loading'}
-						<div class="tv-menu-note"><span class="tv-spinner"></span></div>
-					{:else if repliesStatus === 'error'}
-						<div class="tv-menu-note">{$_('player.unableToLoadComments')}</div>
-					{:else if repliesStatus === 'empty'}
-						<div class="tv-menu-note">{$_('tv.noReplies')}</div>
-					{:else}
-						<div class="tv-vframe tv-menu-frame tv-menu-frame-desc">
-							<div class="tv-vbody">
+					<div class="tv-menu-title">
+						{replyTo.replies || replyTo.getReplies ? $_('tv.repliesTitle') : $_('tv.comments')}
+					</div>
+					<div class="tv-vframe tv-menu-frame">
+						<div class="tv-vbody">
+							{@render fullComment(replyTo, true)}
+							{#if repliesStatus === 'loading'}
+								<div class="tv-menu-note"><span class="tv-spinner"></span></div>
+							{:else if repliesStatus === 'error'}
+								<div class="tv-menu-note">{$_('player.unableToLoadComments')}</div>
+							{:else if repliesStatus === 'empty'}
+								<div class="tv-menu-note">{$_('tv.noReplies')}</div>
+							{:else}
 								{#each replyList as reply, index (index)}
-									<button
-										class="tv-menu-row tv-comment"
-										data-tv-first={index === 0 ? '' : undefined}
-									>
-										<span class="tv-comment-head"
-											>{reply.author}{reply.publishedText ? ` · ${reply.publishedText}` : ''}</span
-										>
-										<span class="tv-comment-text">{reply.content}</span>
-									</button>
+									{@render fullComment(reply, false)}
 								{/each}
-							</div>
+							{/if}
 						</div>
-					{/if}
+					</div>
 				{:else if menu === 'comments'}
 					<div class="tv-menu-title">{$_('tv.comments')}</div>
 					{#if commentsStatus === 'loading' || commentsStatus === 'idle'}

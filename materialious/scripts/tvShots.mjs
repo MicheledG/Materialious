@@ -454,7 +454,7 @@ await press(page, 'left', 'left', 'left');
 		check('OK shows the controls', !!controls);
 		await shot(page, '41-watch-controls');
 		const f = await focused(page);
-		check('focus lands on the play button', !!f && f.cls.includes('tv-round-main'), JSON.stringify(f));
+		check('focus lands on the play button', !!f && f.cls.includes('tv-circle-main'), JSON.stringify(f));
 		await press(page, 'ok');
 		await T(300);
 		await press(page, 'up');

@@ -31,6 +31,8 @@ export type TvItem = {
 	home?: boolean;
 	/** Why the engine put it on Home (reason code). */
 	reason?: string;
+	/** An entry of Watch later, Liked or an own playlist, which the actions menu can remove. */
+	entry?: { listId: string; indexId: string; watchLater: boolean; liked: boolean };
 	/** A channel the viewer follows: the actions menu can unsubscribe. */
 	subscribed?: boolean;
 };
@@ -58,6 +60,9 @@ export function pickThumbnail(images: Img[] | null | undefined, wanted = 480): s
 export type TvFormat = {
 	views: (count: string) => string;
 	videos: (count: number) => string;
+	subscribers: (count: string) => string;
+	/** The decimal mark of the viewer's language. */
+	decimal: () => string;
 	/** How long before `now` the epoch (seconds) lies. */
 	ago: (epochSeconds: number, now: number) => string;
 };
@@ -65,6 +70,8 @@ export type TvFormat = {
 const englishFormat: TvFormat = {
 	views: (count) => `${count} views`,
 	videos: (count) => `${count} videos`,
+	subscribers: (count) => `${count} subscribers`,
+	decimal: () => '.',
 	ago: (epochSeconds, now) => englishAge(epochSeconds, now)
 };
 
@@ -144,11 +151,45 @@ export function relativeSeconds(text: string): number {
 	return unit ? Number(match[1]) * unit : 0;
 }
 
-export function compactCount(value: number): string {
-	if (value >= 1e9) return `${(value / 1e9).toFixed(1).replace('.0', '')}B`;
-	if (value >= 1e6) return `${(value / 1e6).toFixed(1).replace('.0', '')}M`;
-	if (value >= 1e3) return `${(value / 1e3).toFixed(1).replace('.0', '')}K`;
+export function compactCount(value: number, format: TvFormat = activeFormat): string {
+	const short = (size: number, suffix: string) =>
+		`${(value / size).toFixed(1).replace('.0', '').replace('.', format.decimal())}${suffix}`;
+	if (value >= 1e9) return short(1e9, 'B');
+	if (value >= 1e6) return short(1e6, 'M');
+	if (value >= 1e3) return short(1e3, 'K');
 	return `${value}`;
+}
+
+/**
+ * A comment in pieces of at most `lines` screen lines of about `width` characters: the TV scrolls
+ * from one focusable piece to the next, so a piece has to fit the panel.
+ */
+export function commentChunks(text: string, lines = 12, width = 50): string[] {
+	const chunks: string[] = [];
+	let chunk = '';
+	let used = 0;
+	for (const paragraph of text.split('\n')) {
+		let rest = paragraph;
+		do {
+			if (used >= lines) {
+				chunks.push(chunk);
+				chunk = '';
+				used = 0;
+			}
+			const room = (lines - used) * width;
+			let cut = rest.length;
+			if (cut > room) {
+				const space = rest.lastIndexOf(' ', room);
+				cut = space > 0 ? space : room;
+			}
+			const piece = rest.slice(0, cut);
+			rest = rest.slice(cut).replace(/^ /, '');
+			chunk = used ? `${chunk}\n${piece}` : piece;
+			used += Math.max(1, Math.ceil(piece.length / width));
+		} while (rest);
+	}
+	chunks.push(chunk);
+	return chunks.map((entry) => entry.trim()).filter(Boolean);
 }
 
 /**
@@ -156,9 +197,11 @@ export function compactCount(value: number): string {
  * viewer's): the number and its suffix are kept so the line can be worded again. Text that is not
  * that shape is left as the server wrote it.
  */
-function viewsFromText(text: string): string {
+function viewsFromText(text: string, decimal: string): string {
 	const match = /^\s*([\d.,]+)\s*([KMB])?\s+views?\s*$/i.exec(text);
-	return match ? `${match[1]}${(match[2] ?? '').toUpperCase()}` : text;
+	if (!match) return text;
+	// Without a suffix a mark separates thousands, and is left alone.
+	return match[2] ? `${match[1].replace('.', decimal)}${match[2].toUpperCase()}` : match[1];
 }
 
 /**
@@ -187,7 +230,10 @@ export function toItem(
 			kind: 'channel',
 			id: String(item.authorId ?? ''),
 			title: String(item.author ?? ''),
-			meta: typeof item.subCount === 'number' ? compactCount(item.subCount) : '',
+			meta:
+				typeof item.subCount === 'number'
+					? format.subscribers(compactCount(item.subCount, format))
+					: '',
 			stats: '',
 			thumb: pickThumbnail(item.authorThumbnails as Img[], 240),
 			duration: '',
@@ -227,9 +273,9 @@ export function toItem(
 	// The number, not the server's text: that is worded in the server's language.
 	const views =
 		typeof item.viewCount === 'number' && item.viewCount > 0
-			? compactCount(item.viewCount)
+			? compactCount(item.viewCount, format)
 			: typeof item.viewCountText === 'string'
-				? viewsFromText(item.viewCountText)
+				? viewsFromText(item.viewCountText, format.decimal())
 				: '';
 	const viewsLine = views && !/[^\d.,\sKMBkmb]/.test(views) ? format.views(views) : views;
 	const published = history ? item.watched : item.published;
