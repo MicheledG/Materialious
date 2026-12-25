@@ -58,16 +58,17 @@ export async function load({ url }) {
 
 	await resolvePlatform();
 
-	// Record the account this device is signed in to, so the profile list is
-	// ready before any switcher exists to fill it.
-	rememberActiveProfile();
-
 	if (get(materialiousBackendStore)) {
 		const config = await configBackend();
 		if (!config) return;
 
 		configBackendCache.set(config);
 	}
+
+	// Record the account this device is signed in to, so the profile list is
+	// ready before any switcher exists to fill it. After the server's config:
+	// without it a Materialious account would be filed as its Invidious link.
+	rememberActiveProfile();
 
 	if (get(filterContentUrlAutoUpdateStore)) {
 		const filterUrl = get(filterContentUrlStore);
