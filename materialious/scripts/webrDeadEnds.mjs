@@ -568,7 +568,7 @@ await scenario('profiles-apart', async (page) => {
 	seen.anna = await pastSearches(page);
 	await switchTo(page, 'Bea');
 	seen.bea = await pastSearches(page);
-	seen.stored = [await json(page, 'searchHistory'), await json(page, '2:searchHistory')];
+	seen.stored = [await json(page, '1:searchHistory'), await json(page, '2:searchHistory')];
 	check(
 		'profiles-apart',
 		JSON.stringify(seen) ===
@@ -678,39 +678,153 @@ const account = (id, username) => ({
 	backendUrl: 'http://mock.backend',
 	addedAt: Number(id)
 });
+/** The server's side of a password sign-in: Anna's session until `username` signs in. */
+async function mockSignIn(page, username) {
+	let signedIn = 'Anna';
+	const reply = (route, body) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+			body: JSON.stringify(body)
+		});
+	await page.route(
+		(url) =>
+			/mock\.backend\/api\/user\/(login|me|[^/]+\/public)(\?|$)/.test(decodeURIComponent(url.href)),
+		(route) => {
+			if (route.request().method() === 'OPTIONS') return route.fallback();
+			// The proxy adds a query of its own.
+			const url = decodeURIComponent(route.request().url()).replace(/\?.*/, '');
+			if (url.endsWith('/me')) return reply(route, { id: signedIn, username: signedIn });
+			if (url.endsWith('/public'))
+				return reply(route, { passwordSalt: b64(salt), decryptionKeySalt: b64(salt) });
+			signedIn = username;
+			return reply(route, {
+				token: `session-${username}`,
+				masterKeyNonce: b64(nonce),
+				masterKeyCipher: b64(sodium.crypto_secretbox_easy(master, nonce, key))
+			});
+		}
+	);
+}
+const fillSignIn = async (page, username) => {
+	await page.waitForURL(/login\/internal/, { timeout: 20000 });
+	await waitPage(page, 2000);
+	// The card opens on this device's code: the password is its other tab.
+	const tab = page.getByRole('tab', { name: 'Password' });
+	if (await tab.count()) await tab.click();
+	await page.locator('#username').fill(username);
+	await page.locator('#password').fill('secret-password');
+	await page.locator('#password').press('Enter');
+};
+const anna = (more = {}) => ({
+	profileNamespaces: serialize(true),
+	materialiousBackendUrl: serialize('http://mock.backend'),
+	rawMasterKey: serialize(b64(master)),
+	materialiousAuthToken: serialize('session-Anna'),
+	authToken: session('Anna'),
+	profiles: serialize([account('1', 'Anna')]),
+	...more
+});
+const addAccount = async (page) => {
+	await profileMenu(page);
+	await page.getByRole('menuitem', { name: /Add/ }).click();
+	await page.waitForURL(/login\/internal/, { timeout: 20000 });
+	await waitPage(page, 2000);
+};
+
+// Profile #1 signed out, another account signs in there: nothing of the first one's is left.
+for (const [name, username, expected] of [
+	['sign-out-then-another', 'Bea', []],
+	['sign-out-then-same', 'Anna', ['risotto']]
+]) {
+	await scenario(name, async (page) => {
+		await mockSignIn(page, username);
+		await seed(
+			page,
+			anna({
+				searchHistoryEnabled: serialize(true),
+				'1:searchHistory': serialize(['risotto'])
+			})
+		);
+		await page.goto(`${base}/`);
+		await waitPage(page, 2500);
+		await profileMenu(page);
+		await page.getByRole('menuitem', { name: 'Sign out Anna' }).click();
+		await fillSignIn(page, username);
+		await page.waitForURL((url) => !url.pathname.includes('/login/'), { timeout: 30000 });
+		await waitPage(page, 3000);
+		const got = {
+			past: await pastSearches(page),
+			stored: (await json(page, '1:searchHistory')) ?? []
+		};
+		check(name, JSON.stringify(got) === JSON.stringify({ past: expected, stored: expected }), got);
+	});
+}
+
+// "Add account" cancelled, or left with no word: the account in use keeps syncing its settings.
+for (const [name, leave] of [
+	[
+		'add-cancelled',
+		async (page) => {
+			const loaded = page.waitForEvent('load', { timeout: 20000 });
+			await page.getByRole('button', { name: 'Cancel' }).last().click();
+			await loaded;
+		}
+	],
+	['add-left-by-back', (page) => page.goBack()],
+	['add-left-by-address', (page) => page.goto(`${base}/history`)]
+]) {
+	await scenario(name, async (page) => {
+		const reads = [];
+		await seed(page, anna());
+		await page.goto(`${base}/`);
+		await waitPage(page, 2500);
+		await addAccount(page);
+		page.on('request', (request) => {
+			if (decodeURIComponent(request.url()).includes('keyValue/themeColor')) reads.push(1);
+		});
+		await leave(page);
+		await waitPage(page, 3000);
+		const got = {
+			pending: await stored(page, 'pendingProfile'),
+			synced: reads.length > 0,
+			copy: await stored(page, '1:materialiousAuthToken'),
+			signedIn: (await json(page, 'authToken'))?.username
+		};
+		check(
+			name,
+			JSON.stringify(got) ===
+				JSON.stringify({ pending: null, synced: true, copy: null, signedIn: 'Anna' }),
+			got
+		);
+	});
+}
+
+// The app opened in a second tab while the first is signing the new account in.
+await scenario('add-with-second-tab', async (page) => {
+	await mockSignIn(page, 'Carl');
+	await seed(page, anna());
+	await page.goto(`${base}/`);
+	await waitPage(page, 2500);
+	await addAccount(page);
+	const other = await page.context().newPage();
+	await other.goto(`${base}/`);
+	await T(4000);
+	await other.close();
+	await fillSignIn(page, 'Carl');
+	await page.waitForURL((url) => !url.pathname.includes('/login/'), { timeout: 30000 });
+	await waitPage(page, 3000);
+	const got = (await json(page, 'profiles')).map((p) => p.username);
+	check('add-with-second-tab', JSON.stringify(got) === JSON.stringify(['Anna', 'Carl']), { got });
+});
+
 for (const [name, username] of [
 	['add-account', 'Carl'],
 	['add-account-again', 'Anna']
 ]) {
 	await scenario(name, async (page) => {
-		let signedIn = 'Anna';
-		const reply = (route, body, status = 200) =>
-			route.fulfill({
-				status,
-				contentType: 'application/json',
-				headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
-				body: JSON.stringify(body)
-			});
-		await page.route(
-			(url) =>
-				/mock\.backend\/api\/user\/(login|me|[^/]+\/public)(\?|$)/.test(
-					decodeURIComponent(url.href)
-				),
-			(route) => {
-				if (route.request().method() === 'OPTIONS') return route.fallback();
-				// The proxy adds a query of its own.
-				const url = decodeURIComponent(route.request().url()).replace(/\?.*/, '');
-				if (url.endsWith('/me')) return reply(route, { id: signedIn, username: signedIn });
-				if (url.endsWith('/public'))
-					return reply(route, { passwordSalt: b64(salt), decryptionKeySalt: b64(salt) });
-				signedIn = username;
-				return reply(route, {
-					token: `session-${username}`,
-					masterKeyNonce: b64(nonce),
-					masterKeyCipher: b64(sodium.crypto_secretbox_easy(master, nonce, key))
-				});
-			}
-		);
+		await mockSignIn(page, username);
 		await seed(page, {
 			profileNamespaces: serialize(true),
 			materialiousBackendUrl: serialize('http://mock.backend'),
@@ -726,13 +840,8 @@ for (const [name, username] of [
 		await page.getByRole('menuitem', { name: /Add/ }).click();
 		await page.waitForURL(/login\/internal/, { timeout: 20000 });
 		await waitPage(page, 2000);
-		// The card opens on this device's code: the password is its other tab.
-		const tab = page.getByRole('tab', { name: 'Password' });
-		if (await tab.count()) await tab.click();
-		await page.locator('#username').fill(username);
-		await page.locator('#password').fill('secret-password');
 		const loaded = page.waitForEvent('load', { timeout: 30000 }).catch(() => null);
-		await page.locator('#password').press('Enter');
+		await fillSignIn(page, username);
 		if (username !== 'Anna') await loaded;
 		await page.waitForURL((url) => !url.pathname.includes('/login/'), { timeout: 30000 });
 		await waitPage(page, 3000);
