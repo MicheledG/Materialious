@@ -30,7 +30,6 @@ export {
 	playerPlaylistHistory,
 	playerState,
 	playerLoadingStore,
-	sleepTimerStore,
 	playerTheatreModeIsActive,
 	playerIsInWindowFullscreen,
 	playlistSettingsStore,
@@ -110,10 +109,4 @@ export {
 } from './stores/index';
 export type { QueuedVideo } from './stores/index';
 export { isAndroidTv } from './utils';
-export type {
-	PlayerState,
-	SleepTimerState,
-	Keybinds,
-	SubtitleSettings,
-	ActiveCaptionTrack
-} from './stores/index';
+export type { PlayerState, Keybinds, SubtitleSettings, ActiveCaptionTrack } from './stores/index';

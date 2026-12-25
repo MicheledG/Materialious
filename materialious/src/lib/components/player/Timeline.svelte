@@ -19,6 +19,7 @@
 	import { isAndroidTv, truncate } from '#lib/utils';
 	import { mergeAttrs } from 'melt';
 	import Mousetrap from 'mousetrap';
+	import { keyBelongsToPage } from '#lib/player/pageKeys';
 	import { newInterfaceActive } from '#lib/newui/state';
 
 	let {
@@ -141,8 +142,12 @@
 	onMount(async () => {
 		const binds = $keybindStore;
 
-		Mousetrap.bind(binds.seekForward, () => playerScrubbingStart(1));
-		Mousetrap.bind(binds.seekBack, () => playerScrubbingStart(-1));
+		Mousetrap.bind(binds.seekForward, (event) => {
+			if (!keyBelongsToPage(event, playerIsPip)) playerScrubbingStart(1);
+		});
+		Mousetrap.bind(binds.seekBack, (event) => {
+			if (!keyBelongsToPage(event, playerIsPip)) playerScrubbingStart(-1);
+		});
 		Mousetrap.bind(binds.seekForward, playerScrubbingStop, 'keyup');
 		Mousetrap.bind(binds.seekBack, playerScrubbingStop, 'keyup');
 

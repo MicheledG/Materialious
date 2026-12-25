@@ -32,7 +32,6 @@ export {
 	playerPlaylistHistory,
 	playerState,
 	playerLoadingStore,
-	sleepTimerStore,
 	playerTheatreModeIsActive,
 	playerIsInWindowFullscreen,
 	playlistSettingsStore,
@@ -42,7 +41,7 @@ export {
 	captionRules,
 	captionPreview
 } from './player';
-export type { PlayerState, SleepTimerState, SubtitleSettings, ActiveCaptionTrack } from './player';
+export type { PlayerState, SubtitleSettings, ActiveCaptionTrack } from './player';
 export {
 	darkModeStore,
 	themeColorStore,

@@ -54,12 +54,15 @@
 	import {
 		goToNextVideo,
 		goToPreviousVideo,
+		playlistIsOver,
 		playerDoubleTapSeek,
 		restoreDefaultLanguage,
 		restoreQualityPreference,
 		toggleSubtitles
 	} from '#lib/player/index';
 	import { seekTarget } from '#lib/player/gestures';
+	import { keyBelongsToPage } from '#lib/player/pageKeys';
+	import { parseTimeParam } from '#lib/youtubeLink';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { newInterfaceActive } from '#lib/newui/state';
@@ -625,8 +628,12 @@
 			return;
 		}
 
-		Mousetrap.bind(volumeUp, () => adjustVolume(5));
-		Mousetrap.bind(volumeDown, () => adjustVolume(-5));
+		Mousetrap.bind(volumeUp, (event) =>
+			keyBelongsToPage(event, playerIsPip) ? undefined : adjustVolume(5)
+		);
+		Mousetrap.bind(volumeDown, (event) =>
+			keyBelongsToPage(event, playerIsPip) ? undefined : adjustVolume(-5)
+		);
 
 		return () => Mousetrap.unbind([volumeUp, volumeDown]);
 	});
@@ -750,10 +757,7 @@
 	}
 
 	function timeFromUrl(): number | undefined {
-		const value = page.url.searchParams.get('time') ?? page.url.searchParams.get('t');
-		if (value === null || value.trim() === '') return undefined;
-		const time = Number(value);
-		return Number.isFinite(time) && time >= 0 ? time : undefined;
+		return parseTimeParam(page.url.searchParams.get('time') ?? page.url.searchParams.get('t'));
 	}
 
 	$effect(() => {
@@ -2387,10 +2391,10 @@
 			});
 			if (data.playlistId) {
 				await MediaSession.setActionHandler({ action: 'nexttrack' }, () =>
-					goToNextVideo(data.video, data.playlistId!)
+					goToNextVideo(data.video, data.playlistId!, true, playerIsPip)
 				);
 				await MediaSession.setActionHandler({ action: 'previoustrack' }, () =>
-					goToPreviousVideo(data.playlistId!)
+					goToPreviousVideo(data.playlistId!, playerIsPip)
 				);
 			}
 
@@ -2485,11 +2489,11 @@
 
 			if (data.playlistId) {
 				navigator.mediaSession.setActionHandler('previoustrack', () => {
-					goToPreviousVideo(data.playlistId);
+					goToPreviousVideo(data.playlistId, playerIsPip);
 				});
 			}
 			navigator.mediaSession.setActionHandler('nexttrack', async () => {
-				await goToNextVideo(data.video, data.playlistId, true);
+				await goToNextVideo(data.video, data.playlistId, true, playerIsPip);
 			});
 		}
 
@@ -2552,11 +2556,11 @@
 
 			// Shift+N and Shift+P: next and previous video.
 			Mousetrap.bind('shift+n', () => {
-				void goToNextVideo(data.video, data.playlistId, true);
+				void goToNextVideo(data.video, data.playlistId, true, playerIsPip);
 				return false;
 			});
 			Mousetrap.bind('shift+p', () => {
-				goToPreviousVideo(data.playlistId);
+				goToPreviousVideo(data.playlistId, playerIsPip);
 				return false;
 			});
 
@@ -2573,15 +2577,15 @@
 				return false;
 			});
 
-			Mousetrap.bind('home', () => {
-				if (!playerElement) return;
+			Mousetrap.bind('home', (event) => {
+				if (!playerElement || keyBelongsToPage(event, playerIsPip)) return;
 				playerElement.currentTime = 0;
 				showPlayerUI();
 				return false;
 			});
 
-			Mousetrap.bind('end', () => {
-				if (!playerElement || data.video.liveNow) return;
+			Mousetrap.bind('end', (event) => {
+				if (!playerElement || data.video.liveNow || keyBelongsToPage(event, playerIsPip)) return;
 				const duration = playerMaxKnownTime || playerElement.duration;
 				if (Number.isFinite(duration)) playerElement.currentTime = duration;
 				showPlayerUI();
@@ -2589,8 +2593,8 @@
 			});
 		}
 
-		Mousetrap.bind($keybindStore.togglePlay, () => {
-			if (!playerElement) return;
+		Mousetrap.bind($keybindStore.togglePlay, (event) => {
+			if (!playerElement || keyBelongsToPage(event, playerIsPip)) return;
 
 			if (playerElement.paused) {
 				playerElement.play();
@@ -2694,12 +2698,18 @@
 				onEnded();
 				return;
 			}
-			const counting = shouldCountdown({
-				live: !!data.video.liveNow,
-				autoplayNext: $playerAutoplayNextByDefaultStore,
-				inPlaylist: !!data.playlistId,
-				queued: $videoQueueStore.length
-			});
+			// The last entry of a playlist counts down to nothing: it stops on the end screen.
+			const listOver = await playlistIsOver(data.video.videoId, data.playlistId);
+			// Replayed or sought back while the playlist was looked up.
+			if (listOver && playerElement && !playerElement.ended) return;
+			const counting =
+				!listOver &&
+				shouldCountdown({
+					live: !!data.video.liveNow,
+					autoplayNext: $playerAutoplayNextByDefaultStore,
+					inPlaylist: !!data.playlistId,
+					queued: $videoQueueStore.length
+				});
 			if (
 				!counting &&
 				!isAndroidTv() &&
@@ -2712,7 +2722,7 @@
 				return;
 			}
 			if (isAndroidTv() || !counting) {
-				await goToNextVideo(data.video, data.playlistId);
+				await goToNextVideo(data.video, data.playlistId, false, playerIsPip);
 				return;
 			}
 			cancelAutoplay();
@@ -2721,7 +2731,7 @@
 				(left) => (autoplayLeft = left),
 				() => {
 					autoplayLeft = undefined;
-					void goToNextVideo(data.video, data.playlistId);
+					void goToNextVideo(data.video, data.playlistId, false, playerIsPip);
 				}
 			);
 		});
@@ -3363,7 +3373,7 @@
 						<button
 							onclick={() => {
 								cancelAutoplay();
-								void goToNextVideo(data.video, data.playlistId);
+								void goToNextVideo(data.video, data.playlistId, false, playerIsPip);
 							}}>{$_('player.playNow')}</button
 						>
 					</nav>

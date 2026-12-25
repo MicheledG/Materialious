@@ -16,7 +16,10 @@
 	<nav class="pip-header">
 		<a
 			class="max pip-title"
-			href={resolveWatchPath(activePlayer.data.video.videoId, activePlayer.data.playlistId ?? undefined)}
+			href={resolveWatchPath(
+				activePlayer.data.video.videoId,
+				activePlayer.data.playlistId ?? undefined
+			)}
 		>
 			<h6>{truncate(activePlayer.data.video.title, 25)}</h6>
 		</a>
@@ -50,7 +53,7 @@
 		<button
 			class="circle surface-container-highest"
 			title={$_('playlist.previous')}
-			onclick={() => goToPreviousVideo(activePlayer.data.playlistId)}
+			onclick={() => goToPreviousVideo(activePlayer.data.playlistId, true)}
 		>
 			<i>skip_previous</i>
 		</button>
@@ -58,7 +61,8 @@
 		<button
 			class="circle surface-container-highest"
 			title={$_('playlist.next')}
-			onclick={() => goToNextVideo(activePlayer.data.video, activePlayer.data.playlistId)}
+			onclick={() =>
+				goToNextVideo(activePlayer.data.video, activePlayer.data.playlistId, false, true)}
 		>
 			<i>skip_next</i>
 		</button>

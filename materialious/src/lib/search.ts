@@ -3,31 +3,20 @@ import { resolve } from '$app/paths';
 import { get } from 'svelte/store';
 import { interfaceSearchHistoryEnabled, searchHistoryStore } from './store';
 import { isVideoID } from './utils';
-
-function extractVideoId(url: string): string | null {
-	const urlObj = new URL(url, 'http://example.com'); // Using a base URL in case searchValue is just a query parameter
-
-	let videoId: string | null;
-	if (urlObj.hostname === 'youtu.be') {
-		videoId = urlObj.pathname.replace('/', '');
-		if (videoId === '') {
-			videoId = null;
-		}
-	} else {
-		videoId = urlObj.searchParams.get('v');
-	}
-
-	return videoId;
-}
+import { parseYouTubeLink } from './youtubeLink';
 
 export function goToSearch(searchValue: string) {
 	const searchTrimmed = searchValue.trim();
 
 	if (!searchTrimmed) return;
 
-	const videoIdFromUrl = extractVideoId(searchTrimmed);
-	if (videoIdFromUrl && isVideoID(videoIdFromUrl)) {
-		goto(resolve('/(app)/watch/[slug]', { slug: videoIdFromUrl }));
+	const link = parseYouTubeLink(searchTrimmed);
+	if (link && isVideoID(link.videoId)) {
+		const params = new URLSearchParams();
+		if (link.list) params.set('playlist', link.list);
+		if (link.time) params.set('time', String(link.time));
+		const query = params.toString();
+		goto(`${resolve('/(app)/watch/[slug]', { slug: link.videoId })}${query ? `?${query}` : ''}`);
 		return;
 	}
 

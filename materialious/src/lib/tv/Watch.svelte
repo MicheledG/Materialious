@@ -21,6 +21,7 @@
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { loadEntirePlaylist } from '#lib/playlist';
 	import { goToNextVideo } from '#lib/player/index';
+	import { get } from 'svelte/store';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { getWatchDetails } from '#lib/watch';
 	import { mergeWatchDetails } from '#lib/watchDetails';
@@ -31,7 +32,8 @@
 		playerDefaultPlaybackSpeed,
 		invidiousAuthStore,
 		rawMasterKeyStore,
-		videoQueueStore
+		videoQueueStore,
+		playlistSettingsStore
 	} from '#lib/store';
 	import Avatar from './Avatar.svelte';
 	import Confirm from './Confirm.svelte';
@@ -273,7 +275,10 @@
 			if (playlistId) {
 				const playlist = await loadEntirePlaylist(playlistId);
 				const index = playlist.videos.findIndex((entry) => entry.videoId === video.videoId);
-				for (const entry of playlist.videos.slice(index + 1, index + 13)) {
+				// With loop on the list starts over after its last entry.
+				const loop = get(playlistSettingsStore)[playlistId]?.loop;
+				const from = loop && index === playlist.videos.length - 1 ? 0 : index + 1;
+				for (const entry of playlist.videos.slice(from, from + 12)) {
 					const item = toItem(entry);
 					if (item) items.push(item);
 				}
@@ -620,10 +625,12 @@
 			goShort(1);
 			return;
 		}
-		if ($videoQueueStore.length > 0 || playlistId) {
-			await goToNextVideo(data.video, playlistId);
+		// False at the end of a playlist: the recommendation the card named opens instead.
+		if (
+			($videoQueueStore.length > 0 || playlistId) &&
+			(await goToNextVideo(data.video, playlistId))
+		)
 			return;
-		}
 		const next = data.video.recommendedVideos.find((entry) => !isItemFiltered(entry));
 		if (next) openVideo(next.videoId);
 		else showToast($_('tv.noNext'));
@@ -1428,24 +1435,28 @@
 			>
 				{#if menu === 'captions'}
 					<div class="tv-menu-title">{$_('player.controls.subtitles')}</div>
-					<button
-						class="tv-menu-row"
-						class:tv-selected={$activeCaptionTrack === null}
-						onclick={() => pickCaptions(null)}
-					>
-						<span>{$_('player.controls.off')}</span>
-						{#if $activeCaptionTrack === null}<Icon name="check" size={36} />{/if}
-					</button>
-					{#each data.video.captions as track (track.url)}
-						<button
-							class="tv-menu-row"
-							class:tv-selected={$activeCaptionTrack === track.url}
-							onclick={() => pickCaptions(track.url)}
-						>
-							<span>{track.label}</span>
-							{#if $activeCaptionTrack === track.url}<Icon name="check" size={36} />{/if}
-						</button>
-					{/each}
+					<div class="tv-vframe tv-menu-frame">
+						<div class="tv-vbody">
+							<button
+								class="tv-menu-row"
+								class:tv-selected={$activeCaptionTrack === null}
+								onclick={() => pickCaptions(null)}
+							>
+								<span>{$_('player.controls.off')}</span>
+								{#if $activeCaptionTrack === null}<Icon name="check" size={36} />{/if}
+							</button>
+							{#each data.video.captions as track (track.url)}
+								<button
+									class="tv-menu-row"
+									class:tv-selected={$activeCaptionTrack === track.url}
+									onclick={() => pickCaptions(track.url)}
+								>
+									<span>{track.label}</span>
+									{#if $activeCaptionTrack === track.url}<Icon name="check" size={36} />{/if}
+								</button>
+							{/each}
+						</div>
+					</div>
 				{:else if menu === 'more'}
 					<div class="tv-menu-title">{$_('tv.more')}</div>
 					{#if signedIn}

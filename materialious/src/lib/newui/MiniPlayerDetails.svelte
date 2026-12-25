@@ -81,7 +81,7 @@
 			variant="ghost"
 			size="icon-sm"
 			aria-label={$_('playlist.previous')}
-			onclick={() => goToPreviousVideo(activePlayer.data.playlistId)}
+			onclick={() => goToPreviousVideo(activePlayer.data.playlistId, true)}
 		>
 			<SkipBack />
 		</Button>
@@ -89,7 +89,7 @@
 			variant="ghost"
 			size="icon-sm"
 			aria-label={$_('playlist.next')}
-			onclick={() => goToNextVideo(video, activePlayer.data.playlistId)}
+			onclick={() => goToNextVideo(video, activePlayer.data.playlistId, false, true)}
 		>
 			<SkipForward />
 		</Button>

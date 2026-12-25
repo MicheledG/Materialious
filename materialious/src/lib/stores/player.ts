@@ -120,12 +120,6 @@ export const sleepTimerVibrateBeforeEnd = persist(
 	'sleepTimerVibrateBeforeEnd'
 );
 
-export interface SleepTimerState {
-	duration: number;
-	remaining: number;
-	warningVibrated: boolean;
-}
-export const sleepTimerStore = writable<SleepTimerState | undefined>(undefined);
 export const playerTheatreModeIsActive = writable(false);
 export const playerIsInWindowFullscreen = writable(false);
 

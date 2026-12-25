@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
 	import { getComments } from '#lib/api/index';
 	import type { Captions, Comments, PlaylistPage, VideoPlay } from '#lib/api/model';
 	import Transcript from '#lib/components/watch/Transcript.svelte';
@@ -20,12 +21,10 @@
 		playerTheatreModeIsActive,
 		playerIsInWindowFullscreen,
 		playlistCacheStore,
-		type PlayerState,
-		sleepTimerStore
+		type PlayerState
 	} from '#lib/store';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { Capacitor } from '@capacitor/core';
-	import { Haptics } from '@capacitor/haptics';
 	import { Motion } from '@capacitor/motion';
 	import { _, locale } from '#lib/i18n/index';
 	import { get } from 'svelte/store';
@@ -35,8 +34,8 @@
 	import Comment from '#lib/components/watch/Comment.svelte';
 	import { expandSummery } from '#lib/utils';
 	import { humanizeSeconds, relativeTimestamp } from '#lib/time';
-	import { addToast } from '#lib/components/Toast.svelte';
 	import { getWatchPage } from '#lib/watch';
+	import { sleepTimer } from '#lib/player/appSleepTimer';
 	import { mergeWatchDetails } from '#lib/watchDetails';
 	import { page } from '$app/state';
 	import Share from '#lib/components/Share.svelte';
@@ -46,7 +45,7 @@
 	import PageLoading from '#lib/components/PageLoading.svelte';
 	import Download from '#lib/components/watch/Download.svelte';
 	import SleepTimer from '#lib/components/watch/SleepTimer.svelte';
-	import { sleepTimerShakeToReset, sleepTimerVibrateBeforeEnd } from '#lib/stores/player';
+	import { sleepTimerShakeToReset } from '#lib/stores/player';
 	import { getPlatform } from '#lib/platform.ts';
 	import { newInterfaceActive } from '#lib/newui/state';
 	import Lazy from '#lib/newui/Lazy.svelte';
@@ -79,18 +78,24 @@
 	});
 
 	const showAndroidSleepTimerOptions = getPlatform() === 'android';
-	const pauseTimerWarningMs = 10_000;
 	const shakeAcceleration = 13; // m/s² without gravity
 	const shakeWindowMs = 500;
 	const shakeCooldownMs = 1_000;
 
-	let pauseTimerDuration = 0;
+	// The timer itself outlives the page (player/appSleepTimer.ts); this is its countdown.
+	const pauseTimerEndsAt = $derived($sleepTimer?.endsAt ?? 0);
 	let pauseTimerRemaining: number = $state(0);
-	let pauseTimerEndsAt = $state(0);
-	let pauseTimerWarningVibrated = false;
-	let pauseTimerInterval: ReturnType<typeof setInterval> | undefined;
-	let pauseTimeout: ReturnType<typeof setTimeout> | undefined;
 	let pauseTimerDialog: HTMLDialogElement | undefined = $state();
+
+	$effect(() => {
+		const endsAt = pauseTimerEndsAt;
+		const update = () =>
+			(pauseTimerRemaining = endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 0);
+		update();
+		if (!endsAt) return;
+		const interval = setInterval(update, 1000);
+		return () => clearInterval(interval);
+	});
 
 	const pauseTimerActive = $derived(pauseTimerEndsAt > 0);
 	const canSetPauseTimer = $derived(
@@ -100,24 +105,6 @@
 			!data.video.premium &&
 			!hasPremiere()
 	);
-
-	$effect(() => {
-		const endsAt = pauseTimerEndsAt;
-		if (!showAndroidSleepTimerOptions || !$sleepTimerVibrateBeforeEnd || !endsAt) return;
-
-		const warningTimeout = setTimeout(
-			() => {
-				if (pauseTimerWarningVibrated || pauseTimerEndsAt !== endsAt || Date.now() >= endsAt)
-					return;
-				pauseTimerWarningVibrated = true;
-				void Haptics.vibrate().catch((error) =>
-					console.warn('Sleep timer vibration failed', error)
-				);
-			},
-			Math.max(0, endsAt - Date.now() - pauseTimerWarningMs)
-		);
-		return () => clearTimeout(warningTimeout);
-	});
 
 	$effect(() => {
 		if (!showAndroidSleepTimerOptions || !$sleepTimerShakeToReset || !pauseTimerActive) return;
@@ -147,7 +134,7 @@
 
 			lastPeak = undefined;
 			lastReset = now;
-			setPauseTimer(pauseTimerDuration);
+			if ($sleepTimer) sleepTimer.start($sleepTimer.duration);
 		})
 			.then((handle) => {
 				if (disposed) return handle.remove();
@@ -181,14 +168,8 @@
 
 		if (data.playlistId) {
 			await goToCurrentPlaylistItem();
-			playerPlaylistHistory.set([data.video.videoId, ...$playerPlaylistHistory]);
-
-			if ($sleepTimerStore && $sleepTimerStore.remaining > 0) {
-				const { duration, remaining, warningVibrated } = $sleepTimerStore;
-				setPauseTimer(duration, remaining, warningVibrated);
-			}
-		} else {
-			sleepTimerStore.set(undefined);
+			if ($playerPlaylistHistory[0] !== data.video.videoId)
+				playerPlaylistHistory.set([data.video.videoId, ...$playerPlaylistHistory]);
 		}
 
 		if ($interfaceAutoExpandChapters) {
@@ -226,40 +207,54 @@
 	const playerStream = data.streamed.player;
 	const pageStream = data.streamed.page;
 
-	pageStream?.then((pageResult: any) => {
-		data = pageResult;
-		loaded = true;
-		playerLoadingStore.set(true);
+	let loadFailed = $state(false);
+	const retryLoad = () => void goto(page.url.href, { replace: true, refreshAll: true });
 
-		data.streamed.comments?.then((streamedComments: Comments) => {
-			comments = streamedComments;
-		});
-
-		// A video that started from its plain streams alone gets its title, channel,
-		// description and recommendations here, without touching what the player holds.
-		data.streamed.details?.then((details: { video: VideoPlay; content: typeof data.content }) => {
-			if (data.video?.videoId !== details.video.videoId) return;
-			commitVideo((current) => mergeWatchDetails(current, details.video), details.content);
-		});
-
-		if (hasPremiere()) {
-			premiereTime = relativeTimestamp(data.video.premiereTimestamp as number);
-			premiereUpdateInterval = setInterval(async () => {
-				const refreshed = await getWatchPage(data.video.videoId, page.url);
-				data.video = refreshed.video;
-				data.content = refreshed.content;
-
-				if (hasPremiere()) {
-					premiereTime = relativeTimestamp(data.video.premiereTimestamp as number);
-				} else {
-					clearInterval(premiereUpdateInterval);
-					if (playerReady) {
-						playerState.set({ ...$playerState, data: { ...data } });
-					}
-				}
-			}, 60000);
-		}
+	pageStream?.then(undefined, () => {
+		loadFailed = true;
+		playerLoadingStore.set(false);
+		// A video left playing from before must not sit over the message.
+		if ($playerState && $playerState.data.video.videoId !== page.params.slug)
+			playerState.set(undefined);
 	});
+
+	pageStream?.then(
+		(pageResult: any) => {
+			data = pageResult;
+			loaded = true;
+			playerLoadingStore.set(true);
+
+			data.streamed.comments?.then((streamedComments: Comments) => {
+				comments = streamedComments;
+			});
+
+			// A video that started from its plain streams alone gets its title, channel,
+			// description and recommendations here, without touching what the player holds.
+			data.streamed.details?.then((details: { video: VideoPlay; content: typeof data.content }) => {
+				if (data.video?.videoId !== details.video.videoId) return;
+				commitVideo((current) => mergeWatchDetails(current, details.video), details.content);
+			});
+
+			if (hasPremiere()) {
+				premiereTime = relativeTimestamp(data.video.premiereTimestamp as number);
+				premiereUpdateInterval = setInterval(async () => {
+					const refreshed = await getWatchPage(data.video.videoId, page.url);
+					data.video = refreshed.video;
+					data.content = refreshed.content;
+
+					if (hasPremiere()) {
+						premiereTime = relativeTimestamp(data.video.premiereTimestamp as number);
+					} else {
+						clearInterval(premiereUpdateInterval);
+						if (playerReady) {
+							playerState.set({ ...$playerState, data: { ...data } });
+						}
+					}
+				}, 60000);
+			}
+		},
+		() => {}
+	);
 
 	playerStream
 		?.then(async (playerResult: any) => {
@@ -367,17 +362,6 @@
 		// Reset title when page left.
 		document.title = 'Materialious';
 
-		if (data.playlistId) {
-			const remaining = Math.ceil((pauseTimerEndsAt - Date.now()) / 1000);
-			sleepTimerStore.set(
-				remaining > 0
-					? { duration: pauseTimerDuration, remaining, warningVibrated: pauseTimerWarningVibrated }
-					: undefined
-			);
-		}
-
-		clearPauseTimer();
-
 		if (premiereUpdateInterval) {
 			clearInterval(premiereUpdateInterval);
 		}
@@ -450,42 +434,12 @@
 		playerTheatreModeIsActive.set(!$playerTheatreModeIsActive);
 	}
 
-	function setPauseTimer(duration: number, remaining = duration, warningVibrated = false) {
-		clearTimeout(pauseTimeout);
-		clearInterval(pauseTimerInterval);
-		pauseTimerDuration = duration;
-		pauseTimerRemaining = Math.ceil(remaining);
-		pauseTimerWarningVibrated = warningVibrated;
-		pauseTimerEndsAt = Date.now() + remaining * 1000;
-
-		pauseTimeout = setTimeout(() => {
-			playerElement?.pause();
-			addToast({ data: { text: $_('player.pauseTimerFinished'), icon: 'snooze' } });
-			disablePauseTimer();
-		}, remaining * 1000);
-
-		pauseTimerInterval = setInterval(() => {
-			pauseTimerRemaining = Math.max(0, Math.ceil((pauseTimerEndsAt - Date.now()) / 1000));
-		}, 1000);
-	}
-
 	function addPauseTimer(seconds: number) {
 		const remaining = Math.max(0, (pauseTimerEndsAt - Date.now()) / 1000);
-		setPauseTimer(remaining > 0 ? pauseTimerDuration : seconds, remaining + seconds);
+		sleepTimer.start(remaining + seconds, remaining > 0 ? $sleepTimer!.duration : seconds);
 	}
 
-	function disablePauseTimer() {
-		clearPauseTimer();
-		sleepTimerStore.set(undefined);
-	}
-
-	function clearPauseTimer() {
-		clearTimeout(pauseTimeout);
-		clearInterval(pauseTimerInterval);
-		pauseTimerEndsAt = 0;
-		pauseTimerDuration = 0;
-		pauseTimerRemaining = 0;
-	}
+	const disablePauseTimer = () => sleepTimer.stop();
 </script>
 
 <svelte:head>
@@ -494,7 +448,16 @@
 	{/if}
 </svelte:head>
 
-{#if !loaded}
+{#if loadFailed && $newInterfaceActive}
+	<Lazy
+		load={import.meta.env.TIZEN_BUILD ? undefined : () => import('#lib/newui/LoadError.svelte')}
+	/>
+{:else if loadFailed}
+	<article class="border padding center-align" role="alert">
+		<p>{$_('newUi.loadFailed')}</p>
+		<button onclick={retryLoad}>{$_('player.retry')}</button>
+	</article>
+{:else if !loaded}
 	<PageLoading />
 {:else if !data.video.playbackUnavailable && $newInterfaceActive}
 	<Lazy

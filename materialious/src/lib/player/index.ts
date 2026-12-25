@@ -1,5 +1,5 @@
 import { get } from 'svelte/store';
-import type { PlaylistPageVideo, VideoPlay } from '#lib/api/model';
+import type { VideoPlay } from '#lib/api/model';
 import {
 	playerAutoplayNextByDefaultStore,
 	activeCaptionTrack,
@@ -8,13 +8,16 @@ import {
 	playerPlaylistHistory,
 	playerState,
 	takeNextQueuedVideo,
-	playlistSettingsStore
+	playlistSettingsStore,
+	videoQueueStore
 } from '#lib/store';
 import { goto } from '$app/navigation';
 import { resolveWatchPath } from '#lib/paths';
 import { loadEntirePlaylist } from '#lib/playlist';
 import { isAndroidTv, unsafeRandomItem } from '#lib/utils';
 import { isItemFiltered } from '#lib/filtering/index';
+import { _ } from '#lib/i18n/index';
+import { nextInPlaylist, previousInPlaylist } from './playlistStep';
 import type shaka from 'shaka-player/dist/shaka-player.ui';
 import ISO6391 from 'iso-639-1';
 
@@ -23,69 +26,141 @@ export const playbackRates = [
 ];
 export const playerDoubleTapSeek = 10.0;
 
-export function goToPreviousVideo(playlistId: string | null) {
-	const previousVideos = get(playerPlaylistHistory);
-	if (previousVideos.length > 1) {
-		playerState.set(undefined);
-
-		goto(resolveWatchPath(previousVideos[1], playlistId ?? undefined));
-		delete previousVideos[1];
+/**
+ * The mini player takes the next video in its own box: the page under it stays.
+ * False when nothing changed.
+ */
+async function openInMiniPlayer(videoId: string, playlistId: string | null): Promise<boolean> {
+	const from = get(playerState);
+	if (!from) return false;
+	const fromId = from.data.video.videoId;
+	if (videoId === fromId) {
+		if (!from.playerElement) return false;
+		from.playerElement.currentTime = 0;
+		void from.playerElement.play()?.catch(() => {});
+		return true;
 	}
+
+	let data;
+	try {
+		const { getWatchDetails } = await import('#lib/watch');
+		data = await getWatchDetails(
+			videoId,
+			{ searchParams: new URLSearchParams(playlistId ? { playlist: playlistId } : {}) },
+			{ comments: false }
+		);
+	} catch {
+		const { addToast } = await import('#lib/components/Toast.svelte');
+		addToast({ data: { text: get(_)('tv.loadFailed'), icon: 'error' } });
+		return false;
+	}
+	// Closed, or changed by someone else, while the video was looked up.
+	if (get(playerState)?.data.video.videoId !== fromId) return false;
+	// The viewer opened the watch page meanwhile: it has to follow.
+	if (location.pathname.includes('/watch')) {
+		goto(resolveWatchPath(videoId, playlistId ?? undefined));
+		return true;
+	}
+	if (playlistId) playerPlaylistHistory.update((history) => [videoId, ...history]);
+	playerState.set({ data });
+	return true;
 }
 
-/** `force` is the user asking for the next video (Shift+N, lock screen): it ignores the autoplay setting. */
-export async function goToNextVideo(video: VideoPlay, playlistId: string | null, force = false) {
+function openVideo(
+	videoId: string,
+	playlistId: string | null,
+	inMiniPlayer: boolean
+): Promise<boolean> {
+	if (inMiniPlayer) return openInMiniPlayer(videoId, playlistId);
+	goto(resolveWatchPath(videoId, playlistId ?? undefined), { replace: isAndroidTv() });
+	return Promise.resolve(true);
+}
+
+/** The playlist entry after `videoId`; undefined at the end of the list or when it cannot load. */
+async function nextPlaylistVideoId(
+	videoId: string,
+	playlistId: string
+): Promise<string | undefined> {
+	let ids: string[];
+	try {
+		ids = (await loadEntirePlaylist(playlistId)).videos.map((value) => value.videoId);
+	} catch {
+		return undefined;
+	}
+	const settings = get(playlistSettingsStore)[playlistId];
+	if (settings?.shuffle) return unsafeRandomItem(ids);
+	return nextInPlaylist(ids, videoId, settings?.loop ?? false);
+}
+
+/** Whether a video that ends has a queued or playlist entry to go on to. */
+export async function playlistIsOver(videoId: string, playlistId: string | null): Promise<boolean> {
+	if (!playlistId || get(videoQueueStore).length > 0) return false;
+	return (await nextPlaylistVideoId(videoId, playlistId)) === undefined;
+}
+
+export async function goToPreviousVideo(playlistId: string | null, inMiniPlayer = false) {
+	const history = get(playerPlaylistHistory);
+	const currentId = get(playerState)?.data.video.videoId ?? history[0];
+
+	// In a playlist, previous is the entry before this one; shuffle has no order but the viewer's.
+	if (playlistId && currentId && !get(playlistSettingsStore)[playlistId]?.shuffle) {
+		let ids: string[] = [];
+		try {
+			ids = (await loadEntirePlaylist(playlistId)).videos.map((value) => value.videoId);
+		} catch {
+			// The viewing history below is the fallback.
+		}
+		if (ids.includes(currentId)) {
+			const loop = get(playlistSettingsStore)[playlistId]?.loop ?? false;
+			const target = previousInPlaylist(ids, currentId, loop);
+			if (!target) return;
+			if (!inMiniPlayer) playerState.set(undefined);
+			await openVideo(target, playlistId, inMiniPlayer);
+			return;
+		}
+	}
+
+	const target = history[1];
+	if (!target) return;
+	// The video gone back to is put in front again as it opens.
+	playerPlaylistHistory.set(history.slice(2));
+	if (!inMiniPlayer) playerState.set(undefined);
+	await openVideo(target, playlistId, inMiniPlayer);
+}
+
+/**
+ * `force` is the user asking for the next video (Shift+N, lock screen): it ignores the autoplay
+ * setting. False when there is nothing to go to, and the player then stays as it is.
+ */
+export async function goToNextVideo(
+	video: VideoPlay,
+	playlistId: string | null,
+	force = false,
+	inMiniPlayer = false
+): Promise<boolean> {
 	const queuedVideo = takeNextQueuedVideo();
 	if (queuedVideo) {
-		playerState.set(undefined);
-		goto(resolveWatchPath(queuedVideo.videoId), {
-			replace: isAndroidTv()
-		});
-		return;
+		if (!inMiniPlayer) playerState.set(undefined);
+		const opened = await openVideo(queuedVideo.videoId, null, inMiniPlayer);
+		if (!opened) videoQueueStore.update((queue) => [queuedVideo, ...queue]);
+		return opened;
 	}
 
-	if (!playlistId) {
-		if (force || get(playerAutoplayNextByDefaultStore)) {
-			const nextVideo = video.recommendedVideos.find((v) => !isItemFiltered(v));
-			if (nextVideo) {
-				goto(resolveWatchPath(nextVideo.videoId), {
-					replace: isAndroidTv()
-				});
-			}
+	if (playlistId) {
+		const target = await nextPlaylistVideoId(video.videoId, playlistId);
+		if (target) {
+			if (!inMiniPlayer) playerState.set(undefined);
+			return openVideo(target, playlistId, inMiniPlayer);
 		}
-		return;
+		// The list is over: only someone asking for more goes on to the recommendations.
+		if (!force) return false;
+	} else if (!force && !get(playerAutoplayNextByDefaultStore)) {
+		return false;
 	}
 
-	playerState.set(undefined);
-
-	const playlist = await loadEntirePlaylist(playlistId);
-	const playlistVideoIds = playlist.videos.map((value) => {
-		return value.videoId;
-	});
-
-	let goToVideo: PlaylistPageVideo | undefined;
-
-	const shufflePlaylist = get(playlistSettingsStore)[playlistId]?.shuffle ?? false;
-	const loopPlaylist = get(playlistSettingsStore)[playlistId]?.loop ?? false;
-
-	if (shufflePlaylist) {
-		goToVideo = unsafeRandomItem(playlist.videos);
-	} else {
-		const currentVideoIndex = playlistVideoIds.indexOf(video.videoId);
-		const newIndex = currentVideoIndex + 1;
-		if (currentVideoIndex !== -1 && newIndex < playlistVideoIds.length) {
-			goToVideo = playlist.videos[newIndex];
-		} else if (loopPlaylist) {
-			// Loop playlist on end
-			goToVideo = playlist.videos[0];
-		}
-	}
-
-	if (typeof goToVideo !== 'undefined') {
-		goto(resolveWatchPath(goToVideo.videoId, playlistId), {
-			replace: isAndroidTv()
-		});
-	}
+	const nextVideo = video.recommendedVideos.find((v) => !isItemFiltered(v));
+	if (!nextVideo) return false;
+	return openVideo(nextVideo.videoId, null, inMiniPlayer);
 }
 
 export function restoreQualityPreference(player: shaka.Player) {
