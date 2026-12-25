@@ -18,7 +18,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { serialize } from '@macfja/serializer';
+import { deserialize, serialize } from '@macfja/serializer';
 const mockPort = Number(process.env.TV_MOCK_PORT ?? 38099);
 process.env.TV_MOCK_PORT = String(mockPort);
 const {
@@ -728,7 +728,7 @@ const SCENARIOS = {
 			JSON.stringify(room)
 		);
 		const metas = await evaluate(
-			`[].map.call(document.querySelectorAll('.tv-row .tv-card-meta'), function (e) { var age = e.querySelector('.tv-meta-age'); var box = e.getBoundingClientRect(); var ab = age ? age.getBoundingClientRect() : null; return { text: e.textContent.trim(), fits: !!ab && ab.right <= box.right + 1 && age.scrollWidth <= age.clientWidth + 1, shown: getComputedStyle(e).display !== 'none' }; }).filter(function (m) { return m.shown; })`
+			`[].map.call(document.querySelectorAll('.tv-row:not([data-shorts-row]) .tv-card-meta'), function (e) { var age = e.querySelector('.tv-meta-age'); var box = e.getBoundingClientRect(); var ab = age ? age.getBoundingClientRect() : null; return { text: e.textContent.trim(), fits: !!ab && ab.right <= box.right + 1 && age.scrollWidth <= age.clientWidth + 1, shown: getComputedStyle(e).display !== 'none' }; }).filter(function (m) { return m.shown; })`
 		);
 		check(
 			'every card meta ends with its age',
@@ -1140,7 +1140,7 @@ const SCENARIOS = {
 		);
 		check(
 			'the Shorts shelf sits right under For you, before Continue watching',
-			/^Per te\|Shorts\|Continua a guardare\|(.*\|)?In tendenza$/.test(titles.join('|')),
+			/^Per te\|Shorts\|Continua a guardare(\||$)/.test(titles.join('|')),
 			titles.join('|')
 		);
 		const vertical = await evaluate(
@@ -1268,7 +1268,15 @@ const SCENARIOS = {
 		await press('back');
 		await T(500);
 		check(
-			'the next Back closes the panel',
+			'the next Back returns to More, on Comments',
+			await evaluate(
+				`!!document.querySelector('.tv-menu') && document.activeElement.textContent.trim() === 'Commenti'`
+			)
+		);
+		await press('back');
+		await T(500);
+		check(
+			'the one after closes the panel',
 			await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`)
 		);
 	},
@@ -1323,6 +1331,11 @@ const SCENARIOS = {
 		// The clip has ended: one Back leaves, whether the next video is counting down or not.
 		const over = `new Promise(function (resolve) { var n = 0; var t = setInterval(function () { var v = document.querySelector('video'); if ((v && v.ended) || ++n > 60) { clearInterval(t); resolve(!!v && v.ended); } }, 250); })`;
 		const watching = () => evaluate(`!!document.querySelector('.tv-watch')`);
+		// The page calls the clip 40 s long and the file is 60, and the keys above may have paused it:
+		// the end is reached on the element itself.
+		await evaluate(
+			`(function(){ var v = document.querySelector('video'); v.currentTime = v.duration - 1; return v.play(); })()`
+		);
 		check('the clip reaches its end', await evaluate(over));
 		check('the next video counts down', await evaluate(`!!document.querySelector('.tv-ending')`));
 		await press('back');
@@ -2152,6 +2165,40 @@ const SCENARIOS = {
 			)
 		);
 		await after('profiles-closed', { safeArea: false });
+
+		// A second profile behind a PIN: leaving the keypad gives focus back to it.
+		const account = (id, label) => ({ id, label, kind: 'materialious', addedAt: 1 });
+		await evaluate(
+			`localStorage.setItem('profiles', ${JSON.stringify(serialize([account('p1', 'anna'), account('p2', 'bruno')]))});
+			localStorage.setItem('activeProfile', ${JSON.stringify(serialize('p1'))});
+			localStorage.setItem('profilePins', ${JSON.stringify(serialize({ p2: { salt: '00', hash: '00', iterations: 1 } }))});
+			sessionStorage.removeItem('newUiChosen')`
+		);
+		await load();
+		const onBruno = () =>
+			evaluate(
+				`document.activeElement.getAttribute('data-profile') === 'p2' && !document.querySelector('.tv-pin')`
+			);
+		for (const way of ['Back', 'the close key']) {
+			await evaluate(`document.querySelector('[data-profile="p2"]').focus()`);
+			await press('ok');
+			await T(500);
+			check(
+				`a locked profile asks for its PIN (${way})`,
+				await evaluate(`!!document.querySelector('.tv-pin')`)
+			);
+			if (way === 'Back') await press('back');
+			else {
+				await evaluate(`document.querySelector('.tv-pad button:last-child').focus()`);
+				await press('ok');
+			}
+			await T(500);
+			check(`${way} returns to the profile`, await onBruno());
+		}
+		await after('profiles-pin-left', { safeArea: false });
+		await evaluate(
+			`localStorage.removeItem('profiles'); localStorage.removeItem('activeProfile'); localStorage.removeItem('profilePins')`
+		);
 	},
 
 	async settings() {
@@ -2314,6 +2361,100 @@ const SCENARIOS = {
 		await T(800);
 		check('the channel leaves the strip', (await chips()) === strip - 1, `${strip}`);
 
+		// The player's own Subscribe row: it asks before undoing, and the channel page under it follows.
+		const openMore = async () => {
+			await barUp();
+			await evaluate(`document.querySelector('.tv-pill[aria-label="Altro"]').focus()`);
+			await press('ok');
+			await T(500);
+		};
+		const subscribeButton = `(document.querySelector('.tv-screen-top .tv-channel-head .tv-button') || {}).textContent`;
+		const playerRow = async (label) => {
+			await openMore();
+			await evaluate(`${byLabel('.tv-menu .tv-menu-row', label)}.focus()`);
+			await press('ok');
+			await T(700);
+		};
+		await load();
+		await rail('Iscrizioni');
+		await press('ok');
+		await T(1500);
+		await evaluate(`document.querySelector('.tv-screen-top .tv-card').focus()`);
+		await press('ok');
+		await T(2500);
+		await playerRow('Annulla iscrizione');
+		await after('usability-player-unsubscribe-ask', { safeArea: false });
+		check(
+			'the player asks before unsubscribing, on Cancel',
+			await active(`a.textContent.trim() === 'Annulla'`)
+		);
+		await press('back');
+		await T(500);
+		check(
+			'Back from the question returns to More, on its row',
+			await active(`a.textContent.trim() === 'Annulla iscrizione' && !!a.closest('.tv-menu')`)
+		);
+		await press('ok');
+		await T(500);
+		await press('up');
+		await press('ok');
+		await T(800);
+		await press('back');
+		await press('back');
+		await T(1200);
+		check(
+			'the channel page follows an unsubscribe made in the player',
+			/Iscriviti/.test(await evaluate(subscribeButton))
+		);
+
+		// The history's late refresh leaves a viewer who has moved on where they are.
+		await load();
+		await rail('Libreria');
+		await T(800);
+		await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card')[0].focus()`);
+		await press('ok');
+		await T(2500);
+		await press('back');
+		await T(150);
+		if (await evaluate(`!!document.querySelector('.tv-watch')`)) await press('back');
+		await press('right');
+		const moved = await evaluate(
+			`document.activeElement.querySelector('.tv-card-title').textContent`
+		);
+		await T(2000);
+		check(
+			'a late history refresh keeps the card the viewer moved to',
+			(await evaluate(
+				`(document.activeElement.querySelector('.tv-card-title') || {}).textContent`
+			)) === moved,
+			moved
+		);
+
+		// A watch that goes by way of the channel is one watch in the feed profile.
+		const watches = async () => {
+			const stored = await evaluate(
+				`Object.keys(localStorage).filter(function (k) { return /feedProfile$/.test(k); }).map(function (k) { return localStorage.getItem(k); })[0] || ''`
+			);
+			const channels = stored ? (deserialize(stored).channels ?? {}) : {};
+			return Object.values(channels)
+				.flatMap((devices) => Object.values(devices))
+				.reduce((sum, entry) => sum + entry[0], 0);
+		};
+		await freshVideo();
+		const counted = await watches();
+		await evaluate(`document.querySelector('video').currentTime = 35`);
+		await T(500);
+		await playerRow('Apri il canale');
+		await T(800);
+		await press('back');
+		await T(2500);
+		await barUp();
+		await press('back');
+		await press('back');
+		await T(1000);
+		const added = (await watches()) - counted;
+		check('the channel detour records the watch once', added > 0.9 && added < 1.1, `${added}`);
+
 		await freshVideo();
 		await barUp();
 		const title = await evaluate(`document.querySelector('.tv-watch-title').textContent`);
@@ -2395,6 +2536,21 @@ const SCENARIOS = {
 			/Apri il canale/.test(entries) && /Commenti/.test(entries),
 			entries
 		);
+		// The clip ends under an open panel: it goes round again instead of taking the panel away. The
+		// event is sent by hand: the engine stalls half a second short of the end of this mocked short.
+		const short = await evaluate(`document.querySelector('.tv-watch-title').textContent`);
+		await evaluate(
+			`(function(){ var v = document.querySelector('video'); v.currentTime = 30; v.dispatchEvent(new Event('ended')); })()`
+		);
+		await T(2500);
+		const still = await evaluate(
+			`(function(){ var v = document.querySelector('video'); return { menu: !!document.querySelector('.tv-menu'), same: document.querySelector('.tv-watch-title').textContent === ${JSON.stringify(short)}, at: v.currentTime, of: v.duration, paused: v.paused, ended: v.ended }; })()`
+		);
+		check(
+			'a short does not move on while its menu is open',
+			still.menu && still.same && !still.ended && still.at < 10,
+			JSON.stringify(still)
+		);
 	},
 
 	// The "For you" row (shared ranker), the two hide actions, and unsubscribing from the channels grid, by D-pad only.
@@ -2434,8 +2590,8 @@ const SCENARIOS = {
 			rows.some((r) => /Perch/.test(r)) &&
 				rows.some((r) => /interessa/.test(r)) &&
 				rows.some((r) => /Non consigliare/.test(r)) &&
-				rows.some((r) => /Mostra pi/.test(r)) &&
-				rows.some((r) => /Mostra meno/.test(r)),
+				rows.some((r) => /Più video/.test(r)) &&
+				rows.some((r) => /Meno video/.test(r)),
 			rows.join(' | ')
 		);
 		await walkTo(menuRow('/Perch/'));
