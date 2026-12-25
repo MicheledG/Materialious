@@ -839,7 +839,7 @@ await scenario('update-storage-full', async (page) => {
 	await page.addInitScript(() => {
 		if (sessionStorage.getItem('filled')) return;
 		sessionStorage.setItem('filled', '1');
-		for (let size = 1 << 22, n = 0; size >= 1; ) {
+		for (let size = 1 << 22, n = 0; size >= 1;) {
 			try {
 				localStorage.setItem(`filler${n++}`, 'x'.repeat(size));
 			} catch {

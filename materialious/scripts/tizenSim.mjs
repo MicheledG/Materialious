@@ -3364,9 +3364,7 @@ SCENARIOS.signin = async function signin() {
 		'/api/user/login': {
 			token: 'session-carl',
 			masterKeyNonce: sodium.to_base64(bytes(24)),
-			masterKeyCipher: sodium.to_base64(
-				sodium.crypto_secretbox_easy(bytes(32, 7), bytes(24), key)
-			)
+			masterKeyCipher: sodium.to_base64(sodium.crypto_secretbox_easy(bytes(32, 7), bytes(24), key))
 		},
 		'/api/user/me': { id: 'u2', username: 'carl' }
 	};
@@ -3394,10 +3392,7 @@ SCENARIOS.signin = async function signin() {
 			await T(500);
 			if (await evaluate(`!!document.querySelector('.tv-shell')`).catch(() => false)) break;
 		}
-		check(
-			'named, the app opens',
-			await evaluate(`!!document.querySelector('.tv-shell')`)
-		);
+		check('named, the app opens', await evaluate(`!!document.querySelector('.tv-shell')`));
 	} finally {
 		signIn = undefined;
 	}
