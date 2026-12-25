@@ -17,6 +17,9 @@
 	import Share from '#lib/components/Share.svelte';
 	import { resolve } from '$app/paths';
 
+	// Nothing is streamed when the channel is already cached.
+	let { data }: { data: { streamed?: { details?: Promise<unknown> } } } = $props();
+
 	let tab: ChannelContentTypes = $state('videos');
 
 	let sortBy: ChannelSortBy = $state('newest');
@@ -123,7 +126,7 @@
 </script>
 
 {#if $newInterfaceActive}
-	<Lazy load={loadNew} />
+	<Lazy load={loadNew} {data} />
 {:else}
 	{#if $channelCacheStore[slug]}
 		<div class="padding">

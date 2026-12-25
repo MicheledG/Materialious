@@ -27,11 +27,20 @@
 	import ChannelAvatar from '#lib/newui/ChannelAvatar.svelte';
 	import Infinite from '#lib/newui/Infinite.svelte';
 	import ItemGrid from '#lib/newui/ItemGrid.svelte';
+	import LoadError from '#lib/newui/LoadError.svelte';
 	import ShareMenu from '#lib/newui/ShareMenu.svelte';
 	import { markChannelSeen } from '#lib/newui/uploadsSeen';
 	import SubscribeButton from '#lib/newui/SubscribeButton.svelte';
 
+	let { data }: { data: { streamed?: { details?: Promise<unknown> } } } = $props();
+
 	type Tab = ChannelContentTypes | 'about';
+
+	let failed = $state(false);
+	$effect(() => {
+		failed = false;
+		data.streamed?.details?.catch(() => (failed = true));
+	});
 
 	let tab = $state<Tab>('videos');
 	let sortBy = $state<ChannelSortBy>('newest');
@@ -135,26 +144,30 @@
 
 	async function loadNext(event: InfiniteEvent) {
 		if (!displayContent || tab === 'about') return;
+		// Another tab, sort or search may replace the list while this page is on its way.
+		const list = displayContent;
 
 		let completed: boolean;
 		let more: ChannelContent;
-		if (displayContent.getContinuation) {
-			more = await displayContent.getContinuation();
-			displayContent.getContinuation = more.getContinuation;
+		if (list.getContinuation) {
+			more = await list.getContinuation();
+			list.getContinuation = more.getContinuation;
 			completed = more.getContinuation === undefined;
 		} else {
-			if (typeof displayContent.continuation === 'undefined') {
+			if (typeof list.continuation === 'undefined') {
 				event.detail.complete();
 				return;
 			}
 			more = await getChannelContent(slug, {
 				type: tab,
-				continuation: displayContent.continuation,
+				continuation: list.continuation,
 				sortBy
 			});
-			completed = displayContent.continuation === more.continuation;
-			displayContent.continuation = more.continuation;
+			completed = list.continuation === more.continuation;
+			list.continuation = more.continuation;
 		}
+
+		if (list !== displayContent) return;
 
 		if ('videos' in more && 'videos' in displayContent) {
 			displayContent.videos = [...displayContent.videos, ...more.videos];
@@ -293,8 +306,15 @@
 					{/each}
 				</div>
 			{/if}
-			<Infinite onload={loadMore} />
+			<!-- A new list starts a new loader: one that reached an end never asks again. -->
+			{#if displayContent}
+				{#key displayContent}
+					<Infinite onload={loadMore} />
+				{/key}
+			{/if}
 		{/if}
+	{:else if failed}
+		<LoadError />
 	{:else}
 		<div class="flex items-center gap-4">
 			<Skeleton class="size-20 rounded-full" />

@@ -1045,7 +1045,8 @@
 
 	<!-- The picture-in-picture window shows the player and nothing else. -->
 	{#if !isAndroidPictureInPicture}
-		{#await navigating.complete}
+		<!-- A search filter changes the address alone: the page stays, and so does the focus on it. -->
+		{#await navigating.to?.route.id === '/(app)/search/[searchQuery]' && navigating.from?.url.pathname === navigating.to.url.pathname ? null : navigating.complete}
 			<PageLoading />
 			<!-- eslint-disable-next-line  @typescript-eslint/no-unused-vars -->
 		{:then _}

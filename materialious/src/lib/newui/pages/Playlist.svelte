@@ -17,15 +17,21 @@
 	import { Skeleton } from '#lib/newui/ui/skeleton/index.js';
 	import AddToPlaylist from '#lib/newui/AddToPlaylist.svelte';
 	import ItemGrid from '#lib/newui/ItemGrid.svelte';
+	import LoadError from '#lib/newui/LoadError.svelte';
 	import ShareMenu from '#lib/newui/ShareMenu.svelte';
 
 	let { data }: { data: { streamed: { details?: Promise<any> } } } = $props();
 
 	let playlist = $state<any>(null);
+	let failed = $state(false);
 	const slug = $derived(page.params.slug as string);
 
 	$effect(() => {
-		data.streamed.details?.then((result: any) => (playlist = result));
+		failed = false;
+		data.streamed.details?.then(
+			(result: any) => (playlist = result),
+			() => (failed = true)
+		);
 	});
 
 	// Videos can be taken out of a playlist the viewer owns, in bulk through the Select toggle.
@@ -113,6 +119,8 @@
 			playlistId={playlist.info.playlistId}
 			onRemove={owned ? removeSelected : undefined}
 		/>
+	{:else if failed}
+		<LoadError />
 	{:else}
 		<Skeleton class="h-8 w-64" />
 		<Skeleton class="h-4 w-40" />

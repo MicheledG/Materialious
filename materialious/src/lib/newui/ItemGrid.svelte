@@ -41,6 +41,8 @@
 		compact?: boolean;
 		/** A heading above each run of items that share one. */
 		heading?: (item: FeedItem) => string;
+		/** The items are not in yet: an empty list is not "no results". */
+		loading?: boolean;
 	}
 
 	let {
@@ -54,7 +56,8 @@
 		shelf,
 		home,
 		compact = false,
-		heading
+		heading,
+		loading = false
 	}: Props = $props();
 	const list = $derived(layout === 'list');
 
@@ -161,7 +164,7 @@
 
 	{@render shelf?.()}
 
-	{#if visible.length === 0}
+	{#if visible.length === 0 && !loading}
 		<p class="text-muted-foreground text-sm">{$_('noResult')}</p>
 	{/if}
 

@@ -1,18 +1,24 @@
 import { getSearch } from '#lib/api/index';
 import type { Channel, HashTag, Playlist, Video } from '#lib/api/model';
 import { excludeDuplicateFeeds } from '#lib/feed';
+import { newInterfaceActive } from '#lib/newui/state';
+import { searchOptionsFromParams, searchStoreKey } from '#lib/searchParams';
 import { searchCacheStore } from '#lib/store';
 import { error } from '@sveltejs/kit';
 import { get } from 'svelte/store';
 
 export async function load({ params, url }) {
-	let type: 'playlist' | 'all' | 'video' | 'channel';
+	const options = searchOptionsFromParams(url.searchParams);
+	const type = options.type ?? 'all';
 
-	const queryFlag = url.searchParams.get('type');
-	if (queryFlag && ['playlist', 'video', 'channel', 'all'].includes(queryFlag)) {
-		type = queryFlag as 'playlist' | 'all' | 'video' | 'channel';
-	} else {
-		type = 'all';
+	// The new interface fetches by itself, with its own loading and error states.
+	if (get(newInterfaceActive)) {
+		return {
+			slug: params.searchQuery,
+			searchType: type,
+			searchStoreId: searchStoreKey(options, params.searchQuery),
+			options
+		};
 	}
 
 	const searchStoreId = type + params.searchQuery;
@@ -41,6 +47,7 @@ export async function load({ params, url }) {
 	return {
 		slug: params.searchQuery,
 		searchType: type,
-		searchStoreId: searchStoreId
+		searchStoreId: searchStoreId,
+		options
 	};
 }

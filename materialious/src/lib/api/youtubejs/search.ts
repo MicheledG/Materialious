@@ -2,6 +2,7 @@ import { getInnertube } from '.';
 import type { SearchOptions, SearchResults } from '../model';
 import { type Types, YT } from 'youtubei.js';
 import { invidiousItemSchema } from './schema';
+import { youtubeSearchFilters } from '#lib/searchParams';
 
 function invidiousSchema(innerResults: YT.Search): SearchResults {
 	const searchResults: SearchResults = [];
@@ -48,9 +49,9 @@ export async function getSearchYTjs(
 	}
 
 	const innerResults = await innertube.search(search, {
-		prioritize: options.sort_by !== 'relevance' ? 'popularity' : 'relevance',
+		...youtubeSearchFilters(options),
 		duration: duration,
-		features: [options.features] as Types.Feature[],
+		features: (options.features ? [options.features] : []) as Types.Feature[],
 		upload_date: options.date
 	});
 

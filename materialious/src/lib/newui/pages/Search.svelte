@@ -1,6 +1,14 @@
 <script lang="ts">
+	import { get } from 'svelte/store';
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { getSearch } from '#lib/api/index';
+	import { useEngineFallback } from '#lib/api/misc';
 	import type { SearchOptions, SearchResults } from '#lib/api/model';
+	import { isYTBackend } from '#lib/backend';
+	import { excludeDuplicateFeeds } from '#lib/feed';
+	import { searchParamsWith } from '#lib/searchParams';
 	import { searchCacheStore } from '#lib/store';
 	import { _ } from '#lib/i18n/index';
 	import { Skeleton } from '#lib/newui/ui/skeleton/index.js';
@@ -8,17 +16,37 @@
 	import * as ToggleGroup from '#lib/newui/ui/toggle-group/index.js';
 	import ItemGrid from '#lib/newui/ItemGrid.svelte';
 	import Infinite from '#lib/newui/Infinite.svelte';
+	import LoadError from '#lib/newui/LoadError.svelte';
 	import type { InfiniteEvent } from 'svelte-infinite-loading';
 
-	let { data }: { data: { slug: string; searchStoreId: string } } = $props();
+	let { data }: { data: { slug: string; searchStoreId: string; options: SearchOptions } } =
+		$props();
 
-	let currentPage = 1;
-	let storeId = $derived(data.searchStoreId);
+	/** The results as cached: how far they were read travels with them. */
+	type Cached = SearchResults & { page?: number };
 
-	let searchOptions: SearchOptions = $state({
-		type: 'all',
-		page: '1',
-		sort_by: 'relevance'
+	const storeId = $derived(data.searchStoreId);
+	const searchOptions = $derived(data.options);
+	let failed = $state(false);
+
+	async function loadFirst() {
+		const id = storeId;
+		failed = false;
+		try {
+			const found = await getSearch(data.slug, { ...searchOptions });
+			// A late answer for filters since changed would push the current results out.
+			if (id === storeId) searchCacheStore.set({ [id]: found });
+		} catch {
+			if (id === storeId) failed = true;
+		}
+	}
+
+	$effect(() => {
+		const id = storeId;
+		untrack(() => {
+			failed = false;
+			if (!get(searchCacheStore)[id]) void loadFirst();
+		});
 	});
 
 	const types = ['all', 'video', 'playlist', 'channel'] as const;
@@ -60,48 +88,60 @@
 		}
 	] as const;
 
+	// YouTube itself only orders by relevance or by popularity.
+	const youtubeSource = isYTBackend() || useEngineFallback('Search');
+	const shownFilters = filters.map((filter) =>
+		filter.key === 'sort_by' && youtubeSource
+			? { ...filter, options: ['relevance', 'view_count'] as const }
+			: filter
+	);
+
 	const placeholders = Array.from({ length: 12 }, (_, index) => index);
 	const refinable = $derived(['all', 'video', undefined].includes(searchOptions.type));
 	const results = $derived($searchCacheStore[storeId]);
 
-	async function updateSearch() {
-		storeId = JSON.stringify(searchOptions) + data.slug;
-		currentPage = 1;
-		searchCacheStore.set({ [storeId]: await getSearch(data.slug, searchOptions) });
-	}
-
 	function setOption(key: keyof SearchOptions, value: string) {
-		const next = { ...searchOptions } as Record<string, string | undefined>;
-		if (value) next[key] = value;
-		else delete next[key];
-		searchOptions = next as SearchOptions;
-		return updateSearch();
+		const query = searchParamsWith(new URLSearchParams(page.url.search), key, value);
+		return goto(query || page.url.pathname, { replace: true, reset: false });
 	}
 
 	async function loadMore(event: InfiniteEvent) {
-		let newSearch: SearchResults;
-		const current = $searchCacheStore[storeId];
+		const id = storeId;
+		const current = get(searchCacheStore)[id] as Cached | undefined;
+		if (!current) return;
 
-		if (current?.getContinuation) {
-			newSearch = await current.getContinuation();
-			if (newSearch.getContinuation) current.getContinuation = newSearch.getContinuation;
-		} else {
-			currentPage++;
-			searchOptions = { ...searchOptions, page: currentPage.toString() };
-			newSearch = await getSearch(data.slug, searchOptions);
-		}
-
-		if (newSearch.length === 0) {
+		let more: SearchResults;
+		let nextPage = current.page ?? 1;
+		try {
+			if (current.getContinuation) {
+				more = await current.getContinuation();
+			} else {
+				nextPage++;
+				more = await getSearch(data.slug, { ...searchOptions, page: nextPage.toString() });
+			}
+		} catch {
+			// No network: what is shown stays, and the list stops asking.
 			event.detail.complete();
-		} else {
-			searchCacheStore.set({ [storeId]: [...(current ?? []), ...newSearch] });
-			event.detail.loaded();
+			return;
 		}
+		if (id !== storeId) return;
+
+		const fresh = excludeDuplicateFeeds(current, more).slice(0, -current.length || undefined);
+		if (fresh.length === 0) {
+			event.detail.complete();
+			return;
+		}
+		const next = [...current, ...fresh] as Cached;
+		next.page = nextPage;
+		next.getContinuation = current.getContinuation && more.getContinuation;
+		searchCacheStore.set({ [id]: next });
+		if (current.getContinuation && !more.getContinuation) event.detail.complete();
+		else event.detail.loaded();
 	}
 </script>
 
 <div data-slot="search" class="flex flex-col gap-4 p-4">
-	<ItemGrid items={results ?? []} layout="list">
+	<ItemGrid items={results ?? []} layout="list" loading={!results}>
 		{#snippet toolbar()}
 			<ToggleGroup.Root
 				type="single"
@@ -114,7 +154,7 @@
 					<ToggleGroup.Item value={type}>{$_(typeLabels[type])}</ToggleGroup.Item>
 				{/each}
 			</ToggleGroup.Root>
-			{#each filters as filter (filter.key)}
+			{#each shownFilters as filter (filter.key)}
 				{@const current = searchOptions[filter.key] ?? ''}
 				<Select.Root
 					type="single"
@@ -142,12 +182,19 @@
 		{/snippet}
 	</ItemGrid>
 
-	{#if !results}
+	{#if failed && !results}
+		<LoadError onretry={() => void loadFirst()} />
+	{:else if !results}
 		<div class="mx-auto flex w-full max-w-5xl flex-col gap-4">
 			{#each placeholders as placeholder (placeholder)}
 				<Skeleton class="aspect-video w-full sm:h-40 sm:w-72" />
 			{/each}
 		</div>
 	{/if}
-	<Infinite onload={loadMore} />
+	<!-- A new list starts a new loader: one that reached an end never asks again. -->
+	{#if results}
+		{#key storeId}
+			<Infinite onload={loadMore} />
+		{/key}
+	{/if}
 </div>
