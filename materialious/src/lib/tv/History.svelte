@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getWatchHistory } from '#lib/api/index';
 	import Grid from './Grid.svelte';
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
-	import { removedHistory, stack } from './nav';
+	import { cardItems, currentScreen, removedHistory, stack } from './nav';
 	import { focusCardAt } from './scroll';
 
 	let { embedded = false }: { embedded?: boolean } = $props();
@@ -67,25 +67,46 @@
 
 	// This screen stays under the player: coming back, the newest page is read again, quietly.
 	let watched = '';
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+		clearTimeout(timer);
+	});
+
+	const shown = () => !destroyed && ['library', 'history'].includes(currentScreen()?.kind ?? '');
+
+	/** The video on a card, if the element is one. */
+	const videoOn = (element: Element | null | undefined) =>
+		element ? cardItems.get(element)?.id : undefined;
+
 	$effect(() => {
 		const entry = $stack[$stack.length - 1];
 		if (entry?.kind === 'watch') watched = entry.videoId;
 		else if (watched && (entry?.kind === 'library' || entry?.kind === 'history')) {
 			const id = watched;
 			watched = '';
+			const from = videoOn(entry.returnFocus);
 			// The player saves its progress as it closes; give that a moment to arrive.
-			setTimeout(() => void refresh(id), 600);
+			clearTimeout(timer);
+			timer = setTimeout(() => void refresh(id, from), 600);
 		}
 	});
 
-	async function refresh(id: string) {
+	/** `from` is the card the video was opened from, where focus came back to. */
+	async function refresh(id: string, from?: string) {
+		if (!shown()) return;
 		try {
 			const history = await getWatchHistory({ page: 0 });
+			if (!shown()) return;
+			const held = videoOn(document.activeElement);
+			// A viewer who has moved to another card stays on it; otherwise focus follows the video.
+			const keep = held && from && held !== from ? held : id;
 			page = 0;
 			done = history.length < 100;
 			items = history.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry);
 			status = items.length ? 'ready' : 'empty';
-			const at = items.findIndex((entry) => entry.id === id);
+			const at = items.findIndex((entry) => entry.id === keep);
 			await tick();
 			const active = document.activeElement;
 			// Not if the viewer has moved on to the tabs or the rail meanwhile.
