@@ -882,7 +882,12 @@
 			"seeking": "Seeking"
 		},
 		"installApp": "Install app",
-		"privacy": "Privacy"
+		"privacy": "Privacy",
+		"deleteAllHistoryConfirm": "Delete all watch history?",
+		"deletePlaylistConfirm": "Delete {{title}}?",
+		"deleteFailed": "Could not delete",
+		"loadFailed": "Could not load. Check your connection.",
+		"moreReplies": "Show more replies"
 	},
 	"tv": {
 		"like": "Like",

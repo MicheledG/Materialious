@@ -345,7 +345,12 @@
 			"seeking": "Spostamento nel video"
 		},
 		"installApp": "Installa app",
-		"privacy": "Privacy"
+		"privacy": "Privacy",
+		"deleteAllHistoryConfirm": "Cancellare tutta la cronologia?",
+		"deletePlaylistConfirm": "Eliminare {{title}}?",
+		"deleteFailed": "Eliminazione non riuscita",
+		"loadFailed": "Caricamento non riuscito. Controlla la connessione.",
+		"moreReplies": "Mostra altre risposte"
 	},
 	"quickConnect": {
 		"title": "Quick connect",

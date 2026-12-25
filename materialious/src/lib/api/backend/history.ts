@@ -145,7 +145,9 @@ export async function getWatchHistoryBackend(
 }
 
 export async function deleteWatchHistoryBackend() {
-	await backendFetch('/api/user/history', { method: 'DELETE' });
+	const resp = await backendFetch('/api/user/history', { method: 'DELETE' });
+	// A refusal must not look like an emptied history.
+	if (!resp.ok) throw new Error(`History not deleted: ${resp.status}`);
 }
 
 export async function deleteWatchHistoryItemBackend(videoId: string) {

@@ -5,6 +5,8 @@
 	import { isMaterialiousPlaylist } from '#lib/api/backend/playlist';
 	import type { PlaylistPage } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
+	import { addToast } from '#lib/components/Toast.svelte';
+	import * as AlertDialog from '#lib/newui/ui/alert-dialog/index.js';
 
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import CreatePlaylist from '#lib/newui/CreatePlaylist.svelte';
@@ -20,9 +22,18 @@
 		isMaterialiousPlaylist(playlistId) ? 'Materialious' : 'Invidious';
 	const mixed = $derived(new Set(playlists.map((item) => sourceOf(item.playlistId))).size > 1);
 
-	async function remove(playlistId: string) {
-		await deletePersonalPlaylist(playlistId);
-		playlists = playlists.filter((item) => item.playlistId !== playlistId);
+	let confirming = $state<PlaylistPage | null>(null);
+
+	async function remove() {
+		const playlistId = confirming?.playlistId;
+		confirming = null;
+		if (!playlistId) return;
+		try {
+			await deletePersonalPlaylist(playlistId);
+			playlists = playlists.filter((item) => item.playlistId !== playlistId);
+		} catch {
+			addToast({ data: { text: $_('newUi.deleteFailed'), icon: 'error' } });
+		}
 	}
 </script>
 
@@ -40,8 +51,29 @@
 			<PlaylistCard
 				{playlist}
 				source={mixed ? sourceOf(playlist.playlistId) : undefined}
-				onDelete={() => remove(playlist.playlistId)}
+				onDelete={() => (confirming = playlist)}
 			/>
 		{/each}
 	</div>
 </div>
+
+<AlertDialog.Root
+	open={!!confirming}
+	onOpenChange={(open) => {
+		if (!open) confirming = null;
+	}}
+>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>
+				{$_('newUi.deletePlaylistConfirm', { title: confirming?.title ?? '' })}
+			</AlertDialog.Title>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{$_('cancel')}</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" onclick={() => void remove()}>
+				{$_('newUi.delete')}
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

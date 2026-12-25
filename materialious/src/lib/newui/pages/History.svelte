@@ -3,6 +3,8 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { InfiniteEvent } from 'svelte-infinite-loading';
 	import { deleteWatchHistory, deleteWatchHistoryItem, getWatchHistory } from '#lib/api/index';
+	import { addToast } from '#lib/components/Toast.svelte';
+	import * as AlertDialog from '#lib/newui/ui/alert-dialog/index.js';
 	import type { VideoWatchHistory } from '#lib/api/model';
 	import { filterHistory } from '#lib/historySearch';
 	import { _, locale } from '#lib/i18n/index';
@@ -76,9 +78,15 @@
 		return () => clearTimeout(timer);
 	});
 
+	let confirmingDelete = $state(false);
+
 	async function deleteAll() {
-		await deleteWatchHistory();
-		videos = [];
+		try {
+			await deleteWatchHistory();
+			videos = [];
+		} catch {
+			addToast({ data: { text: $_('newUi.deleteFailed'), icon: 'error' } });
+		}
 	}
 
 	async function removeSelected(items: unknown[]) {
@@ -112,7 +120,11 @@
 	>
 		{#snippet actions()}
 			{#if videos.length > 0}
-				<Button variant="outline" aria-label={$_('deleteAllHistory')} onclick={deleteAll}>
+				<Button
+					variant="outline"
+					aria-label={$_('deleteAllHistory')}
+					onclick={() => (confirmingDelete = true)}
+				>
 					<Trash2 />
 					<span class="hidden sm:inline">{$_('deleteAllHistory')}</span>
 				</Button>
@@ -121,3 +133,17 @@
 	</ItemGrid>
 	<Infinite onload={loadMore} />
 </div>
+
+<AlertDialog.Root bind:open={confirmingDelete}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{$_('newUi.deleteAllHistoryConfirm')}</AlertDialog.Title>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{$_('cancel')}</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" onclick={() => void deleteAll()}>
+				{$_('deleteAllHistory')}
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
