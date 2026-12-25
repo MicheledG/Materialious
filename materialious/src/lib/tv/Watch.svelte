@@ -610,6 +610,7 @@
 				queued: $videoQueueStore.length
 			})
 		) {
+			openDrawer();
 			return;
 		}
 		stopCountdown?.();
@@ -976,7 +977,10 @@
 				const play = endChoice === 'play';
 				cancelCountdown();
 				if (play) void playNext();
-				else showControls(true);
+				else {
+					showControls(true);
+					openDrawer();
+				}
 			}
 			return key !== 'back';
 		}
@@ -1054,10 +1058,6 @@
 	}
 
 	function back(): boolean {
-		if (ending !== null) {
-			cancelCountdown();
-			return true;
-		}
 		if (menu === 'comments' && replyTo) {
 			closeReplies();
 			return true;
@@ -1066,6 +1066,8 @@
 			leaveMenu();
 			return true;
 		}
+		// A video that is over, or that cannot play, has nothing to go back to: one press leaves.
+		if (ending !== null || playerElement?.ended || errorButtons().length > 0) return false;
 		if (drawer) {
 			closeDrawer();
 			return true;

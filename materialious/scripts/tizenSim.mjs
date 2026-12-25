@@ -1318,17 +1318,41 @@ const SCENARIOS = {
 		for (let i = 0; i < 6; i++) await press('right');
 		await T(1500);
 		await after('watch-end');
-		// The clip has ended: Back cancels the next-video countdown, puts the controls away, then leaves.
-		let backs = 0;
-		while (backs < 4 && (await evaluate(`!!document.querySelector('.tv-watch')`))) {
-			await press('back');
-			await T(500);
-			backs++;
-		}
+		// The clip has ended: one Back leaves, whether the next video is counting down or not.
+		const over = `new Promise(function (resolve) { var n = 0; var t = setInterval(function () { var v = document.querySelector('video'); if ((v && v.ended) || ++n > 60) { clearInterval(t); resolve(!!v && v.ended); } }, 250); })`;
+		const watching = () => evaluate(`!!document.querySelector('.tv-watch')`);
+		check('the clip reaches its end', await evaluate(over));
+		check('the next video counts down', await evaluate(`!!document.querySelector('.tv-ending')`));
+		await press('back');
+		await T(500);
+		check('one Back leaves a video that is over', !(await watching()));
+		// Autoplay off: the next videos are offered, and one Back still leaves.
+		await evaluate(
+			`localStorage.setItem('autoplayNextByDefault', ${JSON.stringify(serialize(false))})`
+		);
+		await load();
+		await evaluate(`document.querySelector('.tv-card').focus()`);
+		await press('ok');
+		await evaluate(
+			`new Promise(function (resolve) { var n = 0; var t = setInterval(function () { var v = document.querySelector('video'); if ((v && v.currentTime > 0.5) || ++n > 60) { clearInterval(t); resolve(); } }, 250); })`
+		);
+		await evaluate(
+			`(function(){ var v = document.querySelector('video'); v.currentTime = v.duration - 1; })()`
+		);
+		check('the clip ends with autoplay off', await evaluate(over));
+		await T(600);
+		await after('watch-end-choices');
 		check(
-			'Back leaves the video within three presses',
-			backs <= 3 && !(await evaluate(`!!document.querySelector('.tv-watch')`)),
-			`${backs} presses`
+			'the end offers the next videos, with focus on the first',
+			await evaluate(
+				`!!document.querySelector('.tv-drawer-open') && !!document.activeElement.closest('.tv-upnext')`
+			)
+		);
+		await press('back');
+		await T(500);
+		check('one Back leaves it too', !(await watching()));
+		await evaluate(
+			`localStorage.setItem('autoplayNextByDefault', ${JSON.stringify(serialize(true))})`
 		);
 		await T(500);
 		await after('watch-left');
@@ -1564,11 +1588,11 @@ const SCENARIOS = {
 		);
 		await after('watch-more');
 		check(
-			'More has Watch later, save, subscribe, description, comments and Like',
-			rows.length === 6,
+			'More has Watch later, save, subscribe, description and comments',
+			rows.length === 5,
 			rows.join(' | ')
 		);
-		check('the subscribe row shows the state', /Iscritto/.test(rows[2] || ''), rows[2]);
+		check('the subscribe row shows the state', /Annulla iscrizione/.test(rows[2] || ''), rows[2]);
 		await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[2].focus()`);
 		await press('ok');
 		await T(800);
@@ -1618,7 +1642,15 @@ const SCENARIOS = {
 		await press('back');
 		await T(400);
 		check(
-			'Back closes the panel and leaves the video playing',
+			'Back from a panel returns to More, on the row it was opened from',
+			await evaluate(
+				`(function(){ var rows = document.querySelectorAll('.tv-menu .tv-menu-row'); return rows.length === 5 && document.activeElement === rows[3]; })()`
+			)
+		);
+		await press('back');
+		await T(400);
+		check(
+			'the next Back closes More and leaves the video playing',
 			await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`)
 		);
 		// Comments.
@@ -1632,9 +1664,9 @@ const SCENARIOS = {
 		}
 		await press('back');
 		await T(300);
-		// Back order: panel, controls, screen.
+		// Back order: More, controls, screen.
 		const order = [];
-		for (let i = 0; i < 3; i++) {
+		for (let i = 0; i < 4; i++) {
 			order.push(
 				await evaluate(
 					`(function(){ if (!document.querySelector('.tv-watch')) return 'left'; if (document.querySelector('.tv-menu')) return 'menu'; return document.querySelector('.tv-controls-on') ? 'controls' : 'bare'; })()`
@@ -1644,8 +1676,8 @@ const SCENARIOS = {
 			await T(400);
 		}
 		check(
-			'Back closes the controls, then leaves the video',
-			order.join('|') === 'controls|bare|left',
+			'Back closes More, then the controls, then leaves the video',
+			order.join('|') === 'menu|controls|bare|left',
 			order.join('|')
 		);
 	},
