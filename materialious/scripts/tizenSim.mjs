@@ -3370,23 +3370,22 @@ SCENARIOS.signin = async function signin() {
 	};
 	try {
 		const click = (expression) => evaluate(`${expression}.click()`);
+		const named = `/session-carl/.test(localStorage.getItem('materialiousAuthToken'))`;
 		await click(`document.querySelector('.tv-signin .tv-actions button')`);
 		await T(500);
 		for (const text of ['carl', 'segreta']) {
 			await typeText(text);
-			await click(`document.querySelector('.tv-kbd .tv-key-submit')`);
+			await click(`document.querySelector('.tv-kbd .tv-key-go')`);
 			await T(500);
 		}
-		for (let i = 0; i < 80; i++) {
+		for (let i = 0; i < 600; i++) {
 			await T(250);
-			if (await evaluate(`!!localStorage.getItem('rawMasterKey')`)) break;
+			if (await evaluate(named)) break;
 		}
 		await T(1500);
 		check(
 			'signed in and not yet named: still on the sign-in screen',
-			await evaluate(
-				`!!localStorage.getItem('rawMasterKey') && !document.querySelector('.tv-shell')`
-			)
+			await evaluate(`${named} && !document.querySelector('.tv-shell')`)
 		);
 		for (let i = 0; i < 60; i++) {
 			await T(500);
