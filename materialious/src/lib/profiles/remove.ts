@@ -7,8 +7,10 @@ import {
 	hasSavedCredentials,
 	listProfiles,
 	loadProfileCredentials,
-	removeProfile
+	removeProfile,
+	setActiveProfile
 } from './store';
+import { GUEST_PROFILE_ID } from './credentialKeys';
 
 /**
  * Forgets a saved profile on this device: its credentials, its settings, its
@@ -32,6 +34,11 @@ export async function removeSavedProfile(id: string): Promise<void> {
 
 	clearCaches();
 
+	// Its credentials went with it, so none is in use: on guest, every other profile is read
+	// from its own slot, the one the registry just named as active included.
+	const fallback = getActiveProfileId();
+	setActiveProfile(GUEST_PROFILE_ID);
+
 	// Never a locked one: its PIN has to be entered first, in the picker.
 	const next = listProfiles().find(
 		(profile) => hasSavedCredentials(profile.id) && !profileLocked(profile.id)
@@ -41,6 +48,12 @@ export async function removeSavedProfile(id: string): Promise<void> {
 		setStorageNamespace(next.id);
 	} else {
 		clearChosen();
+		// A locked sign-in waits on guest for the picker to ask its PIN.
+		if (listProfiles().some((profile) => hasSavedCredentials(profile.id))) {
+			setStorageNamespace(GUEST_PROFILE_ID);
+		} else {
+			setActiveProfile(fallback);
+		}
 	}
 
 	location.reload();

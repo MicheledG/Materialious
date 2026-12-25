@@ -39,7 +39,13 @@ import {
 	upsertActiveProfile,
 	writeProfileCredential
 } from './profiles/store';
-import { invidiousKey, LEGACY_PROFILE_ID, masterKeyKey, tokenKey } from './profiles/credentialKeys';
+import {
+	GUEST_PROFILE_ID,
+	invidiousKey,
+	LEGACY_PROFILE_ID,
+	masterKeyKey,
+	tokenKey
+} from './profiles/credentialKeys';
 import { allocateProfileId, makeProfileId, type PendingProfile } from './profiles/pending';
 import { setStorageNamespace } from './stores/storage';
 import { resetInnertube } from './api/youtubejs';
@@ -335,14 +341,24 @@ export async function goToInvidiousLogin() {
 export async function signOut() {
 	tearDownActiveAccount();
 
+	const leftId = getActiveProfileId();
 	await (isMaterialiousAccountActive() ? materialiousLogout : invidiousLogout)();
 
 	// Another account still saved on this device takes over, with its own
 	// credentials: signing out of one is never signing out of all.
 	// A profile with a PIN is not opened by signing out of another one: the picker asks for it.
-	const next = otherSavedProfile();
-	if (next && profileLocked(next.id)) clearChosen();
-	if (!next || !hasSavedCredentials(next.id) || profileLocked(next.id)) {
+	// The device waits on guest meanwhile: left on profile #1, whose live keys are now empty,
+	// choosing #1 would count as already in use and its saved sign-in would never be loaded.
+	const signedOutOn = getActiveProfileId();
+	setActiveProfile(GUEST_PROFILE_ID);
+	const next = otherSavedProfile(leftId);
+	if (!next || profileLocked(next.id)) {
+		if (next) {
+			clearChosen();
+			setStorageNamespace(GUEST_PROFILE_ID);
+		} else {
+			setActiveProfile(signedOutOn);
+		}
 		await goto(resolve('/(app)/login/internal')).catch(() => {
 			// The reload below shows the sign-in page.
 		});

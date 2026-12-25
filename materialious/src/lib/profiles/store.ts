@@ -214,7 +214,7 @@ export function setActiveProfile(id: string): void {
  * (`rawMasterKey`, `materialiousAuthToken`, `authToken`), which is where
  * every install has them and where the credential stores read them. Only the
  * profile that was switched away from has a copy in its own slot, written by
- * `persistActiveCredentials()`.
+ * `persistActiveCredentials()` and emptied again when it is loaded back.
  */
 export function profileCredentialSlots(profileId: string): string[] {
 	if (profileId === getActiveProfileId()) return liveCredentialKeys;
@@ -222,8 +222,13 @@ export function profileCredentialSlots(profileId: string): string[] {
 	return credentialKeys({ profileId, namespaced: true });
 }
 
-/** Saves the active profile's credentials in its own slot, before another takes over. */
+/**
+ * Saves the active profile's credentials in its own slot, before another takes over.
+ * Empty live keys save nothing: they never replace a saved sign-in with none.
+ */
 export function persistActiveCredentials(): void {
+	if (liveCredentialKeys.every((key) => (credentialStorage.getValue(key) ?? null) === null)) return;
+
 	const saved = credentialKeys({ profileId: getActiveProfileId(), namespaced: true });
 	liveCredentialKeys.forEach((liveKey, index) => {
 		const value = credentialStorage.getValue(liveKey);
@@ -236,7 +241,7 @@ export function persistActiveCredentials(): void {
 }
 
 /**
- * Loads a profile's saved credentials into the live keys, clearing the ones it
+ * Moves a profile's saved credentials into the live keys, clearing the ones it
  * lacks, and makes it the active profile. Profile #1's slot may be empty (an
  * install that never switched): the live keys are then already its own and are
  * left alone.
@@ -253,6 +258,8 @@ export function loadProfileCredentials(profileId: string): void {
 				return;
 			}
 			credentialStorage.setValue(liveKey, value);
+			// One copy only: a later sign-out must not leave one behind to come back.
+			credentialStorage.deleteValue(source[index]);
 		});
 	}
 
@@ -304,12 +311,14 @@ export function signOutActiveProfile(): void {
 }
 
 /**
- * The saved profile to sign the device in to after the active one, preferring
- * the most recently added, or `null` when this device knows no other account.
+ * The saved profile to sign the device in to after `leftId`, preferring the most
+ * recently added, or `null` when no other account has a saved sign-in. Asked with
+ * the device on guest, so that every profile is read from its own slot.
  */
-export function otherSavedProfile(): Profile | null {
-	const activeId = getActiveProfileId();
-	const others = listProfiles().filter((profile) => profile.id !== activeId);
+export function otherSavedProfile(leftId: string): Profile | null {
+	const others = listProfiles().filter(
+		(profile) => profile.id !== leftId && hasSavedCredentials(profile.id)
+	);
 	const id = resolveActiveProfileId(others, null);
 
 	return others.find((profile) => profile.id === id) ?? null;
