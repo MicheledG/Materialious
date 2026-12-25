@@ -1020,7 +1020,7 @@ const SCENARIOS = {
 			await walkTo(`document.querySelector('.tv-rail-btn[aria-label="Iscrizioni"]')`);
 			await tap('ok');
 			await T(900);
-			await walkTo(`document.querySelector('.tv-chip, .tv-card-round')`);
+			await walkTo(`document.querySelector('.tv-chip, .tv-card-circle')`);
 			await tap('ok');
 			await T(1200);
 			await walkTo(byLabel('.tv-tab', 'Shorts'));
@@ -1052,7 +1052,7 @@ const SCENARIOS = {
 			i++
 		)
 			await tap('right');
-		await walkTo(`document.querySelector('.tv-search-right .tv-card-round')`, 12, ['down', 'up']);
+		await walkTo(`document.querySelector('.tv-search-right .tv-card-circle')`, 12, ['down', 'up']);
 		await tap('ok');
 		await T(900);
 		check(
@@ -1206,7 +1206,7 @@ const SCENARIOS = {
 		await evaluate(`document.querySelector('.tv-controls .tv-pill[aria-label="Altro"]').focus()`);
 		await press('ok');
 		await T(500);
-		await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[4].focus()`);
+		await evaluate(`${byLabel('.tv-menu .tv-menu-row', 'Commenti')}.focus()`);
 		await press('ok');
 		await T(1500);
 		await after('comments-list');
@@ -1248,7 +1248,9 @@ const SCENARIOS = {
 		const title = await evaluate(
 			`document.querySelector('.tv-menu .tv-menu-title').textContent.trim()`
 		);
-		const nReplies = await evaluate(`document.querySelectorAll('.tv-menu .tv-comment').length`);
+		const nReplies = await evaluate(
+			`document.querySelectorAll('.tv-menu .tv-comment:not(.tv-comment-root)').length`
+		);
 		check(
 			'OK on a comment opens its replies',
 			title === 'Risposte' && nReplies === 3,
@@ -1435,7 +1437,7 @@ const SCENARIOS = {
 			await press('up');
 			await T(300);
 		}
-		await evaluate(`document.querySelector('.tv-round-main').focus()`);
+		await evaluate(`document.querySelector('.tv-circle-main').focus()`);
 		await press('down');
 		await T(500);
 		now = await state();
@@ -1510,7 +1512,7 @@ const SCENARIOS = {
 			);
 		const controlsTop = () =>
 			evaluate(`document.querySelector('.tv-controls-bottom').getBoundingClientRect().top`);
-		await evaluate(`document.querySelector('.tv-round-main').focus()`);
+		await evaluate(`document.querySelector('.tv-circle-main').focus()`);
 		await T(800);
 		const open = await caption();
 		const top = await controlsTop();
@@ -1588,8 +1590,8 @@ const SCENARIOS = {
 		);
 		await after('watch-more');
 		check(
-			'More has Watch later, save, subscribe, description and comments',
-			rows.length === 5,
+			'More has Watch later, save, subscribe, the channel, description and comments',
+			rows.length === 6,
 			rows.join(' | ')
 		);
 		check('the subscribe row shows the state', /Annulla iscrizione/.test(rows[2] || ''), rows[2]);
@@ -1627,7 +1629,7 @@ const SCENARIOS = {
 			)
 		);
 		// Description.
-		await openMore(3);
+		await openMore(4);
 		await after('watch-description');
 		const stats = await evaluate(
 			`(document.querySelector('.tv-desc-stats') || {}).textContent || ''`
@@ -1644,7 +1646,7 @@ const SCENARIOS = {
 		check(
 			'Back from a panel returns to More, on the row it was opened from',
 			await evaluate(
-				`(function(){ var rows = document.querySelectorAll('.tv-menu .tv-menu-row'); return rows.length === 5 && document.activeElement === rows[3]; })()`
+				`(function(){ var rows = document.querySelectorAll('.tv-menu .tv-menu-row'); return rows.length === 6 && document.activeElement === rows[4]; })()`
 			)
 		);
 		await press('back');
@@ -1654,7 +1656,7 @@ const SCENARIOS = {
 			await evaluate(`!document.querySelector('.tv-menu') && !!document.querySelector('.tv-watch')`)
 		);
 		// Comments.
-		await openMore(4);
+		await openMore(5);
 		await after('watch-comments');
 		const nComments = await evaluate(`document.querySelectorAll('.tv-comment').length`);
 		check('the comments panel lists comments', nComments === 8, `${nComments}`);
@@ -2166,6 +2168,235 @@ const SCENARIOS = {
 		for (let i = 0; i < 9; i++) await press('up');
 		await after('settings-up');
 	},
+	// Dead ends found by testers: focus after panels, confirmations, the player's way to the channel.
+	async usability() {
+		const active = (expression) =>
+			evaluate(`(function (a) { return ${expression}; })(document.activeElement)`);
+		const rail = async (label) => {
+			await focusRail(label);
+			await press('ok');
+			await T(1200);
+		};
+
+		await load();
+		await rail('Impostazioni');
+		const setting = byLabel('.tv-settings button.tv-setting', 'PIN');
+		await evaluate(`${setting}.focus()`);
+		await press('ok');
+		await T(400);
+		await after('usability-pin-new', { safeArea: false });
+		check('the PIN keypad opens on its first key', await active(`a.textContent.trim() === '1'`));
+		for (let i = 0; i < 8; i++) await press('ok');
+		await T(800);
+		await after('usability-pin-set');
+		check(
+			'the PIN row says it is on and has focus again',
+			await active(`/PIN/.test(a.textContent) && /Attivo/.test(a.textContent)`)
+		);
+		await press('ok');
+		await T(400);
+		check(
+			'removing the PIN asks for it first',
+			await evaluate(`!!document.querySelector('.tv-pin')`)
+		);
+		for (let i = 0; i < 4; i++) await press('ok');
+		await T(800);
+		check('the right PIN turns the lock off', await active(`/Spento/.test(a.textContent)`));
+		await evaluate(`${byLabel('.tv-settings button.tv-setting', 'Esci da')}.focus()`);
+		await press('ok');
+		await T(500);
+		await after('usability-sign-out', { safeArea: false });
+		check('signing out asks first, on Cancel', await active(`a.textContent.trim() === 'Annulla'`));
+		await press('back');
+		await T(500);
+		check('Back returns to the sign-out row', await active(`/Esci da/.test(a.textContent)`));
+		await evaluate(`${byLabel('.tv-settings button.tv-setting', 'Profili')}.focus()`);
+		await press('ok');
+		await T(600);
+		await evaluate(`${byLabel('.tv-panel-row', 'Tutti i profili')}.focus()`);
+		await press('ok');
+		await T(800);
+		await press('back');
+		await T(800);
+		check(
+			'Back from all profiles returns to Settings',
+			await evaluate(`!!document.querySelector('.tv-screen-top.tv-screen .tv-settings')`)
+		);
+
+		await load();
+		await rail('Cerca');
+		await typeText('pa');
+		await T(2200);
+		for (const key of ['.tv-key-back', '.tv-key-go']) {
+			await evaluate(`document.querySelector('${key}').focus()`);
+			await press('down');
+			check(
+				`Down from ${key} reaches the first suggestion`,
+				await active(`a === document.querySelector('.tv-suggest-row')`)
+			);
+		}
+		await evaluate(`document.querySelector('.tv-key-back').focus()`);
+		await longPress('ok', 600);
+		await after('usability-search-cleared');
+		check(
+			'a held delete empties the box and its results',
+			await evaluate(
+				`document.querySelector('.tv-search-text').textContent.trim() === '' && !document.querySelector('.tv-search-right .tv-card')`
+			)
+		);
+
+		await load();
+		await rail('Libreria');
+		await evaluate(`${byLabel('.tv-tab', 'Guarda più tardi')}.focus()`);
+		await press('ok');
+		await T(1500);
+		await press('down');
+		await press('up');
+		check(
+			'Up from the grid returns to the active tab',
+			await active(`/Guarda/.test(a.textContent)`)
+		);
+		await press('down');
+		await press('right');
+		const count = () => evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`);
+		const before = await count();
+		await menuKey();
+		await after('usability-list-menu', { safeArea: false });
+		const rows = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return e.textContent.trim(); }).join('|')`
+		);
+		check(
+			'the list offers Remove and no second Watch later',
+			/Rimuovi/.test(rows) && !/Guarda più tardi/.test(rows),
+			rows
+		);
+		await evaluate(`${byLabel('.tv-cardmenu .tv-menu-row', 'Rimuovi')}.focus()`);
+		await press('ok');
+		await T(1500);
+		await after('usability-list-removed');
+		check('the entry leaves the list', (await count()) === before - 1, `${before}`);
+		check('focus stays in the grid', await active(`a.classList.contains('tv-card')`));
+		await evaluate(`${byLabel('.tv-tab', 'Cronologia')}.focus()`);
+		await press('ok');
+		await T(1500);
+		await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card')[5].focus()`);
+		await menuKey();
+		await evaluate(`${byLabel('.tv-cardmenu .tv-menu-row', 'Rimuovi')}.focus()`);
+		await press('ok');
+		await T(1500);
+		await after('usability-history-removed');
+		check(
+			'the card that took its place has focus',
+			await active(`a === document.querySelectorAll('.tv-screen-top .tv-card')[5]`)
+		);
+
+		await load();
+		await rail('Iscrizioni');
+		const chips = () => evaluate(`document.querySelectorAll('.tv-screen-top .tv-chip').length`);
+		const strip = await chips();
+		await press('ok');
+		await T(1500);
+		await after('usability-channel');
+		await evaluate(`${byLabel('.tv-channel-head .tv-button', 'Iscritto')}.focus()`);
+		await press('ok');
+		await T(500);
+		await after('usability-unsubscribe-ask', { safeArea: false });
+		check(
+			'unsubscribing asks first, on Cancel',
+			await active(`a.textContent.trim() === 'Annulla'`)
+		);
+		await press('up');
+		await press('ok');
+		await T(800);
+		await after('usability-unsubscribed');
+		check('focus returns to the subscribe button', await active(`/Iscriviti/.test(a.textContent)`));
+		await press('back');
+		await T(800);
+		check('the channel leaves the strip', (await chips()) === strip - 1, `${strip}`);
+
+		await freshVideo();
+		await barUp();
+		const title = await evaluate(`document.querySelector('.tv-watch-title').textContent`);
+		await evaluate(`document.querySelector('.tv-pill[aria-label="Altro"]').focus()`);
+		await press('ok');
+		await T(500);
+		await evaluate(`${byLabel('.tv-menu-row', 'Apri il canale')}.focus()`);
+		await after('usability-more');
+		await press('ok');
+		await T(1500);
+		check('More opens the channel', await evaluate(`!!document.querySelector('.tv-channel-head')`));
+		await press('back');
+		await T(2500);
+		check(
+			'Back returns to the video',
+			(await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`)) === title
+		);
+		await barUp();
+		await evaluate(`document.querySelector('.tv-circle[aria-label="Avanti"]').focus()`);
+		const next = await evaluate(`document.activeElement.disabled`);
+		check('Next can be pressed', !next);
+		await evaluate(`document.activeElement.click()`);
+		await T(2500);
+		await barUp();
+		const previous = `document.querySelector('.tv-buttons-main .tv-circle')`;
+		check('Previous is offered after Next', !(await evaluate(`${previous}.disabled`)));
+		await evaluate(`${previous}.click()`);
+		await T(2500);
+		check(
+			'Previous plays the video just watched',
+			(await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`)) === title
+		);
+
+		await barUp();
+		await evaluate(`document.querySelector('.tv-pill[aria-label="Altro"]').focus()`);
+		await press('ok');
+		await T(500);
+		await evaluate(`${byLabel('.tv-menu-row', 'Guarda più tardi')}.focus()`);
+		await press('ok');
+		await T(600);
+		await after('usability-toast');
+		check(
+			'the toast stands above the control bar',
+			await evaluate(
+				`document.querySelector('.tv-toast').getBoundingClientRect().bottom <= document.querySelector('.tv-buttons').getBoundingClientRect().top`
+			)
+		);
+
+		await load();
+		await T(2500);
+		await evaluate(`document.querySelector('[data-shorts-row] .tv-card').focus()`);
+		await press('ok');
+		await T(2500);
+		await barUp();
+		await after('usability-short');
+		check(
+			'the Play button is a circle',
+			await evaluate(
+				`getComputedStyle(document.querySelector('.tv-circle-main')).borderTopLeftRadius === '56px'`
+			)
+		);
+		const buttons = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-buttons-end button'), function (e) { return (e.getAttribute('aria-label') || e.textContent).trim(); }).join('|')`
+		);
+		check(
+			'a short offers like and More, and no autoplay switch',
+			/Mi piace/.test(buttons) && /Altro/.test(buttons) && !/Riproduzione|Autoplay/.test(buttons),
+			buttons
+		);
+		await evaluate(`document.querySelector('.tv-pill[aria-label="Altro"]').focus()`);
+		await press('ok');
+		await T(600);
+		await after('usability-short-more');
+		const entries = await evaluate(
+			`[].map.call(document.querySelectorAll('.tv-menu-row'), function (e) { return e.textContent.trim(); }).join('|')`
+		);
+		check(
+			'its More reaches the channel and the comments',
+			/Apri il canale/.test(entries) && /Commenti/.test(entries),
+			entries
+		);
+	},
+
 	// The "For you" row (shared ranker), the two hide actions, and unsubscribing from the channels grid, by D-pad only.
 	async foryou() {
 		await load();
@@ -2258,8 +2489,8 @@ const SCENARIOS = {
 		await tap('ok');
 		await T(900);
 		await after('foryou-channels');
-		const count = await evaluate(`document.querySelectorAll('.tv-card-round').length`);
-		await walkTo(`document.querySelectorAll('.tv-card-round')[1]`);
+		const count = await evaluate(`document.querySelectorAll('.tv-card-circle').length`);
+		await walkTo(`document.querySelectorAll('.tv-card-circle')[1]`);
 		await menuKey();
 		await after('foryou-channel-menu');
 		await walkTo(menuLast(1));
@@ -2274,7 +2505,7 @@ const SCENARIOS = {
 		await tap('ok');
 		await T(900);
 		await after('foryou-unsubscribed');
-		const left = await evaluate(`document.querySelectorAll('.tv-card-round').length`);
+		const left = await evaluate(`document.querySelectorAll('.tv-card-circle').length`);
 		check('the channel left the grid', left === count - 1, `${count} -> ${left}`);
 		check(
 			'focus stays on the grid',
