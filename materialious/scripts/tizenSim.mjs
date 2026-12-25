@@ -1610,6 +1610,10 @@ const SCENARIOS = {
 		check('the subscribe row shows the state', /Annulla iscrizione/.test(rows[2] || ''), rows[2]);
 		await evaluate(`document.querySelectorAll('.tv-menu .tv-menu-row')[2].focus()`);
 		await press('ok');
+		await T(500);
+		// Unsubscribing asks first, with focus on Cancel: Up reaches the confirmation.
+		await press('up');
+		await press('ok');
 		await T(800);
 		await openMore();
 		const unsub = await evaluate(
