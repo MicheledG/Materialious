@@ -63,6 +63,7 @@
 	import { seekTarget } from '#lib/player/gestures';
 	import { keyBelongsToPage } from '#lib/player/pageKeys';
 	import { parseTimeParam } from '#lib/youtubeLink';
+	import { sleepReached } from '#lib/player/sleepTimer';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { newInterfaceActive } from '#lib/newui/state';
@@ -481,6 +482,12 @@
 		autoplayLeft = undefined;
 		endScreenOpen = false;
 	}
+	// The sleep timer ran out on the 'Up next' countdown: it must not start the next video.
+	onDestroy(
+		sleepReached.subscribe((reached) => {
+			if (reached && autoplayLeft !== undefined) cancelAutoplay();
+		})
+	);
 	let playerVolume = $state($playerPreferredVolumeStore);
 	// The volume the M key restores.
 	let volumeBeforeMute = 0;
@@ -1169,7 +1176,7 @@
 	 * resumed on another one) stayed paused until Play was pressed.
 	 */
 	function startOnLoad(): void {
-		if (!$playerAutoPlayStore) return;
+		if (!$playerAutoPlayStore || get(sleepReached)) return;
 		const element = playerElement;
 		if (!element) return;
 		void element.play().catch((error: unknown) => {
@@ -1233,7 +1240,8 @@
 			await player.load(stream!.url, start);
 			if (isDestroyed || data.video.videoId !== videoId) return false;
 			playerIsSABR = false;
-			if (wasPlaying || $playerAutoPlayStore) playerElement?.play().catch(() => undefined);
+			if (wasPlaying || ($playerAutoPlayStore && !get(sleepReached)))
+				playerElement?.play().catch(() => undefined);
 			startStallWatchdog();
 			return true;
 		} catch (error) {
@@ -2305,7 +2313,11 @@
 		}
 
 		playerElement?.addEventListener('volumechange', saveVolumePreference);
-		playerElement?.addEventListener('play', () => (resumeIntent = true));
+		playerElement?.addEventListener('play', () => {
+			resumeIntent = true;
+			// A play from the lock screen or a headset sends the page no key or touch.
+			sleepReached.set(false);
+		});
 		playerElement?.addEventListener('pause', () => {
 			if (!recoveringPlayback && !playerElement?.ended) resumeIntent = false;
 		});
@@ -2704,6 +2716,7 @@
 			if (isDestroyed || (listOver && playerElement && !playerElement.ended)) return;
 			const counting =
 				!listOver &&
+				!get(sleepReached) &&
 				shouldCountdown({
 					live: !!data.video.liveNow,
 					autoplayNext: $playerAutoplayNextByDefaultStore,

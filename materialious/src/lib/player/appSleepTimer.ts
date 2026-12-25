@@ -5,12 +5,15 @@ import { addToast } from '#lib/components/Toast.svelte';
 import { _ } from '#lib/i18n/index';
 import { playerState } from '#lib/store';
 import { sleepTimerVibrateBeforeEnd } from '#lib/stores/player';
-import { createSleepTimer } from './sleepTimer';
+import { createSleepTimer, sleepReached } from './sleepTimer';
 
 export const sleepTimer = createSleepTimer({
 	onEnd: () => {
 		// Whatever is playing by then, on the watch page or in the mini player.
 		get(playerState)?.playerElement?.pause();
+		// Any touch, click or key is the viewer being back.
+		for (const type of ['pointerdown', 'keydown'])
+			window.addEventListener(type, () => sleepReached.set(false), { capture: true, once: true });
 		addToast({ data: { text: get(_)('player.pauseTimerFinished'), icon: 'snooze' } });
 	},
 	onWarning: () => {

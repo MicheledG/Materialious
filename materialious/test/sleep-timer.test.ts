@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { createSleepTimer, type SleepTimer } from '../src/lib/player/sleepTimer.ts';
+import { createSleepTimer, sleepReached, type SleepTimer } from '../src/lib/player/sleepTimer.ts';
 
 test('the timer warns, ends once and forgets itself, whoever is watching', () => {
 	mock.timers.enable({ apis: ['setTimeout', 'Date'] });
@@ -24,5 +24,21 @@ test('the timer warns, ends once and forgets itself, whoever is watching', () =>
 	timer.stop();
 	mock.timers.tick(120_000);
 	assert.deepEqual(calls, ['warning', 'end']);
+	mock.timers.reset();
+});
+
+test('a timer that ran out holds what would start by itself, until another is set', () => {
+	mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+	const timer = createSleepTimer({ onEnd: () => {}, onWarning: () => {} });
+	let reached = false;
+	sleepReached.subscribe((value) => (reached = value));
+
+	timer.start(60);
+	assert.equal(reached, false);
+	mock.timers.tick(60_000);
+	assert.equal(reached, true);
+	timer.start(60);
+	assert.equal(reached, false);
+	timer.stop();
 	mock.timers.reset();
 });

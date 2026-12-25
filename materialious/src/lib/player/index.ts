@@ -18,6 +18,8 @@ import { isAndroidTv, unsafeRandomItem } from '#lib/utils';
 import { isItemFiltered } from '#lib/filtering/index';
 import { _ } from '#lib/i18n/index';
 import { nextInPlaylist, previousInPlaylist } from './playlistStep';
+import { sleepReached } from './sleepTimer';
+import { watchPageVideo } from './watchPage';
 import type shaka from 'shaka-player/dist/shaka-player.ui';
 import ISO6391 from 'iso-639-1';
 
@@ -56,8 +58,11 @@ async function openInMiniPlayer(videoId: string, playlistId: string | null): Pro
 	}
 	// Closed, or changed by someone else, while the video was looked up.
 	if (get(playerState)?.data.video.videoId !== fromId) return false;
-	// The viewer opened the watch page meanwhile: it has to follow.
-	if (location.pathname.includes('/watch')) {
+	const onPage = watchPageVideo(location.pathname);
+	if (onPage !== undefined) {
+		// Another video was chosen meanwhile: it is the one that stays.
+		if (onPage !== fromId) return onPage === videoId;
+		// The viewer reopened this one's watch page: it has to follow.
 		goto(resolveWatchPath(videoId, playlistId ?? undefined));
 		return true;
 	}
@@ -130,7 +135,7 @@ export async function goToPreviousVideo(playlistId: string | null, inMiniPlayer 
 
 /**
  * `force` is the user asking for the next video (Shift+N, lock screen): it ignores the autoplay
- * setting. False when there is nothing to go to, and the player then stays as it is.
+ * setting and the sleep timer. False when there is nothing to go to, and the player then stays as it is.
  */
 export async function goToNextVideo(
 	video: VideoPlay,
@@ -138,6 +143,10 @@ export async function goToNextVideo(
 	force = false,
 	inMiniPlayer = false
 ): Promise<boolean> {
+	// The sleep timer ran out: nothing goes on by itself.
+	const asleep = () => !force && get(sleepReached);
+	if (asleep()) return false;
+
 	const queuedVideo = takeNextQueuedVideo();
 	if (queuedVideo) {
 		if (!inMiniPlayer) playerState.set(undefined);
@@ -148,6 +157,7 @@ export async function goToNextVideo(
 
 	if (playlistId) {
 		const target = await nextPlaylistVideoId(video.videoId, playlistId);
+		if (asleep()) return false;
 		if (target) {
 			if (!inMiniPlayer) playerState.set(undefined);
 			return openVideo(target, playlistId, inMiniPlayer);
