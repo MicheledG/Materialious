@@ -1,5 +1,6 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { isAddingAccount } from '#lib/auth';
 import { isOwnBackend } from '#lib/shared/index';
 
 export async function load({ parent }) {
@@ -7,6 +8,7 @@ export async function load({ parent }) {
 	await parent();
 
 	if (!isOwnBackend()?.internalAuth) {
-		goto(resolve('/(app)'), { replace: true });
+		// An account being added here is an Invidious one: leaving the sign-in pages would end it.
+		goto(resolve(isAddingAccount() ? '/(app)/login/invidious' : '/(app)'), { replace: true });
 	}
 }

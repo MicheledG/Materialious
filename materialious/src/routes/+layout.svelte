@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAddingAccount } from '#lib/auth';
+	import { cancelAddingAccount, isAddingAccount, isSignInPath } from '#lib/auth';
 	import {
 		darkModeStore,
 		interfaceAdvancedThemingStore,
@@ -21,7 +21,8 @@
 	import ui from 'beercss';
 	import { closeTopmostDialog } from '#lib/android/backButton';
 	import { App } from '@capacitor/app';
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { get } from 'svelte/store';
 	import { resolve } from '$app/paths';
 	import '#lib/css/global.css';
 	import 'beercss';
@@ -232,11 +233,27 @@
 	});
 
 	let syncToSettingsInitialized = false;
-	rawMasterKeyStore.subscribe((value) => {
+	function startSettingsSync() {
 		// A key entered by an account being added: this page's settings are the previous one's.
-		if (value === undefined || syncToSettingsInitialized || isAddingAccount()) return;
+		if (get(rawMasterKeyStore) === undefined || syncToSettingsInitialized || isAddingAccount()) {
+			return;
+		}
 		syncToSettingsInitialized = true;
 		syncSettingsToBackend();
+	}
+	rawMasterKeyStore.subscribe(startSettingsSync);
+
+	// Not in a `load()`: hovering a link runs those.
+	afterNavigate(({ to }) => {
+		// The sign-in page of "Add account" left inside the app ends it, as opening the app on
+		// another page does (`+layout.ts`). The TV's sign-in is not a route.
+		if (!tvUi && to && isAddingAccount() && !isSignInPath(routePathname(to.url))) {
+			cancelAddingAccount();
+			location.reload();
+			return;
+		}
+		// Skipped while the account was being added, which may have ended without a new page.
+		startSettingsSync();
 	});
 
 	let webManifestLink = $derived(pwaInfo ? pwaInfo.webManifest.linkTag : '');
