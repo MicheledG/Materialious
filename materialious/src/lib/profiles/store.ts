@@ -167,8 +167,11 @@ export function upsertActiveProfile(
 
 	const account = accountKey(kind, details);
 	if (account) {
+		// A row of the other kind says nothing about whose the namespace is: builds from before
+		// filed a Materialious account as its Invidious link when the server's config came late.
 		const listed = profiles.find((profile) => profile.id === result.id);
-		claimPersonalData(result.id, account, listed && accountKey(listed.kind, listed));
+		const before = listed?.kind === kind ? accountKey(listed.kind, listed) : undefined;
+		claimPersonalData(result.id, account, before);
 	}
 
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;

@@ -124,3 +124,24 @@ test('signed out with another account saved, a profile leaves nothing behind', (
 		[]
 	);
 });
+
+test('an account filed as its Invidious link by a build before keeps what was learned', () => {
+	data.clear();
+	profilesStore.set([
+		{
+			id: '1',
+			kind: 'invidious',
+			label: 'ann',
+			username: 'ann',
+			instance: 'https://invidious.example',
+			addedAt: 1
+		}
+	]);
+	setActiveProfile('1');
+	data.set('1:searchHistory', serialize(['risotto']));
+
+	signIn('anna');
+
+	assert.ok(data.has('1:searchHistory'));
+	assert.equal(listProfiles()[0].kind, 'materialious');
+});
