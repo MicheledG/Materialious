@@ -115,6 +115,11 @@
 		clearTimeout(searchTimer);
 		if (!text.trim()) {
 			suggestions = [];
+			results = [];
+			phase = 'idle';
+			searched = '';
+			// An answer still on its way is for words no longer in the box.
+			serial++;
 			return;
 		}
 		if ($interfaceSearchSuggestionsStore) {

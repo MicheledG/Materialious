@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import {
 		amSubscribed,
@@ -28,7 +28,8 @@
 	import Thumb from './Thumb.svelte';
 	import { compactCount, pickThumbnail, toItem, type TvItem } from './items';
 	import { openItem } from './open';
-	import { showToast } from './nav';
+	import { localeFormat } from './format';
+	import { registerBack, showToast, unsubscribed } from './nav';
 
 	let { id, name = '' }: { id: string; name?: string } = $props();
 
@@ -78,7 +79,11 @@
 				: 'empty'
 	);
 
-	function convert(list: ChannelContentVideos['videos'], which: ShelfId, known: TvItem[]): TvItem[] {
+	function convert(
+		list: ChannelContentVideos['videos'],
+		which: ShelfId,
+		known: TvItem[]
+	): TvItem[] {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 		const seen = new Set(known.map((item) => item.id));
 		const fresh: TvItem[] = [];
@@ -125,7 +130,10 @@
 			info = await getChannel(id);
 			infoStatus = 'ready';
 			for (const which of SHELVES) void loadTab(which);
-			if (signedIn) subscribed = await amSubscribed(id).catch(() => undefined);
+			if (signedIn) {
+				subscribed = await amSubscribed(id).catch(() => undefined);
+				wasSubscribed = !!subscribed;
+			}
 		} catch {
 			infoStatus = 'error';
 		}
@@ -176,15 +184,46 @@
 		showToast(`${$_('newUi.bell.title')}: ${$_(next.label)}`);
 	}
 
+	let wasSubscribed = false;
+	let confirming = $state(false);
+	let panel: HTMLElement | undefined = $state();
+	let subscribeButton: HTMLElement | undefined = $state();
+	let releaseBack: (() => void) | undefined;
+
+	function askUnsubscribe() {
+		confirming = true;
+		releaseBack = registerBack(() => {
+			closeConfirm();
+			return true;
+		});
+		void tick().then(() =>
+			panel?.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true })
+		);
+	}
+
+	function closeConfirm() {
+		releaseBack?.();
+		confirming = false;
+		void tick().then(() => subscribeButton?.focus({ preventScroll: true }));
+	}
+
 	async function toggle() {
 		try {
-			if (subscribed) await deleteUnsubscribe(id);
-			else await postSubscribe(id, info?.author ?? name);
+			if (subscribed) {
+				await deleteUnsubscribe(id);
+				showToast($_('tv.unsubscribedFrom', { name: info?.author ?? name }));
+			} else await postSubscribe(id, info?.author ?? name);
 			subscribed = !subscribed;
 		} catch {
 			showToast($_('tv.loadFailed'));
 		}
 	}
+
+	// Told on leaving: the lists below move focus to their grid when they hear of it.
+	onDestroy(() => {
+		releaseBack?.();
+		if (wasSubscribed && subscribed === false) unsubscribed.set({ id, name: info?.author ?? name });
+	});
 
 	onMount(() => void load());
 </script>
@@ -193,15 +232,23 @@
 	<div class="tv-channel-head">
 		{#if info}
 			{@const avatar = pickThumbnail(info.authorThumbnails, 160)}
-			{#if avatar}<span class="tv-channel-avatar"><Thumb src={avatar} className="tv-channel-avatar-img" /></span>
+			{#if avatar}<span class="tv-channel-avatar"
+					><Thumb src={avatar} className="tv-channel-avatar-img" /></span
+				>
 			{:else}<Avatar label={info.author} size={120} />{/if}
 		{/if}
 		<div class="tv-channel-text">
 			<div class="tv-page-title tv-page-title-tight">{info?.author ?? name}</div>
-			{#if info?.subCount}<div class="tv-muted tv-channel-subs">{compactCount(info.subCount)}</div>{/if}
+			{#if info?.subCount}<div class="tv-muted tv-channel-subs">
+					{localeFormat.subscribers(compactCount(info.subCount))}
+				</div>{/if}
 		</div>
 		{#if signedIn && subscribed !== undefined}
-			<button class="tv-button" onclick={toggle}>
+			<button
+				class="tv-button"
+				bind:this={subscribeButton}
+				onclick={() => (subscribed ? askUnsubscribe() : void toggle())}
+			>
 				{subscribed ? $_('tv.subscribed') : $_('tv.subscribe')}
 			</button>
 			{#if subscribed}
@@ -220,14 +267,15 @@
 						{#each shelves as shelf (shelf)}
 							{@const list = tabs[shelf].items.slice(0, 10)}
 							<div class="tv-shelf-title">{labels.find((entry) => entry.id === shelf)?.label}</div>
-							<div class="tv-row tv-shelf" class:tv-shelf-shorts={shelf === 'shorts'} data-shelf={shelf}>
+							<div
+								class="tv-row tv-shelf"
+								class:tv-shelf-shorts={shelf === 'shorts'}
+								data-shelf={shelf}
+							>
 								<div class="tv-row-track">
 									{#each list as item (item.id)}
 										<div class="tv-row-cell">
-											<Card
-												{item}
-												onselect={(entry) => openItem(entry, null, tabs[shelf].items)}
-											/>
+											<Card {item} onselect={(entry) => openItem(entry, null, tabs[shelf].items)} />
 										</div>
 									{/each}
 								</div>
@@ -262,3 +310,23 @@
 		<Status state={infoStatus} onretry={load} />
 	{/if}
 </div>
+
+{#if confirming}
+	<div class="tv-scrim"></div>
+	<div class="tv-cardmenu" data-tv-modal bind:this={panel}>
+		<div class="tv-menu-title">{$_('tv.unsubscribe')}</div>
+		<div class="tv-menu-note">{$_('tv.unsubscribeFrom', { name: info?.author ?? name })}</div>
+		<button
+			class="tv-menu-row"
+			onclick={() => {
+				closeConfirm();
+				void toggle();
+			}}
+		>
+			<span>{$_('tv.unsubscribe')}</span>
+		</button>
+		<button class="tv-menu-row" data-first onclick={closeConfirm}>
+			<span>{$_('tv.cancel')}</span>
+		</button>
+	</div>
+{/if}

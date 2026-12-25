@@ -5,7 +5,8 @@
 		addPlaylistVideo,
 		deleteUnsubscribe,
 		deleteWatchHistoryItem,
-		getPersonalPlaylists
+		getPersonalPlaylists,
+		removePlaylistVideo
 	} from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
 	import { invidiousAuthStore, rawMasterKeyStore, videoQueueStore } from '#lib/store';
@@ -15,7 +16,16 @@
 	import { feedProfileStore } from '#lib/feed/profileStore';
 	import { get } from 'svelte/store';
 	import { openItem } from './open';
-	import { cardMenu, push, registerBack, removedHistory, showToast, unsubscribed } from './nav';
+	import {
+		cardMenu,
+		push,
+		registerBack,
+		removedFromList,
+		removedHistory,
+		showToast,
+		unsubscribed
+	} from './nav';
+	import { likedIds } from '#lib/liked';
 	import type { TvItem } from './items';
 	import { WATCH_LATER } from './lists';
 
@@ -43,7 +53,9 @@
 		step = 'save';
 		focusFirst();
 		try {
-			playlists = await getPersonalPlaylists();
+			playlists = (await getPersonalPlaylists()).filter(
+				(list) => list.playlistId !== item.entry?.listId
+			);
 		} catch {
 			playlists = [];
 		}
@@ -122,6 +134,20 @@
 		close();
 	}
 
+	async function removeFromList() {
+		const entry = item.entry;
+		if (!entry) return;
+		try {
+			await removePlaylistVideo(entry.listId, entry.indexId);
+			if (entry.liked)
+				likedIds.update((ids) => new Set([...ids].filter((liked) => liked !== item.id)));
+			removedFromList.set({ listId: entry.listId, indexId: entry.indexId });
+		} catch {
+			showToast($_('tv.loadFailed'));
+		}
+		close();
+	}
+
 	async function removeFromHistory() {
 		try {
 			await deleteWatchHistoryItem(item.id);
@@ -166,9 +192,11 @@
 			</button>
 		{/if}
 		{#if isVideo && signedIn}
-			<button class="tv-menu-row" onclick={() => void saveLater()}>
-				<span>{$_('tv.watchLater')}</span>
-			</button>
+			{#if !item.entry?.watchLater}
+				<button class="tv-menu-row" onclick={() => void saveLater()}>
+					<span>{$_('tv.watchLater')}</span>
+				</button>
+			{/if}
 			<button class="tv-menu-row" onclick={() => void openSave()}>
 				<span>{$_('tv.addToPlaylist')}</span>
 			</button>
@@ -212,6 +240,11 @@
 				}}
 			>
 				<span>{$_('tv.unsubscribe')}</span>
+			</button>
+		{/if}
+		{#if item.entry}
+			<button class="tv-menu-row" onclick={() => void removeFromList()}>
+				<span>{$_('newUi.remove')}</span>
 			</button>
 		{/if}
 		{#if inHistory}

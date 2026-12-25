@@ -93,7 +93,15 @@ export function reveal(element: HTMLElement) {
 			'x',
 			pitch > 0
 				? cardOffset(offsetOf(track), spot.left, spot.left + spot.width, limit, SIDE_ROOM, pitch)
-				: nextOffset(offsetOf(track), spot.left, spot.left + spot.width, limit, SIDE_ROOM, SIDE_ROOM, track.offsetWidth - limit)
+				: nextOffset(
+						offsetOf(track),
+						spot.left,
+						spot.left + spot.width,
+						limit,
+						SIDE_ROOM,
+						SIDE_ROOM,
+						track.offsetWidth - limit
+					)
 		);
 	}
 	const frame = element.closest('.tv-vframe') as HTMLElement | null;
@@ -115,4 +123,12 @@ export function reveal(element: HTMLElement) {
 			)
 		);
 	}
+}
+
+/** After a card leaves a grid of the top screen: focus the one that took its place. */
+export function focusCardAt(index: number): boolean {
+	const cards = document.querySelectorAll<HTMLElement>('.tv-screen-top .tv-card');
+	const card = cards[Math.min(index, cards.length - 1)];
+	card?.focus({ preventScroll: true });
+	return !!card;
 }

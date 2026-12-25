@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import Icon from './Icon.svelte';
 
@@ -19,6 +20,9 @@
 
 	let digits = $state('');
 	let busy = false;
+	let pad: HTMLElement | undefined = $state();
+
+	onMount(() => pad?.querySelector<HTMLElement>('.tv-pad-key')?.focus({ preventScroll: true }));
 
 	async function press(digit: string) {
 		if (busy || digits.length >= length) return;
@@ -43,11 +47,15 @@
 		{/each}
 	</div>
 	<div class="tv-pin-error">{error}</div>
-	<div class="tv-pad">
+	<div class="tv-pad" bind:this={pad}>
 		{#each ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as digit (digit)}
 			<button class="tv-key tv-pad-key" onclick={() => press(digit)}>{digit}</button>
 		{/each}
-		<button class="tv-key tv-pad-key tv-key-fn" aria-label={$_('tv.delete')} onclick={() => (digits = digits.slice(0, -1))}>
+		<button
+			class="tv-key tv-pad-key tv-key-fn"
+			aria-label={$_('tv.delete')}
+			onclick={() => (digits = digits.slice(0, -1))}
+		>
 			<Icon name="backspace" size={36} />
 		</button>
 		<button class="tv-key tv-pad-key" onclick={() => press('0')}>0</button>

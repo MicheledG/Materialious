@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount as onMountBack } from 'svelte';
 	import { registerBack } from './nav';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import * as comlink from 'comlink';
 	import { solveChallenge } from 'altcha-lib';
 	import type { Solution, Challenge } from 'altcha-lib/types';
@@ -32,6 +32,14 @@
 	let twoFactor = $state(false);
 	let failed = $state(false);
 	let busy = $state(false);
+
+	// Neither change of view moves focus by itself. The keypad of the second factor focuses its own.
+	let view: HTMLElement | undefined = $state();
+	$effect(() => {
+		if (twoFactor) return;
+		const first = mode === 'password' ? '.tv-kbd .tv-key' : '.tv-actions button';
+		void tick().then(() => view?.querySelector<HTMLElement>(first)?.focus({ preventScroll: true }));
+	});
 
 	const typed = {
 		get value() {
@@ -177,7 +185,7 @@
 	onMountBack(() => registerBack(back));
 </script>
 
-<div class="tv-signin">
+<div class="tv-signin" bind:this={view}>
 	<div class="tv-picker-logo"><MarkLogo size={72} /></div>
 
 	{#if mode === 'code'}
@@ -226,13 +234,26 @@
 	{:else}
 		<div class="tv-signin-form">
 			<div class="tv-field-stack">
-				<button class="tv-field" class:tv-field-on={field === 'username'} onclick={() => (field = 'username')}>
+				<button
+					class="tv-field"
+					class:tv-field-on={field === 'username'}
+					onclick={() => (field = 'username')}
+				>
 					<span class="tv-field-label">{$_('username')}</span>
-					<span class="tv-field-value">{username}{#if field === 'username'}<span class="tv-caret"></span>{/if}</span>
+					<span class="tv-field-value"
+						>{username}{#if field === 'username'}<span class="tv-caret"></span>{/if}</span
+					>
 				</button>
-				<button class="tv-field" class:tv-field-on={field === 'password'} onclick={() => (field = 'password')}>
+				<button
+					class="tv-field"
+					class:tv-field-on={field === 'password'}
+					onclick={() => (field = 'password')}
+				>
 					<span class="tv-field-label">{$_('password')}</span>
-					<span class="tv-field-value">{'•'.repeat(password.length)}{#if field === 'password'}<span class="tv-caret"></span>{/if}</span>
+					<span class="tv-field-value"
+						>{'•'.repeat(password.length)}{#if field === 'password'}<span class="tv-caret"
+							></span>{/if}</span
+					>
 				</button>
 				<div class="tv-signin-line" class:tv-error={failed || captcha === 'error'}>
 					{#if failed}{$_('invalidPassword')}

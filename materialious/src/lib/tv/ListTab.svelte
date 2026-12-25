@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getPersonalPlaylists } from '#lib/api/index';
 	import { isItemFiltered } from '#lib/filtering/index';
@@ -7,7 +7,8 @@
 	import Grid from './Grid.svelte';
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
-	import { openVideo } from './nav';
+	import { openVideo, removedFromList } from './nav';
+	import { focusCardAt } from './scroll';
 	import { findLiked } from '#lib/likedList';
 	import { findWatchLater } from '#lib/watchLaterList';
 
@@ -30,7 +31,17 @@
 			const playlist = await loadEntirePlaylist(found.playlistId);
 			items = playlist.videos
 				.filter((video) => !isItemFiltered(video))
-				.map((video) => toItem(video))
+				.map((video) => {
+					const item = toItem(video);
+					if (item)
+						item.entry = {
+							listId: found.playlistId,
+							indexId: video.indexId,
+							watchLater: which === 'watchLater',
+							liked: which === 'liked'
+						};
+					return item;
+				})
 				.filter((entry): entry is TvItem => !!entry);
 			status = items.length ? 'ready' : 'empty';
 		} catch {
@@ -39,6 +50,21 @@
 	}
 
 	onMount(() => void load());
+
+	$effect(() => {
+		const gone = $removedFromList;
+		if (!gone || gone.listId !== listId) return;
+		untrack(() => {
+			const at = items.findIndex((item) => item.entry?.indexId === gone.indexId);
+			if (at < 0) return;
+			items = items.filter((item) => item.entry?.indexId !== gone.indexId);
+			if (!items.length) status = 'empty';
+			void tick().then(() => {
+				if (!focusCardAt(at))
+					document.querySelector<HTMLElement>('.tv-screen-top .tv-tab-on')?.focus();
+			});
+		});
+	});
 </script>
 
 <div class="tv-page tv-page-embedded">

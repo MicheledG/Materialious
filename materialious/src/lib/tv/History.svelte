@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { getWatchHistory } from '#lib/api/index';
 	import Grid from './Grid.svelte';
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
-	import { removedHistory } from './nav';
+	import { removedHistory, stack } from './nav';
+	import { focusCardAt } from './scroll';
 
 	let { embedded = false }: { embedded?: boolean } = $props();
 
@@ -54,8 +55,46 @@
 	$effect(() => {
 		const gone = $removedHistory;
 		// Reading `items` here would make the effect depend on what it writes.
-		if (gone) untrack(() => (items = items.filter((entry) => entry.id !== gone)));
+		if (gone)
+			untrack(() => {
+				const at = items.findIndex((entry) => entry.id === gone);
+				if (at < 0) return;
+				items = items.filter((entry) => entry.id !== gone);
+				if (!items.length) status = 'empty';
+				else void tick().then(() => focusCardAt(at));
+			});
 	});
+
+	// This screen stays under the player: coming back, the newest page is read again, quietly.
+	let watched = '';
+	$effect(() => {
+		const entry = $stack[$stack.length - 1];
+		if (entry?.kind === 'watch') watched = entry.videoId;
+		else if (watched && (entry?.kind === 'library' || entry?.kind === 'history')) {
+			const id = watched;
+			watched = '';
+			// The player saves its progress as it closes; give that a moment to arrive.
+			setTimeout(() => void refresh(id), 600);
+		}
+	});
+
+	async function refresh(id: string) {
+		try {
+			const history = await getWatchHistory({ page: 0 });
+			page = 0;
+			done = history.length < 100;
+			items = history.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry);
+			status = items.length ? 'ready' : 'empty';
+			const at = items.findIndex((entry) => entry.id === id);
+			await tick();
+			const active = document.activeElement;
+			// Not if the viewer has moved on to the tabs or the rail meanwhile.
+			if (at >= 0 && (active === document.body || active?.classList.contains('tv-card')))
+				focusCardAt(at);
+		} catch {
+			// What is on screen stays.
+		}
+	}
 </script>
 
 <div class="tv-page" class:tv-page-embedded={embedded}>
