@@ -151,7 +151,7 @@
 	async function removeFromHistory() {
 		try {
 			await deleteWatchHistoryItem(item.id);
-			removedHistory.set(item.id);
+			removedHistory.set({ id: item.id });
 		} catch {
 			showToast($_('tv.loadFailed'));
 		}

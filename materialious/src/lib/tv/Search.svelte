@@ -27,6 +27,9 @@
 	let suggestTimer: ReturnType<typeof setTimeout> | undefined;
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let serial = 0;
+	// Every card reached near the end asks for more: one page at a time, until there are none.
+	let done = false;
+	let loadingMore = -1;
 	let resultsElement: HTMLElement | undefined = $state();
 
 	const options: SearchOptions = { type: 'all', sort_by: 'relevance' };
@@ -57,6 +60,7 @@
 		phase = 'loading';
 		searched = trimmed;
 		page = 1;
+		done = false;
 		try {
 			const found = await getSearch(trimmed, { ...options, page: '1' });
 			if (mine !== serial) return;
@@ -73,22 +77,31 @@
 	}
 
 	async function more() {
-		if (phase !== 'ready') return;
+		if (phase !== 'ready' || done || loadingMore === serial) return;
 		const mine = serial;
+		loadingMore = mine;
 		try {
 			let next: SearchResults;
 			if (continuation) {
 				next = await continuation();
+				if (mine !== serial) return;
 				continuation = next.getContinuation;
+				if (!continuation) done = true;
 			} else {
-				page++;
-				next = await getSearch(searched, { ...options, page: String(page) });
+				next = await getSearch(searched, { ...options, page: String(page + 1) });
+				if (mine === serial) page++;
 			}
-			if (mine !== serial || next.length === 0) return;
+			if (mine !== serial) return;
+			if (next.length === 0) {
+				done = true;
+				return;
+			}
 			const seen = new Set(results.map((item) => item.kind + item.id));
 			results = [...results, ...convert(next).filter((item) => !seen.has(item.kind + item.id))];
 		} catch {
-			continuation = undefined;
+			// Not the end of the list: the next card reached asks again.
+		} finally {
+			if (loadingMore === mine) loadingMore = -1;
 		}
 	}
 

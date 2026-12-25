@@ -154,7 +154,7 @@
 				more: found.getContinuation
 			};
 		} catch {
-			tabs[which] = { ...tabs[which], more: undefined };
+			// Not the end of the list: the next card reached asks again.
 		} finally {
 			loadingMore = false;
 		}

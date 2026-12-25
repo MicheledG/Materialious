@@ -8,7 +8,7 @@
 	import type { TvItem } from './items';
 	import { openItem } from './open';
 	import Tabs from './Tabs.svelte';
-	import { unsubscribed } from './nav';
+	import { subscriptionChange, unsubscribed } from './nav';
 	import { feedProfileStore } from '#lib/feed/profileStore';
 	import { subscriptionsOrder } from '#lib/stores/interface';
 	import {
@@ -37,8 +37,8 @@
 	const tabs = $derived(channelOrders.map((id) => ({ id, label: labels[id] })));
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
 
-	async function load() {
-		status = 'loading';
+	async function load(quiet = false) {
+		if (!quiet) status = 'loading';
 		try {
 			const channels = await getSubscriptions();
 			base = await Promise.all(
@@ -59,11 +59,20 @@
 			);
 			status = base.length ? 'ready' : 'empty';
 		} catch {
-			status = 'error';
+			if (!quiet) status = 'error';
 		}
 	}
 
 	onMount(() => void load());
+
+	// Subscribed in the player over this screen: the channel comes back to the grid.
+	$effect(() => {
+		const change = $subscriptionChange;
+		untrack(() => {
+			if (change?.subscribed && status !== 'loading' && !base.some((e) => e.id === change.id))
+				void load(true);
+		});
+	});
 
 	// A channel unsubscribed from in the actions menu leaves the grid.
 	$effect(() => {
@@ -91,6 +100,6 @@
 		/>
 		<Grid {items} columns={6} onselect={(item) => openItem(item)} />
 	{:else}
-		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} />
+		<Status state={status} empty={$_('tv.nothingYet')} onretry={() => load()} />
 	{/if}
 </div>

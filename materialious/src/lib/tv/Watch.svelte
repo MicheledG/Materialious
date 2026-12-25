@@ -54,6 +54,7 @@
 		push,
 		registerBack,
 		registerKeys,
+		reopenVideo,
 		showToast,
 		subscriptionChange,
 		unsubscribed,
@@ -153,6 +154,23 @@
 	// back, and picks the video up from where it was when it returns.
 	let away = $state(false);
 	let leftAt: number | undefined;
+	// The watch went on to the screen that shows this video again: it is not recorded here.
+	let handedOver = false;
+
+	/** What was watched here so far, with what an earlier screen of this video saw. */
+	function watchSignal() {
+		const signal = data
+			? {
+					channelId: data.video.authorId,
+					title: data.video.title,
+					keywords: data.video.keywords,
+					watchedSeconds: currentTime,
+					durationSeconds: data.video.lengthSeconds
+				}
+			: earlier?.signal;
+		if (signal) signal.watchedSeconds = Math.max(currentTime, earlier?.signal.watchedSeconds ?? 0);
+		return signal;
+	}
 
 	function onVisibility() {
 		if (!isTizenTv()) return;
@@ -162,7 +180,12 @@
 			cancelCountdown();
 			away = true;
 		} else if (away) {
-			openVideo(videoId, playlistId, leftAt, short);
+			const signal = watchSignal();
+			handedOver = true;
+			reopenVideo(
+				leftAt,
+				signal && { signal, cancel: () => {}, recorded: earlier?.recorded ?? false }
+			);
 		}
 	}
 
@@ -311,17 +334,8 @@
 	});
 
 	onDestroy(() => {
-		const signal = data
-			? {
-					channelId: data.video.authorId,
-					title: data.video.title,
-					keywords: data.video.keywords,
-					watchedSeconds: currentTime,
-					durationSeconds: data.video.lengthSeconds
-				}
-			: earlier?.signal;
-		if (signal && screen && !earlier?.recorded) {
-			signal.watchedSeconds = Math.max(currentTime, earlier?.signal.watchedSeconds ?? 0);
+		const signal = watchSignal();
+		if (signal && screen && !earlier?.recorded && !handedOver) {
 			const watch = { signal, cancel: () => {}, recorded: false };
 			screen.watch = watch;
 			watch.cancel = whenGone(screen.uid, () => {
@@ -465,6 +479,10 @@
 			paused = element.paused;
 			duration = Number.isFinite(element.duration) ? element.duration : 0;
 		};
+		// Played or moved from the remote, a headset or the phone while the next video is counted down.
+		const goesOn = () => {
+			if (ending !== null) cancelCountdown();
+		};
 		const wait = () => (buffering = true);
 		const go = () => {
 			buffering = false;
@@ -481,6 +499,8 @@
 		};
 		element.addEventListener('pause', sync);
 		element.addEventListener('play', sync);
+		element.addEventListener('play', goesOn);
+		element.addEventListener('seeking', goesOn);
 		element.addEventListener('durationchange', sync);
 		element.addEventListener('waiting', wait);
 		element.addEventListener('playing', started);
@@ -491,6 +511,8 @@
 		return () => {
 			element.removeEventListener('pause', sync);
 			element.removeEventListener('play', sync);
+			element.removeEventListener('play', goesOn);
+			element.removeEventListener('seeking', goesOn);
 			element.removeEventListener('durationchange', sync);
 			element.removeEventListener('waiting', wait);
 			element.removeEventListener('playing', started);
@@ -657,6 +679,16 @@
 			: $videoQueueStore.length > 0 || !!playlistId || !!data?.video.recommendedVideos.length
 	);
 
+	// A panel was open when the video ended: what comes next waits until it is closed.
+	let endedBehindMenu = $state(false);
+	$effect(() => {
+		if (menu || !endedBehindMenu) return;
+		endedBehindMenu = false;
+		untrack(() => {
+			if (playerElement?.ended) ended();
+		});
+	});
+
 	function ended() {
 		if (!data) return;
 		if (short) {
@@ -665,6 +697,10 @@
 				playerElement.currentTime = 0;
 				void playerElement.play().catch(() => {});
 			} else goShort(1);
+			return;
+		}
+		if (menu) {
+			endedBehindMenu = true;
 			return;
 		}
 		showControls(false);
@@ -681,6 +717,9 @@
 		}
 		stopCountdown?.();
 		endChoice = 'play';
+		// The buttons and the cards go away under this one: what has the focus would take it along.
+		drawer = false;
+		rootElement?.focus({ preventScroll: true });
 		stopCountdown = startCountdown(
 			AUTOPLAY_SECONDS,
 			(left) => (ending = left),
@@ -698,7 +737,15 @@
 		armHide();
 	}
 
-	const nextItem = $derived(upNext[0]);
+	// What plays next, as playNext chooses it: a video queued by hand comes before the rest.
+	const nextItem = $derived.by((): { title: string; thumb: string } | undefined => {
+		const queued = $videoQueueStore[0];
+		if (!queued) return upNext[0];
+		return {
+			title: queued.title,
+			thumb: queued.thumbnail || `https://i.ytimg.com/vi/${queued.videoId}/hqdefault.jpg`
+		};
+	});
 
 	// ---- menus
 
@@ -913,6 +960,12 @@
 		});
 	}
 
+	$effect(() => {
+		if (status === 'error')
+			void tick().then(() =>
+				rootElement?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+			);
+	});
 	$effect(() => {
 		void commentsStatus;
 		void repliesStatus;

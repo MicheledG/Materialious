@@ -36,8 +36,8 @@
 		if (done || loadingMore) return;
 		loadingMore = true;
 		try {
+			const history = await getWatchHistory({ page: page + 1 });
 			page++;
-			const history = await getWatchHistory({ page });
 			if (history.length === 0) done = true;
 			// A video watched meanwhile pushes one already shown onto this page.
 			const known = new Set(items.map((entry) => entry.id));
@@ -48,7 +48,7 @@
 					.filter((entry): entry is TvItem => !!entry && !known.has(entry.id))
 			];
 		} catch {
-			done = true;
+			// Not the end of the list: the next card reached asks again.
 		} finally {
 			loadingMore = false;
 		}
@@ -57,7 +57,7 @@
 	onMount(() => void load());
 
 	$effect(() => {
-		const gone = $removedHistory;
+		const gone = $removedHistory?.id;
 		// Reading `items` here would make the effect depend on what it writes.
 		if (gone)
 			untrack(() => {

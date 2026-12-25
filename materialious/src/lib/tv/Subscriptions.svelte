@@ -12,7 +12,7 @@
 	import Thumb from './Thumb.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
-	import { cardItems, currentScreen, push, stack, unsubscribed } from './nav';
+	import { cardItems, currentScreen, push, stack, subscriptionChange, unsubscribed } from './nav';
 	import { setOffset } from './scroll';
 	import { afterFeedUpdate } from './feedWatch';
 	import { changedShare, isStale, refreshPlacement, reportResume, watchResume } from './resume';
@@ -184,6 +184,15 @@
 	$effect(() => {
 		const gone = $unsubscribed;
 		if (gone) untrack(() => (base = base.filter((chip) => chip.id !== gone.id)));
+	});
+
+	// Subscribed in the player over this screen: the channel and its uploads are read on the way back.
+	$effect(() => {
+		const change = $subscriptionChange;
+		untrack(() => {
+			if (change?.subscribed && status === 'ready' && !base.some((chip) => chip.id === change.id))
+				loadedAt = 0;
+		});
 	});
 </script>
 

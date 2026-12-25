@@ -379,7 +379,8 @@ const KEYS = {
 	left: ['ArrowLeft', 'ArrowLeft', 37],
 	right: ['ArrowRight', 'ArrowRight', 39],
 	ok: ['Enter', 'Enter', 13],
-	back: ['XF86Back', 'XF86Back', 10009]
+	back: ['XF86Back', 'XF86Back', 10009],
+	playpause: ['MediaPlayPause', 'MediaPlayPause', 10252]
 };
 
 // Holds a key the way a remote does: a first press, then auto-repeat, then release.
@@ -518,7 +519,7 @@ const overlap = (a, b) => {
 
 let step = 0;
 let scenario = '';
-async function after(label, { safeArea = true } = {}) {
+async function after(label, { safeArea = true, focus = true } = {}) {
 	step++;
 	await T(350);
 	const m = await evaluate(MEASURE);
@@ -541,7 +542,7 @@ async function after(label, { safeArea = true } = {}) {
 				f.box.x >= 0 && f.box.y >= 0 && f.box.x + f.box.w <= m.W && f.box.y + f.box.h <= m.H;
 			check(`${name}: focus inside the 1920x1080 screen`, ok);
 		}
-	} else {
+	} else if (focus) {
 		check(`${name}: something has focus`, false);
 	}
 	let clash = '';
@@ -3395,6 +3396,124 @@ SCENARIOS.signin = async function signin() {
 	} finally {
 		signIn = undefined;
 	}
+};
+
+// What follows a video: the countdown gives way to the viewer, waits behind an open panel and names the
+// video that really comes, and a list under the player hears of what was done over it.
+SCENARIOS.afterend = async function afterend() {
+	const has = (selector) => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
+	const until = async (expression, tries = 60) => {
+		for (let i = 0; i < tries; i++) {
+			if (await evaluate(`!!(${expression})`)) return true;
+			await T(150);
+		}
+		return false;
+	};
+	const toEnd = async () => {
+		await evaluate(
+			`(function(){ var v = document.querySelector('video'); v.currentTime = v.duration - 0.6; return v.play().catch(function () {}); })()`
+		);
+		return until(`document.querySelector('video').ended`);
+	};
+	const title = () => evaluate(`document.querySelector('.tv-watch-title').textContent`);
+	const more = async (label) => {
+		await evaluate(`document.querySelector('.tv-pill[aria-label="Altro"]').focus()`);
+		await press('ok');
+		await T(500);
+		await evaluate(
+			`[].filter.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim().indexOf(${JSON.stringify(label)}) === 0; })[0].focus()`
+		);
+		await press('ok');
+		await T(800);
+	};
+
+	await freshVideo();
+	const played = await title();
+	await toEnd();
+	check('the next video is counted down', await until(`document.querySelector('.tv-ending')`));
+	await press('playpause');
+	await T(700);
+	check('Play on the remote ends the countdown', !(await has('.tv-ending')));
+	await T(5500);
+	check(
+		'and the video goes on from the beginning, not replaced',
+		(await title()) === played &&
+			(await evaluate(
+				`(function(){ var v = document.querySelector('video'); return !v.ended && !v.paused && v.currentTime < 20; })()`
+			)),
+		await title()
+	);
+
+	await barUp();
+	await more('Commenti');
+	check('the comments are open', await has('.tv-menu'));
+	await toEnd();
+	await T(900);
+	check(
+		'the end leaves an open panel alone',
+		!(await has('.tv-ending')) && (await has('.tv-menu'))
+	);
+	await after('afterend-panel', { safeArea: false });
+	for (let i = 0; i < 4 && (await has('.tv-menu')); i++) await press('back');
+	check('closed, the countdown starts', await until(`document.querySelector('.tv-ending')`, 15));
+	// The two buttons follow the keys, not the focus: the player itself has to hold it.
+	check(
+		'the player has the keys during the countdown',
+		await evaluate(`!!document.activeElement.closest('.tv-watch')`)
+	);
+	await press('right');
+	await after('afterend-countdown', { safeArea: false, focus: false });
+	check(
+		'Right moves to Cancel',
+		(await evaluate(`document.querySelector('.tv-ending-choice-on').textContent`)) === 'Annulla'
+	);
+	await press('back');
+
+	await homeOnLoad();
+	const cards = `document.querySelectorAll('.tv-screen-top .tv-row .tv-card')`;
+	const wanted = await evaluate(`${cards}[2].querySelector('.tv-card-title').textContent.trim()`);
+	await evaluate(`${cards}[2].focus()`);
+	await longPress('ok', 800);
+	await T(500);
+	await press('down');
+	await press('ok');
+	await T(700);
+	await evaluate(`${cards}[0].focus()`);
+	await press('ok');
+	await playing();
+	await toEnd();
+	await until(`document.querySelector('.tv-ending-title')`);
+	const named = await evaluate(
+		`(document.querySelector('.tv-ending-title') || {}).textContent || ''`
+	);
+	check('the card names the video queued by hand', named.trim() === wanted, `${named} / ${wanted}`);
+	await press('ok');
+	await T(1500);
+	check('and that one plays', (await title()).trim() === wanted, await title());
+
+	await load();
+	await focusRail('Iscrizioni');
+	await press('ok');
+	await T(1500);
+	const chips = () => evaluate(`document.querySelectorAll('.tv-screen-top .tv-chip').length`);
+	const before = await chips();
+	await evaluate(`document.querySelector('.tv-screen-top .tv-grid .tv-card').focus()`);
+	await press('ok');
+	await playing();
+	await barUp();
+	await more('Annulla iscrizione');
+	await press('up');
+	await press('ok');
+	await T(900);
+	await barUp();
+	await more('Iscriviti');
+	for (let i = 0; i < 4 && (await has('.tv-watch')); i++) await press('back');
+	await T(1500);
+	check(
+		'a channel taken back in the player is on the strip again',
+		(await chips()) === before,
+		`${before} / ${await chips()}`
+	);
 };
 
 for (const [name, run] of Object.entries(SCENARIOS)) {

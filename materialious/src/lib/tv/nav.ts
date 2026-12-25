@@ -52,8 +52,8 @@ export const cardMenu = writable<import('./items').TvItem | null>(null);
 /** The item each card on screen shows, for the actions menu. */
 export const cardItems = new WeakMap<Element, import('./items').TvItem>();
 
-/** Set to a video id when the actions menu removed it from the watch history. */
-export const removedHistory = writable<string | null>(null);
+/** The video the actions menu just removed from the watch history; an object, so the same one twice is told twice. */
+export const removedHistory = writable<{ id: string } | null>(null);
 
 /** A video the actions menu just took out of Watch later, Liked or a playlist. */
 export const removedFromList = writable<{ listId: string; indexId: string } | null>(null);
@@ -163,6 +163,14 @@ export function openVideo(
 		...screen,
 		played: current.videoId === videoId ? played : [...played, left].slice(-50)
 	});
+}
+
+/** The video on screen built again from [time], as the same visit: its place, its list and what was watched stay. */
+export function reopenVideo(time: number | undefined, watch: Entry['watch']): void {
+	const current = currentScreen();
+	if (current?.kind !== 'watch') return;
+	const list = get(stack);
+	stack.set([...list.slice(0, -1), { ...current, time, watch, uid: ++counter }]);
 }
 
 /** Back to the video this one replaced; it is taken off the list, not added again. */
