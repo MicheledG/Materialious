@@ -1,9 +1,12 @@
 // The dead ends of the new interface: a playlist's last video, a video ending in the mini player,
 // pages that cannot load, channel tabs after one reached its end, a delete that asks first, a
-// locked profile in Settings and the keys under the mini player.
+// locked profile in Settings, the keys under the mini player, signing out or removing next to a
+// locked profile, another video picked while the mini player moves on, typing into the search field
+// and a sleep timer ending on the 'Up next' countdown.
 //
 //   node scripts/webrDeadEnds.mjs --base http://127.0.0.1:5611 --out ~/.cache/ux/webr
 import { serialize } from '@macfja/serializer';
+import { makePinRecord } from '../src/lib/newui/pin.ts';
 import { T, base, file, launch, open, print, waitPage } from './webrHarness.mjs';
 
 let failures = 0;
@@ -233,6 +236,71 @@ await scenario('search-field', async (page) => {
 	await page.keyboard.press('Enter');
 	await page.waitForURL(/watch\/dQw4w9WgXcQ\?time=90/, { timeout: 10000 });
 	check('search-timed-link', true);
+	// The dialog has to be gone before the field can take the focus again.
+	await page.getByRole('dialog').waitFor({ state: 'detached' });
+	await T(600);
+	await field.focus();
+	await page.keyboard.type('cats', { delay: 150 });
+	const typed = await page.getByRole('dialog').locator('input').inputValue();
+	check('search-field-typing', typed === 'cats', { typed });
+});
+
+await scenario('mini-other-video', async (page) => {
+	await page.goto(`${base}/watch/vid00000001?playlist=PLmock1`);
+	await playing(page);
+	await T(3000);
+	await page.locator('a[href$="/subscriptions"]').first().click();
+	await page.locator('[data-slot="miniplayer"]').waitFor();
+	await page.getByRole('tab', { name: 'Videos' }).click();
+	const card = page
+		.locator('a[href*="/watch/"]:not([href*="vid00000001"]):not([href*="vid00000002"])')
+		.first();
+	await card.waitFor();
+	const picked = (await card.getAttribute('href')).match(/watch\/([^?]+)/)[1];
+	// The playlist's next video answers late, and the one picked meanwhile later still.
+	const asked = [];
+	for (const [id, ms] of [
+		['vid00000002', 3000],
+		[picked, 7000]
+	])
+		await page.route(
+			(url) => decodeURIComponent(url.href).includes(`api/v1/videos/${id}`),
+			async (route) => {
+				asked.push(id);
+				await T(ms);
+				await route.fallback();
+			}
+		);
+	await page.keyboard.press('Shift+N');
+	await T(500);
+	await card.click();
+	await T(12000);
+	check('mini-other-video', page.url().includes(picked) && asked.includes('vid00000002'), {
+		url: page.url(),
+		asked
+	});
+});
+
+await scenario('sleep-countdown', async (page) => {
+	await page.clock.install();
+	await page.goto(`${base}/watch/vid00000001`);
+	await playing(page);
+	await page.getByRole('button', { name: 'Sleep timer' }).first().click();
+	const preset = page.getByRole('dialog').locator('.grid button').first();
+	const minutes = parseInt(await preset.innerText(), 10);
+	await preset.click();
+	await page.clock.fastForward(minutes * 60_000 - 3000);
+	await toEnd(page);
+	await page.locator('.autoplay-countdown').waitFor({ timeout: 2500 });
+	await T(8000);
+	const held = async () =>
+		page.url().includes('vid00000001') && (await page.locator('.autoplay-countdown').count()) === 0;
+	check('sleep-countdown', await held(), { url: page.url() });
+	// The viewer is back: a video they pick plays.
+	await page.locator('a[href*="/watch/"]').first().click();
+	await page.waitForURL((url) => !url.href.includes('vid00000001'), { timeout: 10000 });
+	await playing(page);
+	check('sleep-then-play', true);
 });
 
 await scenario('card-queue', async (page) => {
@@ -290,6 +358,84 @@ await scenario(
 	},
 	{ broken: /api\/v1\/videos\// }
 );
+
+const pinned = await makePinRecord('4821', 10);
+const session = (username) =>
+	serialize({ username, token: `tok-${username}`, instance: 'http://mock.invidious' });
+
+/** Storage written once: what the app then deletes stays deleted across its reloads. */
+const seed = (page, entries) =>
+	page.addInitScript((data) => {
+		if (!sessionStorage.getItem('seeded')) {
+			sessionStorage.setItem('seeded', '1');
+			sessionStorage.setItem('newUiChosen', 'true');
+			for (const [key, value] of Object.entries(data)) localStorage.setItem(key, value);
+		} else if (localStorage.getItem('authToken')?.includes('mock-token')) {
+			// The harness's own default sign-in, put back on every load.
+			localStorage.removeItem('authToken');
+		}
+	}, entries);
+const stored = (page, key) => page.evaluate((name) => localStorage.getItem(name), key);
+const unlockAnna = async (page) => {
+	await page.getByRole('dialog').getByRole('button', { name: 'Anna' }).click({ timeout: 20000 });
+	const pin = page.getByRole('dialog').filter({ hasText: 'PIN for Anna' });
+	await pin.waitFor();
+	await page.keyboard.type('4821', { delay: 100 });
+};
+
+await scenario('sign-out-to-locked', async (page) => {
+	await seed(page, {
+		activeProfile: serialize('2'),
+		authToken: session('Bea'),
+		'1:authToken': session('Anna'),
+		'3:authToken': session('Carl'),
+		profiles: serialize([profile('1', 'Anna'), profile('2', 'Bea'), profile('3', 'Carl')]),
+		profilePins: serialize({ 3: pinned })
+	});
+	await page.goto(`${base}/`);
+	await waitPage(page, 2000);
+	await page
+		.locator('[data-slot="sidebar-inset"] > div')
+		.first()
+		.locator('[data-slot="dropdown-menu-trigger"]')
+		.last()
+		.click();
+	await page.getByRole('menuitem', { name: 'Sign out Bea' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Carl' }).waitFor({ timeout: 20000 });
+	await page.getByRole('dialog').getByRole('button', { name: 'Anna' }).click();
+	await waitPage(page, 3000);
+	check('sign-out-to-locked', (await stored(page, 'authToken')) === session('Anna'), {
+		active: await stored(page, 'activeProfile')
+	});
+});
+
+await scenario('remove-to-locked', async (page) => {
+	await seed(page, {
+		materialiousBackendUrl: serialize('http://mock.backend'),
+		rawMasterKey: serialize('bW9jay1tYXN0ZXIta2V5'),
+		materialiousAuthToken: serialize('mock-session'),
+		activeProfile: serialize('2'),
+		authToken: session('Bea'),
+		'1:authToken': session('Anna'),
+		profiles: serialize([profile('1', 'Anna'), profile('2', 'Bea')]),
+		profilePins: serialize({ 1: pinned })
+	});
+	await page.goto(`${base}/`);
+	await waitPage(page, 2500);
+	await page.evaluate(() => {
+		const link = document.createElement('a');
+		link.href = '/settings?section=account';
+		document.body.append(link);
+		link.click();
+	});
+	await page.getByRole('button', { name: 'Remove Bea' }).click({ timeout: 20000 });
+	await page.getByRole('alertdialog').getByRole('button', { name: 'Remove Bea' }).click();
+	await unlockAnna(page);
+	await waitPage(page, 3000);
+	check('remove-to-locked', (await stored(page, 'authToken')) === session('Anna'), {
+		active: await stored(page, 'activeProfile')
+	});
+});
 
 await browser.close();
 process.exitCode = failures ? 1 : 0;
