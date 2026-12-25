@@ -2,7 +2,14 @@ import { resolve } from '$app/paths';
 import { addOrUpdateKeyValue } from '#lib/api/backend/keyvalue';
 import { isMaterialiousAccountActive } from '#lib/backend';
 import { invidiousAuthStore } from '#lib/store';
-import { finishAddingAccount, placeSignedInCredential } from '#lib/auth';
+import {
+	finishAddingAccount,
+	openSignedIn,
+	placeSignedInCredential,
+	registerSignedInProfile
+} from '#lib/auth';
+import { isStorageNamespaceStale } from '#lib/stores/storage';
+import { getActiveProfileId } from '#lib/profiles/store';
 import { invidiousKey } from '#lib/profiles/credentialKeys';
 import { redirect } from '@sveltejs/kit';
 
@@ -23,6 +30,11 @@ export async function load({ url }) {
 		finishAddingAccount();
 		if (isMaterialiousAccountActive()) {
 			await addOrUpdateKeyValue('authToken', JSON.stringify(authToken));
+		}
+		registerSignedInProfile();
+		if (isStorageNamespaceStale(getActiveProfileId())) {
+			await openSignedIn(resolve('/(app)'));
+			return;
 		}
 	}
 

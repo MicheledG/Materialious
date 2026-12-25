@@ -1,6 +1,5 @@
 import { eraseProfileDb } from '../dexie';
 import { clearCaches } from '../auth';
-import { setStorageNamespace } from '../stores/storage';
 import { clearChosen, clearProfilePin, profileLocked } from '../newui/state';
 import {
 	followOtherTabs,
@@ -47,13 +46,10 @@ export async function removeSavedProfile(id: string): Promise<void> {
 	);
 	if (next) {
 		loadProfileCredentials(next.id);
-		setStorageNamespace(next.id);
 	} else {
 		clearChosen();
 		// A locked sign-in waits on guest for the picker to ask its PIN.
-		if (listProfiles().some((profile) => hasSavedCredentials(profile.id))) {
-			setStorageNamespace(GUEST_PROFILE_ID);
-		} else {
+		if (!listProfiles().some((profile) => hasSavedCredentials(profile.id))) {
 			setActiveProfile(fallback);
 		}
 	}

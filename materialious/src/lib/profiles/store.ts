@@ -1,5 +1,9 @@
 import { writable, get, type Writable } from 'svelte/store';
-import { createGlobalStorage, eraseProfileStorage } from '../stores/storage';
+import {
+	createGlobalStorage,
+	eraseLegacyPersonalData,
+	eraseProfileStorage
+} from '../stores/storage';
 import {
 	GUEST_PROFILE_ID,
 	LEGACY_PROFILE_ID,
@@ -216,6 +220,8 @@ export function removeProfile(id: string): void {
 	profilesStore.set(removeProfileById(get(profilesStore), id));
 	eraseProfileCredentials(id);
 	eraseProfileStorage(id);
+	// #1's settings stay for the device, but what was learned about its owner goes.
+	if (id === LEGACY_PROFILE_ID) eraseLegacyPersonalData();
 
 	if (wasActive) {
 		activeProfileIdStore.set(resolveActiveProfileId(get(profilesStore), null));

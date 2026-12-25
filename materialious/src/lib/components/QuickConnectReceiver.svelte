@@ -194,7 +194,7 @@
 				stopPolling();
 				phase = 'success';
 				applyQuickConnectCredentials(credentials);
-				completeSignIn();
+				await completeSignIn();
 				await syncAuthTokenFromCloud();
 				onConnected(credentials);
 				return;

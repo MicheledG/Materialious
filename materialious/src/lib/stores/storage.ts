@@ -3,6 +3,12 @@ import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { secureStorageReady } from '../secureStorage';
 import { LEGACY_PROFILE_ID, profileStoragePrefix } from '../profiles/credentialKeys';
 import {
+	deviceStorageKeys,
+	migrateProfileStorage,
+	personalStorageKeys,
+	readActiveProfileId
+} from '../profiles/namespaces';
+import {
 	createLocalStorage,
 	type StorageInterface,
 	type SelfUpdateStorageInterface
@@ -148,21 +154,21 @@ function baseStorage(): StorageInterface<any> | SelfUpdateStorageInterface<any> 
 	return createLocalStorage(true);
 }
 
-// Everything persisted through `createStorage()` belongs to the account signed
-// in at the time: theme, player defaults, caches of preferences, and the
-// credentials of non-legacy profiles. Switching profile changes `profilePrefix`
-// in place, before the app reloads, so every store created from now on reads
-// the incoming profile's keys. Profile #1 has the empty prefix, which is the
-// key layout every single-account install already has.
-let profilePrefix = '';
-
-/** Points every store created from now on at `profileId`'s keys. Lasts until the page reloads. */
-export function setStorageNamespace(profileId: string): void {
-	profilePrefix = profileStoragePrefix(profileId);
-}
+// Everything persisted through `createStorage()`, bar the device's own keys, belongs to the
+// profile that was active when the page loaded. Stores are created at import time and cannot be
+// re-pointed, so the namespace never changes: whoever changes the active profile loads a new
+// page. Profile #1 has the empty prefix, the key layout every single-account install has.
+//
+// Native secure storage (the old Capacitor app) stays unprefixed: it reads asynchronously, the
+// profile list is never read back there, so no second profile survives a restart.
 
 function prefixed(key: string): string {
-	return `${profilePrefix}${key}`;
+	return deviceStorageKeys.has(key) ? key : `${pagePrefix}${key}`;
+}
+
+/** True when the stores of this page are another profile's than `profileId`. */
+export function isStorageNamespaceStale(profileId: string): boolean {
+	return !usesNativeSecureStorage() && profileStoragePrefix(profileId) !== pagePrefix;
 }
 
 function createNamespacedStorage(
@@ -213,6 +219,12 @@ export function eraseProfileStorage(profileId: string): void {
 	for (const key of profilesNamespaceKeys) {
 		backing.deleteValue(`${profileStoragePrefix(profileId)}${key}`);
 	}
+}
+
+/** Removes what was learned about profile #1's owner, whose keys carry no prefix. */
+export function eraseLegacyPersonalData(): void {
+	const backing = baseStorage();
+	for (const key of personalStorageKeys) backing.deleteValue(key);
 }
 
 /**
@@ -303,6 +315,26 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'channelLatest',
 	'uploadsSeen'
 ];
+
+function loadNamespace(): string {
+	if (typeof window === 'undefined' || usesNativeSecureStorage()) return '';
+
+	try {
+		migrateProfileStorage(window.localStorage, profilesNamespaceKeys);
+	} catch (error) {
+		// Storage full or unavailable: the next load tries again.
+		console.error('Failed to move the settings to their profile', error);
+	}
+
+	try {
+		return profileStoragePrefix(readActiveProfileId(window.localStorage));
+	} catch {
+		return '';
+	}
+}
+
+// Here, after the key list and before any importer can create a store.
+const pagePrefix = loadNamespace();
 
 /**
  * Wait for every persisted store's initial read to finish.

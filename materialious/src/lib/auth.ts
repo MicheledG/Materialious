@@ -50,7 +50,7 @@ import {
 	tokenKey
 } from './profiles/credentialKeys';
 import { allocateProfileId, makeProfileId, type PendingProfile } from './profiles/pending';
-import { setStorageNamespace } from './stores/storage';
+import { isStorageNamespaceStale } from './stores/storage';
 import { resetInnertube } from './api/youtubejs';
 import { isReachableUnauthorized } from './api/sessionBearer';
 
@@ -359,7 +359,6 @@ export async function signOut() {
 	if (!next || profileLocked(next.id)) {
 		if (next) {
 			clearChosen();
-			setStorageNamespace(GUEST_PROFILE_ID);
 		} else {
 			setActiveProfile(signedOutOn);
 		}
@@ -372,7 +371,6 @@ export async function signOut() {
 
 	leavingProfile = true;
 	loadProfileCredentials(next.id);
-	setStorageNamespace(next.id);
 
 	await goto(resolve('/(app)')).catch(() => {
 		// The reload below finishes the switch either way.
@@ -410,7 +408,6 @@ export async function switchProfile(id: string): Promise<void> {
 		persistActiveCredentials();
 		clearLiveCredentials();
 		setActiveProfile(id);
-		setStorageNamespace(id);
 		await openSignInPage();
 		return;
 	}
@@ -419,7 +416,6 @@ export async function switchProfile(id: string): Promise<void> {
 	tearDownActiveAccount();
 	persistActiveCredentials();
 	loadProfileCredentials(id);
-	setStorageNamespace(id);
 
 	await goto(resolve('/(app)')).catch(() => {
 		// The reload below finishes the switch either way.
@@ -430,13 +426,10 @@ export async function switchProfile(id: string): Promise<void> {
 /**
  * Starts signing in to a new account without signing out of the one in use.
  *
- * A profile id is reserved and the storage namespace points at it, exactly as
- * a switch would, so the sign-in writes its settings under the new id. The
- * account in use is not touched: its credentials stay in the live keys and
- * nothing in the registry changes until the sign-in succeeds. The page
- * reloads onto the sign-in page, which needs the namespace in place before
- * its import-time stores are created — hence the reload rather than a route
- * change.
+ * A profile id is reserved for it. The account in use is not touched: its
+ * credentials stay in the live keys, its settings stay the ones the sign-in page
+ * reads, and nothing in the registry changes until the sign-in succeeds. The new
+ * profile's own, empty, namespace is read by the page loaded after it.
  */
 export function addAccount(): void {
 	if (followOtherTabs()) return;
@@ -454,7 +447,6 @@ export function addAccount(): void {
 	// own slot first and loaded back if the sign-in is abandoned.
 	persistActiveCredentials();
 	setPendingProfile({ id, previousId, returnTo });
-	setStorageNamespace(id);
 
 	void openSignInPage();
 }
@@ -516,7 +508,7 @@ export function placeSignedInCredential(key: string, value: unknown): void {
  * accepted the credentials the caller has already put in the stores of the
  * profile being added (see `placeSignedInCredential`).
  *
- * Returns `false`, changing nothing but the namespace, when no add-account
+ * Returns `false`, changing nothing, when no add-account
  * sign-in is in progress: the caller then registers as it always did.
  */
 export function finishAddingAccount(): boolean {
@@ -529,16 +521,16 @@ export function finishAddingAccount(): boolean {
 	// was in use was saved to its own slot when the sign-in started. The new
 	// profile takes the reserved id; `registerSignedInProfile()` names it.
 	setActiveProfile(pending.id);
-	setStorageNamespace(pending.id);
 
 	return true;
 }
 
 /**
  * What every sign-in path does once the server has accepted the credentials:
- * finish an "Add account" that was in progress, then list the account.
+ * finish an "Add account" that was in progress, then list the account. Resolves
+ * once the account has its name, so the profile in use no longer changes.
  */
-export function completeSignIn(): void {
+export async function completeSignIn(): Promise<void> {
 	if (isAddingAccount()) {
 		placeSignedInCredential(masterKeyKey, get(rawMasterKeyStore));
 		placeSignedInCredential(tokenKey, get(authTokenStore));
@@ -547,6 +539,22 @@ export function completeSignIn(): void {
 	}
 
 	registerSignedInProfile();
+	await Promise.all(pendingUsernameLookups.values());
+}
+
+/**
+ * Goes to `path` once an account has signed in. A sign-in that changed the profile
+ * in use needs a new page: this one's stores read and write another profile's keys.
+ */
+export async function openSignedIn(path: string): Promise<void> {
+	const stale = isStorageNamespaceStale(getActiveProfileId());
+	if (stale && !isFileOrigin()) {
+		location.replace(new URL(path, location.href).href);
+		return;
+	}
+
+	await goto(path, { replace: true });
+	if (stale) reloadNow();
 }
 
 /**

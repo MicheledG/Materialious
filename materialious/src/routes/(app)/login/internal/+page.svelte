@@ -6,6 +6,7 @@
 	import {
 		cancelAddingAccount,
 		completeSignIn,
+		openSignedIn,
 		isAddingAccount,
 		readAddingAccountOrigin,
 		syncAuthTokenFromCloud
@@ -194,7 +195,7 @@
 				cancelTwoFactor();
 				// The Invidious link lives in the account profile, not in this
 				// browser, so a fresh device has to read it back after signing in.
-				registerAccount();
+				await completeSignIn();
 				await syncAuthTokenFromCloud();
 				await goAfterSignIn();
 				return;
@@ -214,11 +215,6 @@
 		void solveCaptchaChallenge();
 	}
 
-	/** Books the account that has just signed in, finishing an "Add account" when one is in progress. */
-	function registerAccount() {
-		completeSignIn();
-	}
-
 	function onQuickConnected() {
 		void goAfterSignIn();
 	}
@@ -226,9 +222,7 @@
 	/** Home, or the `/link` address that was opened before signing in. */
 	function goAfterSignIn() {
 		const pending = takePendingLink();
-		return goto(`${pending ? resolve('/(app)/link') : resolve('/(app)')}${pending ?? ''}`, {
-			replace: true
-		});
+		return openSignedIn(`${pending ? resolve('/(app)/link') : resolve('/(app)')}${pending ?? ''}`);
 	}
 </script>
 

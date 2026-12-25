@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAddingAccount } from '#lib/auth';
 	import {
 		darkModeStore,
 		interfaceAdvancedThemingStore,
@@ -232,7 +233,8 @@
 
 	let syncToSettingsInitialized = false;
 	rawMasterKeyStore.subscribe((value) => {
-		if (value === undefined || syncToSettingsInitialized) return;
+		// A key entered by an account being added: this page's settings are the previous one's.
+		if (value === undefined || syncToSettingsInitialized || isAddingAccount()) return;
 		syncToSettingsInitialized = true;
 		syncSettingsToBackend();
 	});

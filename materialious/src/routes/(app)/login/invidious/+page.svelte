@@ -12,7 +12,8 @@
 		isAddingAccount,
 		placeSignedInCredential,
 		readAddingAccountOrigin,
-		completeSignIn
+		completeSignIn,
+		openSignedIn
 	} from '#lib/auth';
 	import { invidiousKey } from '#lib/profiles/credentialKeys';
 	import { get } from 'svelte/store';
@@ -90,9 +91,9 @@
 			placeSignedInCredential(invidiousKey, get(invidiousAuthStore));
 			finishAddingAccount();
 			// A plain sign-in, or a pending one that left nothing to take over.
-			completeSignIn();
+			await completeSignIn();
 			clearCaches();
-			await goto(resolve('/(app)'), { replace: true });
+			await openSignedIn(resolve('/(app)'));
 		} catch {
 			loginError = 'network';
 		} finally {

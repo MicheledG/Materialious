@@ -139,7 +139,7 @@
 				token
 			);
 			if (result === 'success') {
-				completeSignIn();
+				await completeSignIn();
 				await syncAuthTokenFromCloud();
 				markChosen();
 				location.reload();
