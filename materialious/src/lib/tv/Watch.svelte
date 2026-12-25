@@ -315,10 +315,14 @@
 					durationSeconds: data.video.lengthSeconds
 				}
 			: earlier?.signal;
-		if (signal && screen) {
+		if (signal && screen && !earlier?.recorded) {
 			signal.watchedSeconds = Math.max(currentTime, earlier?.signal.watchedSeconds ?? 0);
-			const record = () => noteWatch({ ...signal, authorId: signal.channelId });
-			screen.watch = { signal, cancel: whenGone(screen.uid, record) };
+			const watch = { signal, cancel: () => {}, recorded: false };
+			screen.watch = watch;
+			watch.cancel = whenGone(screen.uid, () => {
+				watch.recorded = true;
+				noteWatch({ ...signal, authorId: signal.channelId });
+			});
 		}
 		clearTimeout(hideTimer);
 		clearTimeout(seekTimer);

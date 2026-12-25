@@ -36,8 +36,8 @@ export type Played = {
 export type Entry = Screen & {
 	uid: number;
 	returnFocus?: HTMLElement | null;
-	/** A watch not yet recorded: the screen is still under another one. */
-	watch?: { signal: WatchSignal; cancel: () => void };
+	/** A watch kept while the screen is under another one; `recorded` once it counted. */
+	watch?: { signal: WatchSignal; cancel: () => void; recorded: boolean };
 };
 
 let counter = 0;
@@ -107,6 +107,16 @@ export function pop(): boolean {
 	return true;
 }
 
+const waiting = new Set<() => void>();
+
+/**
+ * Runs at once what waits for a screen to leave the stack. Called before the profile changes, which
+ * would have it written to the next viewer's storage, and when the app goes to the background.
+ */
+export function flushGone(): void {
+	for (const run of [...waiting]) run();
+}
+
 /** Runs once the screen leaves the stack, at once if it already has. Returns the way to cancel. */
 export function whenGone(uid: number, run: () => void): () => void {
 	const there = (list: Entry[]) => list.some((entry) => entry.uid === uid);
@@ -114,12 +124,19 @@ export function whenGone(uid: number, run: () => void): () => void {
 		run();
 		return () => {};
 	}
-	const release = stack.subscribe((list) => {
-		if (there(list)) return;
+	const cancel = () => {
+		waiting.delete(finish);
 		release();
+	};
+	const finish = () => {
+		cancel();
 		run();
+	};
+	waiting.add(finish);
+	const release = stack.subscribe((list) => {
+		if (!there(list)) finish();
 	});
-	return release;
+	return cancel;
 }
 
 /** Opens a video; from a video it replaces, so Back does not walk through every autoplay. */

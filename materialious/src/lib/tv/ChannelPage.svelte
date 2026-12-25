@@ -211,6 +211,8 @@
 				showToast($_('tv.unsubscribedFrom', { name: info?.author ?? name }));
 			} else await postSubscribe(id, info?.author ?? name);
 			subscribed = !subscribed;
+			// Another page of the channel may be open further down.
+			subscriptionChange.set({ id, subscribed });
 		} catch {
 			showToast($_('tv.loadFailed'));
 		}

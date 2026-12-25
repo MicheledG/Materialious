@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount as onMountBack, tick } from 'svelte';
-	import { registerBack } from './nav';
+	import { flushGone, registerBack } from './nav';
 	import { _ } from '#lib/i18n/index';
 	import { addAccount, switchProfile } from '#lib/auth';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
@@ -76,6 +76,7 @@
 			return;
 		}
 		// The switch reloads the page; the picker is not shown again for it.
+		flushGone();
 		await switchProfile(id);
 	}
 
@@ -97,6 +98,7 @@
 
 	function add() {
 		markChosen();
+		flushGone();
 		addAccount();
 	}
 

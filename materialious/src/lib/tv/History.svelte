@@ -39,9 +39,13 @@
 			page++;
 			const history = await getWatchHistory({ page });
 			if (history.length === 0) done = true;
+			// A video watched meanwhile pushes one already shown onto this page.
+			const known = new Set(items.map((entry) => entry.id));
 			items = [
 				...items,
-				...history.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry)
+				...history
+					.map((entry) => toItem(entry))
+					.filter((entry): entry is TvItem => !!entry && !known.has(entry.id))
 			];
 		} catch {
 			done = true;
@@ -102,9 +106,13 @@
 			const held = videoOn(document.activeElement);
 			// A viewer who has moved to another card stays on it; otherwise focus follows the video.
 			const keep = held && from && held !== from ? held : id;
-			page = 0;
-			done = history.length < 100;
-			items = history.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry);
+			const fresh = history
+				.map((entry) => toItem(entry))
+				.filter((entry): entry is TvItem => !!entry);
+			const known = new Set(fresh.map((entry) => entry.id));
+			// The older pages already loaded stay: the viewer may be on one of them.
+			items =
+				history.length < 100 ? fresh : [...fresh, ...items.filter((entry) => !known.has(entry.id))];
 			status = items.length ? 'ready' : 'empty';
 			const at = items.findIndex((entry) => entry.id === keep);
 			await tick();

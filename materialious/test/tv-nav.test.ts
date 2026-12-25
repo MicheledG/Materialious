@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import {
 	currentScreen,
+	flushGone,
 	openPrevious,
 	openVideo,
 	pop,
@@ -96,5 +97,19 @@ test('a cancelled wait never runs, and a screen already gone runs at once', () =
 	setRoot({ kind: 'home' });
 	assert.equal(runs, 0);
 	whenGone(uid, () => runs++);
+	assert.equal(runs, 1);
+});
+
+test('what waits runs at once, and only once, before the profile changes', () => {
+	setRoot({ kind: 'home' });
+	openVideo('a');
+	const uid = currentScreen()!.uid;
+	let runs = 0;
+	push({ kind: 'channel', id: 'UC1' });
+	whenGone(uid, () => runs++);
+	flushGone();
+	assert.equal(runs, 1);
+	flushGone();
+	setRoot({ kind: 'home' });
 	assert.equal(runs, 1);
 });

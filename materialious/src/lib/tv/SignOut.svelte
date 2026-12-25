@@ -2,13 +2,18 @@
 	import { onMount, tick } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { signOut } from '#lib/auth';
-	import { registerBack } from './nav';
+	import { flushGone, registerBack } from './nav';
 	import MarkLogo from './MarkLogo.svelte';
 
 	// Signing back in on a TV is slow, so it is asked first.
 	let { name, onclose }: { name: string; onclose: () => void } = $props();
 
 	let panel: HTMLElement | undefined = $state();
+
+	function confirm() {
+		flushGone();
+		void signOut();
+	}
 
 	onMount(() => {
 		void tick().then(() =>
@@ -26,7 +31,7 @@
 	<div class="tv-signin-body">
 		<div class="tv-signin-title">{$_('newUi.signOutName', { name })}</div>
 		<div class="tv-actions">
-			<button class="tv-button" data-testid="tv-sign-out-confirm" onclick={() => void signOut()}>
+			<button class="tv-button" data-testid="tv-sign-out-confirm" onclick={confirm}>
 				{$_('layout.profiles.signOut')}
 			</button>
 			<button class="tv-button tv-button-quiet" data-first onclick={onclose}>{$_('cancel')}</button>

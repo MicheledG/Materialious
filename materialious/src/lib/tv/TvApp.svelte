@@ -33,6 +33,7 @@
 		bootTarget,
 		cardItems,
 		cardMenu,
+		flushGone,
 		offerKey,
 		openVideo,
 		overlay,
@@ -64,6 +65,13 @@
 		pickerFromPanel = false;
 		phase = guest || signedIn ? 'app' : 'signin';
 	}
+
+	// The set may be switched off from here: what waits to be recorded is recorded now.
+	onMount(() => {
+		const hidden = () => document.hidden && flushGone();
+		document.addEventListener('visibilitychange', hidden);
+		return () => document.removeEventListener('visibilitychange', hidden);
+	});
 
 	onMount(async () => {
 		// The debug beacon opens a video the way a card does (`TIZEN_DEBUG_BEACON` builds only).
