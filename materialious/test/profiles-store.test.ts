@@ -12,7 +12,9 @@ const localStorage = {
 		return data.size;
 	}
 };
+let reloads = 0;
 Object.assign(globalThis, {
+	location: { reload: () => reloads++ },
 	localStorage,
 	window: { localStorage, addEventListener: () => {}, removeEventListener: () => {} }
 });
@@ -36,4 +38,51 @@ test('a saved sign-in has one copy, and empty live keys never replace it', () =>
 	store.loadProfileCredentials('1');
 	assert.equal(data.get('authToken'), serialize('anna'));
 	assert.ok(!data.has('1:authToken'));
+});
+
+const saveSignedInProfiles = () => {
+	store.setActiveProfile('guest');
+	data.clear();
+	store.profilesStore.set([
+		{ id: '1', label: 'Anna', kind: 'invidious', addedAt: 1 },
+		{ id: '2', label: 'Bea', kind: 'invidious', addedAt: 2 }
+	]);
+	store.setActiveProfile('1');
+	data.set('authToken', serialize('anna'));
+	data.set('1:authToken', serialize('anna'));
+	data.set('2:authToken', serialize('bea'));
+};
+
+test('signing out of or removing #1 leaves no copy of its sign-in', () => {
+	for (const leave of [store.signOutActiveProfile, () => store.removeProfile('1')]) {
+		saveSignedInProfiles();
+		if (leave === store.signOutActiveProfile) data.delete('authToken');
+		leave();
+		assert.ok(!data.has('1:authToken'));
+		assert.ok(!data.has('authToken'));
+		assert.equal(data.get('2:authToken'), serialize('bea'));
+	}
+});
+
+test('an abandoned sign-in takes the saved copy back into the live keys', () => {
+	saveSignedInProfiles();
+	data.set('authToken', serialize('half-signed-in'));
+	store.restoreActiveCredentials();
+	assert.equal(data.get('authToken'), serialize('anna'));
+	assert.ok(!data.has('1:authToken'));
+});
+
+test('a switch made in another tab reloads this one, and its list is taken over', () => {
+	saveSignedInProfiles();
+	reloads = 0;
+	data.set('profiles', serialize([{ id: '2', label: 'Bea', kind: 'invidious', addedAt: 2 }]));
+	assert.equal(store.followOtherTabs(), false);
+	assert.deepEqual(
+		store.listProfiles().map((profile) => profile.id),
+		['2']
+	);
+
+	data.set('activeProfile', serialize('2'));
+	assert.equal(store.followOtherTabs(), true);
+	assert.equal(reloads, 1);
 });

@@ -27,13 +27,16 @@ import { configBackend } from './api/backend';
 import { backendFetch } from './api/backend/request';
 import { configBackendCache } from './stores/backend';
 import {
+	clearLiveCredentials,
 	discardPendingProfile,
+	followOtherTabs,
 	getActiveProfileId,
 	hasSavedCredentials,
 	listProfiles,
 	loadProfileCredentials,
 	otherSavedProfile,
 	persistActiveCredentials,
+	restoreActiveCredentials,
 	setActiveProfile,
 	signOutActiveProfile,
 	upsertActiveProfile,
@@ -123,7 +126,7 @@ export function readAddingAccountOrigin(): string | null {
 export function rememberActiveProfile(makeActive = false): void {
 	// The stores still hold the account being left until the reload: whatever
 	// they say now must not be filed under the profile being switched to.
-	if (leavingProfile) return;
+	if (leavingProfile || followOtherTabs()) return;
 	// The live credentials still belong to the profile the device is signed in
 	// to: the account being added is only listed under its reserved id, and
 	// takes over once `finishAddingAccount()` loads its own slot.
@@ -187,7 +190,7 @@ function saveMaterialiousProfile(backendUrl: string, username: string): void {
 function startUsernameLookup(key: string, backendUrl: string, token: string): Promise<void> {
 	const lookup = fetchMaterialiousUsername(backendUrl, token)
 		.then((username) => {
-			if (!username || leavingProfile) return;
+			if (!username || leavingProfile || followOtherTabs()) return;
 			rememberedMaterialiousUsername.set(key, username);
 			saveMaterialiousProfile(backendUrl, username);
 		})
@@ -339,6 +342,7 @@ export async function goToInvidiousLogin() {
  * it instead of asking for a password again.
  */
 export async function signOut() {
+	if (followOtherTabs()) return;
 	tearDownActiveAccount();
 
 	const leftId = getActiveProfileId();
@@ -390,6 +394,7 @@ export const logout = signOut;
  * the page reloads: the app comes back reading the incoming profile's keys.
  */
 export async function switchProfile(id: string): Promise<void> {
+	if (followOtherTabs()) return;
 	if (readPendingProfile()) cancelAddingAccount();
 
 	if (id === getActiveProfileId()) {
@@ -397,8 +402,16 @@ export async function switchProfile(id: string): Promise<void> {
 		return;
 	}
 
+	// Profile #1 signed out: it signs in again into the live keys, so the account
+	// in use is saved and leaves them first.
 	if (id === LEGACY_PROFILE_ID && !hasSavedCredentials(id)) {
-		goto(resolve('/(app)/login/internal'));
+		leavingProfile = true;
+		tearDownActiveAccount();
+		persistActiveCredentials();
+		clearLiveCredentials();
+		setActiveProfile(id);
+		setStorageNamespace(id);
+		await openSignInPage();
 		return;
 	}
 
@@ -426,6 +439,7 @@ export async function switchProfile(id: string): Promise<void> {
  * change.
  */
 export function addAccount(): void {
+	if (followOtherTabs()) return;
 	const existing = readPendingProfile();
 	if (existing) discardPendingProfile(existing.id);
 
@@ -442,8 +456,14 @@ export function addAccount(): void {
 	setPendingProfile({ id, previousId, returnTo });
 	setStorageNamespace(id);
 
-	// A page opened on the sign-in address, not a route change followed by a
-	// reload: the reload would land on the page this was started from.
+	void openSignInPage();
+}
+
+/**
+ * Opens the sign-in page on fresh stores. A page opened on its address, not a
+ * route change followed by a reload, which would land where this was started from.
+ */
+async function openSignInPage(): Promise<void> {
 	if (!isFileOrigin()) {
 		location.assign(new URL(resolve('/(app)/login/internal'), location.href).href);
 		return;
@@ -458,7 +478,8 @@ export function addAccount(): void {
 /**
  * Abandons an "Add account" sign-in: the reserved profile and anything a
  * half-finished page wrote under its id go, and the profile in use stays the
- * one it was — its credentials were never moved.
+ * one it was — its credentials were never moved, and the copy saved for the
+ * sign-in goes.
  */
 export function cancelAddingAccount(): void {
 	const pending = readPendingProfile();
@@ -467,7 +488,9 @@ export function cancelAddingAccount(): void {
 	setPendingProfile(null);
 	discardPendingProfile(pending.id);
 	// A sign-in that got as far as the live keys must not leave the account in use without its own.
-	if (hasSavedCredentials(pending.previousId) && pending.previousId !== getActiveProfileId()) {
+	if (pending.previousId === getActiveProfileId()) {
+		restoreActiveCredentials();
+	} else if (hasSavedCredentials(pending.previousId)) {
 		loadProfileCredentials(pending.previousId);
 	}
 }

@@ -43,7 +43,36 @@ function readActiveProfileId(): string | null {
 }
 
 export const activeProfileIdStore: Writable<string | null> = writable(readActiveProfileId());
-activeProfileIdStore.subscribe((id) => activeProfileStorage.setValue(ACTIVE_PROFILE_KEY, id));
+
+// The active profile as this tab last wrote it, to tell when another tab switched.
+let knownActive: string | null = null;
+const storedActive = () => globalThis.localStorage?.getItem(ACTIVE_PROFILE_KEY) ?? null;
+activeProfileIdStore.subscribe((id) => {
+	activeProfileStorage.setValue(ACTIVE_PROFILE_KEY, id);
+	knownActive = storedActive();
+});
+
+/**
+ * Tabs share the live credentials but each holds the active profile and the
+ * list in memory. Takes over the list another tab saved and, when that tab
+ * switched profile, reloads this one and returns true: whatever was about to
+ * happen here would file the other account under the wrong profile.
+ */
+export function followOtherTabs(): boolean {
+	if (storedActive() !== knownActive) {
+		location.reload();
+		return true;
+	}
+
+	// Native storage reads asynchronously and has no other tabs.
+	const stored = profilesStorage.getValue(PROFILES_KEY);
+	if (stored) profilesStore.set(parseProfiles(stored));
+	return false;
+}
+
+globalThis.window?.addEventListener('storage', (event) => {
+	if (event.key === ACTIVE_PROFILE_KEY || event.key === PROFILES_KEY) followOtherTabs();
+});
 
 export function listProfiles(): Profile[] {
 	return get(profilesStore);
@@ -250,20 +279,41 @@ export function loadProfileCredentials(profileId: string): void {
 	if (profileId === getActiveProfileId()) return;
 
 	if (profileId !== LEGACY_PROFILE_ID || hasSavedCredentials(profileId)) {
-		const source = credentialKeys({ profileId, namespaced: true });
-		liveCredentialKeys.forEach((liveKey, index) => {
-			const value = credentialStorage.getValue(source[index]);
-			if (value === undefined || value === null) {
-				credentialStorage.deleteValue(liveKey);
-				return;
-			}
-			credentialStorage.setValue(liveKey, value);
-			// One copy only: a later sign-out must not leave one behind to come back.
-			credentialStorage.deleteValue(source[index]);
-		});
+		moveSavedCredentials(profileId);
 	}
 
 	setActiveProfile(profileId);
+}
+
+function moveSavedCredentials(profileId: string): void {
+	const source = credentialKeys({ profileId, namespaced: true });
+	liveCredentialKeys.forEach((liveKey, index) => {
+		const value = credentialStorage.getValue(source[index]);
+		if (value === undefined || value === null) {
+			credentialStorage.deleteValue(liveKey);
+			return;
+		}
+		credentialStorage.setValue(liveKey, value);
+		// One copy only: a later sign-out must not leave one behind to come back.
+		credentialStorage.deleteValue(source[index]);
+	});
+}
+
+/**
+ * Takes back the copy the active profile saved for a sign-in that was then
+ * abandoned: it returns to the live keys, and none is left in the slot.
+ */
+export function restoreActiveCredentials(): void {
+	const profileId = getActiveProfileId();
+	const saved = credentialKeys({ profileId, namespaced: true });
+	if (saved.every((key) => (credentialStorage.getValue(key) ?? null) === null)) return;
+
+	moveSavedCredentials(profileId);
+}
+
+/** Empties the live keys, once their owner is saved, so another account can sign in to them. */
+export function clearLiveCredentials(): void {
+	liveCredentialKeys.forEach((key) => credentialStorage.deleteValue(key));
 }
 
 export function hasSavedCredentials(profileId: string): boolean {
@@ -280,11 +330,11 @@ export function hasSavedCredentials(profileId: string): boolean {
  * own, so they go with it.
  */
 export function eraseProfileCredentials(profileId: string): void {
-	if (profileId === getActiveProfileId()) {
-		liveCredentialKeys.forEach((key) => credentialStorage.deleteValue(key));
-		return;
-	}
+	if (profileId === getActiveProfileId()) clearLiveCredentials();
+	eraseSavedCredentials(profileId);
+}
 
+function eraseSavedCredentials(profileId: string): void {
 	for (const key of credentialKeys({ profileId, namespaced: true })) {
 		credentialStorage.deleteValue(key);
 	}
@@ -297,7 +347,8 @@ export function eraseProfileCredentials(profileId: string): void {
  * its row stays for the add-account flow to sign back in to, and a profile
  * that already lost its credentials has nothing left to clear. Every other
  * profile keeps its row, its credentials and its settings: signing out of one
- * account never forgets the others.
+ * account never forgets the others. No profile keeps a copy in its slot: it
+ * would bring the signed-out account back without a password.
  */
 export function signOutActiveProfile(): void {
 	const profileId = getActiveProfileId();
@@ -305,6 +356,8 @@ export function signOutActiveProfile(): void {
 	if (profileId !== LEGACY_PROFILE_ID) {
 		eraseProfileCredentials(profileId);
 		profilesStore.set(removeProfileById(get(profilesStore), profileId));
+	} else {
+		eraseSavedCredentials(profileId);
 	}
 
 	activeProfileIdStore.set(null);

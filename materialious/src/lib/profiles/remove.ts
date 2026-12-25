@@ -3,6 +3,7 @@ import { clearCaches } from '../auth';
 import { setStorageNamespace } from '../stores/storage';
 import { clearChosen, clearProfilePin, profileLocked } from '../newui/state';
 import {
+	followOtherTabs,
 	getActiveProfileId,
 	hasSavedCredentials,
 	listProfiles,
@@ -22,6 +23,7 @@ import { GUEST_PROFILE_ID } from './credentialKeys';
  * the stores of the profile that was removed cannot be re-pointed in place.
  */
 export async function removeSavedProfile(id: string): Promise<void> {
+	if (followOtherTabs()) return;
 	const wasActive = getActiveProfileId() === id;
 
 	removeProfile(id);

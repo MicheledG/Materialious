@@ -14,6 +14,7 @@
 	import QuickConnectDisplay from '#lib/components/QuickConnectDisplay.svelte';
 	import { isOwnBackend } from '#lib/shared/index';
 	import { markChosen } from '#lib/newui/state';
+	import { listProfiles } from '#lib/profiles/store';
 	import Keyboard from './Keyboard.svelte';
 	import Keypad from './Keypad.svelte';
 	import MarkLogo from './MarkLogo.svelte';
@@ -175,7 +176,8 @@
 			showCode();
 			return true;
 		}
-		if (adding) {
+		// A saved profile signing in again came from the picker: Back returns to it.
+		if (adding || listProfiles().length > 1) {
 			cancel();
 			return true;
 		}
