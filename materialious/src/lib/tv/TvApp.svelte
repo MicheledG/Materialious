@@ -98,11 +98,6 @@
 		return () => remote.stop();
 	});
 
-	// A sign-in that finishes without a reload (the device was already registered).
-	$effect(() => {
-		if (phase === 'signin' && !adding && (signedIn || guest)) phase = 'app';
-	});
-
 	function focusFirst(scope: HTMLElement) {
 		const target = Array.from(
 			scope.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"]), input')

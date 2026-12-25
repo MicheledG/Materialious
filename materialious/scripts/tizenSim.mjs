@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { deserialize, serialize } from '@macfja/serializer';
+import sodium from 'libsodium-wrappers-sumo';
 const mockPort = Number(process.env.TV_MOCK_PORT ?? 38099);
 process.env.TV_MOCK_PORT = String(mockPort);
 const {
@@ -62,6 +63,8 @@ let sbSegments = [];
 // Requests for the subscription feed the mock has answered, for the scenarios that count them.
 let feedHits = 0;
 const seen = { unmatched: new Set(), videos: [], searches: [] };
+// A password sign-in the mock accepts: what a scenario puts here, its answers by api path.
+let signIn;
 
 // One answer for a URL, whichever way it arrives: the local server (mock hosts) or
 // the interception of a request to the TV's baked address (BAKED, https).
@@ -79,6 +82,8 @@ function respond(method, url) {
 		return { status: 200, type: 'image/svg+xml', body: thumbSvg(p.split('/')[2]) };
 	if (p.startsWith('/ggpht/'))
 		return { status: 200, type: 'image/svg+xml', body: avatarSvg(p.split('/')[2]) };
+	if (signIn?.[p])
+		return { status: 200, type: 'application/json', body: JSON.stringify(signIn[p]) };
 	if (p.startsWith('/api/user/keyValue') || p === '/api/user/history')
 		return { status: 404, type: 'application/json', body: '{}' };
 	const DASH = process.env.TIZEN_SIM_DASH ?? '/tmp/tv-parity/media/dash';
@@ -240,6 +245,7 @@ socket.onmessage = (message) => {
 			'content-length': Buffer.byteLength(reply.body),
 			...CORS
 		};
+		const late = signIn && request.url.endsWith('/api/user/me') ? 6000 : 0;
 		const head =
 			`HTTP/1.1 ${reply.status} X\r\n` +
 			Object.entries(headers)
@@ -247,10 +253,12 @@ socket.onmessage = (message) => {
 				.join('\r\n') +
 			'\r\n\r\n';
 		const raw = Buffer.concat([Buffer.from(head), Buffer.from(reply.body)]);
-		cdp('Network.continueInterceptedRequest', {
-			interceptionId,
-			rawResponse: raw.toString('base64')
-		}).catch(() => {});
+		setTimeout(() => {
+			cdp('Network.continueInterceptedRequest', {
+				interceptionId,
+				rawResponse: raw.toString('base64')
+			}).catch(() => {});
+		}, late);
 	} else if (data.method === 'Network.requestWillBeSent') {
 		requests.set(data.params.requestId, data.params.request.url);
 	} else if (
@@ -3331,6 +3339,67 @@ SCENARIOS.rail = async function rail() {
 			`(function(){ var row = document.querySelectorAll('.tv-row')[${i}]; return document.activeElement.getBoundingClientRect().left - row.getBoundingClientRect().left; })()`
 		);
 		check(`row ${i + 1}: back at the start the first card is whole again`, back >= 16, `${back}`);
+	}
+};
+
+// A sign-in shows nothing of the app until the account has its name: before that, what the
+// device learned about another one has not been erased.
+SCENARIOS.signin = async function signin() {
+	await sodium.ready;
+	const bytes = (length, fill = 0) => new Uint8Array(length).fill(fill);
+	const salt = sodium.to_base64(bytes(16));
+	const key = sodium.crypto_pwhash(
+		sodium.crypto_secretbox_KEYBYTES,
+		'segreta',
+		bytes(16),
+		sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
+		sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
+		sodium.crypto_pwhash_ALG_DEFAULT
+	);
+	await load();
+	await evaluate(`localStorage.removeItem('authToken')`);
+	await load();
+	signIn = {
+		'/api/user/carl/public': { passwordSalt: salt, decryptionKeySalt: salt },
+		'/api/user/login': {
+			token: 'session-carl',
+			masterKeyNonce: sodium.to_base64(bytes(24)),
+			masterKeyCipher: sodium.to_base64(
+				sodium.crypto_secretbox_easy(bytes(32, 7), bytes(24), key)
+			)
+		},
+		'/api/user/me': { id: 'u2', username: 'carl' }
+	};
+	try {
+		const click = (expression) => evaluate(`${expression}.click()`);
+		await click(`document.querySelector('.tv-signin .tv-actions button')`);
+		await T(500);
+		for (const text of ['carl', 'segreta']) {
+			await typeText(text);
+			await click(`document.querySelector('.tv-kbd .tv-key-submit')`);
+			await T(500);
+		}
+		for (let i = 0; i < 80; i++) {
+			await T(250);
+			if (await evaluate(`!!localStorage.getItem('rawMasterKey')`)) break;
+		}
+		await T(1500);
+		check(
+			'signed in and not yet named: still on the sign-in screen',
+			await evaluate(
+				`!!localStorage.getItem('rawMasterKey') && !document.querySelector('.tv-shell')`
+			)
+		);
+		for (let i = 0; i < 60; i++) {
+			await T(500);
+			if (await evaluate(`!!document.querySelector('.tv-shell')`).catch(() => false)) break;
+		}
+		check(
+			'named, the app opens',
+			await evaluate(`!!document.querySelector('.tv-shell')`)
+		);
+	} finally {
+		signIn = undefined;
 	}
 };
 
