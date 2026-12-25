@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Fuse from 'fuse.js';
+	import { onMount, untrack } from 'svelte';
+	import { get } from 'svelte/store';
 	import { parseResponse } from 'media-captions';
 	import type { VideoPlay } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
 	import { videoLength } from '#lib/numbers';
 	import { fetchCaption, getCaptionUrls } from '#lib/player/captions';
 	import { transcriptLines, type TranscriptLine } from '#lib/player/transcript';
-	import { subtitleSettings } from '#lib/store';
+	import { activeCaptionTrack, subtitleSettings } from '#lib/store';
 	import { Checkbox } from '#lib/newui/ui/checkbox/index.js';
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import { Input } from '#lib/newui/ui/input/index.js';
@@ -32,6 +34,33 @@
 	let language = $state('');
 	let scrollable: HTMLElement | undefined = $state();
 	let requestId = 0;
+	// The first language is chosen for the viewer; after that the choice is theirs.
+	let chosen = false;
+	let panel: HTMLElement | null = $state(null);
+
+	// On a narrow screen the panel opens under the comments: it is brought into view.
+	onMount(() => {
+		const box = panel?.getBoundingClientRect();
+		if (box && (box.top < 0 || box.top > window.innerHeight / 2))
+			panel?.scrollIntoView({ block: 'center' });
+	});
+
+	// The track in use, else the video's own language, else the first; a plain
+	// video's captions arrive after the panel may already be open.
+	$effect(() => {
+		const captions = video.captions ?? [];
+		if (chosen || captions.length === 0) return;
+		untrack(() => {
+			const active = captions.findIndex((caption) => caption.url === get(activeCaptionTrack));
+			const own = captions.findIndex(
+				(caption) =>
+					!!video.audioLanguage &&
+					caption.language_code.split('-')[0] === video.audioLanguage.split('-')[0]
+			);
+			chosen = true;
+			void onCaptionChange(String(active >= 0 ? active : Math.max(own, 0)));
+		});
+	});
 
 	const searchIndex = $derived(new Fuse(cues, { keys: ['text'] }));
 	const visibleCues = $derived.by(() => {
@@ -98,6 +127,7 @@
 	});
 
 	async function onCaptionChange(value: string) {
+		chosen = true;
 		language = value;
 		const id = ++requestId;
 		const caption = value === '' ? undefined : video.captions[Number(value)];
@@ -127,7 +157,7 @@
 	);
 </script>
 
-<Card.Root class="gap-0 py-0">
+<Card.Root bind:ref={panel} class="gap-0 py-0">
 	<div class="flex flex-col gap-3 p-3">
 		<span class="text-sm font-medium">{$_('transcript')}</span>
 		<Select.Root type="single" value={language} onValueChange={onCaptionChange}>

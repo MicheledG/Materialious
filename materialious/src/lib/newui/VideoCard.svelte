@@ -198,6 +198,7 @@
 		<VideoMenu
 			videoId={video.videoId}
 			authorId={'authorId' in video ? video.authorId : undefined}
+			author={video.author}
 			title={video.title}
 			home={home ? { video, actions: home } : undefined}
 			{onremove}

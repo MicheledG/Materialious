@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { addToast } from '#lib/components/Toast.svelte';
@@ -54,19 +54,30 @@
 	const current = $derived(clips[active]);
 	const data = $derived(current ? details[current.videoId] : undefined);
 
+	const loading: Record<string, boolean> = {};
+
 	async function load(id: string) {
-		if (details[id]) return;
+		// A clip that failed is asked for again the next time it is on screen.
+		if (loading[id] || (details[id] && details[id] !== 'failed')) return;
+		loading[id] = true;
+		delete details[id];
 		try {
-			const found = await getWatchDetails(id, { searchParams: new URLSearchParams() }, { comments: false });
+			const found = await getWatchDetails(
+				id,
+				{ searchParams: new URLSearchParams() },
+				{ comments: false }
+			);
 			details[id] = found;
 		} catch {
 			details[id] = 'failed';
 		}
+		delete loading[id];
 	}
 
 	$effect(() => {
 		const clip = clips[active];
-		if (clip) void load(clip.videoId);
+		// Untracked: a failure written by `load` must not ask again by itself.
+		if (clip) untrack(() => void load(clip.videoId));
 	});
 
 	// First layout: land on the clip asked for, then follow the scrolling.
@@ -164,14 +175,16 @@
 </script>
 
 <div class="shorts" class:new-ui={$newInterfaceActive} use:toBody data-testid="shorts-pager">
-	<button
-		type="button"
-		class="close"
-		aria-label={$_('shorts.close')}
-		onclick={close}
-	>
-		<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"
-			><path d="m6 6 12 12M18 6 6 18" /></svg
+	<button type="button" class="close" aria-label={$_('shorts.close')} onclick={close}>
+		<svg
+			viewBox="0 0 24 24"
+			width="24"
+			height="24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+			stroke-linecap="round"
+			aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg
 		>
 	</button>
 	{#if clips.length === 0}
@@ -195,8 +208,13 @@
 							onclick={toggle}
 						></button>
 						{#if paused}
-							<svg class="paused" viewBox="0 0 24 24" width="64" height="64" fill="currentColor" aria-hidden="true"
-								><path d="M8 5v14l11-7z" /></svg
+							<svg
+								class="paused"
+								viewBox="0 0 24 24"
+								width="64"
+								height="64"
+								fill="currentColor"
+								aria-hidden="true"><path d="M8 5v14l11-7z" /></svg
 							>
 						{/if}
 					{:else if near(index) && clip.cover}
@@ -204,13 +222,25 @@
 							{#if source}<img class="poster" src={source} alt="" />{/if}
 						{/await}
 					{/if}
+					{#if index === active && data === 'failed'}
+						<div class="status" role="alert">
+							<p>{$_('newUi.loadFailed')}</p>
+							<button type="button" onclick={() => void load(clip.videoId)}>
+								{$_('player.retry')}
+							</button>
+						</div>
+					{:else if index === active && !data}
+						<div class="status"><progress class="circle large indeterminate"></progress></div>
+					{/if}
 				</div>
 				{#if clip.title || clip.author}
 					<div class="meta">
 						<div class="text">
 							{#if clip.author}
 								{#if clip.authorId}
-									<a href={resolve('/(app)/channel/[slug]', { slug: clip.authorId })}>{clip.author}</a>
+									<a href={resolve('/(app)/channel/[slug]', { slug: clip.authorId })}
+										>{clip.author}</a
+									>
 								{:else}
 									<span>{clip.author}</span>
 								{/if}
@@ -234,14 +264,21 @@
 								{:else}
 									<Share
 										shares={[
-											{ type: 'materialious', path: resolve('/(app)/watch/[slug]', { slug: clip.videoId }) },
+											{
+												type: 'materialious',
+												path: resolve('/(app)/watch/[slug]', { slug: clip.videoId })
+											},
 											{ type: 'youtube', path: `/watch?v=${clip.videoId}` }
 										]}
 										classes="circle transparent"
 										iconOnly={true}
 									/>
 									{#if canSaveToWatchLater()}
-										<button class="circle transparent" aria-label={$_('watchLater.title')} onclick={later}>
+										<button
+											class="circle transparent"
+											aria-label={$_('watchLater.title')}
+											onclick={later}
+										>
 											<i>watch_later</i>
 										</button>
 									{/if}
@@ -408,6 +445,28 @@
 		border-radius: 50%;
 		background: rgb(0 0 0 / 0.45);
 		color: #fff;
+	}
+
+	.status {
+		position: absolute;
+		top: 50%;
+		left: 0;
+		right: 0;
+		z-index: 33;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		transform: translateY(-50%);
+	}
+
+	.status button {
+		min-height: 2.75rem;
+		padding: 0 1rem;
+		border: 0;
+		border-radius: 1.375rem;
+		background: #fff;
+		color: #0f0f0f;
 	}
 
 	.empty {

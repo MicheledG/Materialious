@@ -8,6 +8,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Link from '@lucide/svelte/icons/link';
+	import ListEnd from '@lucide/svelte/icons/list-end';
 	import ListPlus from '@lucide/svelte/icons/list-plus';
 	import CircleUser from '@lucide/svelte/icons/circle-user';
 	import Tv from '@lucide/svelte/icons/tv';
@@ -19,7 +20,12 @@
 	import { shareURL } from '#lib/download';
 	import { _ } from '#lib/i18n/index';
 	import { playOnTv, remoteSession, sendRemoteCommand } from '#lib/remote/controller';
-	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
+	import {
+		addVideoToQueue,
+		invidiousAuthStore,
+		personalPlaylistsCacheStore,
+		rawMasterKeyStore
+	} from '#lib/store';
 	import { saveToWatchLater } from '#lib/watchLater';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import type { HomeCardActions } from '#lib/feed/homeCard';
@@ -30,6 +36,7 @@
 	let {
 		videoId,
 		authorId,
+		author,
 		title,
 		home,
 		onremove,
@@ -37,6 +44,7 @@
 	}: {
 		videoId: string;
 		authorId?: string;
+		author?: string;
 		title: string;
 		/** Home only: the recommendation actions. */
 		home?: { video: ThumbnailVideo; actions: HomeCardActions };
@@ -49,6 +57,11 @@
 	const canManage = $derived(
 		($rawMasterKeyStore && isMaterialiousAccountActive()) || ($invidiousAuthStore && !isYTBackend())
 	);
+
+	function queue() {
+		addVideoToQueue({ videoId, title, author: author ?? '' });
+		addToast({ data: { text: $_('tv.queued'), icon: 'queue' } });
+	}
 
 	async function playNowOnTv() {
 		const receiver = $remoteSession.receiver;
@@ -124,6 +137,7 @@
 				</DropdownMenu.SubContent>
 			</DropdownMenu.Sub>
 		{/if}
+		<DropdownMenu.Item onSelect={queue}><ListEnd />{$_('queue.add')}</DropdownMenu.Item>
 		{#if $remoteSession.receiver}
 			<DropdownMenu.Item onSelect={playNowOnTv}><Tv />{$_('remote.playOnTv')}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={queueOnTv}><Tv />{$_('remote.addToQueue')}</DropdownMenu.Item>

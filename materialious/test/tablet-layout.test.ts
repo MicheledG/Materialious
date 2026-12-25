@@ -15,8 +15,13 @@ test('viewsLabel adds the suffix once', () => {
 	assert.equal(viewsLabel(1200, 'views'), '1200 views');
 });
 
-test('the search dialog does not steal focus back to its trigger on close', () => {
-	assert.match(read('src/lib/newui/SearchDialog.svelte'), /onCloseAutoFocus=\{\(event\) => event\.preventDefault\(\)\}/);
+// The dialog used to keep focus away from the header field because the field opened it on focus.
+// It opens on a click or a key now, so closing it returns focus and Tab goes on from there.
+test('the header search field opens on a key or a click, and gets focus back', () => {
+	const shell = read('src/lib/newui/Shell.svelte');
+	assert.doesNotMatch(shell, /onfocus=\{\(\) => \(searchOpen = true\)\}/);
+	assert.equal(shell.match(/onkeydown=\{openOnTyping\}/g)?.length, 2);
+	assert.doesNotMatch(read('src/lib/newui/SearchDialog.svelte'), /onCloseAutoFocus/);
 });
 
 test('both interfaces give touch screens 44 px targets', () => {

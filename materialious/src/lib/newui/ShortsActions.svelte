@@ -60,12 +60,12 @@
 	let loadingMore = false;
 	async function more() {
 		if (loadingMore || !comments?.continuation) return;
+		// The YouTube.js source pages through its own function; its `continuation` is only a marker.
 		loadingMore = true;
 		try {
-			const next = await getComments(videoId, {
-				continuation: comments.continuation,
-				sort_by: 'top'
-			});
+			const next = comments.getContinuation
+				? await comments.getContinuation()
+				: await getComments(videoId, { continuation: comments.continuation, sort_by: 'top' });
 			comments = { ...next, comments: [...comments.comments, ...next.comments] };
 		} catch {
 			comments = { ...comments, continuation: undefined as never };

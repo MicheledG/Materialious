@@ -125,6 +125,14 @@
 		return () => Mousetrap.unbind(keys);
 	});
 
+	// Reaching the field with Tab opens nothing: a click, Enter or typing does.
+	function openOnTyping(event: KeyboardEvent) {
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		if (event.key !== 'Enter' && event.key.length !== 1) return;
+		event.preventDefault();
+		searchOpen = true;
+	}
+
 	// "?" lists the keyboard shortcuts, as on YouTube.
 	$effect(() => {
 		Mousetrap.bind('?', () => {
@@ -304,8 +312,8 @@
 						placeholder={$_('searchPlaceholder')}
 						aria-label={$_('newUi.search')}
 						class="h-11 min-w-0 flex-1 rounded-full"
-						onfocus={() => (searchOpen = true)}
 						onclick={() => (searchOpen = true)}
+						onkeydown={openOnTyping}
 					/>
 				{:else if compact.current}
 					<Button
@@ -329,8 +337,8 @@
 							value={searchText}
 							placeholder={$_('searchPlaceholder')}
 							aria-label={$_('newUi.search')}
-							onfocus={() => (searchOpen = true)}
 							onclick={() => (searchOpen = true)}
+							onkeydown={openOnTyping}
 						/>
 					</div>
 				{/if}

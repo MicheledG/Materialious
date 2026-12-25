@@ -34,6 +34,35 @@ function invidiousCommentContentSchema(
 	};
 }
 
+type RepliesBatch = Awaited<ReturnType<YTNodes.CommentThread['getContinuation']>>;
+
+/** A batch of replies, with the way to the next one while YouTube offers it. */
+function repliesPage(
+	videoId: string,
+	views: (YTNodes.CommentView | null)[],
+	next?: () => Promise<RepliesBatch>
+): Comments {
+	const comments = views
+		.map((reply) => (reply ? invidiousCommentContentSchema(reply) : undefined))
+		.filter((comment): comment is Comment => !!comment);
+
+	return {
+		videoId,
+		comments,
+		commentCount: 0,
+		getContinuation:
+			next &&
+			(async () => {
+				const batch = await next();
+				return repliesPage(
+					videoId,
+					batch.replies.map((reply) => reply.comment),
+					batch.has_continuation ? () => batch.getContinuation() : undefined
+				);
+			})
+	};
+}
+
 function invidiousCommentSchema(innerResults: YT.Comments, videoId: string) {
 	const comment: Comment[] = [];
 
@@ -50,18 +79,13 @@ function invidiousCommentSchema(innerResults: YT.Comments, videoId: string) {
 			if (invidiousResult) {
 				if (canLoadReplies)
 					invidiousResult.getReplies = async (): Promise<Comments> => {
-						const replyViews = useThreadReplies
-							? ((await result.getReplies()).replies?.map((thread) => thread.comment) ?? [])
-							: preloadedReplies;
-						const comments: Comment[] = replyViews
-							.map((reply) => (reply ? invidiousCommentContentSchema(reply) : undefined))
-							.filter((comment): comment is Comment => !!comment);
-
-						return {
-							videoId: videoId,
-							comments: comments,
-							commentCount: 0
-						};
+						if (!useThreadReplies) return repliesPage(videoId, preloadedReplies);
+						const thread = await result.getReplies();
+						return repliesPage(
+							videoId,
+							(thread.replies ?? []).map((reply) => reply.comment),
+							thread.has_continuation ? () => thread.getContinuation() : undefined
+						);
 					};
 
 				comment.push(invidiousResult);
