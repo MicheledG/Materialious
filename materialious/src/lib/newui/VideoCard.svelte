@@ -26,6 +26,7 @@
 		horizontal = false,
 		compact = false,
 		small = false,
+		upright = false,
 		onselect,
 		onremove,
 		home
@@ -40,6 +41,8 @@
 		compact?: boolean;
 		/** A shelf's narrow card: no avatar, no menu. */
 		small?: boolean;
+		/** A Short among Shorts: a 9:16 cover, no channel. */
+		upright?: boolean;
 		onselect?: () => void;
 		/** Adds Remove to the card's menu. */
 		onremove?: () => void | Promise<void>;
@@ -84,6 +87,7 @@
 	const showAvatar = $derived(
 		!horizontal &&
 			!compact &&
+			!upright &&
 			(!!avatarThumbnails ||
 				('authorId' in video && !!video.authorId && !!$channelAvatarUrls[video.authorId]))
 	);
@@ -136,7 +140,8 @@
 		>
 			<div
 				class={[
-					'relative aspect-video',
+					'relative',
+					upright ? 'aspect-[9/16]' : 'aspect-video',
 					compact ? 'w-[160px] max-w-[42%] shrink-0 overflow-hidden rounded-lg' : 'w-full',
 					horizontal && 'sm:w-72 sm:shrink-0'
 				]}
@@ -182,7 +187,9 @@
 					{/if}
 					<div class="flex min-w-0 flex-col gap-1">
 						<Card.Title class="line-clamp-2 text-sm leading-snug">{video.title}</Card.Title>
-						<Card.Description class="truncate text-xs">{video.author}</Card.Description>
+						{#if !upright}
+							<Card.Description class="truncate text-xs">{video.author}</Card.Description>
+						{/if}
 						{#if meta}<Card.Description class="truncate text-xs">{meta}</Card.Description>{/if}
 					</div>
 				</div>

@@ -61,8 +61,13 @@
 		markChannelSeen(slug);
 	});
 
+	// The last list that was on screen: where a choice that cannot load goes back to.
+	let settled: { tab: Tab; sortBy: ChannelSortBy; displayContent: ChannelContent } | undefined;
+
 	$effect(() => {
-		if (cached) displayContent = cached.displayContent.videos;
+		if (!cached) return;
+		displayContent = cached.displayContent.videos;
+		settled = { tab: 'videos', sortBy: 'newest', displayContent: cached.displayContent.videos };
 	});
 
 	const tabs = $derived(
@@ -82,19 +87,38 @@
 			: undefined
 	);
 
+	// What was asked for last: an answer that comes after another choice is dropped.
+	let asked = 0;
+	function settle(content: ChannelContent) {
+		displayContent = content;
+		settled = { tab, sortBy, displayContent: content };
+	}
+
+	/** Before another choice: the list on screen, with the pages it has grown by. */
+	function remember() {
+		if (settled && displayContent) settled.displayContent = displayContent;
+	}
+
+	function goBack() {
+		if (settled) ({ tab, sortBy, displayContent } = settled);
+	}
+
 	function onSearch() {
 		clearTimeout(searchTimer);
+		const mine = ++asked;
 		if (searchText.trim() === '') {
 			displayContent = cached.displayContent.videos;
 			return;
 		}
 		searchTimer = setTimeout(async () => {
-			displayContent = { videos: await searchChannelContent(slug, searchText) };
+			const found = await searchChannelContent(slug, searchText).catch(() => []);
+			if (mine === asked) displayContent = { videos: found };
 		}, 200);
 	}
 
 	function closeSearch() {
 		clearTimeout(searchTimer);
+		asked++;
 		searchText = '';
 		showSearch = false;
 		displayContent = cached.displayContent.videos;
@@ -103,46 +127,42 @@
 	// With no network a tab shows the first page this account saw there, when there is one; a sort
 	// that cannot load leaves the page as it was.
 	async function changeTab(next: string) {
-		const previous = { tab, displayContent };
+		remember();
+		const mine = ++asked;
 		tab = next as Tab;
 		if (tab === 'about') return;
 		displayContent = undefined;
 		try {
+			const sort = sortBy;
 			const content = await getChannelContent(slug, { type: tab, sortBy });
 			// The page's own copy is a reactive proxy, which the database cannot store.
-			if (tab !== 'videos' && sortBy === 'newest' && window.indexedDB)
-				void saveChannelTabSnapshot(localDb.feedSnapshots, slug, tab, content);
-			displayContent = content;
+			if (next !== 'videos' && sort === 'newest' && window.indexedDB)
+				void saveChannelTabSnapshot(localDb.feedSnapshots, slug, next as Tab, content);
+			if (mine === asked) settle(content);
 		} catch {
 			const saved =
 				tab !== 'videos' && sortBy === 'newest' && window.indexedDB
 					? await readChannelTabSnapshot<Video, PlaylistPage>(localDb.feedSnapshots, slug, tab)
 					: null;
-			if (saved) displayContent = saved as ChannelContent;
-			else ({ tab, displayContent } = previous);
+			if (mine !== asked) return;
+			if (saved) settle(saved as ChannelContent);
+			else goBack();
 		}
 	}
 
 	async function changeSort(next: ChannelSortBy) {
-		const previous = sortBy;
+		remember();
+		const mine = ++asked;
 		sortBy = next;
 		try {
-			displayContent = await getChannelContent(slug, { type: tab as ChannelContentTypes, sortBy });
+			const content = await getChannelContent(slug, { type: tab as ChannelContentTypes, sortBy });
+			if (mine === asked) settle(content);
 		} catch {
-			sortBy = previous;
+			if (mine === asked) goBack();
 		}
 	}
 
 	async function loadMore(event: InfiniteEvent) {
-		try {
-			await loadNext(event);
-		} catch {
-			// No network: the videos already shown stay, and the end of the list stops asking.
-			event.detail.complete();
-		}
-	}
-
-	async function loadNext(event: InfiniteEvent) {
 		if (!displayContent || tab === 'about') return;
 		// Another tab, sort or search may replace the list while this page is on its way.
 		const list = displayContent;
@@ -249,7 +269,7 @@
 			</div>
 		{:else}
 			{#if items}
-				<ItemGrid {items}>
+				<ItemGrid {items} layout={tab === 'shorts' ? 'shorts' : 'grid'}>
 					{#snippet toolbar()}
 						{#if tab !== 'playlists'}
 							<ToggleGroup.Root
@@ -299,10 +319,12 @@
 				</ItemGrid>
 			{:else}
 				<div
-					class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6"
+					class={tab === 'shorts'
+						? 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8'
+						: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6'}
 				>
 					{#each placeholders as placeholder (placeholder)}
-						<Skeleton class="aspect-video w-full" />
+						<Skeleton class={['w-full', tab === 'shorts' ? 'aspect-[9/16]' : 'aspect-video']} />
 					{/each}
 				</div>
 			{/if}

@@ -13,8 +13,7 @@
 	import PlaylistManager from '#lib/components/PlaylistManager.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import type { VideoWatchHistory } from '#lib/api/model';
-	import { getWatchHistory } from '#lib/api/index';
+	import { lastWatchedOf } from '#lib/playlistResume';
 	import PageLoading from '#lib/components/PageLoading.svelte';
 
 	let { data = $bindable() }: { data: any } = $props();
@@ -32,24 +31,8 @@
 	async function loadLastWatched() {
 		const videoIds = playlist.videos.map((video: any) => video.videoId);
 
-		let lastHistory: VideoWatchHistory[] = [];
-
-		let page = 0;
-		while (true) {
-			const historyPage = await getWatchHistory({ page, videoIds });
-
-			if (historyPage.length === 0 || page > 999) break;
-
-			lastHistory = historyPage;
-
-			page++;
-		}
-
-		if (lastHistory.length > 0) {
-			goto(resolveWatchPath(lastHistory[0].videoId, playlist.info.playlistId));
-		} else {
-			goto(resolveWatchPath(playlist.videos[0].videoId, playlist.info.playlistId));
-		}
+		const last = await lastWatchedOf(videoIds);
+		goto(resolveWatchPath(last ?? playlist.videos[0].videoId, playlist.info.playlistId));
 	}
 
 	const loadNew = import.meta.env.TIZEN_BUILD

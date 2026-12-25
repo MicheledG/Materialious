@@ -57,9 +57,11 @@ export async function deleteUnsubscribeBackend(authorId: string) {
 
 	const internalAuthorId = await getSecureHash(authorId, rawKey);
 
-	await backendFetch(`/api/user/subscriptions/${internalAuthorId}`, {
+	const resp = await backendFetch(`/api/user/subscriptions/${internalAuthorId}`, {
 		method: 'DELETE'
 	});
+	// A refusal must not look like a change that was saved.
+	if (!resp.ok) throw new Error(`Subscription not removed: ${resp.status}`);
 }
 
 export async function postSubscribeBackend(
@@ -89,9 +91,8 @@ export async function postSubscribeBackend(
 		})
 	});
 
-	if (resp.ok) {
-		const { parseChannelRSS, resumeChannelRSS } = await import('#lib/api/youtubejs/subscriptions');
-		resumeChannelRSS(authorId);
-		void parseChannelRSS(authorId);
-	}
+	if (!resp.ok) throw new Error(`Subscription not saved: ${resp.status}`);
+	const { parseChannelRSS, resumeChannelRSS } = await import('#lib/api/youtubejs/subscriptions');
+	resumeChannelRSS(authorId);
+	void parseChannelRSS(authorId);
 }

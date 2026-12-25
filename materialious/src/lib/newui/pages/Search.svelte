@@ -112,17 +112,11 @@
 
 		let more: SearchResults;
 		let nextPage = current.page ?? 1;
-		try {
-			if (current.getContinuation) {
-				more = await current.getContinuation();
-			} else {
-				nextPage++;
-				more = await getSearch(data.slug, { ...searchOptions, page: nextPage.toString() });
-			}
-		} catch {
-			// No network: what is shown stays, and the list stops asking.
-			event.detail.complete();
-			return;
+		if (current.getContinuation) {
+			more = await current.getContinuation();
+		} else {
+			nextPage++;
+			more = await getSearch(data.slug, { ...searchOptions, page: nextPage.toString() });
 		}
 		if (id !== storeId) return;
 

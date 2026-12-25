@@ -4,6 +4,7 @@
 	import type { PlaylistPage, VideoWatchHistory } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
 	import * as Tabs from '#lib/newui/ui/tabs/index.js';
+	import LoadError from '#lib/newui/LoadError.svelte';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import History from './History.svelte';
 	import Playlists from './Playlists.svelte';
@@ -15,10 +16,15 @@
 	let playlists = $state<PlaylistPage[] | undefined>();
 	let failed = $state(false);
 
-	onMount(() => {
+	function loadHistory() {
+		failed = false;
 		getWatchHistory()
 			.then((videos) => (history = videos))
 			.catch(() => (failed = true));
+	}
+
+	onMount(() => {
+		loadHistory();
 		getPersonalPlaylists()
 			.then((list) => (playlists = list))
 			.catch(() => (playlists = []));
@@ -37,7 +43,9 @@
 		<Tabs.Content value="history">
 			{#if history}
 				<History data={{ videos: history }} />
-			{:else if !failed}
+			{:else if failed}
+				<LoadError onretry={loadHistory} />
+			{:else}
 				<div class="flex justify-center py-8"><Spinner /></div>
 			{/if}
 		</Tabs.Content>

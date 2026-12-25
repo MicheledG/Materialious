@@ -131,7 +131,8 @@ export async function getWatchHistoryBackend(
 	}
 
 	const resp = await backendFetch(`/api/user/history?${params.toString()}`, options.fetchOptions);
-	if (!resp.ok) return [];
+	// An empty answer would pass for the end of the history.
+	if (!resp.ok) throw new Error(`History not read (${resp.status})`);
 
 	const rawHistory = await resp.json();
 
@@ -156,7 +157,8 @@ export async function deleteWatchHistoryItemBackend(videoId: string) {
 
 	const videoHash = await getSecureHash(videoId, rawKey);
 
-	await backendFetch(`/api/user/history/${videoHash}`, { method: 'DELETE' });
+	const resp = await backendFetch(`/api/user/history/${videoHash}`, { method: 'DELETE' });
+	if (!resp.ok) throw new Error(`History entry not deleted: ${resp.status}`);
 }
 
 export async function saveWatchHistoryBackend(video: ThumbnailVideo, progress: number = 0) {

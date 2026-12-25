@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getPersonalPlaylists, removePlaylistVideo } from '#lib/api/index';
+	import { addToast } from '#lib/components/Toast.svelte';
 	import type { PlaylistPageVideo } from '#lib/api/model';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { _ } from '#lib/i18n/index';
@@ -37,9 +38,16 @@
 		const ids = items.flatMap((item) =>
 			item && typeof item === 'object' && 'videoId' in item ? [item.videoId as string] : []
 		);
-		for (const video of videos.filter((entry) => ids.includes(entry.videoId)))
-			await removePlaylistVideo(listId, video.indexId);
-		videos = videos.filter((video) => !ids.includes(video.videoId));
+		const removed: string[] = [];
+		try {
+			for (const video of videos.filter((entry) => ids.includes(entry.videoId))) {
+				await removePlaylistVideo(listId, video.indexId);
+				removed.push(video.videoId);
+			}
+		} catch {
+			addToast({ data: { text: $_('newUi.deleteFailed'), icon: 'error' } });
+		}
+		videos = videos.filter((video) => !removed.includes(video.videoId));
 		if (!videos.length) status = 'empty';
 	}
 </script>

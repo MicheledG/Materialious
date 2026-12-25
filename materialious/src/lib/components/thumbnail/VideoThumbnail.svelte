@@ -65,6 +65,21 @@
 	let progress: string | undefined = $state();
 	let historyRequest = 0;
 
+	/** The mark follows what was saved; the menu closes either way. */
+	async function markWatched(watched: boolean) {
+		historyRequest++;
+		try {
+			if (watched) await saveWatchHistory(video, 1);
+			else await deleteWatchHistoryItem(video.videoId);
+			progress = watched ? '0' : undefined;
+		} catch {
+			addToast({
+				data: { text: $_(watched ? 'newUi.saveFailed' : 'newUi.deleteFailed'), icon: 'error' }
+			});
+		}
+		thumbnailActionsVisible = false;
+	}
+
 	const highQualityThumbnailSrc =
 		'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails);
 	const lowQualityThumbnailSrc =
@@ -233,7 +248,8 @@
 		thumbnailActionsVisible = false;
 		try {
 			const list = await saveToWatchLater(video.videoId);
-			if (list) addToast({ data: { text: $_('watchLater.saved', { name: list.title }), icon: 'done' } });
+			if (list)
+				addToast({ data: { text: $_('watchLater.saved', { name: list.title }), icon: 'done' } });
 		} catch (error) {
 			addToast({ data: { text: error instanceof Error ? error.message : String(error) } });
 		}
@@ -319,21 +335,7 @@
 				/>
 			</li>
 			<li>
-				<button
-					onclick={async () => {
-						historyRequest++;
-						if (progress) {
-							await deleteWatchHistoryItem(video.videoId);
-							progress = undefined;
-						} else {
-							await saveWatchHistory(video, 1);
-							progress = '0';
-						}
-
-						thumbnailActionsVisible = false;
-					}}
-					class="transparent max"
-				>
+				<button onclick={() => markWatched(!progress)} class="transparent max">
 					{#if progress}
 						<i>visibility_off</i>
 						<span>{$_('markAs.unwatched')}</span>
@@ -464,12 +466,7 @@
 							onclick={(e) => {
 								e.stopPropagation();
 								e.preventDefault();
-								historyRequest++;
-								(async () => {
-									await deleteWatchHistoryItem(video.videoId);
-									progress = undefined;
-									thumbnailActionsVisible = false;
-								})();
+								void markWatched(false);
 							}}
 						>
 							<i>check</i>
@@ -480,11 +477,7 @@
 							onclick={(e) => {
 								e.stopPropagation();
 								e.preventDefault();
-								historyRequest++;
-								(async () => {
-									await saveWatchHistory(video, 1);
-									progress = '0';
-								})();
+								void markWatched(true);
 							}}
 						>
 							<i>visibility</i>
@@ -572,7 +565,10 @@
 
 							{#if !('publishedText' in video) && 'viewCountText' in video && video.viewCountText}
 								<span>
-									{viewsLabel(video.viewCountText ?? cleanNumber(video.viewCount ?? 0), $_('views'))}
+									{viewsLabel(
+										video.viewCountText ?? cleanNumber(video.viewCount ?? 0),
+										$_('views')
+									)}
 								</span>
 							{/if}
 

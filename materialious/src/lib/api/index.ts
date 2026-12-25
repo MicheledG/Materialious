@@ -380,7 +380,7 @@ export async function deleteUnsubscribe(authorId: string, fetchOptions: RequestI
 		// deleteUnsubscribeYTjs still should run
 		// as cleans feeds of that channel.
 		if (isMaterialiousAccountActive()) {
-			deleteUnsubscribeBackend(authorId);
+			await deleteUnsubscribeBackend(authorId);
 		}
 
 		return (await import('./youtubejs/subscriptions')).deleteUnsubscribeYTjs(authorId);

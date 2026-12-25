@@ -886,6 +886,7 @@
 		"deleteAllHistoryConfirm": "Delete all watch history?",
 		"deletePlaylistConfirm": "Delete {{title}}?",
 		"deleteFailed": "Could not delete",
+		"saveFailed": "Could not save",
 		"loadFailed": "Could not load. Check your connection.",
 		"moreReplies": "Show more replies"
 	},

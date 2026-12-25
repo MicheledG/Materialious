@@ -392,41 +392,41 @@
 		}
 	}
 
+	/** The next page of the comments; one that does not arrive is the caller's to offer again. */
 	async function loadMoreComments() {
-		if (!comments) {
+		// Another order may replace the list while this page is on its way.
+		const list = comments;
+		if (!list) return;
+
+		let more: Comments;
+		if (list.getContinuation) {
+			more = await list.getContinuation();
+		} else if (list.continuation) {
+			more = await getComments(data.video.videoId, {
+				continuation: list.continuation,
+				sort_by: commentSort
+			});
+		} else {
 			return;
 		}
+		if (list !== comments) return;
 
-		let loadedComments: Comments;
-
-		try {
-			if (comments.getContinuation) {
-				loadedComments = await comments.getContinuation();
-			} else if (comments.continuation) {
-				loadedComments = await getComments(data.video.videoId, {
-					continuation: comments.continuation,
-					sort_by: commentSort
-				});
-			} else {
-				return;
-			}
-
-			if (loadedComments.comments.length > 0) {
-				comments.continuation = loadedComments.continuation;
-				comments.comments = [...comments.comments, ...loadedComments.comments];
-			}
-		} catch (error) {
-			console.error('Error loading more comments:', error);
-		}
+		// A page with nothing in it is the end, whatever token it carries.
+		const over = more.comments.length === 0;
+		list.continuation = over ? undefined : more.continuation;
+		list.getContinuation = over ? undefined : more.getContinuation;
+		list.comments = [...list.comments, ...more.comments];
 	}
 
 	async function reloadComments(sort: 'top' | 'new') {
+		const before = commentSort;
 		commentSort = sort;
 		try {
 			const newComments = await getComments(data.video.videoId, { sort_by: sort });
-			comments = newComments;
+			if (commentSort === sort) comments = newComments;
 		} catch {
-			// Continue regardless of error
+			// The order on screen stays, and so does its name.
+			if (commentSort === sort) commentSort = before;
 		}
 	}
 

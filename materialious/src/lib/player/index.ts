@@ -14,10 +14,10 @@ import {
 import { goto } from '$app/navigation';
 import { resolveWatchPath } from '#lib/paths';
 import { loadEntirePlaylist } from '#lib/playlist';
-import { isAndroidTv, unsafeRandomItem } from '#lib/utils';
+import { isAndroidTv } from '#lib/utils';
 import { isItemFiltered } from '#lib/filtering/index';
 import { _ } from '#lib/i18n/index';
-import { nextInPlaylist, previousInPlaylist } from './playlistStep';
+import { nextInPlaylist, previousInPlaylist, shuffledNext } from './playlistStep';
 import { sleepReached } from './sleepTimer';
 import { watchPageVideo } from './watchPage';
 import type shaka from 'shaka-player/dist/shaka-player.ui';
@@ -93,7 +93,7 @@ async function nextPlaylistVideoId(
 		return undefined;
 	}
 	const settings = get(playlistSettingsStore)[playlistId];
-	if (settings?.shuffle) return unsafeRandomItem(ids);
+	if (settings?.shuffle) return shuffledNext(ids, videoId);
 	return nextInPlaylist(ids, videoId, settings?.loop ?? false);
 }
 

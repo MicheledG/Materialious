@@ -11,6 +11,7 @@
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import { inview } from '#lib/newui/inview';
+	import LoadError from '#lib/newui/LoadError.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ChannelAvatar from '../ChannelAvatar.svelte';
 	import CommentRow from './CommentRow.svelte';
@@ -36,11 +37,15 @@
 	let open = $state(!compact.current && $interfaceAutoExpandComments);
 	const top = $derived(comments.comments[0]);
 	let loadingMore = false;
+	let failed = $state(false);
 	async function loadMore() {
 		if (loadingMore) return;
 		loadingMore = true;
+		failed = false;
 		try {
 			await onLoadMore();
+		} catch {
+			failed = true;
 		} finally {
 			loadingMore = false;
 		}
@@ -102,7 +107,9 @@
 							<CommentRow {comment} {videoId} onTimestampClick={onSeek} />
 						{/each}
 					</div>
-					{#if comments.continuation}
+					{#if failed}
+						<LoadError onretry={loadMore} />
+					{:else if comments.continuation || comments.getContinuation}
 						{#key comments.comments.length}
 							<div class="flex justify-center py-4" use:inview={loadMore}><Spinner /></div>
 						{/key}

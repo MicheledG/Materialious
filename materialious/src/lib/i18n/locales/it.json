@@ -349,6 +349,7 @@
 		"deleteAllHistoryConfirm": "Cancellare tutta la cronologia?",
 		"deletePlaylistConfirm": "Eliminare {{title}}?",
 		"deleteFailed": "Eliminazione non riuscita",
+		"saveFailed": "Salvataggio non riuscito",
 		"loadFailed": "Caricamento non riuscito. Controlla la connessione.",
 		"moreReplies": "Mostra altre risposte"
 	},

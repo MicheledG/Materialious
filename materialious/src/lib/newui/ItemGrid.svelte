@@ -26,8 +26,8 @@
 		playlistId?: string;
 		/** Adds a Select toggle that turns the cards into a checklist with bulk actions. */
 		selectable?: boolean;
-		/** A single column of wide rows, as search results are in YouTube. */
-		layout?: 'grid' | 'list';
+		/** A list is a single column of wide rows, as search results are in YouTube; Shorts have upright covers. */
+		layout?: 'grid' | 'list' | 'shorts';
 		/** Bulk action removing the selected items from where they are listed (history). */
 		onRemove?: (items: FeedItem[]) => void | Promise<void>;
 		toolbar?: Snippet;
@@ -60,6 +60,7 @@
 		loading = false
 	}: Props = $props();
 	const list = $derived(layout === 'list');
+	const shorts = $derived(layout === 'shorts');
 
 	let selecting = $state(false);
 	const selectedIds = new SvelteSet<string>();
@@ -171,7 +172,9 @@
 	<div
 		class={list || compact
 			? 'mx-auto flex w-full max-w-5xl flex-col gap-4'
-			: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6'}
+			: shorts
+				? 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8'
+				: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6'}
 	>
 		{#each visible as item, index (index)}
 			{@const id = extractUniqueId(item)}
@@ -185,6 +188,7 @@
 					{selecting}
 					horizontal={list}
 					{compact}
+					upright={shorts}
 					selected={selectedIds.has(id)}
 					onselect={() => toggle(id)}
 					onremove={onRemove ? () => onRemove([item]) : undefined}

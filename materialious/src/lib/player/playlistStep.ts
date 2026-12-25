@@ -17,3 +17,14 @@ export function previousInPlaylist(
 	if (index > 0) return ids[index - 1];
 	return loop && index === 0 ? ids[ids.length - 1] : undefined;
 }
+
+/** A random entry other than `current`, which would only start again; `current` when it is the only one. */
+export function shuffledNext(
+	ids: string[],
+	current: string,
+	random: () => number = Math.random
+): string | undefined {
+	const others = ids.filter((id) => id !== current);
+	const from = others.length ? others : ids;
+	return from[Math.floor(random() * from.length)];
+}

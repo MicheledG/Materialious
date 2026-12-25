@@ -81,6 +81,21 @@
 
 	let sleepOpen = $state(false);
 
+	// The list being played, kept when a change to any playlist (a Like, a save) empties the cache.
+	let listRead = $state.raw<
+		{ id: string; list: (typeof $playlistCacheStore)[string] } | undefined
+	>();
+	$effect(() => {
+		if (playlistId && playlistId in $playlistCacheStore)
+			listRead = { id: playlistId, list: $playlistCacheStore[playlistId] };
+	});
+	const playlist = $derived.by(() => {
+		if (!playlistId) return undefined;
+		return (
+			$playlistCacheStore[playlistId] ?? (listRead?.id === playlistId ? listRead.list : undefined)
+		);
+	});
+
 	// Player and Up next sit side by side on a wide content area; theatre and
 	// fullscreen give the player the whole width and Up next moves below.
 	const split = $derived(!$playerTheatreModeIsActive && !$playerIsInWindowFullscreen);
@@ -276,14 +291,9 @@
 				{/key}
 			{/if}
 			{#key video.videoId}
-				<UpNext
-					{video}
-					playlist={playlistId && playlistId in $playlistCacheStore
-						? $playlistCacheStore[playlistId]
-						: undefined}
-				/>
+				<UpNext {video} {playlist} />
 			{/key}
-			{#if video.detailsPending && !(playlistId && playlistId in $playlistCacheStore)}
+			{#if video.detailsPending && !playlist}
 				{#each [0, 1, 2, 3, 4, 5] as row (row)}
 					<Skeleton class="h-20 w-full" />
 				{/each}

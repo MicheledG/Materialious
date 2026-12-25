@@ -4,12 +4,13 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { getPersonalPlaylists, getWatchHistory, removePlaylistVideo } from '#lib/api/index';
+	import { getPersonalPlaylists, removePlaylistVideo } from '#lib/api/index';
 	import { isMaterialiousPlaylist } from '#lib/api/backend/playlist';
-	import type { VideoWatchHistory } from '#lib/api/model';
+	import { addToast } from '#lib/components/Toast.svelte';
 	import { _ } from '#lib/i18n/index';
 	import { cleanNumber } from '#lib/numbers';
 	import { resolveWatchPath } from '#lib/paths';
+	import { lastWatchedOf } from '#lib/playlistResume';
 	import { playlistSettingsStore } from '#lib/store';
 	import { unsafeRandomItem } from '#lib/utils';
 	import { Button } from '#lib/newui/ui/button/index.js';
@@ -48,30 +49,25 @@
 		const ids = items.flatMap((item) =>
 			item && typeof item === 'object' && 'videoId' in item ? [item.videoId as string] : []
 		);
-		for (const video of playlist.videos.filter((entry: any) => ids.includes(entry.videoId)))
-			await removePlaylistVideo(playlist.info.playlistId, video.indexId);
+		const removed: string[] = [];
+		try {
+			for (const video of playlist.videos.filter((entry: any) => ids.includes(entry.videoId))) {
+				await removePlaylistVideo(playlist.info.playlistId, video.indexId);
+				removed.push(video.videoId);
+			}
+		} catch {
+			addToast({ data: { text: $_('newUi.deleteFailed'), icon: 'error' } });
+		}
 		playlist = {
 			...playlist,
-			videos: playlist.videos.filter((video: any) => !ids.includes(video.videoId))
+			videos: playlist.videos.filter((video: any) => !removed.includes(video.videoId))
 		};
 	}
 
 	async function playLastWatched() {
-		const videoIds = playlist.videos.map((video: any) => video.videoId);
-		let lastHistory: VideoWatchHistory[] = [];
-		let pageNo = 0;
-		while (true) {
-			const historyPage = await getWatchHistory({ page: pageNo, videoIds });
-			if (historyPage.length === 0 || pageNo > 999) break;
-			lastHistory = historyPage;
-			pageNo++;
-		}
-		goto(
-			resolveWatchPath(
-				lastHistory.length > 0 ? lastHistory[0].videoId : playlist.videos[0].videoId,
-				playlist.info.playlistId
-			)
-		);
+		const videoIds: string[] = playlist.videos.map((video: any) => video.videoId);
+		const last = await lastWatchedOf(videoIds);
+		goto(resolveWatchPath(last ?? playlist.videos[0].videoId, playlist.info.playlistId));
 	}
 
 	function shuffle() {

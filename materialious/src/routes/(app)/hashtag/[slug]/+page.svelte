@@ -15,8 +15,14 @@
 	});
 
 	async function loadMore(event: InfiniteEvent) {
+		let hashtagVideos: Video[];
+		try {
+			hashtagVideos = (await getHashtag(data.hashtag, currentPage + 1)).results;
+		} catch {
+			event.detail.error();
+			return;
+		}
 		currentPage++;
-		const hashtagVideos = (await getHashtag(data.hashtag, currentPage)).results;
 		if (hashtagVideos.length === 0) {
 			event.detail.complete();
 		} else {

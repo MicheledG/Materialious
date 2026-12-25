@@ -20,6 +20,7 @@
 	let { data }: { data: { videos: VideoWatchHistory[] } } = $props();
 
 	const MAX_SEARCH_PAGES = 40;
+	const PAGE_SIZE = 100;
 	let videos = $derived<VideoWatchHistory[]>(data.videos);
 
 	// A phone lists the history in short rows under the day each video was watched.
@@ -39,13 +40,14 @@
 	/** Loads one more page; false when there is nothing more. */
 	function nextPage(): Promise<boolean> {
 		fetching ??= (async () => {
+			const history = await getWatchHistory({ page: currentPage + 1 });
 			currentPage++;
-			const history = await getWatchHistory({ page: currentPage });
 			if (history.length === 0) {
 				exhausted = true;
 				return false;
 			}
-			videos = [...videos, ...history];
+			const known = new Set(videos.map((video) => video.videoId));
+			videos = [...videos, ...history.filter((video) => !known.has(video.videoId))];
 			return true;
 		})().finally(() => (fetching = undefined));
 		return fetching;
@@ -93,8 +95,18 @@
 		const ids = items.flatMap((item) =>
 			item && typeof item === 'object' && 'videoId' in item ? [item.videoId as string] : []
 		);
-		for (const id of ids) await deleteWatchHistoryItem(id);
-		videos = videos.filter((video) => !ids.includes(video.videoId));
+		const removed: string[] = [];
+		try {
+			for (const id of ids) {
+				await deleteWatchHistoryItem(id);
+				removed.push(id);
+			}
+		} catch {
+			addToast({ data: { text: $_('newUi.deleteFailed'), icon: 'error' } });
+		}
+		videos = videos.filter((video) => !removed.includes(video.videoId));
+		// The server's pages moved up by what was taken out: the next one starts in what is shown.
+		currentPage = Math.floor(videos.length / PAGE_SIZE) - 1;
 	}
 </script>
 

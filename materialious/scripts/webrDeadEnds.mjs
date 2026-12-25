@@ -10,6 +10,7 @@
 import { deserialize, serialize } from '@macfja/serializer';
 import sodium from 'libsodium-wrappers-sumo';
 import { makePinRecord } from '../src/lib/newui/pin.ts';
+import { channel } from './tvMock.mjs';
 import { T, base, file, launch, open, print, waitPage } from './webrHarness.mjs';
 
 let failures = 0;
@@ -144,6 +145,72 @@ await scenario(
 				continuation: 'next'
 			}),
 			'channels/UC_anna/playlists': { playlists: [] }
+		}
+	}
+);
+
+// A page of a list that does not arrive is offered again, and is not taken for the end.
+const cards = (prefix, count) =>
+	Array.from({ length: count }, (_, i) => {
+		const id = `${prefix}${String(i).padStart(8, '0')}`;
+		return { type: 'video', videoId: id, title: id, lengthSeconds: 90, videoThumbnails: [] };
+	});
+const refused = {
+	status: 500,
+	headers: { 'access-control-allow-origin': '*' },
+	body: '{}'
+};
+const toBottom = (page) =>
+	page.evaluate(() => {
+		for (const node of document.querySelectorAll('*'))
+			if (node.scrollHeight > node.clientHeight) node.scrollTop = node.scrollHeight;
+	});
+await scenario(
+	'list-retry',
+	async (page) => {
+		let down = true;
+		await page.route(
+			(url) => decodeURIComponent(url.href).includes('continuation=next'),
+			(route) =>
+				down && route.request().method() !== 'OPTIONS' ? route.fulfill(refused) : route.fallback()
+		);
+		await page.goto(`${base}/channel/UC_anna`);
+		await waitPage(page, 1500);
+		await toBottom(page);
+		const retry = page.getByRole('alert').getByRole('button', { name: 'Retry' });
+		await retry.waitFor({ timeout: 8000 });
+		check('list-failed-offers-retry', true);
+		await page.screenshot({ path: file('d1440', 'list-retry') });
+		down = false;
+		await retry.click();
+		await page.getByText('two00000011').first().waitFor({ timeout: 8000 });
+		await toBottom(page);
+		await T(800);
+		check('list-retry-goes-on', (await page.getByRole('alert').count()) === 0);
+		await page.getByRole('tab', { name: 'Shorts' }).click();
+		await waitPage(page, 1000);
+		const cover = await page.evaluate(() => {
+			const link = [...document.querySelectorAll('a')].find((a) =>
+				a.textContent.includes('sho00000000')
+			);
+			const box = link?.querySelector('[class*="aspect"]')?.getBoundingClientRect();
+			return box ? Math.round((box.height / box.width) * 100) / 100 : 0;
+		});
+		check('shorts-upright', cover === 1.78, { cover });
+		await page.screenshot({ path: file('d1440', 'channel-shorts') });
+	},
+	{
+		routes: {
+			'channels/UC_anna': {
+				...channel('UC_anna'),
+				authorId: 'UC_anna',
+				tabs: ['videos', 'shorts', 'playlists']
+			},
+			'channels/UC_anna/videos': (url) =>
+				url.includes('continuation')
+					? { videos: cards('two', 12) }
+					: { videos: cards('one', 12), continuation: 'next' },
+			'channels/UC_anna/shorts': { videos: cards('sho', 12) }
 		}
 	}
 );

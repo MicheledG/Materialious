@@ -5,6 +5,7 @@
 	import InfiniteLoading, { type InfiniteEvent } from '#lib/components/InfiniteLoading.svelte';
 	import { _ } from '#lib/i18n/index';
 	import { deleteWatchHistory, getWatchHistory } from '#lib/api/index';
+	import type { VideoWatchHistory } from '#lib/api/model';
 
 	let { data } = $props();
 	let multipleActions = $state(false);
@@ -12,9 +13,14 @@
 	// The server counts pages from 0 and the first one is loaded without a number.
 	let currentPage = 0;
 	async function loadMore(event: InfiniteEvent) {
+		let history: VideoWatchHistory[];
+		try {
+			history = await getWatchHistory({ page: currentPage + 1 });
+		} catch {
+			event.detail.error();
+			return;
+		}
 		currentPage++;
-
-		const history = await getWatchHistory({ page: currentPage });
 		if (history.length === 0) {
 			event.detail.complete();
 		} else {
