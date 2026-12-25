@@ -83,6 +83,8 @@
 
 	let pickerOpen = $state(false);
 	let searchOpen = $state(false);
+	// The character that opened the search from the header field.
+	let typed = $state('');
 	// Same breakpoint as Tailwind's `md` (48rem): top bar and bottom nav below it.
 	const compact = new MediaQuery('max-width: 47.99rem');
 	// Open at 80rem (1280 px at default text size) and wider, icons only below.
@@ -130,8 +132,14 @@
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		if (event.key !== 'Enter' && event.key.length !== 1) return;
 		event.preventDefault();
+		// The character typed starts the query; Space, "/" and Enter only open.
+		if (event.key.length === 1 && event.key !== ' ' && event.key !== '/') typed = event.key;
 		searchOpen = true;
 	}
+
+	$effect(() => {
+		if (!searchOpen) typed = '';
+	});
 
 	// "?" lists the keyboard shortcuts, as on YouTube.
 	$effect(() => {
@@ -404,7 +412,7 @@
 	</Sidebar.Inset>
 </Sidebar.Provider>
 
-<SearchDialog bind:open={searchOpen} initial={searchText} />
+<SearchDialog bind:open={searchOpen} initial={typed || searchText} typed={!!typed} />
 <ShortcutsDialog />
 <Toaster
 	position="bottom-left"

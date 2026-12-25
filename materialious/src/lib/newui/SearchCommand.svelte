@@ -16,8 +16,9 @@
 	let {
 		onpick,
 		initial = '',
+		typed = false,
 		class: className
-	}: { onpick?: () => void; initial?: string; class?: string } = $props();
+	}: { onpick?: () => void; initial?: string; typed?: boolean; class?: string } = $props();
 
 	// svelte-ignore state_referenced_locally
 	let query = $state(initial);
@@ -57,7 +58,8 @@
 		autofocus
 		onfocus={(event) => {
 			const input = event.currentTarget;
-			requestAnimationFrame(() => input.select());
+			// What the viewer is typing is continued, not replaced by the next key.
+			if (!typed) requestAnimationFrame(() => input.select());
 		}}
 	/>
 	<Command.List>

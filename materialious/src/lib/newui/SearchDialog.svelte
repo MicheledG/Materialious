@@ -3,7 +3,11 @@
 	import * as Dialog from '#lib/newui/ui/dialog/index.js';
 	import SearchCommand from './SearchCommand.svelte';
 
-	let { open = $bindable(false), initial = '' }: { open?: boolean; initial?: string } = $props();
+	let {
+		open = $bindable(false),
+		initial = '',
+		typed = false
+	}: { open?: boolean; initial?: string; typed?: boolean } = $props();
 </script>
 
 <Dialog.Root bind:open>
@@ -14,6 +18,6 @@
 		<Dialog.Header class="sr-only">
 			<Dialog.Title>{$_('newUi.search')}</Dialog.Title>
 		</Dialog.Header>
-		<SearchCommand {initial} onpick={() => (open = false)} />
+		<SearchCommand {initial} {typed} onpick={() => (open = false)} />
 	</Dialog.Content>
 </Dialog.Root>
