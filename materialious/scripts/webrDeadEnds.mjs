@@ -827,13 +827,32 @@ await scenario('add-left-in-app', async (page) => {
 	);
 });
 
+// With no Materialious server the sign-in to add is the Invidious one: it stays in progress.
+await scenario('add-account-invidious', async (page) => {
+	await seed(page, {
+		authToken: session('Anna'),
+		profiles: serialize([profile('1', 'Anna')])
+	});
+	await page.goto(`${base}/`);
+	await waitPage(page, 2500);
+	await profileMenu(page);
+	await page.getByRole('menuitem', { name: /Add/ }).click();
+	await page.waitForURL(/login\/invidious/, { timeout: 20000 });
+	await waitPage(page, 2000);
+	const got = {
+		pending: !!(await stored(page, 'pendingProfile')),
+		path: new URL(page.url()).pathname
+	};
+	check('add-account-invidious', got.pending && got.path === '/login/invidious', got);
+});
+
 // An install made before, with no room left: it starts, and what was learned is moved.
 await scenario('update-storage-full', async (page) => {
 	await seed(page, {
 		profiles: serialize([profile('1', 'Anna')]),
 		authToken: session('Anna'),
 		...before,
-		feedProfile: serialize('x'.repeat(100_000))
+		searchHistory: serialize(['risotto', 'x'.repeat(100_000)])
 	});
 	// Runs after the seeding, on the first load only.
 	await page.addInitScript(() => {
@@ -851,10 +870,10 @@ await scenario('update-storage-full', async (page) => {
 	await waitPage(page, 4000);
 	const got = {
 		started: (await page.locator('[data-slot="sidebar"] a[href="/"]').count()) > 0,
-		moved: (await stored(page, '1:feedProfile'))?.length > 100_000,
+		moved: (await stored(page, '1:searchHistory'))?.length > 100_000,
 		past: await pastSearches(page)
 	};
-	check('update-storage-full', got.started && got.moved, got);
+	check('update-storage-full', got.started && got.moved && got.past.includes('risotto'), got);
 });
 
 // The app opened in a second tab while the first is signing the new account in.
