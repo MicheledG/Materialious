@@ -532,6 +532,9 @@ export function finishAddingAccount(): boolean {
  */
 export async function completeSignIn(): Promise<void> {
 	if (isAddingAccount()) {
+		// The Invidious link in the live keys is the previous account's, saved in its
+		// slot: the added one has only its own, read back from its server.
+		invidiousAuthStore.set(null);
 		placeSignedInCredential(masterKeyKey, get(rawMasterKeyStore));
 		placeSignedInCredential(tokenKey, get(authTokenStore));
 		placeSignedInCredential(invidiousKey, get(invidiousAuthStore));
