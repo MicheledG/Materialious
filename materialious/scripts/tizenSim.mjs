@@ -2005,6 +2005,28 @@ const SCENARIOS = {
 		await after('cardmenu-playlists');
 		await press('ok');
 		await T(700);
+		// More lists than the panel holds: the highlighted one stays on screen.
+		mockState.playlists = 24;
+		await load();
+		await evaluate(`document.querySelector('.tv-card').focus()`);
+		await longPress('ok', 800);
+		await T(500);
+		await evaluate(`document.querySelectorAll('.tv-cardmenu .tv-menu-row')[4].focus()`);
+		await press('ok');
+		await T(1200);
+		for (let i = 0; i < 16; i++) await press('down');
+		await T(500);
+		const row = await evaluate(
+			`(function(){ var b = document.activeElement.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, height: window.innerHeight, row: document.activeElement.classList.contains('tv-menu-row') }; })()`
+		);
+		check(
+			'a long list of playlists scrolls with the highlight',
+			row.row && row.top >= 0 && row.bottom <= row.height,
+			JSON.stringify(row)
+		);
+		mockState.playlists = 5;
+		await press('ok');
+		await T(700);
 		const toast = await evaluate(`(document.querySelector('.tv-toast') || {}).textContent || ''`);
 		check('saving to a playlist confirms', /Salvato in/.test(toast), toast);
 		check(

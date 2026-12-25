@@ -67,7 +67,7 @@ export function video(index, extra = {}) {
 	};
 }
 // A scenario sets `feedShift` to make the subscription feed answer with other videos (new uploads).
-export const mockState = { feedShift: 0 };
+export const mockState = { feedShift: 0, playlists: 5 };
 
 export const videos = (count, offset = 0) =>
 	Array.from({ length: count }, (_, i) => video(i + offset));
@@ -300,7 +300,8 @@ export function answer(method, p, parsed, seen) {
 	if (api === 'auth/subscriptions')
 		return reply(CHANNELS.map(([authorId, author]) => ({ authorId, author })));
 	if (api.startsWith('auth/subscriptions/')) return reply({}, 204);
-	if (api === 'auth/playlists') return reply([0, 1, 2, 3, 4].map(playlist));
+	if (api === 'auth/playlists')
+		return reply(Array.from({ length: mockState.playlists }, (_, i) => playlist(i)));
 	if (api.startsWith('auth/playlists/') || api.startsWith('playlists/')) return reply(playlist(1));
 	if (api === 'auth/notifications') return reply([]);
 	if (api === 'search/suggestions')
