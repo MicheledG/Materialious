@@ -104,6 +104,8 @@ export async function playlistIsOver(videoId: string, playlistId: string | null)
 }
 
 export async function goToPreviousVideo(playlistId: string | null, inMiniPlayer = false) {
+	// Always the viewer asking: a sleep timer that ran out no longer holds the video back.
+	sleepReached.set(false);
 	const history = get(playerPlaylistHistory);
 	const currentId = get(playerState)?.data.video.videoId ?? history[0];
 
@@ -143,6 +145,8 @@ export async function goToNextVideo(
 	force = false,
 	inMiniPlayer = false
 ): Promise<boolean> {
+	// Asked for from a lock screen or headset, no key or touch reaches the page to say so.
+	if (force) sleepReached.set(false);
 	// The sleep timer ran out: nothing goes on by itself.
 	const asleep = () => !force && get(sleepReached);
 	if (asleep()) return false;
