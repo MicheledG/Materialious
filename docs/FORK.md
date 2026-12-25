@@ -110,6 +110,14 @@ Opening the address in the native app: the server answers `/.well-known/assetlin
 
 "Sign out other devices" (`DELETE /api/user/session/others`) removes every session of the account except the calling one, which covers sessions Quick Connect handed to TVs and phones, and ends their open remote-control streams. The next request of any other device is a 401. There is no device list: sessions store no name or address.
 
+## Titles as their authors wrote them
+
+YouTube translates titles into the language it is asked in, and the player asks in English. Lists are therefore asked in Filipino (`hl=fil`), a language almost no title is translated into, and the fixed phrases of the answer (ages, view counts, the LIVE badge) are turned back into English: `src/lib/api/youtubejs/originalTitles.ts`. A missing age or badge usually means that YouTube changed one of those phrases.
+
+Clients whose lists come from Invidious (the Android app) ask `POST /api/originalTitles` with `{"videoIds": [...]}`, 50 at most, and get `{"titles": {id: title}}`. It needs a session, and leaves out the ids it could not name. The server reads them from a temporary playlist, keeps 20,000 in memory and pauses for a minute after a failure: `src/lib/server/youtube/originalTitles.ts`.
+
+Titles already saved in the watch history stay as they were: the history is encrypted, so the server never sees its ids.
+
 ## Tizen TV
 
 The 2019–2021 Samsung QLED range (this one is a QE50Q60T) runs Tizen 5.5 on Chromium 69: no optional chaining, no object spread, no `Array.prototype.flat`, no `Object.fromEntries`, no flex `gap`, no `:is()`. The default build targets current browsers. `npm run build:tizen` produces the same app lowered for that TV, and `materialious/tizen/` packs it as a Samsung web app (`.wgt`).
