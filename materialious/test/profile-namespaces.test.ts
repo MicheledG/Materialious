@@ -68,9 +68,19 @@ const unmarked = (data: Map<string, string>) => {
 	return copy;
 };
 
-test('one saved profile #1, or none: nothing changes', () => {
+/** `before`, with what was learned moved under `ids`. */
+const learnedBy = (entries: Record<string, string>, ids: string[]) => {
+	const copy: Record<string, string> = { ...entries };
+	for (const key of personal) {
+		delete copy[key];
+		for (const id of ids) copy[`${id}:${key}`] = entries[key];
+	}
+	return copy;
+};
+
+test('one saved profile #1, or none: only what was learned gets the name of #1', () => {
 	for (const ids of [['1'], []]) {
-		assert.deepEqual(unmarked(run(before(ids))), before(ids));
+		assert.deepEqual(unmarked(run(before(ids))), learnedBy(before(ids), ['1']));
 	}
 });
 
@@ -80,12 +90,19 @@ test('the only profile, not #1, keeps its settings and what it learned', () => {
 		for (const key of ['themeColor', ...personal]) {
 			assert.equal(data.get(`bea:${key}`), before(['bea'])[key as 'themeColor'], key);
 		}
+		for (const key of personal) assert.ok(!data.has(key), key);
 		// The credentials and the server stay where they are.
 		assert.equal(data.get('rawMasterKey'), serialize('live-key'));
 		assert.equal(data.get('materialiousBackendUrl'), serialize('https://backend.example'));
 		assert.ok(!data.has('bea:rawMasterKey'));
 		assert.ok(!data.has('bea:backendInUse'));
 	}
+});
+
+test('the profile that keeps the settings keeps the instance defaults off them', () => {
+	const data = run({ ...before(['1', 'bea'], 'bea'), initialLoadState: '0' });
+	assert.equal(data.get('bea:initialLoadState'), '0');
+	assert.equal(data.get('initialLoadState'), '0');
 });
 
 test('several profiles: the active one keeps the settings, nobody gets what was learned', () => {
@@ -96,6 +113,7 @@ test('several profiles: the active one keeps the settings, nobody gets what was 
 		for (const key of personal) {
 			assert.ok(!data.has(key), key);
 			assert.ok(!data.has(`bea:${key}`), `bea:${key}`);
+			assert.ok(!data.has(`1:${key}`), `1:${key}`);
 		}
 		assert.equal(data.get('rawMasterKey'), serialize('live-key'));
 		assert.equal(data.get('materialiousAuthToken'), serialize('live-token'));
@@ -111,7 +129,7 @@ test('it runs once', () => {
 });
 
 test('interrupted at any write, it ends the same', () => {
-	for (const entries of [before(['bea'], 'bea'), before(['1', 'bea'], 'bea')]) {
+	for (const entries of [before(['1']), before(['bea'], 'bea'), before(['1', 'bea'], 'bea')]) {
 		const whole = run(entries);
 		for (let failAt = 1; failAt < 40; failAt++) {
 			const device = storage(entries, failAt);

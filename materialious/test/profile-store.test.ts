@@ -22,8 +22,17 @@ const alice = {
 data.set('profiles', serialize([alice]));
 data.set('activeProfile', serialize('reserved'));
 
-const { removeProfile, upsertActiveProfile, writeProfileCredential } =
-	await import('../src/lib/profiles/store.js');
+const {
+	activeProfileIdStore,
+	listProfiles,
+	profilesStore,
+	removeProfile,
+	setActiveProfile,
+	signOutActiveProfile,
+	upsertActiveProfile,
+	writeProfileCredential
+} = await import('../src/lib/profiles/store.js');
+const { get } = await import('svelte/store');
 
 test('adding an account already saved leaves nothing under the reserved id', () => {
 	writeProfileCredential('reserved', 'materialiousAuthToken', 'token');
@@ -46,6 +55,7 @@ test('adding an account already saved leaves nothing under the reserved id', () 
 test('removing profile #1 takes what was learned about its owner, not the device settings', () => {
 	data.set('feedProfile', serialize({ taste: 1 }));
 	data.set('searchHistory', serialize(['risotto']));
+	data.set('1:searchHistory', serialize(['risotto']));
 	data.set('themeColor', serialize('#ff0000'));
 	data.set('materialiousBackendUrl', serialize('https://backend.example'));
 
@@ -53,6 +63,64 @@ test('removing profile #1 takes what was learned about its owner, not the device
 
 	assert.ok(!data.has('feedProfile'));
 	assert.ok(!data.has('searchHistory'));
+	assert.ok(!data.has('1:searchHistory'));
 	assert.ok(data.has('themeColor'));
 	assert.ok(data.has('materialiousBackendUrl'));
+});
+
+const server = 'https://backend.example';
+const signIn = (username: string) =>
+	upsertActiveProfile('materialious', { username, backendUrl: server });
+const row = (id: string) => ({ ...alice, id, label: id, username: id });
+
+test('another account signing in as #1 finds nothing learned, the same one finds it', () => {
+	data.clear();
+	profilesStore.set([alice]);
+	setActiveProfile('1');
+	data.set('1:feedProfile', serialize({ taste: 1 }));
+
+	signIn('Alice');
+	assert.ok(data.has('1:feedProfile'));
+
+	signOutActiveProfile();
+	signIn('bea');
+	assert.ok(!data.has('1:feedProfile'));
+});
+
+test('the last saved sign-in, signed out, keeps its profile and its settings', () => {
+	data.clear();
+	profilesStore.set([row('abc')]);
+	setActiveProfile('abc');
+	data.set('abc:themeColor', serialize('#ff0000'));
+	data.set('rawMasterKey', serialize('key'));
+
+	signOutActiveProfile();
+
+	assert.equal(get(activeProfileIdStore), 'abc');
+	assert.deepEqual(
+		listProfiles().map((profile) => profile.id),
+		['abc']
+	);
+	assert.ok(data.has('abc:themeColor'));
+	assert.ok(!data.has('rawMasterKey'));
+});
+
+test('signed out with another account saved, a profile leaves nothing behind', () => {
+	data.clear();
+	profilesStore.set([row('abc'), row('def')]);
+	setActiveProfile('abc');
+	data.set('def:materialiousAuthToken', serialize('token'));
+	data.set('abc:themeColor', serialize('#ff0000'));
+	data.set('abc:searchHistory', serialize(['risotto']));
+
+	signOutActiveProfile();
+
+	assert.deepEqual(
+		listProfiles().map((profile) => profile.id),
+		['def']
+	);
+	assert.deepEqual(
+		[...data.keys()].filter((key) => key.startsWith('abc:')),
+		[]
+	);
 });

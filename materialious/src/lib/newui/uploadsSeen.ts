@@ -2,7 +2,7 @@
 // new uploads have been looked at. Per account, like the feed profile.
 import { writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
-import { createStorage } from '#lib/stores/storage';
+import { createStorage, onPersonalDataErased } from '#lib/stores/storage';
 
 export const uploadsSeen: Writable<Record<string, number>> = persist(
 	writable<Record<string, number>>({}),
@@ -24,6 +24,11 @@ export const channelLatest: Writable<Record<string, number>> = persist(
 	createStorage(),
 	'channelLatest'
 );
+
+onPersonalDataErased(() => {
+	uploadsSeen.set({});
+	channelLatest.set({});
+});
 
 export function rememberLatest(
 	videos: readonly { authorId?: string; published?: number | string }[]

@@ -36,3 +36,50 @@ test('a page reads and writes the keys of the profile active when it loaded', as
 	assert.ok(!data.has('bea:searchHistory'));
 	assert.ok(data.has('rawMasterKey'));
 });
+
+test('#1 never reads the names a tab of a build from before still writes', async () => {
+	data.clear();
+	data.set('profileNamespaces', serialize(true));
+	data.set('feedProfile', serialize('written by the old tab'));
+	const page = await import(`../src/lib/stores/storage.ts?${'one'}`);
+	const stores = page.createStorage();
+
+	assert.equal(stores.getValue('feedProfile'), null);
+	stores.setValue('searchHistory', ['risotto']);
+	stores.setValue('themeColor', '#ff0000');
+	assert.ok(data.has('1:searchHistory'));
+	assert.ok(data.has('themeColor'));
+});
+
+test("the instance's defaults are applied once to each profile", async () => {
+	data.clear();
+	data.set('profileNamespaces', serialize(true));
+	data.set('initialLoadState', '0');
+	data.set('activeProfile', serialize('bea'));
+	const page = await import(`../src/lib/stores/storage.ts?${'defaults'}`);
+
+	assert.equal(await page.consumeInitialLoadState(), true);
+	assert.equal(await page.consumeInitialLoadState(), false);
+	assert.ok(data.has('bea:initialLoadState'));
+});
+
+test('another account in a namespace finds nothing learned, in storage or in the page', async () => {
+	data.clear();
+	const page = await import(`../src/lib/stores/storage.ts?${'claim'}`);
+	let resets = 0;
+	page.onPersonalDataErased(() => resets++);
+
+	page.claimPersonalData('1', 'anna');
+	data.set('1:searchHistory', serialize(['risotto']));
+	page.claimPersonalData('1', 'anna', 'bea');
+	assert.ok(data.has('1:searchHistory'));
+	assert.equal(resets, 0);
+
+	page.claimPersonalData('1', 'bea');
+	assert.ok(!data.has('1:searchHistory'));
+	assert.equal(resets, 1);
+
+	// Another profile's namespace: what this page holds is not its.
+	page.claimPersonalData('2', 'cleo', 'dora');
+	assert.equal(resets, 1);
+});

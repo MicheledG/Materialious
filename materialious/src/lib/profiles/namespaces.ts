@@ -34,6 +34,17 @@ export const personalStorageKeys: readonly string[] = [
 	'searchHistory'
 ];
 
+/** Which account the personal keys of a namespace are about. */
+export const OWNER_KEY = 'personalOwner';
+
+/**
+ * Where a profile's personal keys are: `<id>:`, profile #1 included. A tab still running a build
+ * from before keeps writing whoever is active to the unprefixed names, so those are never read.
+ */
+export function personalPrefix(profileId: string): string {
+	return `${profileId}:`;
+}
+
 /** Set once the move below has run on this device. */
 export const MIGRATION_KEY = 'profileNamespaces';
 
@@ -52,8 +63,9 @@ export function readActiveProfileId(storage: KeyStorage): string {
 
 /**
  * Until now every profile read and wrote the unprefixed keys. With one saved profile they are
- * its own, and go under its prefix when it is not #1. With several they hold a mix: the active
- * profile keeps the settings, and nobody gets what was learned.
+ * its own: the settings go under its prefix when it is not #1, what was learned under its id.
+ * With several they hold a mix: the active profile keeps the settings, and nobody gets what was
+ * learned.
  *
  * Runs before any store reads. Interrupted, it runs again to the same result: the marker is
  * written last, and a key already removed is never copied over the copy made of it.
@@ -72,7 +84,7 @@ export function migrateProfileStorage(storage: KeyStorage, keys: readonly string
 
 	if (moved) {
 		for (const key of keys) {
-			if (deviceStorageKeys.has(key) || (several && personalStorageKeys.includes(key))) continue;
+			if (deviceStorageKeys.has(key) || personalStorageKeys.includes(key)) continue;
 			const value = storage.getItem(key);
 			if (value !== null) storage.setItem(`${profileStoragePrefix(owner)}${key}`, value);
 		}
@@ -80,13 +92,19 @@ export function migrateProfileStorage(storage: KeyStorage, keys: readonly string
 
 	if (several) {
 		for (const id of new Set([LEGACY_PROFILE_ID, GUEST_PROFILE_ID, ...saved])) {
-			for (const key of personalStorageKeys) {
-				storage.removeItem(`${profileStoragePrefix(id)}${key}`);
-			}
+			for (const key of personalStorageKeys) storage.removeItem(`${personalPrefix(id)}${key}`);
 		}
-	} else if (moved && active === owner) {
-		// Copied above. Left behind, a later sign-in as #1 would read them.
 		for (const key of personalStorageKeys) storage.removeItem(key);
+	} else {
+		// The only profile, and #1 too when the device was on it rather than on that one.
+		const heirs = moved ? [owner] : [];
+		if (!moved || active !== owner) heirs.push(LEGACY_PROFILE_ID);
+		for (const key of personalStorageKeys) {
+			const value = storage.getItem(key);
+			if (value === null) continue;
+			for (const id of heirs) storage.setItem(`${personalPrefix(id)}${key}`, value);
+			storage.removeItem(key);
+		}
 	}
 
 	storage.setItem(MIGRATION_KEY, serialize(true));

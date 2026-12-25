@@ -2,7 +2,7 @@
 // synced as encrypted keyValue rows when the account lives on a Materialious backend.
 import { get, writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
-import { createStorage } from '#lib/stores/storage';
+import { createStorage, onPersonalDataErased } from '#lib/stores/storage';
 import { isMaterialiousAccountActive } from '#lib/backend';
 import { getKeyValuesStrict, replaceKeyValues } from '#lib/api/backend/keyvalue';
 import { syncWithGuard } from './syncGuard';
@@ -49,6 +49,12 @@ export function updateProfile(
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let syncing: Promise<void> | undefined;
+
+onPersonalDataErased(() => {
+	clearTimeout(timer);
+	feedProfileStore.set(emptyProfile());
+	feedSeenStore.set({});
+});
 
 export function scheduleSync(delay = 5000): void {
 	if (!isMaterialiousAccountActive()) return;

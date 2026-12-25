@@ -1,6 +1,6 @@
 import { writable, type Writable } from 'svelte/store';
 import { persist } from '@macfja/svelte-persistent-store';
-import { createStorage } from './storage';
+import { createStorage, onPersonalDataErased } from './storage';
 import type {
 	ChannelContent,
 	ChannelPage,
@@ -16,6 +16,7 @@ export const searchHistoryStore: Writable<string[]> = persist(
 	createStorage(),
 	'searchHistory'
 );
+onPersonalDataErased(() => searchHistoryStore.set([]));
 
 export const feedLoadingStore: Writable<boolean> = writable(false);
 export const feedCacheStore: Writable<{

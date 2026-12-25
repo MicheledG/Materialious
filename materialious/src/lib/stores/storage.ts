@@ -5,15 +5,19 @@ import { LEGACY_PROFILE_ID, profileStoragePrefix } from '../profiles/credentialK
 import {
 	deviceStorageKeys,
 	migrateProfileStorage,
+	OWNER_KEY,
+	personalPrefix,
 	personalStorageKeys,
 	readActiveProfileId
 } from '../profiles/namespaces';
 import {
 	createLocalStorage,
+	persist,
 	type StorageInterface,
 	type SelfUpdateStorageInterface
 } from '@macfja/svelte-persistent-store';
 import { serialize, deserialize } from '@macfja/serializer';
+import { get, writable } from 'svelte/store';
 
 type StorageListener = (newValue: any) => void;
 
@@ -157,13 +161,18 @@ function baseStorage(): StorageInterface<any> | SelfUpdateStorageInterface<any> 
 // Everything persisted through `createStorage()`, bar the device's own keys, belongs to the
 // profile that was active when the page loaded. Stores are created at import time and cannot be
 // re-pointed, so the namespace never changes: whoever changes the active profile loads a new
-// page. Profile #1 has the empty prefix, the key layout every single-account install has.
+// page. Profile #1 has the empty prefix, the key layout every single-account install has, except
+// for what was learned about its owner (see `personalPrefix`).
 //
 // Native secure storage (the old Capacitor app) stays unprefixed: it reads asynchronously, the
 // profile list is never read back there, so no second profile survives a restart.
 
 function prefixed(key: string): string {
-	return deviceStorageKeys.has(key) ? key : `${pagePrefix}${key}`;
+	if (deviceStorageKeys.has(key)) return key;
+	if (personalStorageKeys.includes(key) && !usesNativeSecureStorage()) {
+		return `${pagePrefix || personalPrefix(LEGACY_PROFILE_ID)}${key}`;
+	}
+	return `${pagePrefix}${key}`;
 }
 
 /** True when the stores of this page are another profile's than `profileId`. */
@@ -221,10 +230,55 @@ export function eraseProfileStorage(profileId: string): void {
 	}
 }
 
-/** Removes what was learned about profile #1's owner, whose keys carry no prefix. */
-export function eraseLegacyPersonalData(): void {
-	const backing = baseStorage();
-	for (const key of personalStorageKeys) backing.deleteValue(key);
+const personalResets = new Set<() => void>();
+
+/** A store holding something learned about one person empties itself when that is erased. */
+export function onPersonalDataErased(reset: () => void): void {
+	personalResets.add(reset);
+}
+
+/** Removes what was learned in a profile's namespace, from storage and from this page. */
+export function erasePersonalData(profileId: string): void {
+	const keys = [...personalStorageKeys, OWNER_KEY];
+
+	if (usesNativeSecureStorage()) {
+		// One namespace for everybody. Removed directly: the storage above ignores a key
+		// no store has read yet.
+		for (const key of keys) {
+			void secureStorageReady
+				.then(() => SecureStorage.removeItem(key))
+				.catch((error) => console.error(`Failed to remove preference "${key}"`, error));
+		}
+	} else {
+		const backing = baseStorage();
+		for (const key of keys) backing.deleteValue(`${personalPrefix(profileId)}${key}`);
+		// Left by a tab of a build from before, or by a move that did not finish.
+		if (profileId === LEGACY_PROFILE_ID) {
+			for (const key of personalStorageKeys) backing.deleteValue(key);
+		}
+		if (profileStoragePrefix(profileId) !== pagePrefix) return;
+	}
+
+	personalResets.forEach((reset) => reset());
+}
+
+// Native storage answers asynchronously: a store reads the owner ahead of the sign-in.
+const nativeOwner = usesNativeSecureStorage()
+	? persist(writable(''), baseStorage() as SelfUpdateStorageInterface<string>, OWNER_KEY)
+	: undefined;
+
+/**
+ * Notes which account a profile's namespace is about. Another one than before (or than the
+ * `listed` one, when nothing was noted yet) finds nothing learned about its predecessor.
+ */
+export function claimPersonalData(profileId: string, account: string, listed?: string): void {
+	const key = `${personalPrefix(profileId)}${OWNER_KEY}`;
+	const previous = (nativeOwner ? get(nativeOwner) : baseStorage().getValue(key)) || listed;
+
+	if (previous && previous !== account) erasePersonalData(profileId);
+
+	if (nativeOwner) nativeOwner.set(account);
+	else baseStorage().setValue(key, account);
 }
 
 /**
@@ -313,7 +367,10 @@ export const profilesNamespaceKeys: readonly string[] = [
 	'feedDevice',
 	'feedSeen',
 	'channelLatest',
-	'uploadsSeen'
+	'uploadsSeen',
+	'personalOwner',
+	// The instance's defaults have been applied to this profile.
+	'initialLoadState'
 ];
 
 function loadNamespace(): string {
@@ -349,7 +406,7 @@ export async function hydrateSettings(timeoutMs?: number): Promise<void> {
 }
 
 /**
- * Returns true the first time it is called on this device and records that
+ * Returns true the first time it is called for this page's profile and records that
  * the instance defaults have been applied.
  *
  * Uses secure storage on native platforms so a cleared WebView localStorage cannot
@@ -390,8 +447,9 @@ export async function consumeInitialLoadState(): Promise<boolean> {
 	}
 
 	try {
-		if (localStorage.getItem(INITIAL_LOAD_STATE_KEY) === null) {
-			localStorage.setItem(INITIAL_LOAD_STATE_KEY, '0');
+		const key = prefixed(INITIAL_LOAD_STATE_KEY);
+		if (localStorage.getItem(key) === null) {
+			localStorage.setItem(key, '0');
 			return true;
 		}
 	} catch {

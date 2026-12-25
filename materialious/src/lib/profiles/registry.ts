@@ -239,6 +239,15 @@ export function mergeDuplicateProfiles(
 	};
 }
 
+/** Names an account wherever it is saved; `undefined` when the details cannot tell. */
+export function accountKey(
+	kind: ProfileKind,
+	{ username, backendUrl, instance }: Omit<ProfileDetails, 'label'>
+): string | undefined {
+	const origin = normalizeOrigin(kind === 'materialious' ? backendUrl : instance);
+	return username && origin ? `${kind}|${origin}|${username.toLowerCase()}` : undefined;
+}
+
 export function sameAccount(a: Profile, b: Profile): boolean {
 	if (a.id === b.id) return false;
 	if (a.kind !== b.kind) return false;

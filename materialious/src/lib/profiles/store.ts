@@ -1,7 +1,8 @@
 import { writable, get, type Writable } from 'svelte/store';
 import {
+	claimPersonalData,
 	createGlobalStorage,
-	eraseLegacyPersonalData,
+	erasePersonalData,
 	eraseProfileStorage
 } from '../stores/storage';
 import {
@@ -12,6 +13,7 @@ import {
 } from './credentialKeys.js';
 import { allocateProfileId, makeProfileId } from './pending.js';
 import {
+	accountKey,
 	defaultProfileLabel,
 	mergeDuplicateProfiles,
 	parseProfiles,
@@ -133,7 +135,8 @@ export function addProfile(
  * use, so the registry row and the credential slot are the same profile. The
  * same account already saved under another id wins that id, and the device
  * follows it: the live credentials are the fresh ones. Guest has no account of
- * its own: signing in from it makes a new profile.
+ * its own: signing in from it makes a new profile. An account taking the place
+ * of another finds nothing learned about that one.
  */
 export function upsertActiveProfile(
 	kind: ProfileKind,
@@ -161,6 +164,12 @@ export function upsertActiveProfile(
 		eraseProfileStorage(id);
 	}
 	if (result.id !== get(activeProfileIdStore)) setActiveProfile(result.id);
+
+	const account = accountKey(kind, details);
+	if (account) {
+		const listed = profiles.find((profile) => profile.id === result.id);
+		claimPersonalData(result.id, account, listed && accountKey(listed.kind, listed));
+	}
 
 	return result.profiles.find((profile) => profile.id === result.id) as Profile;
 }
@@ -226,7 +235,7 @@ export function removeProfile(id: string): void {
 	eraseProfileCredentials(id);
 	eraseProfileStorage(id);
 	// #1's settings stay for the device, but what was learned about its owner goes.
-	if (id === LEGACY_PROFILE_ID) eraseLegacyPersonalData();
+	if (id === LEGACY_PROFILE_ID) erasePersonalData(id);
 
 	if (wasActive) {
 		activeProfileIdStore.set(resolveActiveProfileId(get(profilesStore), null));
@@ -352,23 +361,29 @@ function eraseSavedCredentials(profileId: string): void {
 }
 
 /**
- * Signs the active profile out on this device: only its own credentials go,
- * and only while it can still be signed in again — profile #1 keeps them
- * under the live keys and is not reachable by password on every server, so
- * its row stays for the add-account flow to sign back in to, and a profile
- * that already lost its credentials has nothing left to clear. Every other
- * profile keeps its row, its credentials and its settings: signing out of one
- * account never forgets the others. No profile keeps a copy in its slot: it
- * would bring the signed-out account back without a password.
+ * Signs the active profile out on this device. Its credentials go, the live keys
+ * and its own slot: a copy kept would bring the account back without a password.
+ * Profile #1 keeps its row, for the sign-in page to sign back in to. So does a
+ * profile when no other has a saved sign-in, and it stays the one in use: the
+ * same account then returns to its own settings. Otherwise the row goes, with
+ * what the profile kept in storage.
  */
 export function signOutActiveProfile(): void {
 	const profileId = getActiveProfileId();
 
-	if (profileId !== LEGACY_PROFILE_ID) {
-		eraseProfileCredentials(profileId);
-		profilesStore.set(removeProfileById(get(profilesStore), profileId));
-	} else {
+	if (profileId === LEGACY_PROFILE_ID) {
 		eraseSavedCredentials(profileId);
+	} else {
+		eraseProfileCredentials(profileId);
+		if (profileId !== GUEST_PROFILE_ID) {
+			const others = listProfiles().some(
+				(profile) => profile.id !== profileId && hasSavedCredentials(profile.id)
+			);
+			if (!others) return;
+
+			profilesStore.set(removeProfileById(get(profilesStore), profileId));
+			eraseProfileStorage(profileId);
+		}
 	}
 
 	activeProfileIdStore.set(null);
