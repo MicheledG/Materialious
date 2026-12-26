@@ -28,6 +28,8 @@
 	import { get } from 'svelte/store';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { getWatchDetails } from '#lib/watch';
+	import { scheduledText } from '#lib/age';
+	import { readyToPlay, startsAtMs } from '#lib/upcoming';
 	import { mergeWatchDetails } from '#lib/watchDetails';
 	import { startupBegin } from '#lib/startupTiming';
 	import {
@@ -97,7 +99,8 @@
 	type Data = { video: VideoPlay; content: ParsedDescription; playlistId: string | null };
 
 	let data = $state<Data | undefined>();
-	let status = $state<'loading' | 'ready' | 'error'>('loading');
+	// 'upcoming': a scheduled video, with its start in place of the player.
+	let status = $state<'loading' | 'ready' | 'error' | 'upcoming'>('loading');
 	let playerElement: HTMLMediaElement | undefined = $state();
 	let shakaPlayer: shaka.Player | undefined = $state();
 	let currentTime = $state(0);
@@ -149,6 +152,8 @@
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
 	let seekTimer: ReturnType<typeof setTimeout> | undefined;
 	let hudTimer: ReturnType<typeof setTimeout> | undefined;
+	let startTimer: ReturnType<typeof setTimeout> | undefined;
+	const UPCOMING_POLL = 30_000;
 	let stopCountdown: (() => void) | undefined;
 	let seekBase = 0;
 	let held = 0;
@@ -173,15 +178,17 @@
 
 	/** What was watched here so far, with what an earlier screen of this video saw. */
 	function watchSignal() {
-		const signal = data
-			? {
-					channelId: data.video.authorId,
-					title: data.video.title,
-					keywords: data.video.keywords,
-					watchedSeconds: currentTime,
-					durationSeconds: data.video.lengthSeconds
-				}
-			: earlier?.signal;
+		// Nothing of a video that has not started is a watch.
+		const signal =
+			data && !data.video.isUpcoming
+				? {
+						channelId: data.video.authorId,
+						title: data.video.title,
+						keywords: data.video.keywords,
+						watchedSeconds: currentTime,
+						durationSeconds: data.video.lengthSeconds
+					}
+				: earlier?.signal;
 		if (signal) signal.watchedSeconds = Math.max(currentTime, earlier?.signal.watchedSeconds ?? 0);
 		return signal;
 	}
@@ -259,9 +266,19 @@
 		startKnown = !!saved;
 	}
 
-	async function load() {
+	function waitForStart() {
+		clearTimeout(startTimer);
+		startTimer = setTimeout(() => {
+			if (document.hidden) waitForStart();
+			else void load(true);
+		}, UPCOMING_POLL);
+	}
+
+	/** `quiet` asks again about a scheduled video, leaving its screen up. */
+	async function load(quiet = false) {
 		const mine = ++loadId;
-		status = 'loading';
+		clearTimeout(startTimer);
+		if (!quiet) status = 'loading';
 		startupBegin(videoId);
 		try {
 			// Before the page is asked for: opening the video stamps its history entry.
@@ -278,7 +295,18 @@
 				{ comments: false, progressive: true }
 			);
 			if (mine !== loadId) return;
-			data = { video: details.video, content: details.content, playlistId: details.playlistId };
+			const { video } = details;
+			// Started, but the streams are not there yet: the screen stays.
+			if (quiet && !video.isUpcoming && !video.premium && !readyToPlay(video)) {
+				waitForStart();
+				return;
+			}
+			data = { video, content: details.content, playlistId: details.playlistId };
+			if (video.isUpcoming) {
+				status = 'upcoming';
+				waitForStart();
+				return;
+			}
 			status = 'ready';
 			if (details.video.detailsPending) {
 				details.streamed.details
@@ -303,7 +331,9 @@
 				videoId,
 				error: failure instanceof Error ? failure.message : String(failure)
 			});
-			if (mine === loadId) status = 'error';
+			if (mine !== loadId) return;
+			if (quiet) waitForStart();
+			else status = 'error';
 		}
 	}
 
@@ -392,6 +422,9 @@
 		clearTimeout(hideTimer);
 		clearTimeout(seekTimer);
 		clearTimeout(hudTimer);
+		// An answer still on its way must not start the poll again.
+		loadId++;
+		clearTimeout(startTimer);
 		stopCountdown?.();
 	});
 
@@ -1036,7 +1069,7 @@
 	}
 
 	$effect(() => {
-		if (status === 'error')
+		if (status === 'error' || status === 'upcoming')
 			void tick().then(() =>
 				rootElement?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
 			);
@@ -1132,7 +1165,8 @@
 	let revealKey: TvKey | null = null;
 
 	function handleKey(event: KeyboardEvent, key: TvKey): boolean {
-		if (!data) return false;
+		// The scheduled screen has one button, moved to like any other screen's.
+		if (!data || status === 'upcoming') return false;
 
 		// A playback error has its own buttons inside the player.
 		const failure = errorButtons();
@@ -1801,9 +1835,22 @@
 				</div>
 			</div>
 		{/if}
-	{:else}
+	{:else if status === 'upcoming' && data}
+		{@const startsAt = startsAtMs(data.video)}
+		<div class="tv-watch-status" data-tv-upcoming>
+			<div class="tv-status">
+				<div class="tv-watch-title">{data.video.title}</div>
+				<div class="tv-status-text">
+					{startsAt > Date.now() ? scheduledText(startsAt, $locale, $_) : $_('player.premiere')}
+				</div>
+				{#if data.video.authorId}
+					<button class="tv-button" onclick={openChannel}>{$_('newUi.openChannel')}</button>
+				{/if}
+			</div>
+		</div>
+	{:else if status !== 'upcoming'}
 		<div class="tv-watch-status">
-			<Status state={status} onretry={load} skeleton="spinner" />
+			<Status state={status} onretry={() => load()} skeleton="spinner" />
 		</div>
 	{/if}
 </div>

@@ -1341,6 +1341,11 @@
 	right: 0;
 }
 
+.tv-root .tv-watch-status .tv-watch-title {
+	max-width: 1600px;
+	margin-bottom: 20px;
+}
+
 .tv-root .tv-player-layer {
 	z-index: 0;
 	position: absolute;
