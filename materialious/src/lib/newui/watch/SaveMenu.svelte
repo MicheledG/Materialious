@@ -4,7 +4,13 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import { untrack } from 'svelte';
 	import { mergeProps } from 'bits-ui';
-	import { addPlaylistVideo, ensurePersonalPlaylists, removePlaylistVideo } from '#lib/api/index';
+	import {
+		addPlaylistVideo,
+		ensurePersonalPlaylists,
+		refreshPersonalPlaylists,
+		removePlaylistVideo
+	} from '#lib/api/index';
+	import { setMembership } from '#lib/listsReader';
 	import type { PlaylistPage } from '#lib/api/model';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
 	import { _ } from '#lib/i18n/index';
@@ -58,12 +64,18 @@
 		failure = '';
 		working = playlist.playlistId;
 		try {
-			const existing = playlist.videos.filter((v) => v.videoId === videoId);
-			if (existing.length > 0) {
-				for (const item of existing) await removePlaylistVideo(playlist.playlistId, item.indexId);
-			} else {
-				await addPlaylistVideo(playlist.playlistId, videoId);
-			}
+			// The tick pressed says what is wanted; the entries are the account's as of now.
+			const wanted = !inPlaylist(playlist);
+			const now = (await refreshPersonalPlaylists()).find(
+				(entry) => entry.playlistId === playlist.playlistId
+			);
+			if (!now) throw new Error('Playlist gone');
+			await setMembership(
+				wanted,
+				now.videos.filter((v) => v.videoId === videoId),
+				() => addPlaylistVideo(now.playlistId, videoId),
+				(item) => removePlaylistVideo(now.playlistId, item.indexId)
+			);
 			if (!(await ensurePersonalPlaylists())) {
 				// The ticks on screen no longer say what is saved.
 				known = null;

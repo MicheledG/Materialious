@@ -15,7 +15,11 @@
 	import Tv from '@lucide/svelte/icons/tv';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import { resolve } from '$app/paths';
-	import { addPlaylistVideo, ensurePersonalPlaylists } from '#lib/api/index';
+	import {
+		addPlaylistVideo,
+		ensurePersonalPlaylists,
+		refreshPersonalPlaylists
+	} from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
 	import { addToast } from '#lib/components/Toast.svelte';
@@ -96,6 +100,7 @@
 
 	async function save(playlist: PlaylistPage) {
 		try {
+			await refreshPersonalPlaylists();
 			await addPlaylistVideo(playlist.playlistId, videoId);
 			addToast({
 				data: { text: $_('watchLater.saved', { name: playlist.title }), icon: 'done' }

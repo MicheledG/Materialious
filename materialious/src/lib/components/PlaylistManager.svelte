@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { setMembership } from '#lib/listsReader';
 	import {
 		addPlaylistVideo,
 		ensurePersonalPlaylists,
 		findPersonalPlaylistVideoEntries,
 		getPersonalPlaylists,
+		refreshPersonalPlaylists,
 		removePlaylistVideo
 	} from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
@@ -106,7 +108,7 @@
 	function open() {
 		if (!canManage) return;
 		searchQuery = '';
-		resolveMembership();
+		void ensurePersonalPlaylists().then(resolveMembership);
 		dialogEl?.showModal();
 	}
 
@@ -124,15 +126,19 @@
 		working = true;
 		workingPlaylistId = playlist.playlistId;
 		try {
-			const existing = await findPersonalPlaylistVideoEntries(playlist, videoId);
-			if (existing.length > 0) {
-				for (const v of existing) {
-					await removePlaylistVideo(playlist.playlistId, v.indexId);
-				}
-			} else {
-				await addPlaylistVideo(playlist.playlistId, videoId);
-			}
-			remoteMembership[membershipKey(playlist)] = existing.length === 0;
+			const id = videoId;
+			const wanted = !videoInPlaylist(playlist);
+			const now = (await refreshPersonalPlaylists()).find(
+				(entry) => entry.playlistId === playlist.playlistId
+			);
+			if (!now) throw new Error('Playlist gone');
+			await setMembership(
+				wanted,
+				await findPersonalPlaylistVideoEntries(now, id),
+				() => addPlaylistVideo(now.playlistId, id),
+				(v) => removePlaylistVideo(now.playlistId, v.indexId)
+			);
+			remoteMembership[membershipKey(playlist)] = wanted;
 			personalPlaylistsCacheStore.set(await getPersonalPlaylists());
 			onComplete?.();
 		} catch (error) {
@@ -148,7 +154,12 @@
 		working = true;
 		workingPlaylistId = playlist.playlistId;
 		try {
-			for (const id of videoIds) await addPlaylistVideo(playlist.playlistId, id);
+			const now = (await refreshPersonalPlaylists()).find(
+				(entry) => entry.playlistId === playlist.playlistId
+			);
+			if (!now) throw new Error('Playlist gone');
+			const held = new Set(now.videos.map((video) => video.videoId));
+			for (const id of videoIds) if (!held.has(id)) await addPlaylistVideo(playlist.playlistId, id);
 			personalPlaylistsCacheStore.set(await getPersonalPlaylists());
 			onComplete?.();
 		} catch (error) {

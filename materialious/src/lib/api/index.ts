@@ -7,6 +7,7 @@ import {
 	postPersonalPlaylistBackend,
 	removePlaylistVideoBackend
 } from './backend/playlist';
+import { createListsReader } from '#lib/listsReader';
 import { get } from 'svelte/store';
 import {
 	invidiousAuthStore,
@@ -554,7 +555,7 @@ export function invalidatePersonalPlaylists() {
 
 /** Whether the account's playlists could be read; when not, a later interaction can ask again. */
 export async function ensurePersonalPlaylists(): Promise<boolean> {
-	if (get(personalPlaylistsCacheStore)) return true;
+	if (get(personalPlaylistsCacheStore) && !personalLists.expired()) return true;
 	if (!isMaterialiousAccountActive() && (!get(invidiousAuthStore) || isYTBackend())) return true;
 	return getPersonalPlaylists({ priority: 'low' }).then(
 		() => true,
@@ -562,36 +563,31 @@ export async function ensurePersonalPlaylists(): Promise<boolean> {
 	);
 }
 
-export async function getPersonalPlaylists(
-	fetchOptions: RequestInit = {},
-	retries = 2
-): Promise<PlaylistPage[]> {
-	const cached = get(personalPlaylistsCacheStore);
-	if (cached) return cached;
+const personalLists = createListsReader<PlaylistPage>({
+	cached: () => get(personalPlaylistsCacheStore),
+	keep: (lists) => personalPlaylistsCacheStore.set(lists),
+	version: () => personalPlaylistVersion,
+	sources: (fetchOptions) => {
+		const requests: Promise<PlaylistPage[]>[] = [];
+		if (isMaterialiousAccountActive()) requests.push(getPersonalPlaylistsBackend(fetchOptions));
+		if (get(invidiousAuthStore) && !isYTBackend()) {
+			requests.push(getPersonalPlaylistsInvidious(fetchOptions));
+		}
+		return requests;
+	}
+});
 
-	const version = personalPlaylistVersion;
-	const requests: Promise<PlaylistPage[]>[] = [];
-	if (isMaterialiousAccountActive()) requests.push(getPersonalPlaylistsBackend(fetchOptions));
-	if (get(invidiousAuthStore) && !isYTBackend()) {
-		requests.push(getPersonalPlaylistsInvidious(fetchOptions));
-	}
-	const results = await Promise.allSettled(requests);
-	if (version !== personalPlaylistVersion) {
-		// The account changed while the request was out, so its answer belongs to
-		// the previous one: ask again for the current account instead of failing
-		// every caller that was waiting.
-		if (retries > 0) return getPersonalPlaylists(fetchOptions, retries - 1);
-		throw new Error('Playlist account changed');
-	}
-	const successful = results.filter((result) => result.status === 'fulfilled');
-	if (requests.length && !successful.length) {
-		const failure = results.find((result) => result.status === 'rejected');
-		throw failure?.reason;
-	}
-	const playlists = successful.flatMap((result) => result.value);
-	personalPlaylistsCacheStore.set(playlists);
-	return playlists;
+export function getPersonalPlaylists(fetchOptions: RequestInit = {}): Promise<PlaylistPage[]> {
+	return personalLists.read(fetchOptions);
 }
+
+/** The lists as the account has them now: what a save or a like checks itself against. */
+export function refreshPersonalPlaylists(): Promise<PlaylistPage[]> {
+	return personalLists.read({}, true);
+}
+
+/** Another device may have changed the lists: the next read asks again. */
+export const expirePersonalPlaylists = personalLists.expire;
 
 export async function deletePersonalPlaylist(playlistId: string) {
 	if (isMaterialiousPlaylist(playlistId)) await deletePersonalPlaylistBackend(playlistId);

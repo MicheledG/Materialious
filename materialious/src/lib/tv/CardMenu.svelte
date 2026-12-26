@@ -6,6 +6,7 @@
 		deleteUnsubscribe,
 		deleteWatchHistoryItem,
 		getPersonalPlaylists,
+		refreshPersonalPlaylists,
 		removePlaylistVideo
 	} from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
@@ -84,6 +85,7 @@
 		if (saving) return;
 		saving = true;
 		try {
+			await refreshPersonalPlaylists();
 			await addPlaylistVideo(list.playlistId, item.id);
 			showToast($_('tv.savedTo', { name: list.title }));
 		} catch {

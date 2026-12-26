@@ -1,6 +1,10 @@
 <script lang="ts">
 	import ListPlus from '@lucide/svelte/icons/list-plus';
-	import { addPlaylistVideo, ensurePersonalPlaylists } from '#lib/api/index';
+	import {
+		addPlaylistVideo,
+		ensurePersonalPlaylists,
+		refreshPersonalPlaylists
+	} from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
 	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
@@ -31,12 +35,14 @@
 		void ensurePersonalPlaylists().then((read) => (loadFailed = !read));
 	}
 
-	async function add({ playlistId, videos }: PlaylistPage) {
+	async function add({ playlistId }: PlaylistPage) {
 		if (working) return;
 		failure = '';
 		working = playlistId;
 		try {
-			const held = new Set(videos.map((video) => video.videoId));
+			const now = (await refreshPersonalPlaylists()).find((list) => list.playlistId === playlistId);
+			if (!now) throw new Error('Playlist gone');
+			const held = new Set(now.videos.map((video) => video.videoId));
 			for (const id of videoIds) if (!held.has(id)) await addPlaylistVideo(playlistId, id);
 			open = false;
 			ondone?.();

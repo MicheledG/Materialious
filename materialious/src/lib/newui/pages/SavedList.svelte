@@ -28,7 +28,7 @@
 				return;
 			}
 			listId = found.playlistId;
-			const playlist = await loadEntirePlaylist(found.playlistId);
+			const playlist = await loadEntirePlaylist(found.playlistId, true);
 			videos = playlist.videos.filter((video) => !isItemFiltered(video));
 			status = videos.length ? 'ready' : 'empty';
 		} catch {

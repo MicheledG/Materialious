@@ -3,11 +3,13 @@ import { getPlaylist } from './api';
 import type { PlaylistPage, PlaylistPageVideo } from './api/model';
 import { playlistCacheStore } from './store';
 
+/** `fresh` skips the cached copy, for a list of the viewer's that another device may have changed. */
 export async function loadEntirePlaylist(
-	playlistId: string
+	playlistId: string,
+	fresh = false
 ): Promise<{ videos: PlaylistPageVideo[]; info: PlaylistPage }> {
 	const cachedPlaylists = get(playlistCacheStore);
-	if (playlistId in cachedPlaylists) {
+	if (!fresh && playlistId in cachedPlaylists) {
 		return cachedPlaylists[playlistId];
 	}
 
@@ -60,7 +62,10 @@ export async function loadEntirePlaylist(
 	}
 
 	const combined = { videos: playlistVideos, info: newPlaylist };
-	playlistCacheStore.set({ [playlistId]: combined });
+	// A fresh read may be of another list than the one being played, whose queue stays.
+	if (!fresh) playlistCacheStore.set({ [playlistId]: combined });
+	else if (playlistId in get(playlistCacheStore))
+		playlistCacheStore.update((cache) => ({ ...cache, [playlistId]: combined }));
 
 	return combined;
 }

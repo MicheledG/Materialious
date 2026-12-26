@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { _ } from '#lib/i18n/index';
-	import { getPersonalPlaylists } from '#lib/api/index';
+	import { expirePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
 	import Grid from './Grid.svelte';
+	import { onReturnAfterAway } from '#lib/returnAfterAway';
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
@@ -12,18 +13,25 @@
 	let items = $state<TvItem[]>([]);
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
 
-	async function load() {
-		status = 'loading';
+	async function load(quiet = false) {
+		if (!quiet) status = 'loading';
 		try {
 			const playlists = await getPersonalPlaylists();
 			items = playlists.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry);
 			status = items.length ? 'ready' : 'empty';
 		} catch {
-			status = 'error';
+			// A quiet reload that fails leaves the list on screen.
+			if (!quiet) status = 'error';
 		}
 	}
 
-	onMount(() => void load());
+	onMount(() => {
+		void load();
+		return onReturnAfterAway(() => {
+			expirePersonalPlaylists();
+			void load(true);
+		});
+	});
 </script>
 
 <div class="tv-page" class:tv-page-embedded={embedded}>
@@ -31,6 +39,6 @@
 	{#if status === 'ready'}
 		<Grid {items} onselect={(item) => openItem(item)} />
 	{:else}
-		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} />
+		<Status state={status} empty={$_('tv.nothingYet')} onretry={() => load()} />
 	{/if}
 </div>

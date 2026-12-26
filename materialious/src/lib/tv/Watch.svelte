@@ -15,6 +15,7 @@
 		deleteUnsubscribe,
 		getComments,
 		getPersonalPlaylists,
+		refreshPersonalPlaylists,
 		getVideoWatchHistory,
 		postSubscribe
 	} from '#lib/api/index';
@@ -870,6 +871,7 @@
 		if (!data || saving) return;
 		saving = true;
 		try {
+			await refreshPersonalPlaylists();
 			await addPlaylistVideo(list.playlistId, data.video.videoId);
 			showToast($_('tv.savedTo', { name: list.title }));
 		} catch {

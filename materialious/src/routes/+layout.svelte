@@ -52,6 +52,9 @@
 	import { configBackend } from '#lib/api/backend/index';
 	import { configBackendCache } from '#lib/stores/backend';
 	import { isOwnBackend } from '#lib/shared/index';
+	import { expirePersonalPlaylists } from '#lib/api/index';
+	import { reloadLikedIds } from '#lib/liked';
+	import { onReturnAfterAway } from '#lib/returnAfterAway';
 	import Update from '#lib/components/settings/Update.svelte';
 	import { isDesktopUpdateBuild, isTvUpdateBuild } from '#lib/updater';
 	import BrowserCompanionRequired from '#lib/components/access/BrowserCompanionRequired.svelte';
@@ -179,6 +182,12 @@
 		const timer = setTimeout(() => document.getElementById('boot-splash')?.remove(), 3000);
 		return () => clearTimeout(timer);
 	});
+	onMount(() =>
+		onReturnAfterAway(() => {
+			expirePersonalPlaylists();
+			reloadLikedIds();
+		})
+	);
 	onMount(() => syncViewportOnRotation());
 	onMount(() => startDiagFromQuery());
 	onMount(() => {

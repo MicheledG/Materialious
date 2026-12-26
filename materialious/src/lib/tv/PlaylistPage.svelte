@@ -4,12 +4,13 @@
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { loadEntirePlaylist } from '#lib/playlist';
 	import Grid from './Grid.svelte';
+	import { onReturnAfterAway } from '#lib/returnAfterAway';
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openVideo, removedFromList } from './nav';
 	import { focusCardAt } from './scroll';
 	import { LIKED, WATCH_LATER } from './lists';
-	import { getPersonalPlaylists } from '#lib/api/index';
+	import { expirePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
 	import { get } from 'svelte/store';
 
@@ -29,10 +30,11 @@
 		}
 	}
 
-	async function load() {
-		status = 'loading';
+	async function load(quiet = false) {
+		if (!quiet) status = 'loading';
 		try {
-			const [playlist, own] = await Promise.all([loadEntirePlaylist(id), isOwn()]);
+			const own = await isOwn();
+			const playlist = await loadEntirePlaylist(id, own);
 			name = playlist.info?.title ?? title;
 			items = playlist.videos
 				.filter((video) => !isItemFiltered(video))
@@ -50,11 +52,18 @@
 				.filter((entry): entry is TvItem => !!entry);
 			status = items.length ? 'ready' : 'empty';
 		} catch {
-			status = 'error';
+			// A quiet reload that fails leaves the list on screen.
+			if (!quiet) status = 'error';
 		}
 	}
 
-	onMount(() => void load());
+	onMount(() => {
+		void load();
+		return onReturnAfterAway(() => {
+			expirePersonalPlaylists();
+			void load(true);
+		});
+	});
 
 	$effect(() => {
 		const gone = $removedFromList;
@@ -79,6 +88,6 @@
 		</div>
 		<Grid {items} onselect={(item) => openVideo(item.id, id)} />
 	{:else}
-		<Status state={status} empty={$_('tv.nothingYet')} onretry={load} />
+		<Status state={status} empty={$_('tv.nothingYet')} onretry={() => load()} />
 	{/if}
 </div>
