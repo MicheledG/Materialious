@@ -152,6 +152,7 @@
 	import { Motion } from '@capacitor/motion';
 	import ClosedCaptions from './ClosedCaptions.svelte';
 	import { getVideo, getVideoWatchHistoryPrefetched, updateWatchHistory } from '#lib/api/index';
+	import { createPositionWrites } from '#lib/player/positionWrites';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
 	import { resolve } from '$app/paths';
@@ -504,7 +505,6 @@
 	// The volume the M key restores.
 	let volumeBeforeMute = 0;
 	let playerVideoEndTimePretty: string = $state('');
-	let playerIsFullscreen = $state(false);
 	// Follows Escape and the system's own exit, which `toggleFullscreen` never hears of.
 	let documentFullscreen = $state(false);
 	const coarsePointerQuery =
@@ -795,10 +795,8 @@
 			playerIsInWindowFullscreen.set(false);
 		} else if (document.fullscreenElement) {
 			document.exitFullscreen();
-			playerIsFullscreen = false;
 		} else {
 			playerContainer.requestFullscreen();
-			playerIsFullscreen = true;
 		}
 	}
 
@@ -2919,11 +2917,13 @@
 		return pendingStartTime ?? playerElement?.currentTime ?? 0;
 	}
 
+	const savePosition = createPositionWrites(updateWatchHistory);
+
 	function savePlayerbackHistory() {
 		if (!isDestroyed) historyVideo = data.video;
 		if (historyVideo.liveNow || !$playerSavePlaybackPositionStore) return;
 		if (embed) {
-			if (embedHasProgress) updateWatchHistory(historyVideo.videoId, embedCurrentTime);
+			if (embedHasProgress) void savePosition(historyVideo.videoId, embedCurrentTime);
 			return;
 		}
 		// Left before it could start: where the viewer was the last time stays.
@@ -2932,7 +2932,7 @@
 		// yet; saving now would overwrite the stored progress with 0.
 		if (pendingStartTime !== undefined || latePositionPending) return;
 
-		updateWatchHistory(historyVideo.videoId, playerElement.currentTime);
+		void savePosition(historyVideo.videoId, playerElement.currentTime);
 	}
 
 	onDestroy(async () => {
