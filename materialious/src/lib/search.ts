@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { get } from 'svelte/store';
-import { interfaceSearchHistoryEnabled, searchHistoryStore } from './store';
+import { interfaceHideShorts, interfaceSearchHistoryEnabled, searchHistoryStore } from './store';
 import { isVideoID } from './utils';
 import { parseYouTubeLink } from './youtubeLink';
 
@@ -12,6 +12,10 @@ export function goToSearch(searchValue: string) {
 
 	const link = parseYouTubeLink(searchTrimmed);
 	if (link && isVideoID(link.videoId)) {
+		if (link.short && !get(interfaceHideShorts)) {
+			goto(`${resolve('/(app)/shorts')}?v=${encodeURIComponent(link.videoId)}`);
+			return;
+		}
 		const params = new URLSearchParams();
 		if (link.list) params.set('playlist', link.list);
 		if (link.time) params.set('time', String(link.time));

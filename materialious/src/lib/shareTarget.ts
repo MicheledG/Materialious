@@ -2,7 +2,7 @@
 // Shared by the PWA Web Share Target and the `?yt=` entry of the same route.
 
 export type SharedTarget =
-	| { kind: 'video'; id: string; time?: number; playlist?: string }
+	| { kind: 'video'; id: string; time?: number; playlist?: string; short?: true }
 	| { kind: 'playlist'; id: string }
 	| { kind: 'channel'; id: string }
 	| { kind: 'handle'; handle: string };
@@ -56,7 +56,10 @@ export function parseYouTubeTarget(raw: string): SharedTarget | null {
 	switch (first) {
 		case 'watch':
 			return video(url.searchParams.get('v') ?? undefined) ?? playlistTarget(playlist);
-		case 'shorts':
+		case 'shorts': {
+			const short = video(second);
+			return short ? ({ ...short, short: true } as SharedTarget) : playlistTarget(playlist);
+		}
 		case 'live':
 		case 'embed':
 		case 'v':
@@ -81,12 +84,15 @@ export function targetPath(
 	target: SharedTarget,
 	paths: {
 		watch: (id: string) => string;
+		/** Left out when Shorts are hidden: a link to one opens as an ordinary video. */
+		short?: (id: string) => string;
 		playlist: (id: string) => string;
 		channel: (id: string) => string;
 	}
 ): string {
 	switch (target.kind) {
 		case 'video': {
+			if (target.short && paths.short) return paths.short(target.id);
 			const params = new URLSearchParams();
 			if (target.playlist) params.set('playlist', target.playlist);
 			if (target.time) params.set('time', String(target.time));

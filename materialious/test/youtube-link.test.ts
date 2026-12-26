@@ -20,7 +20,10 @@ test('every kind of YouTube address gives its video, time and playlist', () => {
 		list: 'PL1'
 	});
 	assert.deepEqual(parseYouTubeLink(`youtu.be/${ID}?t=5`), { videoId: ID, time: 5 });
-	assert.deepEqual(parseYouTubeLink(`https://youtube.com/shorts/${ID}`), { videoId: ID });
+	assert.deepEqual(parseYouTubeLink(`https://youtube.com/shorts/${ID}`), {
+		videoId: ID,
+		short: true
+	});
 	assert.deepEqual(parseYouTubeLink(`m.youtube.com/live/${ID}`), { videoId: ID });
 	assert.deepEqual(parseYouTubeLink(`/watch?v=${ID}`), { videoId: ID });
 	assert.equal(parseYouTubeLink('cats playing'), null);

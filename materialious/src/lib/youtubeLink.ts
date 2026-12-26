@@ -1,6 +1,6 @@
 // What a YouTube (or Invidious) address says: the video, where to start and the playlist.
 
-export type YouTubeLink = { videoId: string; time?: number; list?: string };
+export type YouTubeLink = { videoId: string; time?: number; list?: string; short?: true };
 
 /** Seconds from `90`, `90s`, `1m30s` or `1h2m3s`. */
 export function parseTimeParam(value: string | null | undefined): number | undefined {
@@ -30,6 +30,7 @@ export function parseYouTubeLink(value: string): YouTubeLink | null {
 	if (url.hostname === 'youtu.be') videoId = first;
 	else if (!videoId && youtube && ['shorts', 'live', 'embed'].includes(first)) videoId = second;
 	if (!videoId) return null;
+	const short = youtube && first === 'shorts';
 
 	// The `?` of a time is sometimes pasted a second time, inside the id.
 	const [id, extra] = videoId.split('?', 2);
@@ -40,7 +41,12 @@ export function parseYouTubeLink(value: string): YouTubeLink | null {
 			new URLSearchParams(extra).get('t')
 	);
 	const list = url.searchParams.get('list');
-	return { videoId: id, ...(time !== undefined && { time }), ...(list && { list }) };
+	return {
+		videoId: id,
+		...(time !== undefined && { time }),
+		...(list && { list }),
+		...(short && { short })
+	};
 }
 
 /**

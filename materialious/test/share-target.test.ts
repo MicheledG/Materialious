@@ -36,6 +36,15 @@ test('video links in every shape open the watch page', () => {
 	}
 });
 
+test('a link to a Short opens the Shorts viewer, unless Shorts are hidden', () => {
+	const target = parseYouTubeTarget(`https://www.youtube.com/shorts/${ID}?si=abc`)!;
+	assert.equal(
+		targetPath(target, { ...paths, short: (id) => `/shorts?v=${id}` }),
+		`/shorts?v=${ID}`
+	);
+	assert.equal(targetPath(target, paths), `/watch/${ID}`);
+});
+
 test('a timestamp is carried as time, in seconds or h/m/s', () => {
 	assert.equal(go(`https://youtu.be/${ID}?t=90`), `/watch/${ID}?time=90`);
 	assert.equal(go(`https://www.youtube.com/watch?v=${ID}&t=1h2m3s`), `/watch/${ID}?time=3723`);
