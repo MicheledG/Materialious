@@ -49,7 +49,8 @@ export function getSequelize(): {
 		throw new Error('DATABASE_CONNECTION_URI must be set');
 	}
 
-	sequelizeInstance = new Sequelize(DATABASE_CONNECTION_URI);
+	// Logging prints every statement with its values, session ids included.
+	sequelizeInstance = new Sequelize(DATABASE_CONNECTION_URI, { logging: false });
 
 	UserTable = sequelizeInstance.define(
 		'User',
