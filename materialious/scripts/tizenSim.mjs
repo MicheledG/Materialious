@@ -3561,28 +3561,30 @@ SCENARIOS.focus = async function focus() {
 		await press('ok');
 	};
 
-	for (const [label, action] of [
-		['Play now', '/Riproduci/'],
-		['Open channel', '/canale/']
+	for (const [label, action, opened] of [
+		['Play now', '/Riproduci/', '.tv-watch'],
+		['Open channel', '/canale/', '.tv-screen ~ .tv-screen-top']
 	]) {
 		await homeOnLoad();
 		await onHomeCard(2, 1);
 		const left = await card();
 		await menuAction(action);
-		await T(2000);
-		check(
-			`${label} from a card's menu leaves Home`,
-			await has('.tv-watch, .tv-screen-top .tv-tabs')
-		);
+		const away = await until(`document.querySelector('${opened}')`);
+		check(`${label} from a card's menu opens it`, away);
+		// The screen it opened has taken focus, as it has by the time a viewer leaves it.
+		if (label === 'Play now') await playing();
+		else await T(1500);
 		for (let i = 0; i < 4 && !(await has('.tv-screen-top .tv-home')); i++) {
 			await press('back');
 			await T(500);
 		}
+		if (label === 'Play now')
+			for (let i = 0; i < 4 && (await has('.tv-watch')); i++) await press('back');
 		await T(700);
 		const back = await card();
 		check(
 			`Back after ${label} returns to the card`,
-			same(left, back),
+			away && same(left, back),
 			`${JSON.stringify(left)} -> ${JSON.stringify(back)}`
 		);
 	}
@@ -3593,6 +3595,8 @@ SCENARIOS.focus = async function focus() {
 		['Not interested', '/interessa/'],
 		["Don't recommend channel", '/Non consigliare/']
 	]) {
+		// Continue watching keeps a hidden channel's videos: For you does not.
+		if (label !== 'Not interested') await onHomeCard(0, 1);
 		const left = await card();
 		await menuAction(action);
 		await T(1200);
