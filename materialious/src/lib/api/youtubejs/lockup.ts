@@ -160,3 +160,26 @@ export function lockupStats(
 		.find((cell) => cell !== undefined && countOfText(cell) !== undefined);
 	return { viewCount: countOfText(views), liveNow, isUpcoming };
 }
+
+/**
+ * The same for a search result's video renderer. youtubei's `is_live` is not used: it is true for every card
+ * without a time overlay, a scheduled one among them. A scheduled start wins over any live mark.
+ */
+export function rendererStats(video: {
+	countText: string;
+	badges: readonly { label?: string; style?: string }[];
+	overlayStyle?: string;
+	upcoming?: Date;
+}): { liveNow: boolean; isUpcoming: boolean; startsAt: number } {
+	const startsAt = Math.floor((video.upcoming?.getTime() ?? NaN) / 1000);
+	const isUpcoming = video.upcoming !== undefined;
+	const liveNow =
+		!isUpcoming &&
+		(video.badges.some(
+			(badge) =>
+				badge.style === 'BADGE_STYLE_TYPE_LIVE_NOW' || LIVE_BADGE.test((badge.label ?? '').trim())
+		) ||
+			video.overlayStyle === 'LIVE' ||
+			VIEWERS.test(video.countText));
+	return { liveNow, isUpcoming, startsAt: Number.isFinite(startsAt) ? startsAt : 0 };
+}

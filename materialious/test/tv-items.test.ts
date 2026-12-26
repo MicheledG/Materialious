@@ -125,6 +125,7 @@ test('the meta line is worded by the format it is given, not by the server', () 
 		waiting: (count: string) => `${count} in attesa`,
 		none: () => 'Nessuna visualizzazione',
 		dated: (text: string) => text,
+		scheduled: (at: number) => `${at}`,
 		ago: (_seconds: number, _now: number) => '3 ore fa'
 	};
 	const item = toItem(
@@ -171,6 +172,7 @@ test('a video card keeps its meta line in parts, so a long one can drop the view
 		waiting: (count: string) => `${count} in attesa`,
 		none: () => 'Nessuna visualizzazione',
 		dated: (text: string) => text,
+		scheduled: (at: number) => `${at}`,
 		ago: (_seconds: number, _now: number) => '5 giorni fa'
 	};
 	const item = toItem(
@@ -234,6 +236,7 @@ test('a related video word its English age again in the UI locale', () => {
 		waiting: (count: string) => `${count} in attesa`,
 		none: () => 'Nessuna visualizzazione',
 		dated: (text: string) => text,
+		scheduled: (at: number) => `${at}`,
 		ago: (seconds: number, now: number) => `ago:${Math.round((now / 1000 - seconds) / 86400)}d`
 	};
 	assert.equal(
@@ -264,6 +267,7 @@ test('a views text with no number is worded again from its digits and suffix', (
 		waiting: (count: string) => `${count} in attesa`,
 		none: () => 'Nessuna visualizzazione',
 		dated: (text: string) => text,
+		scheduled: (at: number) => `${at}`,
 		ago: (_seconds: number, _now: number) => '3 ore fa'
 	};
 	const base = { type: 'video', videoId: 'v', title: 't', author: 'Geopop' };
@@ -286,6 +290,7 @@ test('counts, views and subscribers use the decimal mark of the format', () => {
 		waiting: (count: string) => `${count} in attesa`,
 		none: () => 'Nessuna visualizzazione',
 		dated: (text: string) => text,
+		scheduled: (at: number) => `${at}`,
 		ago: () => '3 ore fa'
 	};
 	assert.equal(compactCount(1_300_000, format), '1,3M');

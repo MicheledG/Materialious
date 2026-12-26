@@ -65,6 +65,7 @@ export type TvFormat = {
 	none: () => string;
 	/** A server text with a date in it, "Premiered Mar 3, 2024". */
 	dated: (text: string) => string;
+	scheduled: (epochSeconds: number) => string;
 	videos: (count: number) => string;
 	subscribers: (count: string) => string;
 	/** The decimal mark of the viewer's language. */
@@ -79,6 +80,7 @@ const englishFormat: TvFormat = {
 	waiting: (count) => `${count} waiting`,
 	none: () => 'No views',
 	dated: (text) => text,
+	scheduled: (epochSeconds) => `Scheduled for ${new Date(epochSeconds * 1000).toISOString()}`,
 	videos: (count) => `${count} videos`,
 	subscribers: (count) => `${count} subscribers`,
 	decimal: () => '.',
@@ -285,12 +287,15 @@ export function toItem(
 	const watched = history && typeof item.progress === 'number' ? item.progress : progressSeconds;
 	const viewsLine = countLineOf(item, format);
 	const published = history ? item.watched : item.published;
-	const age = ageText(
-		published instanceof Date ? published.getTime() / 1000 : published,
-		item.publishedText,
-		now,
-		format
-	);
+	const age =
+		item.isUpcoming === true && typeof published === 'number' && published > 0
+			? format.scheduled(published)
+			: ageText(
+					published instanceof Date ? published.getTime() / 1000 : published,
+					item.publishedText,
+					now,
+					format
+				);
 	const shownViews = history ? '' : viewsLine;
 	const stats = [shownViews, age].filter(Boolean).join(' · ');
 

@@ -53,15 +53,34 @@ export function translatedAge(text: string, locale?: string, t?: Translate): str
 	return t ? datedText(text, locale, t) : text;
 }
 
+/** "Scheduled for 27 Dec, 21:00" in the reader's words. */
+export function scheduledText(at: number, locale: string | undefined, t: Translate): string {
+	return t('newUi.scheduledFor', {
+		date: new Date(at).toLocaleString(locale, {
+			day: 'numeric',
+			month: 'short',
+			hour: 'numeric',
+			minute: '2-digit'
+		}),
+		interpolation: { escapeValue: false }
+	});
+}
+
 /** When a listed video came out, or will: from its date, or from the words a list gives in its place. */
 export function videoAge(video: object, locale?: string, now = Date.now(), t?: Translate): string {
-	const { published, publishedText } = video as { published?: unknown; publishedText?: unknown };
+	const { published, publishedText, isUpcoming } = video as {
+		published?: unknown;
+		publishedText?: unknown;
+		isUpcoming?: unknown;
+	};
 	const at =
 		typeof published === 'string'
 			? Date.parse(published)
 			: typeof published === 'number'
 				? published * 1000
 				: 0;
+	// An overdue start is still a schedule, not an age.
+	if (isUpcoming === true && at > 0 && t) return scheduledText(at, locale, t);
 	if (at > now)
 		return new Date(at).toLocaleString(locale, {
 			day: 'numeric',

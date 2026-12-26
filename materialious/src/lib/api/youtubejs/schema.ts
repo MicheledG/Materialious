@@ -2,28 +2,44 @@ import { cleanNumber, extractNumber } from '#lib/numbers';
 import { convertToSeconds } from '#lib/time';
 import type { Channel, Playlist, Thumbnail, Video } from '../model';
 import { Helpers, YTNodes } from 'youtubei.js';
-import { allBadges, badgesOf, lockupStats, overlaysOf, playlistVideoCountOf } from './lockup';
+import {
+	allBadges,
+	badgesOf,
+	lockupStats,
+	overlaysOf,
+	playlistVideoCountOf,
+	rendererStats
+} from './lockup';
 import { jointByline } from './originalTitles';
 
 export function invidiousItemSchema(item: Helpers.YTNode): Video | Channel | Playlist | undefined {
 	if (item.is(YTNodes.Video)) {
-		const views = extractNumber(item.view_count?.toString() || '');
+		const countText = item.view_count?.toString() || '';
+		const views = extractNumber(countText);
+		const stats = rendererStats({
+			countText,
+			badges: item.badges,
+			overlayStyle: item.thumbnail_overlays.firstOfType(YTNodes.ThumbnailOverlayTimeStatus)?.style,
+			upcoming: item.upcoming
+		});
+		// A live's or a scheduled video's count keeps its own word: "watching", "waiting".
+		const ownWords = stats.liveNow || stats.isUpcoming;
 		return {
 			type: 'video',
 			title: item.title.toString(),
 			videoId: item.video_id,
-			viewCountText: cleanNumber(views),
-			viewCount: views,
+			viewCountText: Number.isFinite(views) ? (ownWords ? countText : cleanNumber(views)) : '',
+			viewCount: Number.isFinite(views) ? views : 0,
 			videoThumbnails: item.thumbnails as Thumbnail[],
-			published: 0,
+			published: stats.startsAt,
 			publishedText: item.published?.toString() || '',
 			description: '',
 			descriptionHtml: '',
 			authorUrl: `/channel/${item.author.id}`,
 			authorId: item.author.id,
 			authorVerified: false,
-			liveNow: false,
-			isUpcoming: false,
+			liveNow: stats.liveNow,
+			isUpcoming: stats.isUpcoming,
 			premium: false,
 			// A video made by several channels has their names in one text and no channel of its own.
 			author: /^UC/.test(item.author.id) ? item.author.name : jointByline(item.author.name),
