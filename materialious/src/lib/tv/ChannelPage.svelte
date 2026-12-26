@@ -204,17 +204,24 @@
 		void tick().then(() => subscribeButton?.focus({ preventScroll: true }));
 	}
 
+	let toggling = false;
 	async function toggle() {
+		if (toggling) return;
+		toggling = true;
+		const next = !subscribed;
 		try {
-			if (subscribed) {
+			if (next) await postSubscribe(id, info?.author ?? name);
+			else {
 				await deleteUnsubscribe(id);
 				showToast($_('tv.unsubscribedFrom', { name: info?.author ?? name }));
-			} else await postSubscribe(id, info?.author ?? name);
-			subscribed = !subscribed;
+			}
+			subscribed = next;
 			// Another page of the channel may be open further down.
-			subscriptionChange.set({ id, subscribed });
+			subscriptionChange.set({ id, subscribed: next });
 		} catch {
 			showToast($_('tv.loadFailed'));
+		} finally {
+			toggling = false;
 		}
 	}
 

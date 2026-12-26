@@ -32,7 +32,8 @@
 		$feedProfileStore ? priorityOf($feedProfileStore, authorId) : ('normal' as Priority)
 	);
 
-	let subscribed = $state(false);
+	// Undefined until the account has said.
+	let subscribed = $state<boolean | undefined>();
 	let favourited = $state(false);
 	const favouriteItem = $derived(
 		localDb.favouriteChannels.filter((item) => item.channelId === authorId)
@@ -72,7 +73,9 @@
 {#if $invidiousAuthStore || isYTBackend()}
 	<div class="flex flex-wrap items-center gap-1">
 		{#if !subscribed}
-			<Button onclick={toggleSubscribed}>{$_('subscribe')}</Button>
+			<Button onclick={toggleSubscribed} disabled={subscribed === undefined}
+				>{$_('subscribe')}</Button
+			>
 		{:else}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>

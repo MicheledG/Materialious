@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
 	import { cleanNumber, videoLength } from '#lib/numbers';
-	import { _ } from '#lib/i18n/index';
+	import { videoAge } from '#lib/age';
+	import { _, locale } from '#lib/i18n/index';
 	import { resolveWatchHref } from '#lib/paths';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import { Badge } from '#lib/newui/ui/badge/index.js';
@@ -25,9 +26,7 @@
 				? cleanNumber(video.viewCount)
 				: ''
 	);
-	const published = $derived(
-		'publishedText' in video && !('published' in video) ? (video.publishedText ?? '') : ''
-	);
+	const published = $derived(videoAge(video, $locale));
 	const meta = $derived([views, published].filter(Boolean).join(' · '));
 </script>
 

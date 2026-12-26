@@ -1,7 +1,7 @@
 import i18next, { type InitOptions } from 'i18next';
 import { writable, type Writable } from 'svelte/store';
 
-import dayjs from 'dayjs';
+import { loadDayjsLocale } from './dayjsLocale';
 
 const defaultLocale = 'en';
 
@@ -46,15 +46,6 @@ export function getUserLocale(): string {
 	return defaultLocale;
 }
 
-async function loadDayjsLocale(localeName: string) {
-	try {
-		const { default: locale } = await import(`dayjs/locale/${localeName}`);
-		dayjs.locale(locale);
-	} catch {
-		// Continue regardless of error
-	}
-}
-
 export async function initI18n(selectedLocale: string = getUserLocale()): Promise<void> {
 	const langToLoad = resources[selectedLocale] ? selectedLocale : defaultLocale;
 	const translations = await resources[langToLoad]();
@@ -79,11 +70,7 @@ export async function initI18n(selectedLocale: string = getUserLocale()): Promis
 
 	_.set(i18next.t.bind(i18next));
 
-	await loadDayjsLocale(selectedLocale);
+	await loadDayjsLocale(langToLoad);
 
-	window.addEventListener('languagechange', async () => {
-		const newLang = getUserLocale();
-		initI18n(newLang);
-		await loadDayjsLocale(newLang);
-	});
+	window.addEventListener('languagechange', () => void initI18n(), { once: true });
 }

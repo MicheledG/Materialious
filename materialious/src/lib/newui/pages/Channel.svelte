@@ -34,6 +34,7 @@
 	import ShareMenu from '#lib/newui/ShareMenu.svelte';
 	import { channelView, keepView, type ChannelView, type Tab } from '#lib/newui/channelViews';
 	import { cameBack, currentEntry } from '#lib/newui/scrollMemory';
+	import { addToast } from '#lib/components/Toast.svelte';
 	import { markChannelSeen } from '#lib/newui/uploadsSeen';
 	import SubscribeButton from '#lib/newui/SubscribeButton.svelte';
 
@@ -135,28 +136,38 @@
 			settled.displayContent = displayContent;
 	}
 
-	function goBack() {
+	function goBack(failed = false) {
 		if (settled) ({ tab, sortBy, displayContent } = settled);
+		// Offline has its own notice.
+		if (failed && navigator.onLine)
+			addToast({ data: { text: $_('newUi.loadFailed'), icon: 'error' } });
 	}
 
 	/** The videos the search was opened over. */
 	const listed = () => settled?.displayContent ?? cached.displayContent.videos;
 
+	let searchFailed = $state(false);
 	function onSearch() {
 		clearTimeout(searchTimer);
 		const mine = ++asked;
+		searchFailed = false;
 		if (searchText.trim() === '') {
 			displayContent = listed();
 			return;
 		}
 		searchTimer = setTimeout(async () => {
-			const found = await searchChannelContent(slug, searchText).catch(() => []);
-			if (mine === asked) displayContent = { videos: found };
+			try {
+				const found = await searchChannelContent(slug, searchText);
+				if (mine === asked) displayContent = { videos: found };
+			} catch {
+				if (mine === asked) searchFailed = true;
+			}
 		}, 200);
 	}
 
 	function closeSearch() {
 		asked++;
+		searchFailed = false;
 		if (searchText.trim() !== '') displayContent = listed();
 		clearTimeout(searchTimer);
 		searchText = '';
@@ -186,7 +197,7 @@
 					: null;
 			if (mine !== asked) return;
 			if (saved) settle(saved as ChannelContent);
-			else goBack();
+			else goBack(true);
 		}
 	}
 
@@ -199,7 +210,7 @@
 			const content = await getChannelContent(slug, { type: tab as ChannelContentTypes, sortBy });
 			if (mine === asked) settle(content);
 		} catch {
-			if (mine === asked) goBack();
+			if (mine === asked) goBack(true);
 		}
 	}
 
@@ -311,7 +322,8 @@
 		{:else}
 			{#if items}
 				<ItemGrid
-					{items}
+					items={searchFailed ? [] : items}
+					loading={searchFailed}
 					layout={tab === 'shorts' ? 'shorts' : 'grid'}
 					shortsOf={slug}
 					onopen={tab === 'shorts' ? openShort : undefined}
@@ -363,6 +375,7 @@
 						{/if}
 					{/snippet}
 				</ItemGrid>
+				{#if searchFailed}<LoadError onretry={onSearch} />{/if}
 			{:else}
 				<div
 					class={tab === 'shorts'
@@ -375,7 +388,7 @@
 				</div>
 			{/if}
 			<!-- A new list starts a new loader: one that reached an end never asks again. -->
-			{#if displayContent}
+			{#if displayContent && !searchFailed}
 				{#key displayContent}
 					<Infinite onload={loadMore} />
 				{/key}

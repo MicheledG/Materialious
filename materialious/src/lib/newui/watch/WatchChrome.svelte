@@ -23,6 +23,7 @@
 	import ChannelRow from './ChannelRow.svelte';
 	import PlayOnTv from '#lib/newui/remote/PlayOnTv.svelte';
 	import { isOwnBackend } from '#lib/shared/index';
+	import LoadError from '#lib/newui/LoadError.svelte';
 	import CommentsSection from './Comments.svelte';
 	import Description from './Description.svelte';
 	import DownloadDialog from './DownloadDialog.svelte';
@@ -39,6 +40,8 @@
 		content: ParsedDescription;
 		playlistId: string | null;
 		comments: Comments | null;
+		commentsFailed: boolean;
+		onRetryComments: () => void;
 		commentSort: 'top' | 'new';
 		returnYTDislikes: Promise<ReturnYTDislikes> | null;
 		playerElement?: HTMLMediaElement;
@@ -65,6 +68,8 @@
 		content,
 		playlistId,
 		comments,
+		commentsFailed,
+		onRetryComments,
 		commentSort,
 		returnYTDislikes,
 		playerElement,
@@ -260,21 +265,28 @@
 	</div>
 
 	<!-- Its own grid item: on a tablet in portrait Up next sits between the description and the comments, on a phone after them. -->
-	{#if comments}
+	{#if comments || commentsFailed}
 		<div
 			class={[
 				'order-2 flex min-w-0 flex-col px-4 pb-4 @2xl:order-3 @4xl:px-0 @4xl:pb-0',
 				split && '@4xl:col-start-1 @4xl:row-start-3'
 			]}
 		>
-			<CommentsSection
-				{comments}
-				videoId={video.videoId}
-				sort={commentSort}
-				onSort={onSortComments}
-				onLoadMore={onLoadMoreComments}
-				{onSeek}
-			/>
+			{#if comments}
+				<CommentsSection
+					{comments}
+					videoId={video.videoId}
+					sort={commentSort}
+					onSort={onSortComments}
+					onLoadMore={onLoadMoreComments}
+					{onSeek}
+				/>
+			{:else}
+				<Card.Root class="gap-0 py-0">
+					<div class="px-4 pt-3 text-sm font-medium first-letter:uppercase">{$_('comments')}</div>
+					<LoadError onretry={onRetryComments} />
+				</Card.Root>
+			{/if}
 		</div>
 	{/if}
 

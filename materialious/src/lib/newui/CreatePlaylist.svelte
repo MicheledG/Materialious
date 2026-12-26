@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { getPersonalPlaylists, postPersonalPlaylist } from '#lib/api/index';
+	import { ensurePersonalPlaylists, postPersonalPlaylist } from '#lib/api/index';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
 	import { _ } from '#lib/i18n/index';
-	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
+	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Dialog from '#lib/newui/ui/dialog/index.js';
 	import * as Field from '#lib/newui/ui/field/index.js';
@@ -30,24 +30,27 @@
 	const invidiousAvailable = $derived(!!$invidiousAuthStore && !isYTBackend());
 	const privacyOptions = ['public', 'unlisted', 'private'] as const;
 
+	// A list that was made but could not take its video is not made again.
+	let made = '';
 	async function create(event: Event) {
 		event.preventDefault();
 		if (saving) return;
 		saving = true;
 		failure = '';
 		try {
-			const id = await postPersonalPlaylist(
+			made ||= await postPersonalPlaylist(
 				title.trim(),
 				provider === 'materialious' ? 'private' : privacy,
 				{},
 				provider
 			);
-			await oncreated?.(id);
-			personalPlaylistsCacheStore.set(await getPersonalPlaylists());
+			await oncreated?.(made);
+			made = '';
+			void ensurePersonalPlaylists();
 			title = '';
 			open = false;
-		} catch (error) {
-			failure = error instanceof Error ? error.message : String(error);
+		} catch {
+			failure = $_('newUi.saveFailed');
 		} finally {
 			saving = false;
 		}

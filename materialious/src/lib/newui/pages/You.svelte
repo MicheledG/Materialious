@@ -15,6 +15,7 @@
 	import type { ThumbnailVideo } from '#lib/thumbnail';
 	import { currentId, GUEST_PROFILE_ID, pickerRows, type Book } from '#lib/newui/book';
 	import PlaylistCard from '#lib/newui/PlaylistCard.svelte';
+	import LoadError from '#lib/newui/LoadError.svelte';
 	import ProfileAvatar from '#lib/newui/ProfileAvatar.svelte';
 	import ProfileMenu from '#lib/newui/ProfileMenu.svelte';
 	import { pinsStore } from '#lib/newui/state';
@@ -43,13 +44,26 @@
 	let history = $state<VideoWatchHistory[] | undefined>();
 	let playlists = $state<PlaylistPage[] | undefined>();
 
-	onMount(() => {
+	let historyFailed = $state(false);
+	let playlistsFailed = $state(false);
+
+	function loadHistory() {
+		historyFailed = false;
 		getWatchHistory()
 			.then((videos) => (history = videos.slice(0, SHELF)))
-			.catch(() => (history = []));
+			.catch(() => (historyFailed = true));
+	}
+
+	function loadPlaylists() {
+		playlistsFailed = false;
 		getPersonalPlaylists()
 			.then((lists) => (playlists = lists))
-			.catch(() => (playlists = []));
+			.catch(() => (playlistsFailed = true));
+	}
+
+	onMount(() => {
+		loadHistory();
+		loadPlaylists();
 	});
 </script>
 
@@ -106,6 +120,8 @@
 					{#each history as video (video.videoId)}
 						<div class="w-44 shrink-0"><VideoCard video={video as ThumbnailVideo} small /></div>
 					{/each}
+				{:else if historyFailed}
+					<div class="w-full"><LoadError onretry={loadHistory} /></div>
 				{:else}
 					{@render skeletons()}
 				{/if}
@@ -121,6 +137,8 @@
 					{#each playlists as playlist (playlist.playlistId)}
 						<div class="w-44 shrink-0"><PlaylistCard {playlist} /></div>
 					{/each}
+				{:else if playlistsFailed}
+					<div class="w-full"><LoadError onretry={loadPlaylists} /></div>
 				{:else}
 					{@render skeletons()}
 				{/if}

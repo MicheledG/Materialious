@@ -6,6 +6,7 @@
 	import ThumbsUp from '@lucide/svelte/icons/thumbs-up';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import Plus from '@lucide/svelte/icons/plus';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Link from '@lucide/svelte/icons/link';
 	import ListEnd from '@lucide/svelte/icons/list-end';
@@ -14,7 +15,8 @@
 	import Tv from '@lucide/svelte/icons/tv';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import { resolve } from '$app/paths';
-	import { addPlaylistVideo, ensurePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
+	import { addPlaylistVideo, ensurePersonalPlaylists } from '#lib/api/index';
+	import type { PlaylistPage } from '#lib/api/model';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
 	import { addToast } from '#lib/components/Toast.svelte';
 	import { shareURL } from '#lib/download';
@@ -31,6 +33,7 @@
 	import type { HomeCardActions } from '#lib/feed/homeCard';
 	import CreatePlaylist from '#lib/newui/CreatePlaylist.svelte';
 	import { Button } from '#lib/newui/ui/button/index.js';
+	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 
 	let {
@@ -86,22 +89,30 @@
 				addToast({
 					data: { text: $_('watchLater.saved', { name: list.title }), icon: 'done' }
 				});
-		} catch (error) {
-			addToast({ data: { text: error instanceof Error ? error.message : String(error) } });
+		} catch {
+			addToast({ data: { text: $_('newUi.saveFailed'), icon: 'error' } });
 		}
 	}
 
-	async function save(playlistId: string) {
+	async function save(playlist: PlaylistPage) {
 		try {
-			await addPlaylistVideo(playlistId, videoId);
-			personalPlaylistsCacheStore.set(await getPersonalPlaylists());
-		} catch (error) {
-			addToast({ data: { text: error instanceof Error ? error.message : String(error) } });
+			await addPlaylistVideo(playlist.playlistId, videoId);
+			addToast({
+				data: { text: $_('watchLater.saved', { name: playlist.title }), icon: 'done' }
+			});
+		} catch {
+			addToast({ data: { text: $_('newUi.saveFailed'), icon: 'error' } });
 		}
+	}
+
+	let loadFailed = $state(false);
+	function load() {
+		loadFailed = false;
+		void ensurePersonalPlaylists().then((read) => (loadFailed = !read));
 	}
 </script>
 
-<DropdownMenu.Root onOpenChange={(open) => open && canManage && void ensurePersonalPlaylists()}>
+<DropdownMenu.Root onOpenChange={(open) => open && canManage && load()}>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
 			<Button
@@ -125,9 +136,19 @@
 				<DropdownMenu.SubTrigger><ListPlus />{$_('newUi.addToPlaylist')}</DropdownMenu.SubTrigger>
 				<DropdownMenu.SubContent class="max-h-72 overflow-y-auto">
 					{#each $personalPlaylistsCacheStore ?? [] as playlist (playlist.playlistId)}
-						<DropdownMenu.Item onSelect={() => save(playlist.playlistId)}>
+						<DropdownMenu.Item onSelect={() => save(playlist)}>
 							<span class="truncate">{playlist.title}</span>
 						</DropdownMenu.Item>
+					{:else}
+						{#if loadFailed}
+							<DropdownMenu.Label>{$_('newUi.loadFailed')}</DropdownMenu.Label>
+							<DropdownMenu.Item closeOnSelect={false} onSelect={load}>
+								<RotateCcw />
+								{$_('player.retry')}
+							</DropdownMenu.Item>
+						{:else if !$personalPlaylistsCacheStore}
+							<div class="flex justify-center py-3"><Spinner /></div>
+						{/if}
 					{/each}
 					<DropdownMenu.Separator />
 					<DropdownMenu.Item onSelect={() => (creating = true)}>

@@ -37,7 +37,7 @@
 	} from '#lib/store';
 	import Avatar from './Avatar.svelte';
 	import Confirm from './Confirm.svelte';
-	import { localeFormat } from './format';
+	import { commentAge, localeFormat } from './format';
 	import Icon from './Icon.svelte';
 	import Preview from './Preview.svelte';
 	import Status from './Status.svelte';
@@ -761,11 +761,13 @@
 	let activeQuality = $state(0);
 	let speed = $state(1);
 
+	let playlistsFailed = $state(false);
 	async function loadPlaylists() {
+		playlistsFailed = false;
 		try {
 			playlists = await getPersonalPlaylists();
 		} catch {
-			playlists = [];
+			playlistsFailed = true;
 		}
 	}
 
@@ -792,19 +794,22 @@
 			const list = playlists.find((entry) => WATCH_LATER(entry.playlistId, entry.title));
 			if (list) return void (await saveTo(list));
 		} catch {
-			playlists = [];
+			// The panel asks again, and says it when that fails too.
 		}
 		openMenu('save');
 	}
 
+	let saving = false;
 	async function saveTo(list: PlaylistPage) {
-		if (!data) return;
+		if (!data || saving) return;
+		saving = true;
 		try {
 			await addPlaylistVideo(list.playlistId, data.video.videoId);
 			showToast($_('tv.savedTo', { name: list.title }));
 		} catch {
 			showToast($_('tv.loadFailed'));
 		}
+		saving = false;
 		closeMenu();
 	}
 
@@ -873,14 +878,18 @@
 
 	async function nextComments() {
 		const next = moreComments;
+		const list = comments;
 		moreComments = undefined;
 		if (!next) return;
 		try {
 			const found = await next();
+			// Another order may have replaced the list meanwhile.
+			if (comments !== list) return;
 			comments = [...comments, ...found.comments];
 			moreComments = found.getContinuation as typeof moreComments;
 		} catch {
-			// What is loaded stays.
+			// What is loaded stays, and the next comment reached asks again.
+			if (comments === list) moreComments = next;
 		}
 	}
 
@@ -970,6 +979,7 @@
 		void commentsStatus;
 		void repliesStatus;
 		void playlists;
+		void playlistsFailed;
 		if (menu) void tick().then(() => focusMenu());
 	});
 
@@ -1229,7 +1239,7 @@
 		>
 			{#if part === 0}
 				<span class="tv-comment-head"
-					>{[comment.author, comment.publishedText].filter(Boolean).join(' · ')}</span
+					>{[comment.author, commentAge(comment.publishedText)].filter(Boolean).join(' · ')}</span
 				>
 			{/if}
 			<span class="tv-comment-text">{chunk}</span>
@@ -1573,7 +1583,12 @@
 					{/each}
 				{:else if menu === 'save'}
 					<div class="tv-menu-title">{$_('tv.addToPlaylist')}</div>
-					{#if playlists === null}
+					{#if playlistsFailed}
+						<div class="tv-menu-note">{$_('tv.loadFailed')}</div>
+						<button class="tv-menu-row" onclick={() => void loadPlaylists()}>
+							<span>{$_('newUi.retry')}</span>
+						</button>
+					{:else if playlists === null}
 						<div class="tv-menu-note"><span class="tv-spinner"></span></div>
 					{:else if playlists.length === 0}
 						<div class="tv-menu-note">{$_('player.noPlaylists')}</div>
@@ -1659,7 +1674,7 @@
 										onfocus={() => index >= comments.length - 3 && void nextComments()}
 									>
 										<span class="tv-comment-head"
-											>{[comment.author, comment.publishedText, replyText(comment)]
+											>{[comment.author, commentAge(comment.publishedText), replyText(comment)]
 												.filter(Boolean)
 												.join(' · ')}</span
 										>

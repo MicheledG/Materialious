@@ -6,7 +6,8 @@
 	import { getComments } from '#lib/api/index';
 	import type { Comment, Comments } from '#lib/api/model';
 	import { extractActualLink, getTimestampFromUrl } from '#lib/description';
-	import { _ } from '#lib/i18n/index';
+	import { translatedAge } from '#lib/age';
+	import { _, locale } from '#lib/i18n/index';
 	import { numberWithCommas } from '#lib/numbers';
 	import { resolveChannelPath } from '#lib/paths';
 	import { commentTimestamp } from '#lib/youtubeLink';
@@ -24,6 +25,10 @@
 	}
 
 	let { comment, videoId, isReply = false, onTimestampClick }: Props = $props();
+
+	const posted = $derived(
+		translatedAge(comment.publishedText, $locale).replace('(edited)', `(${$_('newUi.edited')})`)
+	);
 
 	let replies = $state<Comments | undefined>(undefined);
 	let open = $state(false);
@@ -121,7 +126,7 @@
 			>
 				{comment.author}
 			</a>
-			<span class="text-muted-foreground">{comment.publishedText}</span>
+			<span class="text-muted-foreground">{posted}</span>
 		</div>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div

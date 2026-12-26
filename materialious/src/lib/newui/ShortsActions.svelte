@@ -14,6 +14,7 @@
 	import * as Sheet from '#lib/newui/ui/sheet/index.js';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import { inview } from './inview';
+	import LoadError from './LoadError.svelte';
 	import VideoMenu from './VideoMenu.svelte';
 	import CommentRow from './watch/CommentRow.svelte';
 
@@ -58,17 +59,19 @@
 	});
 
 	let loadingMore = false;
+	let moreFailed = $state(false);
 	async function more() {
 		if (loadingMore || !comments?.continuation) return;
 		// The YouTube.js source pages through its own function; its `continuation` is only a marker.
 		loadingMore = true;
+		moreFailed = false;
 		try {
 			const next = comments.getContinuation
 				? await comments.getContinuation()
 				: await getComments(videoId, { continuation: comments.continuation, sort_by: 'top' });
 			comments = { ...next, comments: [...comments.comments, ...next.comments] };
 		} catch {
-			comments = { ...comments, continuation: undefined as never };
+			moreFailed = true;
 		}
 		loadingMore = false;
 	}
@@ -128,7 +131,7 @@
 		</Sheet.Header>
 		<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
 			{#if failed}
-				<p class="text-muted-foreground text-sm">{$_('player.unableToLoadComments')}</p>
+				<LoadError onretry={() => (failed = false)} />
 			{:else if !comments}
 				<div class="flex justify-center py-8"><Spinner /></div>
 			{:else if comments.comments.length === 0}
@@ -144,7 +147,9 @@
 						}}
 					/>
 				{/each}
-				{#if comments.continuation}
+				{#if moreFailed}
+					<LoadError onretry={() => void more()} />
+				{:else if comments.continuation}
 					{#key comments.comments.length}
 						<div class="flex justify-center py-4" use:inview={more}><Spinner /></div>
 					{/key}

@@ -6,6 +6,7 @@
 	import ItemsList from '#lib/components/layout/ItemsList.svelte';
 	import { resolve } from '$app/paths';
 	import { _ } from '#lib/i18n/index';
+	import Lazy from '#lib/newui/Lazy.svelte';
 	import PageLoading from '#lib/components/PageLoading.svelte';
 	import { isAndroidTv } from '#lib/utils';
 	import { isYTBackend } from '#lib/backend';
@@ -33,6 +34,9 @@
 			);
 		}
 	});
+	const loadInfinite = import.meta.env.TIZEN_BUILD
+		? undefined
+		: () => import('#lib/newui/Infinite.svelte');
 	let videos: (VideoBase | Video | PlaylistPageVideo)[] = $derived($feedCacheStore.subscription);
 
 	onMount(() => {
@@ -93,8 +97,10 @@
 				feedCacheStore.set({ ...get(feedCacheStore), subscription: videos });
 				event.detail.loaded();
 			}
-		} catch {
+		} catch (error) {
 			currentPage--;
+			// The new interface's list offers the page again (Infinite.svelte).
+			if ($newInterfaceActive) throw error;
 			event.detail.complete();
 			loadFailed();
 		}
@@ -104,7 +110,7 @@
 {#if $newInterfaceActive}
 	{#if !$feedLoadingStore}
 		{#if NewFeed}<NewFeed videos={videos ?? []} bind:mode onrefresh={reload} />{/if}
-		{#if mode === 'videos'}<InfiniteLoading on:infinite={loadMore} identifier={retryKey} />{/if}
+		{#if mode === 'videos'}{#key retryKey}<Lazy load={loadInfinite} onload={loadMore} />{/key}{/if}
 	{:else}
 		<PageLoading />
 	{/if}

@@ -5,8 +5,8 @@
 	import { resolveWatchHref } from '#lib/paths';
 	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
 	import { cleanNumber, videoLength } from '#lib/numbers';
-	import { relativeTimestamp } from '#lib/time';
-	import { _ } from '#lib/i18n/index';
+	import { videoAge } from '#lib/age';
+	import { _, locale } from '#lib/i18n/index';
 	import { Badge } from '#lib/newui/ui/badge/index.js';
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import { Checkbox } from '#lib/newui/ui/checkbox/index.js';
@@ -72,16 +72,7 @@
 				? cleanNumber(video.viewCount)
 				: ''
 	);
-	const published = $derived(
-		'published' in video && video.published
-			? relativeTimestamp(
-					typeof video.published === 'string'
-						? new Date(video.published).getTime()
-						: video.published * 1000,
-					false
-				)
-			: ''
-	);
+	const published = $derived(videoAge(video, $locale));
 	const description = $derived(
 		'description' in video && typeof video.description === 'string' ? video.description : ''
 	);

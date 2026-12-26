@@ -1,11 +1,13 @@
 <script lang="ts">
 	import ListPlus from '@lucide/svelte/icons/list-plus';
-	import { addPlaylistVideo, ensurePersonalPlaylists, getPersonalPlaylists } from '#lib/api/index';
+	import { addPlaylistVideo, ensurePersonalPlaylists } from '#lib/api/index';
 	import { _ } from '#lib/i18n/index';
 	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Dialog from '#lib/newui/ui/dialog/index.js';
+	import LoadError from '#lib/newui/LoadError.svelte';
+	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import { ScrollArea } from '#lib/newui/ui/scroll-area/index.js';
 
 	let { videoIds, ondone }: { videoIds: string[]; ondone?: () => void } = $props();
@@ -19,8 +21,14 @@
 	);
 
 	$effect(() => {
-		if (open && canManage) void ensurePersonalPlaylists();
+		if (open && canManage) load();
 	});
+
+	let loadFailed = $state(false);
+	function load() {
+		loadFailed = false;
+		void ensurePersonalPlaylists().then((read) => (loadFailed = !read));
+	}
 
 	async function add(playlistId: string) {
 		if (working) return;
@@ -28,11 +36,10 @@
 		working = playlistId;
 		try {
 			for (const id of videoIds) await addPlaylistVideo(playlistId, id);
-			personalPlaylistsCacheStore.set(await getPersonalPlaylists());
 			open = false;
 			ondone?.();
-		} catch (error) {
-			failure = error instanceof Error ? error.message : String(error);
+		} catch {
+			failure = $_('newUi.saveFailed');
 		}
 		working = '';
 	}
@@ -63,6 +70,14 @@
 						>
 							<span class="truncate">{playlist.title}</span>
 						</Button>
+					{:else}
+						{#if loadFailed}
+							<LoadError onretry={load} />
+						{:else if $personalPlaylistsCacheStore}
+							<p class="text-muted-foreground text-sm">{$_('player.noPlaylists')}</p>
+						{:else}
+							<div class="flex justify-center py-3"><Spinner /></div>
+						{/if}
 					{/each}
 				</div>
 			</ScrollArea>

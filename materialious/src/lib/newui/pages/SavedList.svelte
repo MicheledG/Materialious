@@ -10,6 +10,7 @@
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import { findWatchLater } from '#lib/watchLaterList';
 	import ItemGrid from '#lib/newui/ItemGrid.svelte';
+	import LoadError from '#lib/newui/LoadError.svelte';
 
 	let { which }: { which: 'watchLater' | 'liked' } = $props();
 
@@ -17,7 +18,8 @@
 	let videos = $state<PlaylistPageVideo[]>([]);
 	let status = $state<'loading' | 'ready' | 'empty' | 'error'>('loading');
 
-	onMount(async () => {
+	async function load() {
+		status = 'loading';
 		try {
 			const lists = await getPersonalPlaylists();
 			const found = which === 'watchLater' ? findWatchLater(lists) : findLiked(lists);
@@ -32,7 +34,9 @@
 		} catch {
 			status = 'error';
 		}
-	});
+	}
+
+	onMount(() => void load());
 
 	async function removeSelected(items: unknown[]) {
 		const ids = items.flatMap((item) =>
@@ -56,6 +60,8 @@
 	<div class="flex justify-center py-8"><Spinner /></div>
 {:else if status === 'ready'}
 	<ItemGrid items={videos} onRemove={removeSelected} />
+{:else if status === 'error'}
+	<LoadError onretry={() => void load()} />
 {:else}
 	<p class="text-muted-foreground py-8 text-center text-sm">{$_('tv.nothingYet')}</p>
 {/if}

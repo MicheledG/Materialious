@@ -10,6 +10,9 @@ import { channelLatest, uploadsSeen } from './uploadsSeen';
 /** The channels the signed-in account follows: the strip on phones, the rail on desktop. */
 export const subscribedChannels = writable<Subscription[]>([]);
 
+/** Whether an empty list says anything yet. */
+export const subscribedStatus = writable<'loading' | 'ready' | 'failed'>('loading');
+
 /** The same channels in the order the owner chose (Most relevant by default). */
 export const orderedChannels = derived(
 	[subscribedChannels, subscriptionsOrder, feedProfileStore, channelLatest, uploadsSeen],
@@ -37,19 +40,26 @@ async function readAvatars(channels: Subscription[]): Promise<void> {
 
 export function loadSubscribedChannels(force = false): Promise<void> {
 	if (loading && !force) return loading;
+	subscribedStatus.set('loading');
 	loading = getSubscriptions()
 		.then((channels) => {
 			const sorted = [...channels].sort((a, b) =>
 				a.author.localeCompare(b.author, undefined, { sensitivity: 'base' })
 			);
 			subscribedChannels.set(sorted);
+			subscribedStatus.set('ready');
 			void readAvatars(sorted);
 		})
-		.catch(() => subscribedChannels.set([]));
+		.catch(() => {
+			// What was read before stays, and the next page that needs the list asks again.
+			loading = undefined;
+			subscribedStatus.set('failed');
+		});
 	return loading;
 }
 
 export function clearSubscribedChannels(): void {
 	loading = undefined;
 	subscribedChannels.set([]);
+	subscribedStatus.set('loading');
 }

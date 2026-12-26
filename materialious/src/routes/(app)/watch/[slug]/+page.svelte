@@ -56,6 +56,7 @@
 	let loaded = $state(false);
 
 	let comments: Comments | null = $state(null);
+	let commentsFailed = $state(false);
 	let commentSort: 'top' | 'new' = $state('top');
 	let returnYTDislikes: Promise<any> | null = $state(null);
 
@@ -224,9 +225,12 @@
 			loaded = true;
 			playerLoadingStore.set(true);
 
-			data.streamed.comments?.then((streamedComments: Comments) => {
-				comments = streamedComments;
-			});
+			data.streamed.comments?.then(
+				(streamedComments: Comments) => {
+					comments = streamedComments;
+				},
+				() => (commentsFailed = true)
+			);
 
 			// A video that started from its plain streams alone gets its title, channel,
 			// description and recommendations here, without touching what the player holds.
@@ -392,6 +396,18 @@
 		}
 	}
 
+	/** The first page again, when it could not be read. */
+	async function retryComments() {
+		const id = data.video.videoId;
+		commentsFailed = false;
+		try {
+			const found = await getComments(id, { sort_by: commentSort });
+			if (id === data.video.videoId) comments = found;
+		} catch {
+			if (id === data.video.videoId) commentsFailed = true;
+		}
+	}
+
 	/** The next page of the comments; one that does not arrive is the caller's to offer again. */
 	async function loadMoreComments() {
 		// Another order may replace the list while this page is on its way.
@@ -468,6 +484,8 @@
 		content={data.content}
 		playlistId={data.playlistId}
 		{comments}
+		{commentsFailed}
+		onRetryComments={retryComments}
 		{commentSort}
 		{returnYTDislikes}
 		{playerElement}
@@ -717,6 +735,11 @@
 					<nav>
 						<div class="max">0 {$_('comments')}</div>
 					</nav>
+				</article>
+			{:else if commentsFailed}
+				<article class="border padding center-align" role="alert">
+					<p>{$_('player.unableToLoadComments')}</p>
+					<button onclick={retryComments}>{$_('player.retry')}</button>
 				</article>
 			{:else if comments}
 				<article class="border">

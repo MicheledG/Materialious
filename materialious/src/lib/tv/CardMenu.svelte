@@ -49,15 +49,18 @@
 		cardMenu.set(null);
 	}
 
+	let playlistsFailed = $state(false);
 	async function openSave() {
 		step = 'save';
+		playlists = null;
+		playlistsFailed = false;
 		focusFirst();
 		try {
 			playlists = (await getPersonalPlaylists()).filter(
 				(list) => list.playlistId !== item.entry?.listId
 			);
 		} catch {
-			playlists = [];
+			playlistsFailed = true;
 		}
 		focusFirst();
 	}
@@ -75,7 +78,10 @@
 		void openSave();
 	}
 
+	let saving = false;
 	async function saveTo(list: PlaylistPage) {
+		if (saving) return;
+		saving = true;
 		try {
 			await addPlaylistVideo(list.playlistId, item.id);
 			showToast($_('tv.savedTo', { name: list.title }));
@@ -265,6 +271,11 @@
 			}}
 		>
 			<span>{$_('tv.cancel')}</span>
+		</button>
+	{:else if playlistsFailed}
+		<div class="tv-menu-note">{$_('tv.loadFailed')}</div>
+		<button class="tv-menu-row" onclick={() => void openSave()}>
+			<span>{$_('newUi.retry')}</span>
 		</button>
 	{:else if playlists === null}
 		<div class="tv-menu-note"><span class="tv-spinner"></span></div>

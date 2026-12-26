@@ -10,7 +10,7 @@
 	import { shouldShowPicker } from '#lib/newui/book';
 	import { invidiousAuthStore, rawMasterKeyStore } from '#lib/store';
 	import { reveal } from './scroll';
-	import { loadAgeLocale, localeFormat } from './format';
+	import { localeFormat } from './format';
 	import { setTvFormat } from './items';
 	import CardMenu from './CardMenu.svelte';
 	import Channels from './Channels.svelte';
@@ -73,11 +73,10 @@
 		return () => document.removeEventListener('visibilitychange', hidden);
 	});
 
-	onMount(async () => {
+	onMount(() => {
 		// The debug beacon opens a video the way a card does (`TIZEN_DEBUG_BEACON` builds only).
 		const debug = window as unknown as { __tizenBeacon?: boolean; __tvOpen?: typeof openVideo };
 		if (debug.__tizenBeacon) debug.__tvOpen = openVideo;
-		await loadAgeLocale();
 		registerTizenKeys();
 		adding = isAddingAccount();
 		if (adding) phase = 'signin';

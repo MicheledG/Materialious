@@ -54,10 +54,23 @@
 		waiting = setTimeout(ask, 5000);
 	}
 
-	function readChannel(id: string) {
-		readChannelShorts(id)
-			.then((found) => (opened = found))
-			.catch(() => again(() => readChannel(id)));
+	// What an empty list means: the list is on its way, holds nothing, or could not be read.
+	let listStatus = $state<'loading' | 'ready' | 'failed'>('loading');
+	function readList() {
+		const id = channel;
+		const read = id
+			? readChannelShorts(id).then((found) => void (opened = found))
+			: ensureSubscriptionFeed().then(ensureChannelShorts);
+		read
+			.then(() => (listStatus = 'ready'))
+			.catch(() => {
+				listStatus = 'failed';
+				again(readList);
+			});
+	}
+	function retryList() {
+		listStatus = 'loading';
+		readList();
 	}
 
 	async function moreOfChannel() {
@@ -227,8 +240,8 @@
 			const list = await saveToWatchLater(current.videoId);
 			if (list)
 				addToast({ data: { text: $_('watchLater.saved', { name: list.title }), icon: 'done' } });
-		} catch (error) {
-			addToast({ data: { text: error instanceof Error ? error.message : String(error) } });
+		} catch {
+			addToast({ data: { text: $_('newUi.saveFailed'), icon: 'error' } });
 		}
 	}
 
@@ -246,9 +259,7 @@
 	onMount(() => {
 		// A video on the watch page or in the miniplayer stops: one video plays.
 		playerState.set(undefined);
-		if (channel) {
-			if (!opened) readChannel(channel);
-		} else void ensureSubscriptionFeed().then(() => ensureChannelShorts());
+		if (!opened) readList();
 		const onKey = (event: KeyboardEvent) => {
 			// A menu or the comments over the clip take the key first.
 			if (event.defaultPrevented) return;
@@ -283,8 +294,17 @@
 			aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg
 		>
 	</button>
-	{#if clips.length === 0}
-		<p class="empty">{$_('shorts.empty')}</p>
+	{#if clips.length > 0}
+		<!-- The list speaks for itself. -->
+	{:else if opened || listStatus === 'ready'}
+		<p class="empty">{$_(channel ? 'tv.nothingYet' : 'shorts.empty')}</p>
+	{:else if listStatus === 'failed'}
+		<div class="status" role="alert">
+			<p>{$_('newUi.loadFailed')}</p>
+			<button type="button" onclick={retryList}>{$_('player.retry')}</button>
+		</div>
+	{:else}
+		<div class="status"><progress class="circle large indeterminate"></progress></div>
 	{/if}
 	<div class="scroller" bind:this={scroller}>
 		{#each clips as clip, index (clip.videoId)}

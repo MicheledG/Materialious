@@ -15,6 +15,7 @@
 	let history = $state<VideoWatchHistory[] | undefined>();
 	let playlists = $state<PlaylistPage[] | undefined>();
 	let failed = $state(false);
+	let playlistsFailed = $state(false);
 
 	function loadHistory() {
 		failed = false;
@@ -23,11 +24,16 @@
 			.catch(() => (failed = true));
 	}
 
-	onMount(() => {
-		loadHistory();
+	function loadPlaylists() {
+		playlistsFailed = false;
 		getPersonalPlaylists()
 			.then((list) => (playlists = list))
-			.catch(() => (playlists = []));
+			.catch(() => (playlistsFailed = true));
+	}
+
+	onMount(() => {
+		loadHistory();
+		loadPlaylists();
 	});
 </script>
 
@@ -54,6 +60,8 @@
 		<Tabs.Content value="playlists">
 			{#if playlists}
 				<Playlists data={{ playlists }} />
+			{:else if playlistsFailed}
+				<LoadError onretry={loadPlaylists} />
 			{:else}
 				<div class="flex justify-center py-8"><Spinner /></div>
 			{/if}

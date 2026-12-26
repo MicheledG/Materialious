@@ -7,7 +7,8 @@ export async function getSubscriptionsBackend(): Promise<ChannelSubscriptions[]>
 		method: 'GET'
 	});
 
-	if (!resp.ok) return [];
+	// An empty list must mean that no channel is followed.
+	if (!resp.ok) throw new Error(`Subscriptions not read: ${resp.status}`);
 
 	const subscriptions: ChannelSubscriptions[] = [];
 
@@ -44,7 +45,7 @@ export async function amSubscribedBackend(authorId: string): Promise<boolean> {
 	const resp = await backendFetch(`/api/user/subscriptions/${internalAuthorId}`, {
 		method: 'GET'
 	});
-	if (!resp.ok) return false;
+	if (!resp.ok) throw new Error(`Subscription not read: ${resp.status}`);
 
 	const respJson = await resp.json();
 

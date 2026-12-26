@@ -552,14 +552,14 @@ export function invalidatePersonalPlaylists() {
 	playlistCacheStore.set({});
 }
 
-export async function ensurePersonalPlaylists(): Promise<void> {
-	if (get(personalPlaylistsCacheStore)) return;
-	if (!isMaterialiousAccountActive() && (!get(invidiousAuthStore) || isYTBackend())) return;
-	try {
-		await getPersonalPlaylists({ priority: 'low' });
-	} catch {
-		// Leave the cache empty so a later interaction can retry.
-	}
+/** Whether the account's playlists could be read; when not, a later interaction can ask again. */
+export async function ensurePersonalPlaylists(): Promise<boolean> {
+	if (get(personalPlaylistsCacheStore)) return true;
+	if (!isMaterialiousAccountActive() && (!get(invidiousAuthStore) || isYTBackend())) return true;
+	return getPersonalPlaylists({ priority: 'low' }).then(
+		() => true,
+		() => false
+	);
 }
 
 export async function getPersonalPlaylists(
@@ -619,6 +619,9 @@ export async function addPlaylistVideo(
 	videoId: string,
 	fetchOptions: RequestInit = {}
 ) {
+	// A Materialious playlist takes a video as often as it is sent.
+	const list = get(personalPlaylistsCacheStore)?.find((entry) => entry.playlistId === playlistId);
+	if (list?.videos.some((video) => video.videoId === videoId)) return;
 	if (isMaterialiousPlaylist(playlistId)) {
 		const video = await getVideo(videoId, false, fetchOptions);
 		await addPlaylistVideoBackend(

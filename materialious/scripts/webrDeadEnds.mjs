@@ -22,9 +22,9 @@ function check(name, ok, detail = {}) {
 const browser = await launch();
 
 /** A page of its own for each check; `broken` answers those api paths with a 500. */
-async function scenario(name, run, { broken, entries, routes } = {}) {
+async function scenario(name, run, { broken, entries, routes, locale } = {}) {
 	if (args.only && args.only !== name) return;
-	const { context, page, errors } = await open(browser, 'd1440', { entries, routes });
+	const { context, page, errors } = await open(browser, 'd1440', { entries, routes, locale });
 	if (broken)
 		await page.route(
 			(url) => broken.test(decodeURIComponent(url.href)),
@@ -191,6 +191,66 @@ await scenario('home-unreachable', async (page) => {
 	check('home-end-offers-retry', (await retry.count()) === 1);
 	await page.screenshot({ path: file('d1440', 'home-end-retry') });
 });
+
+// A list the account could not give is not an empty one: each says so and is asked for again.
+await scenario('lists-unreachable', async (page) => {
+	let down = true;
+	await page.route(
+		(url) =>
+			/\/api\/v1\/(auth\/(subscriptions|playlists|history)|comments|channels)/.test(url.href),
+		(route) =>
+			down && route.request().method() !== 'OPTIONS' ? route.fulfill(refused) : route.fallback()
+	);
+	const retry = page.getByRole('button', { name: 'Retry' });
+	for (const [name, path, after] of [
+		['subscriptions', '/subscriptions', '[data-slot=subscription-channels] li'],
+		['shorts', '/shorts', '.slide'],
+		['you', '/you', '[data-slot=you] section a[href*="/playlist/"]'],
+		['comments', '/watch/vid00000001', '[data-slot=collapsible-trigger]:has-text("comments")']
+	]) {
+		down = true;
+		await page.goto(base + path);
+		await retry.first().waitFor({ timeout: 20000 });
+		await page.screenshot({ path: file('d1440', `unreachable-${name}`) });
+		const wrong = await page.getByText(/^No (subscriptions|Shorts|playlists)/).count();
+		down = false;
+		while (await retry.count()) {
+			await retry.first().click();
+			await T(400);
+		}
+		await page.locator(after).first().waitFor({ timeout: 15000 });
+		check(`unreachable-${name}`, wrong === 0, { wrong });
+	}
+	down = true;
+	await page.goto(`${base}/watch/vid00000002`);
+	await page.getByRole('button', { name: 'Add to playlist' }).first().click();
+	const again = page.getByRole('menuitem', { name: 'Retry' });
+	await again.waitFor({ timeout: 15000 });
+	await page.screenshot({ path: file('d1440', 'unreachable-save') });
+	down = false;
+	await again.click();
+	await page.getByRole('menuitemcheckbox').first().waitFor({ timeout: 8000 });
+	check('unreachable-save', (await again.count()) === 0);
+});
+
+// No English among the ages of an Italian page.
+await scenario(
+	'ages-in-italian',
+	async (page) => {
+		for (const path of ['/', '/watch/vid00000001']) {
+			await page.goto(base + path);
+			await waitPage(page, 2500);
+			const text = await page.evaluate(() => document.body.innerText);
+			const english = text.match(/[^\n]*\b(ago|days?|hours?|months?|weeks?|years?)\b[^\n]*/g) ?? [];
+			check('ages-in-italian', english.length === 0 && / fa\b/.test(text), {
+				path,
+				english: english.slice(0, 4)
+			});
+			await page.screenshot({ path: file('d1440', `italian${path.replaceAll('/', '-')}`) });
+		}
+	},
+	{ locale: 'it-IT' }
+);
 
 await scenario(
 	'list-retry',

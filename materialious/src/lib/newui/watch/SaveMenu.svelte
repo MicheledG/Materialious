@@ -1,13 +1,10 @@
 <script lang="ts">
 	import ListPlus from '@lucide/svelte/icons/list-plus';
 	import Plus from '@lucide/svelte/icons/plus';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import { untrack } from 'svelte';
 	import { mergeProps } from 'bits-ui';
-	import {
-		addPlaylistVideo,
-		ensurePersonalPlaylists,
-		getPersonalPlaylists,
-		removePlaylistVideo
-	} from '#lib/api/index';
+	import { addPlaylistVideo, ensurePersonalPlaylists, removePlaylistVideo } from '#lib/api/index';
 	import type { PlaylistPage } from '#lib/api/model';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
 	import { _ } from '#lib/i18n/index';
@@ -18,6 +15,7 @@
 		rawMasterKeyStore
 	} from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
+	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import * as DropdownMenu from '#lib/newui/ui/dropdown-menu/index.js';
 	import CreatePlaylist from '../CreatePlaylist.svelte';
 	import ActionTip from './ActionTip.svelte';
@@ -36,9 +34,22 @@
 		($rawMasterKeyStore && isMaterialiousAccountActive()) || ($invidiousAuthStore && !usingYouTube)
 	);
 
+	let loadFailed = $state(false);
+	function load() {
+		loadFailed = false;
+		void ensurePersonalPlaylists().then((read) => (loadFailed = !read));
+	}
+
 	$effect(() => {
-		if (canManage) void ensurePersonalPlaylists();
+		if (canManage) untrack(load);
 	});
+
+	// A change empties the cache: the lists stay on screen while they are read again.
+	let known = $state.raw<PlaylistPage[] | null>(null);
+	$effect(() => {
+		if ($personalPlaylistsCacheStore) known = $personalPlaylistsCacheStore;
+	});
+	const lists = $derived($personalPlaylistsCacheStore ?? known);
 
 	const inPlaylist = (playlist: PlaylistPage) => playlist.videos.some((v) => v.videoId === videoId);
 
@@ -53,16 +64,16 @@
 			} else {
 				await addPlaylistVideo(playlist.playlistId, videoId);
 			}
-			personalPlaylistsCacheStore.set(await getPersonalPlaylists());
-		} catch (error) {
-			failure = error instanceof Error ? error.message : String(error);
+			await ensurePersonalPlaylists();
+		} catch {
+			failure = $_('newUi.saveFailed');
 		}
 		working = '';
 	}
 </script>
 
 {#if canManage}
-	<DropdownMenu.Root>
+	<DropdownMenu.Root onOpenChange={(open) => open && load()}>
 		<ActionTip label={$_('player.addToPlaylist')}>
 			{#snippet trigger({ props })}
 				<DropdownMenu.Trigger>
@@ -84,7 +95,7 @@
 			{/snippet}
 		</ActionTip>
 		<DropdownMenu.Content align="end" class="max-h-80 w-auto min-w-48 overflow-y-auto">
-			{#each $personalPlaylistsCacheStore ?? [] as playlist (playlist.playlistId)}
+			{#each lists ?? [] as playlist (playlist.playlistId)}
 				<DropdownMenu.CheckboxItem
 					checked={inPlaylist(playlist)}
 					disabled={!!working}
@@ -94,7 +105,17 @@
 					{playlist.title}
 				</DropdownMenu.CheckboxItem>
 			{:else}
-				<DropdownMenu.Label>{$_('player.noPlaylists')}</DropdownMenu.Label>
+				{#if lists}
+					<DropdownMenu.Label>{$_('player.noPlaylists')}</DropdownMenu.Label>
+				{:else if loadFailed}
+					<DropdownMenu.Label>{$_('newUi.loadFailed')}</DropdownMenu.Label>
+					<DropdownMenu.Item closeOnSelect={false} onSelect={load}>
+						<RotateCcw />
+						{$_('player.retry')}
+					</DropdownMenu.Item>
+				{:else}
+					<div class="flex justify-center py-3"><Spinner /></div>
+				{/if}
 			{/each}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item onSelect={() => (creating = true)}>

@@ -16,11 +16,18 @@
 	import { prioritise } from '#lib/feed/feedActions';
 	import { feedProfileStore } from '#lib/feed/profileStore';
 	import * as Select from '#lib/newui/ui/select/index.js';
+	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import ChannelAvatar from './ChannelAvatar.svelte';
 	import { channelsWithNewVideos } from './feedFilter';
+	import LoadError from './LoadError.svelte';
 	import { subscriptionsOrder } from '#lib/stores/interface';
 	import { uploadsSeen } from './uploadsSeen';
-	import { orderedChannels, subscribedChannels } from './channels';
+	import {
+		loadSubscribedChannels,
+		orderedChannels,
+		subscribedChannels,
+		subscribedStatus
+	} from './channels';
 	import {
 		channelOrders,
 		filterChannels,
@@ -135,7 +142,11 @@
 		{$_('newUi.subs.addChannel')}
 	</Button>
 
-	{#if $subscribedChannels.length === 0}
+	{#if $subscribedChannels.length === 0 && $subscribedStatus === 'failed'}
+		<LoadError onretry={() => void loadSubscribedChannels(true)} />
+	{:else if $subscribedChannels.length === 0 && $subscribedStatus === 'loading'}
+		<div class="flex justify-center py-8"><Spinner /></div>
+	{:else if $subscribedChannels.length === 0}
 		<p class="text-muted-foreground text-sm">{$_('newUi.subs.empty')}</p>
 	{:else if shown.length === 0}
 		<p class="text-muted-foreground text-sm">{$_('newUi.subs.noMatch')}</p>

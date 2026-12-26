@@ -665,6 +665,7 @@
 		"finished": "Playlist exported."
 	},
 	"newUi": {
+		"edited": "edited",
 		"close": "Close",
 		"sidebar": "Sidebar",
 		"library": "Library",

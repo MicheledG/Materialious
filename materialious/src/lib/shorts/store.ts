@@ -31,27 +31,32 @@ export const pagerShorts = derived([feedShorts, channelShorts], ([$shelf, $extra
 	mergeShorts($shelf, $extra)
 );
 
-let channelsRequested = false;
+let channelsRead: Promise<void> | undefined;
 
-/** The Shorts of the first few subscribed channels (this server's InnerTube route backs the tab). */
-export async function ensureChannelShorts(): Promise<void> {
+/**
+ * The Shorts of the first few subscribed channels (this server's InnerTube route backs the tab).
+ * Rejects when nothing could be read; the next call asks again.
+ */
+export function ensureChannelShorts(): Promise<void> {
 	// The setting hides Shorts from the feeds; the Shorts page itself still plays them.
-	if (channelsRequested) return;
-	if (get(feedShorts).length >= 10) return;
-	channelsRequested = true;
-	try {
-		const channels = (await getSubscriptions()).slice(0, 8);
-		const lists = await Promise.all(
-			channels.map((channel) =>
-				getChannelContent(channel.authorId, { type: 'shorts' })
-					.then((content) => (content as { videos?: object[] }).videos ?? [])
-					.catch(() => [] as object[])
-			)
-		);
-		channelShorts.set(interleave(lists, 40).filter((item) => !isItemFiltered(item as never)));
-	} catch {
-		channelsRequested = false;
-	}
+	if (get(feedShorts).length >= 10) return Promise.resolve();
+	channelsRead ??= readSubscribedShorts().catch((error) => {
+		channelsRead = undefined;
+		throw error;
+	});
+	return channelsRead;
+}
+
+async function readSubscribedShorts(): Promise<void> {
+	const channels = (await getSubscriptions()).slice(0, 8);
+	const reads = await Promise.allSettled(
+		channels.map((channel) => getChannelContent(channel.authorId, { type: 'shorts' }))
+	);
+	const lists = reads.flatMap((read) =>
+		read.status === 'fulfilled' ? [(read.value as { videos?: object[] }).videos ?? []] : []
+	);
+	if (channels.length > 0 && lists.length === 0) throw new Error('No channel could be read');
+	channelShorts.set(interleave(lists, 40).filter((item) => !isItemFiltered(item as never)));
 }
 
 /** A channel's Shorts, as its page showed them when one of them was opened. */
