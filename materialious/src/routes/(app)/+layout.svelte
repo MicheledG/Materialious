@@ -42,6 +42,7 @@
 	import { OVERLAYS } from '#lib/newui/overlays';
 	import Mousetrap from 'mousetrap';
 	import { _ } from '#lib/i18n/index';
+	import { refreshSyncedSettings } from '#lib/externalSettings/index';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
 	import { isAndroidTv, isMobile, keyCodeMap } from '#lib/utils';
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
@@ -800,7 +801,13 @@
 						</button>
 					{/if}
 					{#if !isOwnBackend()?.requireAuth || $rawMasterKeyStore}
-						<button class="circle large transparent" onclick={() => ui('#dialog-settings')}>
+						<button
+							class="circle large transparent"
+							onclick={() => {
+								refreshSyncedSettings();
+								void ui('#dialog-settings');
+							}}
+						>
 							<i>settings</i>
 							<div class="tooltip bottom">{$_('layout.settings')}</div>
 						</button>

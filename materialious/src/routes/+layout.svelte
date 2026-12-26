@@ -47,6 +47,7 @@
 	import {
 		bookmarkletLoadFromUrl,
 		loadSettingsFromEnv,
+		refreshSyncedSettings,
 		syncSettingsToBackend
 	} from '#lib/externalSettings/index';
 	import { configBackend } from '#lib/api/backend/index';
@@ -186,6 +187,7 @@
 		onReturnAfterAway(() => {
 			expirePersonalPlaylists();
 			reloadLikedIds();
+			refreshSyncedSettings();
 		})
 	);
 	onMount(() => syncViewportOnRotation());

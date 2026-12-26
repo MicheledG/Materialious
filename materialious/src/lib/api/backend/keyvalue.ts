@@ -4,7 +4,7 @@ import { backendFetch } from './request';
 export async function addOrUpdateKeyValue(key: string, value: string) {
 	const valueEncrypted = await encryptWithMasterKey(value);
 
-	await backendFetch(`/api/user/keyValue/${key}`, {
+	return backendFetch(`/api/user/keyValue/${key}`, {
 		method: 'POST',
 		body: JSON.stringify({
 			valueCipher: valueEncrypted?.cipher,

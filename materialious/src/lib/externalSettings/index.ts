@@ -17,6 +17,19 @@ import {
 
 const dontAutoSync = ['authToken'];
 
+const rereads: (() => Promise<void>)[] = [];
+let refreshing: Promise<unknown> | undefined;
+
+/**
+ * Takes in what other devices changed since the settings were read. The reads start together, so
+ * they share one request for all keys.
+ */
+export function refreshSyncedSettings(): void {
+	refreshing ??= Promise.all(rereads.map((reread) => reread())).then(() => {
+		refreshing = undefined;
+	});
+}
+
 export async function syncSettingsToBackend() {
 	// Never push store defaults to the account before Android has finished
 	// loading the locally persisted values.
@@ -35,14 +48,19 @@ export async function syncSettingsToBackend() {
 		persistedStores.map(async (store) => {
 			if (store.excludeFromBackendSync || dontAutoSync.includes(store.name)) return;
 
-			return bindStoreToBackend(store.store, {
+			const reread = await bindStoreToBackend(store.store, {
 				read: () => getKeyValue(store.name),
 				parse: (raw) => parseWithSchema(store.schema, raw),
-				write: (text) => addOrUpdateKeyValue(store.name, text),
+				write: async (text) => {
+					// A refused write leaves the account older than this device.
+					const response = await addOrUpdateKeyValue(store.name, text);
+					if (!response.ok) throw new Error(`keyValue write answered ${response.status}`);
+				},
 				serialize: (value) =>
 					store.serialize ? store.serialize(value) : (value?.toString() as string),
 				enabled: () => !!get(rawMasterKeyStore) && !get(disableSettingsSyncStore)
 			});
+			rereads.push(reread);
 		})
 	);
 }

@@ -7,6 +7,7 @@
 	import { materialiousBackendStore, rawMasterKeyStore } from '#lib/store';
 	import { goto } from '$app/navigation';
 	import { newInterfaceActive } from '#lib/newui/state';
+	import { refreshSyncedSettings } from '#lib/externalSettings/index';
 	import Lazy from '#lib/newui/Lazy.svelte';
 	import { resolve } from '$app/paths';
 	import {
@@ -168,6 +169,7 @@
 	}
 
 	onMount(() => {
+		refreshSyncedSettings();
 		if (!isAndroidTv()) {
 			// The new interface shows settings as a page; the old one as a dialog.
 			if (!get(newInterfaceActive)) void goto(resolve('/(app)'), { replace: true });

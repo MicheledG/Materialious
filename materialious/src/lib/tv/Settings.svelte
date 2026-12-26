@@ -2,6 +2,7 @@
 	import { onMount as onMountBack, tick } from 'svelte';
 	import { registerBack } from './nav';
 	import { _ } from '#lib/i18n/index';
+	import { refreshSyncedSettings } from '#lib/externalSettings/index';
 	import { unhideAllChannels } from '#lib/feed/feedActions';
 	import { feedProfileStore } from '#lib/feed/profileStore';
 	import { activeProfileIdStore, profilesStore } from '#lib/profiles/store';
@@ -160,6 +161,7 @@
 	}
 
 	onMountBack(() => registerBack(back));
+	onMountBack(() => refreshSyncedSettings());
 </script>
 
 {#if linking}
