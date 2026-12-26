@@ -131,6 +131,7 @@
 	import { getPublicEnv } from '#lib/env';
 	import { isAndroidTv, isMobile } from '#lib/utils';
 	import { isTizenTv } from '#lib/platform';
+	import { behindLiveEdge } from '#lib/player/liveEdge';
 	import { guardRefusedCodecs, tvCodecOrder, tvVideoPreference } from '#lib/player/tvCodecs';
 	import { getMaterialiousBackendUrl, isUnrestrictedPlatform, isYTBackend } from '#lib/backend';
 	import { isOwnBackend } from '#lib/shared/index';
@@ -478,6 +479,20 @@
 	let playerContainer: HTMLElement;
 	let playerCurrentPlaybackState = $state(false);
 	let playerMaxKnownTime = $state(data.video.lengthSeconds);
+	let liveBehind = $state(false);
+
+	/** A live's bar ends where it can be sought to, which moves also while paused. */
+	function followLiveEdge() {
+		if (!data.video.liveNow || isTizenTv() || !player || !playerElement) return;
+		const edge = player.seekRange().end;
+		if (!Number.isFinite(edge) || edge <= 0) return;
+		playerMaxKnownTime = edge;
+		liveBehind = behindLiveEdge(edge, playerElement.currentTime);
+	}
+	onMount(() => {
+		const interval = setInterval(followLiveEdge, 1000);
+		return () => clearInterval(interval);
+	});
 	// Position a pending player.load() will start at. Until that load finishes,
 	// the media element still reports 0, which recovery and history saving
 	// must not mistake for the playback position.
@@ -2815,6 +2830,7 @@
 			if (playerMaxKnownTime === 0 || currentTime > playerMaxKnownTime) {
 				playerMaxKnownTime = Number(playerElement.currentTime);
 			}
+			followLiveEdge();
 
 			// The TV interface has no end-time chip; the formatter is not worth a call per tick there.
 			if (isTizenTv()) return;
@@ -3065,7 +3081,9 @@
 
 {#snippet timeLabel()}
 	{#if data.video.liveNow}
-		<button class="time-label live" onclick={seekToLiveEdge}>{$_('thumbnail.live')}</button>
+		<button class="time-label live" class:behind={liveBehind} onclick={seekToLiveEdge}
+			>{$_('thumbnail.live')}</button
+		>
 	{:else}
 		<p class="time-label">{videoLength(currentTime)} / {videoLength(playerMaxKnownTime)}</p>
 	{/if}
@@ -3222,7 +3240,7 @@
 				<div id="mobile-time">
 					<p class="chip surface-container-highest s">
 						{#if data.video.liveNow}
-							{$_('thumbnail.live')}
+							<span class="live" class:behind={liveBehind}>{$_('thumbnail.live')}</span>
 						{:else}
 							{videoLength(currentTime)} / {videoLength(playerMaxKnownTime)}
 						{/if}
@@ -3263,7 +3281,7 @@
 					<div id="mobile-time">
 						<p class="chip surface-container-highest s">
 							{#if data.video.liveNow}
-								{$_('thumbnail.live')}
+								<span class="live" class:behind={liveBehind}>{$_('thumbnail.live')}</span>
 							{:else}
 								{videoLength(currentTime)} / {videoLength(playerMaxKnownTime)}
 							{/if}
@@ -3359,7 +3377,12 @@
 						<nav class="no-wrap">
 							{#if !plain}
 								{#if data.video.liveNow}
-									<button class="chip m l" style="height: 100%;" onclick={seekToLiveEdge}>
+									<button
+										class="chip m l live"
+										class:behind={liveBehind}
+										style="height: 100%;"
+										onclick={seekToLiveEdge}
+									>
 										{$_('thumbnail.live')}
 									</button>
 								{:else}
@@ -3717,6 +3740,10 @@
 	button.time-label {
 		min-block-size: 2.75rem;
 		padding-inline: 0.5rem;
+	}
+
+	.live.behind {
+		opacity: 0.5;
 	}
 
 	#player-controls:is(.plain, .touch) :global(.chapter-row) {

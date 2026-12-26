@@ -1457,6 +1457,23 @@
 	visibility: hidden;
 }
 
+.tv-root .tv-live-row {
+	display: flex;
+	margin-bottom: 16px;
+}
+
+.tv-root .tv-live-dot {
+	width: 16px;
+	height: 16px;
+	margin-right: 12px;
+	border-radius: 8px;
+	background: #ff4e45;
+}
+
+.tv-root .tv-live-behind {
+	opacity: 0.5;
+}
+
 .tv-root .tv-timeline {
 	position: relative;
 	width: 100%;

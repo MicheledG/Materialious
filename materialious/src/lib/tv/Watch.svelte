@@ -30,6 +30,7 @@
 	import { getWatchDetails } from '#lib/watch';
 	import { scheduledText } from '#lib/age';
 	import { readyToPlay, startsAtMs } from '#lib/upcoming';
+	import { behindLiveEdge } from '#lib/player/liveEdge';
 	import { mergeWatchDetails } from '#lib/watchDetails';
 	import { startupBegin } from '#lib/startupTiming';
 	import {
@@ -229,6 +230,25 @@
 	const HIDE_AFTER = 5000;
 
 	const live = $derived(!!data?.video.liveNow);
+	// Whether the live is being watched behind its edge, which moves on also while paused.
+	let behind = $state(false);
+	function readEdge() {
+		if (shakaPlayer && playerElement)
+			behind = behindLiveEdge(shakaPlayer.seekRange().end, playerElement.currentTime);
+	}
+	$effect(() => {
+		if (!live || !controls) return;
+		untrack(readEdge);
+		const interval = setInterval(readEdge, 1000);
+		return () => clearInterval(interval);
+	});
+
+	function goLive() {
+		if (!shakaPlayer || !playerElement) return;
+		shakaPlayer.goToLive();
+		void playerElement.play().catch(() => {});
+		behind = false;
+	}
 	const chapters = $derived(data?.content.timestamps ?? []);
 	const total = $derived(data?.video.lengthSeconds || duration || 0);
 	// The bar, the times and the chapter name read the playhead only while they can be seen: a
@@ -1260,7 +1280,8 @@
 		// The bar is showing but focus is not on it (a video that has just started): keys act as
 		// they do with the bar hidden, and Up, Down or OK take focus to the Play button.
 		if (!controlsHas(active) && !drawer) {
-			if (key === 'left' || key === 'right') {
+			// A live has nowhere to seek: the arrows go to the buttons.
+			if (!live && (key === 'left' || key === 'right')) {
 				seekBy(key === 'right' ? 1 : -1, event.repeat);
 				return true;
 			}
@@ -1271,7 +1292,7 @@
 				playButton?.focus({ preventScroll: true });
 				return true;
 			}
-			if (key === 'up' || key === 'down') {
+			if (key !== 'back') {
 				playButton?.focus({ preventScroll: true });
 				return true;
 			}
@@ -1460,6 +1481,12 @@
 						>
 						<span>{timeLabel(total)}</span>
 					</div>
+				{:else}
+					<div class="tv-live-row">
+						<button class="tv-pill" class:tv-live-behind={behind} data-tv-live onclick={goLive}>
+							<span class="tv-live-dot"></span>{$_('thumbnail.live')}
+						</button>
+					</div>
 				{/if}
 
 				<div class="tv-buttons">
@@ -1489,9 +1516,11 @@
 						>
 							<Icon name="previous" size={44} />
 						</button>
-						<button class="tv-circle tv-circle-text" onclick={() => seekBy(-1, false)}
-							>&minus;10</button
-						>
+						{#if !live}
+							<button class="tv-circle tv-circle-text" onclick={() => seekBy(-1, false)}
+								>&minus;10</button
+							>
+						{/if}
 						<button
 							class="tv-circle tv-circle-main"
 							bind:this={playButton}
@@ -1500,7 +1529,9 @@
 						>
 							<Icon name={paused ? 'play' : 'pause'} size={72} />
 						</button>
-						<button class="tv-circle tv-circle-text" onclick={() => seekBy(1, false)}>+10</button>
+						{#if !live}
+							<button class="tv-circle tv-circle-text" onclick={() => seekBy(1, false)}>+10</button>
+						{/if}
 						<button
 							class="tv-circle"
 							aria-label={$_('tv.next')}
