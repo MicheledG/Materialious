@@ -77,7 +77,14 @@
 		<div class="tv-actions">
 			<button class="tv-button" onclick={() => renewal?.renewNow()}>{$_('remote.newCode')}</button>
 			{#if $status.links > 0}
-				<button class="tv-button tv-button-quiet" onclick={() => void receiver.unlinkAll()}>
+				<button
+					class="tv-button tv-button-quiet"
+					onclick={() => {
+						// This button leaves with the last link: focus moves to New code first.
+						panel?.querySelector<HTMLElement>('.tv-actions button')?.focus({ preventScroll: true });
+						void receiver.unlinkAll();
+					}}
+				>
 					{$_('remote.unlink')}
 				</button>
 			{/if}

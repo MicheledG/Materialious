@@ -26,6 +26,8 @@
 		stage = 'busy';
 		ended = await logoutOtherDevices();
 		stage = ended === null ? 'failed' : 'done';
+		await tick();
+		panel?.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true });
 	}
 </script>
 

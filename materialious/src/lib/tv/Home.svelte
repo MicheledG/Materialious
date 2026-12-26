@@ -225,7 +225,13 @@
 	$effect(() => {
 		void prefsKey;
 		untrack(() => {
-			if (feedList.length) setEngineRows();
+			if (!feedList.length) return;
+			const was = lastCard;
+			const lost =
+				document.activeElement === document.body ||
+				!!document.activeElement?.closest('.tv-cardmenu');
+			setEngineRows();
+			if (was && lost && onTop()) void restoreFocus(was);
 		});
 	});
 
@@ -446,6 +452,9 @@
 		return () => clearTimeout(timer);
 	});
 
+	// The last card that had focus: a re-rank asked from its menu starts from the menu row.
+	let lastCard: { row: string; item: string; index: number } | undefined;
+
 	// Where the focused row's heading sits once focus is below the first row: the
 	// first row keeps the hero above it, every other row is held at this height.
 	const ANCHOR = 90;
@@ -480,7 +489,9 @@
 		const itemIndex = Number((card.closest('.tv-row-cell') as HTMLElement | null)?.dataset.index);
 		const item = rows[rowIndex]?.items[itemIndex];
 		// A vertical clip is no backdrop: the hero keeps the last video it showed.
-		if (item) follow(item, rowIndex, !item.short);
+		if (!item) return;
+		lastCard = { row: rows[rowIndex].id, item: item.id, index: itemIndex };
+		follow(item, rowIndex, !item.short);
 	}
 </script>
 

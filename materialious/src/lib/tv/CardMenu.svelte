@@ -18,6 +18,7 @@
 	import { openItem } from './open';
 	import {
 		cardMenu,
+		cardMenuOpener,
 		push,
 		registerBack,
 		removedFromList,
@@ -184,6 +185,7 @@
 			class="tv-menu-row"
 			onclick={() => {
 				close();
+				cardMenuOpener.element?.focus({ preventScroll: true });
 				openItem(item);
 			}}
 		>
@@ -212,6 +214,7 @@
 				class="tv-menu-row"
 				onclick={() => {
 					close();
+					cardMenuOpener.element?.focus({ preventScroll: true });
 					push({ kind: 'channel', id: item.channelId, name: item.channel });
 				}}
 			>

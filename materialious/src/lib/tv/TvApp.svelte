@@ -33,6 +33,7 @@
 		bootTarget,
 		cardItems,
 		cardMenu,
+		cardMenuOpener,
 		flushGone,
 		offerKey,
 		openVideo,
@@ -40,6 +41,7 @@
 		pop,
 		runBack,
 		setRoot,
+		settled,
 		showToast,
 		stack,
 		toast
@@ -138,6 +140,14 @@
 		void top?.uid;
 		void $overlay;
 		void tick().then(ensureFocus);
+	});
+
+	// A load that settles has removed what was focused (Retry); the rail is left alone.
+	$effect(() => {
+		void $settled;
+		void tick().then(() => {
+			if (document.activeElement === document.body) ensureFocus();
+		});
 	});
 
 	// Coming back to a screen puts focus back on the card it was left from.
@@ -275,6 +285,7 @@
 		const item = card ? cardItems.get(card) : undefined;
 		if (item) {
 			menuOpener = card as HTMLElement;
+			cardMenuOpener.element = menuOpener;
 			cardMenu.set(item);
 		}
 	}

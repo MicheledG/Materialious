@@ -51,6 +51,12 @@ export const toast = writable<string | null>(null);
 /** The card whose actions menu is open (long press on a card, or the remote's menu key). */
 export const cardMenu = writable<import('./items').TvItem | null>(null);
 
+/** The card that menu belongs to: its actions focus it before leaving, so Back returns there. */
+export const cardMenuOpener: { element: HTMLElement | null } = { element: null };
+
+/** Counts loads that have settled: what replaced a Retry button needs focus. */
+export const settled = writable(0);
+
 /** The item each card on screen shows, for the actions menu. */
 export const cardItems = new WeakMap<Element, import('./items').TvItem>();
 

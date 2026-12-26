@@ -1122,6 +1122,11 @@
 		}
 		if (key === 'pause') {
 			playerElement?.pause();
+			// An ended element is already paused: the countdown hears nothing from it.
+			if (ending !== null) {
+				cancelCountdown();
+				showControls(true);
+			}
 			return true;
 		}
 		if (key === 'forward' || key === 'rewind') {
@@ -1187,6 +1192,8 @@
 				return true;
 			}
 			if (key === 'ok') {
+				// Skip and Undo sit outside the bar: OK is theirs.
+				if (active?.closest('.tv-skip, .tv-notice-action')) return false;
 				if (!event.repeat) togglePlay();
 				playButton?.focus({ preventScroll: true });
 				return true;
@@ -1715,16 +1722,20 @@
 					{/if}
 				{:else}
 					<div class="tv-menu-title">{$_('player.chapters')}</div>
-					{#each chapters as entry (entry.time)}
-						<button
-							class="tv-menu-row"
-							class:tv-selected={chapter?.time === entry.time}
-							onclick={() => seekTo(entry.time)}
-						>
-							<span class="tv-menu-time">{entry.timePretty}</span>
-							<span>{entry.title}</span>
-						</button>
-					{/each}
+					<div class="tv-vframe tv-menu-frame">
+						<div class="tv-vbody">
+							{#each chapters as entry (entry.time)}
+								<button
+									class="tv-menu-row"
+									class:tv-selected={chapter?.time === entry.time}
+									onclick={() => seekTo(entry.time)}
+								>
+									<span class="tv-menu-time">{entry.timePretty}</span>
+									<span>{entry.title}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
 				{/if}
 			</div>
 		{/if}

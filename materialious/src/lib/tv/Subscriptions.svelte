@@ -96,18 +96,19 @@
 	});
 	let status = $state<'loading' | 'ready' | 'error' | 'empty'>('loading');
 
-	async function refreshWhenStale(attempt = 0) {
+	async function refreshWhenStale(attempt = 0, returning = false) {
 		if (refreshing || status === 'loading' || !isStale(loadedAt, Date.now())) return;
 		if (currentScreen()?.kind === 'watch') return;
 		refreshing = true;
 		const started = Date.now();
 		try {
 			if (status !== 'ready') await load();
-			else await quietRefresh(true);
+			else await quietRefresh(true, returning);
 			reportResume(`subscriptions refreshed in ${Date.now() - started}ms status=${status}`);
 		} catch {
 			reportResume(`subscriptions refresh failed, attempt ${attempt + 1}`);
-			if (attempt < 3) retryTimer = setTimeout(() => void refreshWhenStale(attempt + 1), 8000);
+			if (attempt < 3)
+				retryTimer = setTimeout(() => void refreshWhenStale(attempt + 1, returning), 8000);
 		} finally {
 			refreshing = false;
 		}
@@ -126,7 +127,7 @@
 		return Array.from(page?.querySelectorAll<HTMLElement>('.tv-grid .tv-card') ?? []);
 	}
 
-	async function quietRefresh(watchFeed: boolean) {
+	async function quietRefresh(watchFeed: boolean, returning = false) {
 		const was = focusedVideo();
 		const before = videos.slice(0, 12).map((item) => item.id);
 		const { list, chipList } = await read();
@@ -139,10 +140,11 @@
 			list.slice(0, 12).map((item) => item.id)
 		);
 		// The grid has four cards a row: from the third row on, the viewer has gone somewhere.
-		const placement = refreshPlacement(
-			was ? { row: was.index >= 8 ? 1 : 0, index: 0 } : undefined,
-			changed
-		);
+		// Back from a video opened here, the viewer keeps their place whatever is new.
+		const placement =
+			returning && was
+				? 'keep'
+				: refreshPlacement(was ? { row: was.index >= 8 ? 1 : 0, index: 0 } : undefined, changed);
 		reportResume(`subscriptions placement ${placement} changed=${changed.toFixed(2)}`);
 		await tick();
 		const onTop = !!page?.closest('.tv-screen-top');
@@ -162,7 +164,7 @@
 		}
 		if (watchFeed) {
 			stopFeedWatch?.();
-			stopFeedWatch = afterFeedUpdate(() => void quietRefresh(false).catch(() => {}));
+			stopFeedWatch = afterFeedUpdate(() => void quietRefresh(false, returning).catch(() => {}));
 		}
 	}
 
@@ -178,7 +180,10 @@
 
 	$effect(() => {
 		const entry = $stack[$stack.length - 1];
-		if (entry?.kind === 'subs') untrack(() => void refreshWhenStale());
+		if (entry?.kind !== 'subs') return;
+		// Focus goes back to the card first: the refresh reads the viewer's place from it.
+		const timer = setTimeout(() => void refreshWhenStale(0, true), 100);
+		return () => clearTimeout(timer);
 	});
 
 	$effect(() => {

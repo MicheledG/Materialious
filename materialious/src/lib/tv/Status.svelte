@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index';
+	import { settled } from './nav';
 
 	let {
 		state,
@@ -15,6 +16,10 @@
 	} = $props();
 
 	const cards = [0, 1, 2, 3, 4, 5, 6, 7];
+
+	$effect(() => {
+		if (state === 'loading') return () => settled.update((n) => n + 1);
+	});
 </script>
 
 {#if state === 'loading'}
