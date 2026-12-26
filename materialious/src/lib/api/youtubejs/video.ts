@@ -31,6 +31,7 @@ import { isBotWall } from '#lib/youtube/botWall';
 import { watchMetaOf } from './watchMeta';
 import { evalPlayerScript } from './lowerScript';
 import { startupMark } from '#lib/startupTiming';
+import { isUpcomingAnswer } from '#lib/upcoming';
 import { detailsGate } from '#lib/player/detailsGate';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => evalPlayerScript(data.output);
@@ -340,6 +341,10 @@ async function loadFullPage(
 
 	startupMark(videoId, 'page-ready');
 
+	const isUpcoming = isUpcomingAnswer(
+		video.basic_info.is_upcoming,
+		video.playability_status?.status
+	);
 	const page: VideoPlay = {
 		type: 'video',
 		// The player's title is the author's own; the page's may be a translation (originalTitles.ts).
@@ -371,14 +376,12 @@ async function loadFullPage(
 		descriptionHtml: video.secondary_info.description?.toHTML() || descString,
 		published: meta.published,
 		publishedText: meta.publishedText,
-		premiereTimestamp: video.basic_info.is_upcoming
-			? Math.floor(video.basic_info.start_timestamp?.getTime() || 0 / 1000)
-			: undefined,
+		premiereTimestamp: isUpcoming ? video.basic_info.start_timestamp?.getTime() || 0 : undefined,
 		hlsUrl: video.streaming_data?.hls_manifest_url || undefined,
 		liveNow: video.basic_info.is_live || false,
 		premium: (video as any)?.playability_status?.error_screen?.offer_id === 'sponsors_only_video',
 		storyboards: storyboard,
-		isUpcoming: plainAnswer.source !== 'plain' && video?.playability_status?.status !== 'OK',
+		isUpcoming,
 		videoId: videoId,
 		videoThumbnails: (video.basic_info.thumbnail ?? []) as Thumbnail[],
 		author: meta.author || 'Unknown',
