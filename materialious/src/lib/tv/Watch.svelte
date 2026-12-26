@@ -1311,6 +1311,15 @@
 			openDrawer();
 			return true;
 		}
+		// The LIVE button stands at the side: it is not straight above the buttons, as the bar is.
+		if (live && key === 'up' && active?.closest('.tv-buttons')) {
+			rootElement?.querySelector<HTMLElement>('[data-tv-live]')?.focus({ preventScroll: true });
+			return true;
+		}
+		if (live && key === 'down' && active?.dataset.tvLive !== undefined) {
+			playButton?.focus({ preventScroll: true });
+			return true;
+		}
 		if (active?.dataset.tvTimeline !== undefined) {
 			if (key === 'left' || key === 'right') {
 				seekBy(key === 'right' ? 1 : -1, event.repeat);
