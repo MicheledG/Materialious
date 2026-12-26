@@ -22,28 +22,13 @@ export function cleanNumber(number: number): string {
 }
 
 export function videoLength(lengthSeconds: number): string {
-	const hours = Math.floor(lengthSeconds / 3600);
-	let minutes: number | string = Math.floor((lengthSeconds % 3600) / 60);
-	let seconds: number | string = Math.round(lengthSeconds % 60);
+	// Round first: rounding the seconds alone would print a 60th minute or second.
+	const total = Math.round(lengthSeconds);
+	const hours = Math.floor(total / 3600);
+	const minutes = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+	const seconds = String(total % 60).padStart(2, '0');
 
-	if (seconds === 60) {
-		seconds = 0;
-		minutes = Number(minutes) + 1;
-	}
-
-	if (minutes < 10) {
-		minutes = `0${minutes}`;
-	}
-
-	if (seconds < 10) {
-		seconds = `0${seconds}`;
-	}
-
-	if (hours !== 0) {
-		return `${hours}:${minutes}:${seconds}`;
-	} else {
-		return `${minutes}:${seconds}`;
-	}
+	return hours !== 0 ? `${hours}:${minutes}:${seconds}` : `${minutes}:${seconds}`;
 }
 
 /**
