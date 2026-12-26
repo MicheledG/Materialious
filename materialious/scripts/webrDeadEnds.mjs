@@ -11,7 +11,7 @@ import { deserialize, serialize } from '@macfja/serializer';
 import sodium from 'libsodium-wrappers-sumo';
 import { makePinRecord } from '../src/lib/newui/pin.ts';
 import { channel } from './tvMock.mjs';
-import { T, base, file, launch, open, print, waitPage } from './webrHarness.mjs';
+import { T, args, base, file, launch, open, print, waitPage } from './webrHarness.mjs';
 
 let failures = 0;
 function check(name, ok, detail = {}) {
@@ -23,6 +23,7 @@ const browser = await launch();
 
 /** A page of its own for each check; `broken` answers those api paths with a 500. */
 async function scenario(name, run, { broken, entries, routes } = {}) {
+	if (args.only && args.only !== name) return;
 	const { context, page, errors } = await open(browser, 'd1440', { entries, routes });
 	if (broken)
 		await page.route(
@@ -317,8 +318,9 @@ await scenario('short-link', async (page) => {
 	await page.goto(base);
 	await waitPage(page, 1000);
 	const search = page.getByPlaceholder('Search').first();
-	await search.fill('https://www.youtube.com/shorts/vid00000005');
-	await search.press('Enter');
+	await search.click();
+	await page.keyboard.type('https://www.youtube.com/shorts/vid00000005');
+	await page.keyboard.press('Enter');
 	await waitPage(page, 1500);
 	check(
 		'short-link-pasted',
