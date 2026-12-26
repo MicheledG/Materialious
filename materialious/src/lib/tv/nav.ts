@@ -54,7 +54,7 @@ export const cardMenu = writable<import('./items').TvItem | null>(null);
 /** The card that menu belongs to: its actions focus it before leaving, so Back returns there. */
 export const cardMenuOpener: { element: HTMLElement | null } = { element: null };
 
-/** Counts loads that have settled: what replaced a Retry button needs focus. */
+/** Counts retried loads that have settled: what replaced the Retry button needs focus. */
 export const settled = writable(0);
 
 /** The item each card on screen shows, for the actions menu. */

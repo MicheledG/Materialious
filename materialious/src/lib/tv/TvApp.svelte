@@ -142,11 +142,17 @@
 		void tick().then(ensureFocus);
 	});
 
-	// A load that settles has removed what was focused (Retry); the rail is left alone.
+	// A retried load that settles has taken the focused Retry with it: on to Retry again, or to what came.
 	$effect(() => {
 		void $settled;
 		void tick().then(() => {
-			if (document.activeElement === document.body) ensureFocus();
+			if (document.activeElement !== document.body) return;
+			const page = root?.querySelector(watching ? '.tv-watch' : '.tv-screen-top');
+			const next =
+				page?.querySelector<HTMLElement>('.tv-status button') ??
+				(watching ? null : page?.querySelector<HTMLElement>('.tv-card'));
+			if (next && !modal()) next.focus({ preventScroll: true });
+			else ensureFocus();
 		});
 	});
 

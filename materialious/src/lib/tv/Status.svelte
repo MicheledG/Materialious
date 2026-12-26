@@ -17,8 +17,14 @@
 
 	const cards = [0, 1, 2, 3, 4, 5, 6, 7];
 
+	let failed = false;
 	$effect(() => {
-		if (state === 'loading') return () => settled.update((n) => n + 1);
+		if (state === 'error') failed = true;
+		if (state === 'loading' && failed)
+			return () => {
+				failed = false;
+				settled.update((n) => n + 1);
+			};
 	});
 </script>
 

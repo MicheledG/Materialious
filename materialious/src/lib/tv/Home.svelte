@@ -165,7 +165,12 @@
 		return row?.items[index] ? { row: row.id, item: row.items[index].id, index } : undefined;
 	}
 
-	async function restoreFocus(was: { row: string; item: string; index: number }) {
+	async function restoreFocus(was: {
+		row: string;
+		item: string;
+		index: number;
+		rowIndex?: number;
+	}) {
 		await tick();
 		const held = document.activeElement as HTMLElement | null;
 		if (held?.closest('.tv-card')?.isConnected) {
@@ -174,13 +179,15 @@
 			held.focus({ preventScroll: true });
 			return;
 		}
-		const at = rows.findIndex((row) => row.id === was.row);
-		const row = rows[at < 0 ? 0 : at];
+		const found = rows.findIndex((row) => row.id === was.row);
+		// A row that is gone gives its place to the one that moved up.
+		const at = found >= 0 ? found : Math.min(was.rowIndex ?? 0, rows.length - 1);
+		const row = rows[at];
 		if (!row) return;
-		const found = row.items.findIndex((item) => item.id === was.item);
-		const index = found >= 0 ? found : Math.min(was.index, row.items.length - 1);
+		const same = row.items.findIndex((item) => item.id === was.item);
+		const index = same >= 0 ? same : Math.min(was.index, row.items.length - 1);
 		const target = document.querySelector<HTMLElement>(
-			`.tv-row[data-row="${at < 0 ? 0 : at}"] .tv-row-cell[data-index="${index}"] .tv-card`
+			`.tv-row[data-row="${at}"] .tv-row-cell[data-index="${index}"] .tv-card`
 		);
 		target?.focus();
 	}
@@ -453,7 +460,7 @@
 	});
 
 	// The last card that had focus: a re-rank asked from its menu starts from the menu row.
-	let lastCard: { row: string; item: string; index: number } | undefined;
+	let lastCard: { row: string; item: string; index: number; rowIndex: number } | undefined;
 
 	// Where the focused row's heading sits once focus is below the first row: the
 	// first row keeps the hero above it, every other row is held at this height.
@@ -490,7 +497,7 @@
 		const item = rows[rowIndex]?.items[itemIndex];
 		// A vertical clip is no backdrop: the hero keeps the last video it showed.
 		if (!item) return;
-		lastCard = { row: rows[rowIndex].id, item: item.id, index: itemIndex };
+		lastCard = { row: rows[rowIndex].id, item: item.id, index: itemIndex, rowIndex };
 		follow(item, rowIndex, !item.short);
 	}
 </script>

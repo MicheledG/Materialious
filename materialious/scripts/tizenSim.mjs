@@ -3612,6 +3612,25 @@ SCENARIOS.focus = async function focus() {
 		);
 	}
 
+	// Hiding the channel of a digest row takes the whole row away.
+	await homeOnLoad();
+	const digest = await evaluate(
+		`[].findIndex.call(document.querySelectorAll('.tv-screen-top .tv-row'), function (r, i) { return i > 1 && /caricati di recente/.test(r.previousElementSibling.textContent); })`
+	);
+	await onHomeCard(digest, 0);
+	const before = await card();
+	await menuAction('/Non consigliare/');
+	await T(1200);
+	const moved = await card();
+	const movedTo = await evaluate(
+		`Number((document.activeElement.closest('.tv-row') || { dataset: {} }).dataset.row)`
+	);
+	check(
+		'hiding the channel of a digest row moves to the row that took its place',
+		digest > 1 && !!moved.id && moved.row !== before.row && movedTo === digest && moved.seen,
+		`row ${digest} ${JSON.stringify(before)} -> row ${movedTo} ${JSON.stringify(moved)}`
+	);
+
 	await load();
 	await focusRail('Iscrizioni');
 	await press('ok');
@@ -3662,6 +3681,46 @@ SCENARIOS.focus = async function focus() {
 		),
 		await evaluate(`String(document.activeElement.className)`)
 	);
+
+	// Screens with buttons of their own above the list: Retry, then the cards, not those buttons.
+	const onRetryThenCard = async (label) => {
+		check(
+			`${label}: a failed list offers Retry`,
+			await until(`document.querySelector('.tv-screen-top .tv-status .tv-button')`)
+		);
+		await evaluate(`document.querySelector('.tv-screen-top .tv-status .tv-button').focus()`);
+		await press('ok');
+		await T(1500);
+		check(`${label}: failing again, focus is back on Retry`, await retryFocused());
+		mockState.fail = null;
+		await press('ok');
+		await T(1800);
+		check(
+			`${label}: after Retry a card has focus`,
+			await evaluate(`!!document.activeElement.closest('.tv-screen-top .tv-card')`),
+			await evaluate(`String(document.activeElement.className)`)
+		);
+	};
+	await load();
+	await focusRail('Libreria');
+	await press('ok');
+	await T(1200);
+	mockState.fail = /playlists/;
+	await press('right');
+	await press('ok');
+	await onRetryThenCard('Watch later');
+
+	await homeOnLoad();
+	await onHomeCard(2, 1);
+	mockState.fail = /^channels\/[^/]+\/(videos|shorts|streams)/;
+	await menuAction('/canale/');
+	await until(`document.querySelector('.tv-screen-top .tv-tabs')`);
+	await T(800);
+	await evaluate(
+		`[].filter.call(document.querySelectorAll('.tv-screen-top .tv-tab'), function (e) { return /Video/.test(e.textContent); })[0].focus()`
+	);
+	await press('ok');
+	await onRetryThenCard("a channel's videos");
 
 	mockState.chapters = 16;
 	await freshVideo();
