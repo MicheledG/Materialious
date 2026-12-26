@@ -255,8 +255,8 @@ await scenario(
 		// A search in the channel is still open after a video from it.
 		await page.getByRole('tab', { name: 'Videos' }).click();
 		await waitPage(page, 800);
-		await page.locator('main').getByRole('button', { name: 'Search' }).click();
-		await page.locator('main').getByPlaceholder('Search').fill('hit');
+		await page.locator('main').getByRole('button', { name: 'Search' }).last().click();
+		await page.getByPlaceholder('Search').last().fill('hit');
 		const hit = page.getByRole('link', { name: /hit00000001/ }).first();
 		await hit.waitFor({ timeout: 8000 });
 		await hit.click();
@@ -266,7 +266,7 @@ await scenario(
 		check(
 			'channel-search-as-left',
 			(await hit.count()) === 1 &&
-				(await page.locator('main').getByPlaceholder('Search').inputValue()) === 'hit'
+				(await page.getByPlaceholder('Search').last().inputValue()) === 'hit'
 		);
 		await page.screenshot({ path: file('d1440', 'channel-search-back') });
 
@@ -299,6 +299,36 @@ await scenario(
 		}
 	}
 );
+
+// A link to a Short, shared to the app or pasted in the search, opens upright.
+await scenario('short-link', async (page) => {
+	await page.goto(
+		`${base}/share?url=${encodeURIComponent('https://www.youtube.com/shorts/vid00000004')}`
+	);
+	await waitPage(page, 1500);
+	const pager = page.locator('[data-testid=shorts-pager]');
+	check(
+		'short-link-shared',
+		page.url().endsWith('/shorts?v=vid00000004') && (await pager.count()) === 1,
+		{
+			url: page.url()
+		}
+	);
+	await page.goto(base);
+	await waitPage(page, 1000);
+	const search = page.getByPlaceholder('Search').first();
+	await search.fill('https://www.youtube.com/shorts/vid00000005');
+	await search.press('Enter');
+	await waitPage(page, 1500);
+	check(
+		'short-link-pasted',
+		page.url().endsWith('/shorts?v=vid00000005') && (await pager.count()) === 1,
+		{
+			url: page.url()
+		}
+	);
+	await page.screenshot({ path: file('d1440', 'short-link') });
+});
 
 await scenario('delete-playlist', async (page) => {
 	let deleted = 0;
