@@ -67,7 +67,9 @@ export function video(index, extra = {}) {
 	};
 }
 // A scenario sets `feedShift` to make the subscription feed answer with other videos (new uploads).
-export const mockState = { feedShift: 0, playlists: 5 };
+// `fail`: api paths answered with a 500. `chapters`: how many the video page lists. `links`: how many
+// accounts the phone remote's stream reports (unset: there is no stream).
+export const mockState = { feedShift: 0, playlists: 5, fail: null, chapters: 0, links: undefined };
 
 export const videos = (count, offset = 0) =>
 	Array.from({ length: count }, (_, i) => video(i + offset));
@@ -125,9 +127,24 @@ export function playlist(index) {
 	};
 }
 
+/** `count` chapters two seconds apart, as a description lists them. */
+function chapterList(count) {
+	const lines = Array.from({ length: count }, (_, i) => [i * 2, `Step ${i + 1}`]);
+	const stamp = (t) => `0:${String(t).padStart(2, '0')}`;
+	return {
+		description: lines.map(([t, name]) => `${stamp(t)} ${name}`).join('\n'),
+		descriptionHtml: lines
+			.map(
+				([t, name]) =>
+					`<a href="#" data-onclick="jump_to_time" data-jump-time="${t}">${stamp(t)}</a> ${name}`
+			)
+			.join('<br>\n')
+	};
+}
+
 export function videoPage(id) {
 	const index = Number(id.replace(/\D/g, '')) || 0;
-	return {
+	const page = {
 		...video(index),
 		lengthSeconds: 40,
 		description: '0:00 Intro\n0:12 Soffritto\n0:25 Rice',
@@ -181,6 +198,7 @@ export function videoPage(id) {
 			publishedText: ['3 days ago', '2 weeks ago', '5 months ago'][index % 3]
 		}))
 	};
+	return mockState.chapters ? { ...page, ...chapterList(mockState.chapters) } : page;
 }
 
 /** A storyboard of 8 tiles (4 x 2) for the 40 s mock clip, one tile per 5 s. */
@@ -285,6 +303,7 @@ export function answer(method, p, parsed, seen) {
 
 	if (p.startsWith('/api/user/playlists')) return reply([]);
 	const api = p.replace(/^\/api\/v1\//, '');
+	if (mockState.fail?.test(api)) return reply({}, 500);
 	if (api === 'popular') {
 		console.log('MOCK popular requested');
 		return reply(videos(24));

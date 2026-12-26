@@ -113,6 +113,16 @@ function respond(method, url) {
 			body: 'WEBVTT\n\n00:00:00.000 --> 00:00:20.000\nSo today we are going to make\na really simple risotto\n\n00:00:20.000 --> 00:00:40.000\nStir slowly and keep tasting\n'
 		};
 	if (p.endsWith('/auth/feed')) feedHits++;
+	if (mockState.links !== undefined && p.startsWith('/api/user/remote/receiver')) {
+		// The phone remote's stream: one event, then it ends and the app asks again.
+		if (method === 'DELETE' && p.endsWith('/links')) mockState.links = 0;
+		if (method === 'GET' && p === '/api/user/remote/receiver')
+			return {
+				status: 200,
+				type: 'text/event-stream',
+				body: `data: ${JSON.stringify({ event: 'links', count: mockState.links })}\n\n`
+			};
+	}
 	if (p === '/api/skipSegments') {
 		// SponsorBlock: whatever a scenario set in `sbSegments`, or none (the real server's 404).
 		if (!sbSegments.length) return { status: 404, type: 'text/plain', body: 'Not Found' };
@@ -380,7 +390,8 @@ const KEYS = {
 	right: ['ArrowRight', 'ArrowRight', 39],
 	ok: ['Enter', 'Enter', 13],
 	back: ['XF86Back', 'XF86Back', 10009],
-	playpause: ['MediaPlayPause', 'MediaPlayPause', 10252]
+	playpause: ['MediaPlayPause', 'MediaPlayPause', 10252],
+	pause: ['MediaPause', 'MediaPause', 19]
 };
 
 // Holds a key the way a remote does: a first press, then auto-repeat, then release.
@@ -3513,6 +3524,233 @@ SCENARIOS.afterend = async function afterend() {
 		'a channel taken back in the player is on the strip again',
 		(await chips()) === before,
 		`${before} / ${await chips()}`
+	);
+};
+
+// Focus and remote keys where a panel, a return or a reload used to lose the viewer's place.
+SCENARIOS.focus = async function focus() {
+	const has = (selector) => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
+	const until = async (expression, tries = 60) => {
+		for (let i = 0; i < tries; i++) {
+			if (await evaluate(`!!(${expression})`)) return true;
+			await T(150);
+		}
+		return false;
+	};
+	const video = (expression) =>
+		evaluate(`(function (v) { return ${expression}; })(document.querySelector('video'))`);
+	// The focused card: its video, its row and its place in it, and whether it is on screen.
+	const card = () =>
+		evaluate(
+			`(function () { var c = document.activeElement.closest('.tv-card'); if (!c) return { id: null, on: String(document.activeElement.className) }; var row = c.closest('.tv-row'); var cell = c.closest('.tv-row-cell'); var b = c.getBoundingClientRect(); return { id: (c.querySelector('.tv-thumb').innerHTML.match(/vid\\d{8}/) || [''])[0], row: row ? row.previousElementSibling.textContent.trim() : null, index: cell ? cell.dataset.index : null, seen: b.top >= 0 && b.bottom <= innerHeight }; })()`
+		);
+	const same = (a, b) => !!b.id && a.id === b.id && a.row === b.row && b.seen;
+	const onHomeCard = async (row, index) => {
+		await evaluate(
+			`document.querySelectorAll('.tv-screen-top .tv-row')[${row}].querySelectorAll('.tv-card')[${index}].focus({ preventScroll: true })`
+		);
+		await press('right');
+		await T(500);
+	};
+	const menuAction = async (pattern) => {
+		await menuKey();
+		await T(400);
+		await evaluate(
+			`[].filter.call(document.querySelectorAll('.tv-cardmenu .tv-menu-row'), function (e) { return ${pattern}.test(e.textContent); })[0].focus()`
+		);
+		await press('ok');
+	};
+
+	for (const [label, action] of [
+		['Play now', '/Riproduci/'],
+		['Open channel', '/canale/']
+	]) {
+		await homeOnLoad();
+		await onHomeCard(2, 1);
+		const left = await card();
+		await menuAction(action);
+		await T(2000);
+		check(
+			`${label} from a card's menu leaves Home`,
+			await has('.tv-watch, .tv-screen-top .tv-tabs')
+		);
+		for (let i = 0; i < 4 && !(await has('.tv-screen-top .tv-home')); i++) {
+			await press('back');
+			await T(500);
+		}
+		await T(700);
+		const back = await card();
+		check(
+			`Back after ${label} returns to the card`,
+			same(left, back),
+			`${JSON.stringify(left)} -> ${JSON.stringify(back)}`
+		);
+	}
+
+	await homeOnLoad();
+	await onHomeCard(2, 1);
+	for (const [label, action] of [
+		['Not interested', '/interessa/'],
+		["Don't recommend channel", '/Non consigliare/']
+	]) {
+		const left = await card();
+		await menuAction(action);
+		await T(1200);
+		const now = await card();
+		check(
+			`${label} leaves focus at the removed card's place`,
+			!!now.id &&
+				now.id !== left.id &&
+				now.row === left.row &&
+				now.index === left.index &&
+				now.seen,
+			`${JSON.stringify(left)} -> ${JSON.stringify(now)}`
+		);
+	}
+
+	await load();
+	await focusRail('Iscrizioni');
+	await press('ok');
+	await T(1800);
+	await evaluate(
+		`document.querySelectorAll('.tv-screen-top .tv-grid .tv-card')[9].focus({ preventScroll: true })`
+	);
+	await T(500);
+	const held = await card();
+	await press('ok');
+	await playing();
+	await evaluate(
+		`(function () { var now = Date.now.bind(Date); Date.now = function () { return now() + 660000; }; })()`
+	);
+	mockState.feedShift = 1;
+	for (let i = 0; i < 4 && (await has('.tv-watch')); i++) await press('back');
+	await T(2500);
+	const returned = await card();
+	check(
+		'Back to Subscriptions with a stale feed keeps the card',
+		same(held, returned),
+		`${JSON.stringify(held)} -> ${JSON.stringify(returned)}`
+	);
+	mockState.feedShift = 0;
+
+	const retryFocused = () =>
+		evaluate(
+			`!!document.activeElement.closest('.tv-screen-top .tv-status') && document.activeElement.classList.contains('tv-button')`
+		);
+	await load();
+	mockState.fail = /^auth\/feed/;
+	await focusRail('Iscrizioni');
+	await press('ok');
+	check(
+		'a failed list offers Retry, focused',
+		await until(`document.activeElement.closest('.tv-screen-top .tv-status')`)
+	);
+	await press('ok');
+	await T(1500);
+	check('failing again, focus is back on Retry', await retryFocused());
+	mockState.fail = null;
+	await press('ok');
+	await T(1800);
+	check(
+		'after Retry the content has focus',
+		await evaluate(
+			`document.activeElement !== document.body && !!document.activeElement.closest('.tv-screen-top')`
+		),
+		await evaluate(`String(document.activeElement.className)`)
+	);
+
+	mockState.chapters = 16;
+	await freshVideo();
+	await barUp();
+	await evaluate(`document.querySelector('.tv-controls [aria-label="Capitoli"]').focus()`);
+	await press('ok');
+	await T(600);
+	for (let i = 0; i < 15; i++) await press('down');
+	const chapter = await evaluate(
+		`(function () { var a = document.activeElement; var b = a.getBoundingClientRect(); return { text: a.textContent.trim(), bottom: Math.round(b.bottom), top: Math.round(b.top) }; })()`
+	);
+	check(
+		'the sixteenth chapter is on screen when focused',
+		/Step 16/.test(chapter.text) && chapter.top >= 0 && chapter.bottom <= 1080,
+		JSON.stringify(chapter)
+	);
+	await after('focus-chapters', { safeArea: false });
+	mockState.chapters = 0;
+
+	// A segment the viewer skips by hand: OK on the button, then on the Undo that follows.
+	sbSegments = [['sponsor', 10, 30]];
+	await evaluate(
+		`localStorage.setItem('savePlaybackPosition', ${JSON.stringify(serialize(false))}); localStorage.setItem('sponsorBlock', ${JSON.stringify(serialize(true))}); localStorage.setItem('sponsorBlockUrl', ${JSON.stringify(serialize(MOCK))}); localStorage.setItem('sponsorBlockCategoriesv2', ${JSON.stringify(serialize({ sponsor: 'manual' }))}); 0`
+	);
+	await freshVideo();
+	await barUp();
+	await video('(v.currentTime = 12)');
+	check('the Skip button is offered', await until(`document.querySelector('.tv-skip')`));
+	await evaluate(`document.querySelector('.tv-skip').focus()`);
+	await press('ok');
+	await T(800);
+	const skipped = await video('v.currentTime');
+	check('OK on a focused Skip skips the segment', skipped >= 29, `${skipped}`);
+	// Undo comes with an automatic skip.
+	sbSegments = [['sponsor', 14, 30]];
+	await evaluate(
+		`localStorage.setItem('sponsorBlockCategoriesv2', ${JSON.stringify(serialize({ sponsor: 'automatic' }))}); 0`
+	);
+	await freshVideo();
+	await barUp();
+	await video('(v.currentTime = 12.5, v.play(), 0)');
+	check('the skip offers Undo', await until(`document.querySelector('.tv-notice-action')`, 40));
+	await evaluate(`document.querySelector('.tv-notice-action').focus()`);
+	await press('ok');
+	await T(800);
+	const undone = await video('v.currentTime');
+	check('OK on a focused Undo goes back', undone < 29, `${undone}`);
+	sbSegments = [];
+	await evaluate(`localStorage.setItem('sponsorBlock', ${JSON.stringify(serialize(false))}); 0`);
+
+	await freshVideo();
+	const title = () => evaluate(`document.querySelector('.tv-watch-title').textContent`);
+	const played = await title();
+	await video('(v.currentTime = v.duration - 0.6, v.play(), 0)');
+	check('the next video is counted down', await until(`document.querySelector('.tv-ending')`));
+	await press('pause');
+	await T(500);
+	check('Pause on the remote ends the countdown', !(await has('.tv-ending')));
+	await T(6000);
+	check('and the next video does not start', (await title()) === played, await title());
+
+	const focusedButton = () =>
+		evaluate(
+			`(function (a) { return a !== document.body && !!a.closest('[data-tv-modal]') ? a.textContent.trim() : ''; })(document.activeElement)`
+		);
+	mockState.links = 1;
+	await load();
+	await focusRail('Impostazioni');
+	await press('ok');
+	await T(1200);
+	await evaluate(`document.querySelector('[data-testid="tv-link-phone"]').focus()`);
+	await press('ok');
+	check(
+		'the link panel offers Unlink',
+		await until(`document.querySelectorAll('[data-tv-modal] .tv-actions button').length === 3`)
+	);
+	await evaluate(`document.querySelectorAll('[data-tv-modal] .tv-actions button')[1].focus()`);
+	await press('ok');
+	await until(`document.querySelectorAll('[data-tv-modal] .tv-actions button').length === 2`);
+	await T(500);
+	check('after Unlink a button of the panel has focus', !!(await focusedButton()));
+	mockState.links = undefined;
+	await press('back');
+	await T(500);
+	await evaluate(`document.querySelector('[data-testid="tv-logout-others"]').focus()`);
+	await press('ok');
+	await T(600);
+	await press('ok');
+	await T(1200);
+	check(
+		'after logging out other devices, Done has focus',
+		(await focusedButton()) === 'Fatto',
+		await focusedButton()
 	);
 };
 
