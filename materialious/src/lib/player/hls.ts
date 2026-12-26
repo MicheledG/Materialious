@@ -11,8 +11,8 @@ class HlsTransmuxer extends shaka.transmuxer.TsTransmuxer {
 		contentType: string
 	): Promise<shaka.extern.TransmuxerOutput> {
 		const bytes = shaka.util.BufferUtils.toUint8(data);
-		// YouTube serves packed AAC in audio renditions named seg.ts. Shaka
-		// 5.2's TS fallback scans the AAC payload for MP3 before checking ADTS,
+		// YouTube serves packed AAC in audio renditions named seg.ts. Shaka's
+		// TS fallback (still in 5.3.6) scans the AAC payload for MP3 before checking ADTS,
 		// so an MP3-like byte pattern in valid AAC can trigger error 3018.
 		if (
 			reference &&
@@ -21,19 +21,9 @@ class HlsTransmuxer extends shaka.transmuxer.TsTransmuxer {
 			!shaka.util.TsParser.probe(bytes)
 		) {
 			this.aacTransmuxer ??= new shaka.transmuxer.AacTransmuxer('audio/aac');
-			// The stream is labelled TS, so Shaka cannot extract its packed-AAC
-			// ID3 timestamp to calculate an offset. Package it on the manifest
-			// timeline instead. AacTransmuxer uses endTime as its fallback clock.
-			const id3 = shaka.metadata.Id3Utils.getID3Data(bytes);
-			const aacReference: shaka.media.SegmentReference = Object.assign(Object.create(reference), {
-				endTime: reference.getStartTime()
-			});
-			return this.aacTransmuxer.transmux(
-				bytes.subarray(id3.length),
-				stream,
-				aacReference,
-				duration
-			);
+			// The ID3 tag stays on: Shaka reads the segment's place from it, here and when it
+			// computes the offset of the source buffer.
+			return this.aacTransmuxer.transmux(data, stream, reference, duration);
 		}
 
 		return super.transmux(data, stream, reference, duration, contentType);
