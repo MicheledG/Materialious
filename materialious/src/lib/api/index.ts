@@ -567,6 +567,7 @@ const personalLists = createListsReader<PlaylistPage>({
 	cached: () => get(personalPlaylistsCacheStore),
 	keep: (lists) => personalPlaylistsCacheStore.set(lists),
 	version: () => personalPlaylistVersion,
+	account: () => get(invidiousAuthStore)?.token,
 	sources: (fetchOptions) => {
 		const requests: Promise<PlaylistPage[]>[] = [];
 		if (isMaterialiousAccountActive()) requests.push(getPersonalPlaylistsBackend(fetchOptions));

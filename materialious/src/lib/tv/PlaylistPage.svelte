@@ -32,9 +32,12 @@
 
 	async function load(quiet = false) {
 		if (!quiet) status = 'loading';
+		const gone = $removedFromList;
 		try {
 			const own = await isOwn();
 			const playlist = await loadEntirePlaylist(id, own);
+			// Read before a card was removed here: it would bring the card back.
+			if (quiet && gone !== $removedFromList) return;
 			name = playlist.info?.title ?? title;
 			items = playlist.videos
 				.filter((video) => !isItemFiltered(video))

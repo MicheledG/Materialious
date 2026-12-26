@@ -7,6 +7,7 @@
 	import { _ } from '#lib/i18n/index';
 	import { findLiked } from '#lib/likedList';
 	import { loadEntirePlaylist } from '#lib/playlist';
+	import { playlistCacheStore } from '#lib/store';
 	import { Spinner } from '#lib/newui/ui/spinner/index.js';
 	import { findWatchLater } from '#lib/watchLaterList';
 	import ItemGrid from '#lib/newui/ItemGrid.svelte';
@@ -18,6 +19,11 @@
 	let videos = $state<PlaylistPageVideo[]>([]);
 	let status = $state<'loading' | 'ready' | 'empty' | 'error'>('loading');
 
+	function show(all: PlaylistPageVideo[]) {
+		videos = all.filter((video) => !isItemFiltered(video));
+		status = videos.length ? 'ready' : 'empty';
+	}
+
 	async function load() {
 		status = 'loading';
 		try {
@@ -28,11 +34,12 @@
 				return;
 			}
 			listId = found.playlistId;
-			const playlist = await loadEntirePlaylist(found.playlistId, true);
-			videos = playlist.videos.filter((video) => !isItemFiltered(video));
-			status = videos.length ? 'ready' : 'empty';
+			// What is known shows at once; another device may have changed it since.
+			const known = $playlistCacheStore[found.playlistId];
+			if (known) show(known.videos);
+			show((await loadEntirePlaylist(found.playlistId, true)).videos);
 		} catch {
-			status = 'error';
+			if (status === 'loading') status = 'error';
 		}
 	}
 

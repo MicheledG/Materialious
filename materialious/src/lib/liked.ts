@@ -29,6 +29,17 @@ export function canLike(): boolean {
 /** The ids in the Liked list, once loaded. */
 export const likedIds = writable<Set<string>>(new Set());
 let loaded: Promise<void> | undefined;
+// Taps still on their way to the account, over whatever list is read meanwhile.
+const underWay = new Map<string, boolean>();
+
+function setIds(ids: Iterable<string>) {
+	const next = new Set(ids);
+	for (const [id, liked] of underWay) {
+		if (liked) next.add(id);
+		else next.delete(id);
+	}
+	likedIds.set(next);
+}
 
 export function ensureLikedIds(): Promise<void> {
 	if (!canLike()) return Promise.resolve();
@@ -36,7 +47,7 @@ export function ensureLikedIds(): Promise<void> {
 		const list = findLiked(await getPersonalPlaylists());
 		if (!list) return;
 		const playlist = await loadEntirePlaylist(list.playlistId, true);
-		likedIds.set(new Set(playlist.videos.map((video) => video.videoId)));
+		setIds(playlist.videos.map((video) => video.videoId));
 	})().catch(() => {
 		loaded = undefined;
 	});
@@ -82,16 +93,14 @@ export async function toggleLike(video: {
 	await ensureLikedIds();
 	const like = !get(likedIds).has(video.videoId);
 	// The thumb answers the tap at once and goes back if the list could not be changed.
+	underWay.set(video.videoId, like);
 	mark(video.videoId, like);
 	try {
 		await refreshPersonalPlaylists();
 		const list = await likedList();
 		if (!list) throw new Error('no account for likes');
 		// A list that comes whole says what else was liked or unliked elsewhere.
-		if (list.videoCount <= list.videos.length) {
-			likedIds.set(new Set(list.videos.map((entry) => entry.videoId)));
-			mark(video.videoId, like);
-		}
+		if (list.videoCount <= list.videos.length) setIds(list.videos.map((entry) => entry.videoId));
 		await setMembership(
 			like,
 			await findPersonalPlaylistVideoEntries(list, video.videoId),
@@ -101,6 +110,8 @@ export async function toggleLike(video: {
 	} catch (error) {
 		mark(video.videoId, !like);
 		throw error;
+	} finally {
+		underWay.delete(video.videoId);
 	}
 	if (!like) return false;
 	const channelId = video.authorId;

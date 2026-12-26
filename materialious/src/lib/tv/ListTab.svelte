@@ -21,6 +21,7 @@
 
 	async function load(quiet = false) {
 		if (!quiet) status = 'loading';
+		const gone = $removedFromList;
 		try {
 			const lists = await getPersonalPlaylists();
 			const found = which === 'watchLater' ? findWatchLater(lists) : findLiked(lists);
@@ -30,6 +31,8 @@
 			}
 			listId = found.playlistId;
 			const playlist = await loadEntirePlaylist(found.playlistId, true);
+			// Read before a card was removed here: it would bring the card back.
+			if (quiet && gone !== $removedFromList) return;
 			items = playlist.videos
 				.filter((video) => !isItemFiltered(video))
 				.map((video) => {

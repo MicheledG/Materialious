@@ -19,15 +19,22 @@ const dontAutoSync = ['authToken'];
 
 const rereads: (() => Promise<void>)[] = [];
 let refreshing: Promise<unknown> | undefined;
+/** A request that standby left hanging must not hold the next refresh back. */
+const REFRESH_LIMIT_MS = 20_000;
 
 /**
  * Takes in what other devices changed since the settings were read. The reads start together, so
  * they share one request for all keys.
  */
 export function refreshSyncedSettings(): void {
-	refreshing ??= Promise.all(rereads.map((reread) => reread())).then(() => {
-		refreshing = undefined;
-	});
+	if (refreshing) return;
+	const mine = Promise.all(rereads.map((reread) => reread()));
+	const done = () => {
+		if (refreshing === mine) refreshing = undefined;
+	};
+	refreshing = mine;
+	mine.then(done, done);
+	setTimeout(done, REFRESH_LIMIT_MS);
 }
 
 export async function syncSettingsToBackend() {

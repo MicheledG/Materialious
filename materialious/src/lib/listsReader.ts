@@ -1,8 +1,9 @@
 // Reading the personal playlists, which another device may change at any time.
 
 /**
- * A read served from the cache until `expire`. A `fresh` read asks every source again and fails
- * when one does: what a save checks must not be a partial or an old answer.
+ * A read served from the cache until `expire`. A `fresh` read asks every source again: a save must
+ * not check itself against an old answer. A source that does not answer stands with its last
+ * lists (one server down must not stop a save to the other), and fails the read without any.
  */
 export function createListsReader<T>(deps: {
 	cached: () => T[] | null;
@@ -10,13 +11,31 @@ export function createListsReader<T>(deps: {
 	sources: (options: RequestInit) => Promise<T[]>[];
 	/** Moves when the account or its lists are changed from here. */
 	version: () => number;
+	/** Whose lists they are: a source that is down stands with its last ones only for the same account. */
+	account: () => unknown;
 }) {
 	let expired = false;
+	let inFlight: { version: number; lists: Promise<T[]> } | undefined;
+	let last: { account: unknown; lists: T[][] } | undefined;
 
-	async function read(options: RequestInit = {}, fresh = false, retries = 2): Promise<T[]> {
+	function read(options: RequestInit = {}, fresh = false): Promise<T[]> {
 		const cached = deps.cached();
-		if (cached && !fresh && !expired) return cached;
+		if (cached && !fresh && !expired) return Promise.resolve(cached);
+		if (fresh) return ask(options, true);
+		const version = deps.version();
+		if (inFlight?.version === version) return inFlight.lists;
+		const lists = ask(options, false);
+		const mine = { version, lists };
+		inFlight = mine;
+		const done = () => {
+			if (inFlight === mine) inFlight = undefined;
+		};
+		lists.then(done, done);
+		return lists;
+	}
 
+	async function ask(options: RequestInit, fresh: boolean, retries = 2): Promise<T[]> {
+		const cached = deps.cached();
 		const version = deps.version();
 		const requests = deps.sources(options);
 		const results = await Promise.allSettled(requests);
@@ -24,19 +43,26 @@ export function createListsReader<T>(deps: {
 			// The account changed while the request was out, so its answer belongs to
 			// the previous one: ask again for the current account instead of failing
 			// every caller that was waiting.
-			if (retries > 0) return read(options, fresh, retries - 1);
+			if (retries > 0) return ask(options, fresh, retries - 1);
 			throw new Error('Playlist account changed');
 		}
 		const successful = results.filter((result) => result.status === 'fulfilled');
 		const failed = results.find((result) => result.status === 'rejected');
-		if (failed && (fresh || !successful.length)) {
+		const known = last && last.account === deps.account() ? last.lists : [];
+		if (failed && !successful.length) {
 			// Offline after an absence: what was read before is still worth showing.
 			if (cached && !fresh) return cached;
 			throw failed.reason;
 		}
-		const lists = successful.flatMap((result) => result.value);
+		if (failed && fresh && results.some((r, i) => r.status === 'rejected' && !known[i]))
+			throw failed.reason;
+		const bySource = results.map((r, i) => (r.status === 'fulfilled' ? r.value : (known[i] ?? [])));
+		if (!failed) {
+			expired = false;
+			last = { account: deps.account(), lists: bySource };
+		}
+		const lists = bySource.flat();
 		deps.keep(lists);
-		expired = false;
 		return lists;
 	}
 

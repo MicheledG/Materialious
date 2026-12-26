@@ -3409,6 +3409,68 @@ SCENARIOS.signin = async function signin() {
 	}
 };
 
+// A video taken down (the app in the background, a channel opened over it) and watched further on
+// another device meanwhile goes on from there; untouched, from where it was left.
+SCENARIOS.elsewhere = async function elsewhere() {
+	const hide = (hidden) =>
+		evaluate(
+			`(function(){ Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return ${hidden}; } }); document.dispatchEvent(new Event('visibilitychange')); })()`
+		);
+	const video = (expression) =>
+		evaluate(
+			`(function(){ var v = document.querySelector('video'); return v ? ${expression} : null; })()`
+		);
+	// The newest entry moves to `at`, as written by another device a while after the leave.
+	const elsewhereAt = (at) =>
+		evaluate(
+			`new Promise(function (resolve, reject) { var open = indexedDB.open('materialious'); open.onsuccess = function () { var store = open.result.transaction('watchHistory', 'readwrite').objectStore('watchHistory'); store.getAll().onsuccess = function (event) { var row = event.target.result.sort(function (a, b) { return b.watched - a.watched; })[0]; row.progress = ${at}; row.watched = new Date(Date.now() + 20000); store.put(row).onsuccess = function () { open.result.close(); resolve(row.videoId); }; }; }; open.onerror = reject; })`
+		);
+	const near = (value, wanted) => value >= wanted - 1 && value < wanted + 12;
+
+	await freshVideo();
+	// The mock's video lasts 40 s for the page: past 30 it would count as finished.
+	const [here, there] = [5, 25];
+	await video(`(v.currentTime = ${here}, 0)`);
+	await T(1500);
+	await hide(true);
+	await T(800);
+	check('the player is taken down in the background', (await video('1')) === null);
+	await hide(false);
+	await playing();
+	const same = await video('v.currentTime');
+	check('untouched, it goes on from where it was left', near(same, here), `${same} / ${here}`);
+
+	await hide(true);
+	await T(800);
+	await elsewhereAt(there);
+	await hide(false);
+	await playing();
+	const moved = await video('v.currentTime');
+	check(
+		'watched further elsewhere, it goes on from there',
+		near(moved, there),
+		`${moved} / ${there}`
+	);
+	await after('elsewhere-return', { safeArea: false, focus: false });
+
+	await video(`(v.currentTime = ${here}, 0)`);
+	await T(1000);
+	await barUp();
+	await evaluate(`document.querySelector('.tv-pill[aria-label="Altro"]').focus()`);
+	await press('ok');
+	await T(500);
+	await evaluate(
+		`[].filter.call(document.querySelectorAll('.tv-menu .tv-menu-row'), function (e) { return e.textContent.trim() === 'Apri il canale'; })[0].click()`
+	);
+	await T(1500);
+	check('the channel covers the video', (await video('1')) === null);
+	await elsewhereAt(there);
+	await press('back');
+	await playing();
+	const under = await video('v.currentTime');
+	check('and the same from under a channel page', near(under, there), `${under} / ${there}`);
+};
+
 // What follows a video: the countdown gives way to the viewer, waits behind an open panel and names the
 // video that really comes, and a list under the player hears of what was done over it.
 SCENARIOS.afterend = async function afterend() {

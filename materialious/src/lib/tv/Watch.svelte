@@ -24,8 +24,7 @@
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { loadEntirePlaylist } from '#lib/playlist';
 	import { goToNextVideo, playlistIsOver } from '#lib/player/index';
-	import { TV_POSITION_WAIT_MS, waitAtMost } from '#lib/player/latePosition';
-	import { returnPosition } from '#lib/player/returnPosition';
+	import { readOnReturn, returnPosition } from '#lib/player/returnPosition';
 	import { get } from 'svelte/store';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { getWatchDetails } from '#lib/watch';
@@ -79,7 +78,7 @@
 		videoId,
 		playlistId = null,
 		startTime,
-		startHeld = false,
+		leftTime,
 		startPaused = false,
 		short = false,
 		shortIds = [],
@@ -88,7 +87,7 @@
 		videoId: string;
 		playlistId?: string | null;
 		startTime?: number;
-		startHeld?: boolean;
+		leftTime?: number;
 		startPaused?: boolean;
 		short?: boolean;
 		shortIds?: string[];
@@ -165,10 +164,8 @@
 	// back, and picks the video up from where it was when it returns.
 	let away = $state(false);
 	let leftAt: number | undefined;
-	let leftTime = 0;
+	let hiddenAt = 0;
 	let leftPaused = false;
-	// Counts leaves and returns: a history read that one of them overtook is dropped.
-	let visit = 0;
 	// The YouTube frame took over from the player: it comes back as before.
 	let embedded = false;
 	// The watch went on to the screen that shows this video again: it is not recorded here.
@@ -192,10 +189,9 @@
 	function onVisibility() {
 		if (!isTizenTv()) return;
 		if (document.hidden) {
-			visit++;
 			if (away || status !== 'ready') return;
 			leftAt = live ? undefined : currentTime;
-			leftTime = Date.now();
+			hiddenAt = Date.now();
 			// Before the first frame, and while the stream is built again, the element is paused by itself.
 			leftPaused = starting
 				? startPaused
@@ -203,37 +199,18 @@
 			cancelCountdown();
 			away = true;
 		} else if (away) {
-			void comeBack(++visit);
+			comeBack();
 		}
 	}
 
-	async function comeBack(mine: number) {
-		let start = leftAt;
-		let held = false;
-		const tracked = $watchHistoryEnabledStore && $playerSavePlaybackPositionStore;
-		if (leftAt !== undefined && !embedded && tracked) {
-			starting = true;
-			// Read before the video is opened again: opening it stamps the history entry.
-			const answer = await waitAtMost(
-				getVideoWatchHistory(videoId),
-				TV_POSITION_WAIT_MS,
-				Symbol('timed-out')
-			);
-			if (mine !== visit) return;
-			const saved = typeof answer === 'symbol' ? undefined : answer;
-			({ start, held } = returnPosition(
-				{ at: leftAt, time: leftTime },
-				saved,
-				data?.video.lengthSeconds || duration
-			));
-		}
+	function comeBack() {
 		const signal = watchSignal();
 		handedOver = true;
 		reopenVideo(
-			start,
+			leftAt,
 			signal && { signal, cancel: () => {}, recorded: earlier?.recorded ?? false },
 			leftPaused,
-			held
+			embedded ? undefined : hiddenAt
 		);
 	}
 
@@ -264,11 +241,28 @@
 
 	// ---- loading
 
+	// Where the player starts, once the account has said whether another device moved the video.
+	let start = $state(untrack(() => ({ at: startTime, held: false })));
+	let startKnown = untrack(() => leftTime === undefined || startTime === undefined);
+
+	async function findStart(mine: number) {
+		if (startKnown || !$watchHistoryEnabledStore || !$playerSavePlaybackPositionStore) return;
+		const saved = await readOnReturn(async () => ({ entry: await getVideoWatchHistory(videoId) }));
+		if (mine !== loadId) return;
+		const found = returnPosition({ at: startTime!, time: leftTime! }, saved?.entry);
+		start = { at: found.start, held: found.held };
+		// No answer: a load tried again asks again.
+		startKnown = !!saved;
+	}
+
 	async function load() {
 		const mine = ++loadId;
 		status = 'loading';
 		startupBegin(videoId);
 		try {
+			// Before the page is asked for: opening the video stamps its history entry.
+			await findStart(mine);
+			if (mine !== loadId) return;
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
 			const search = new URLSearchParams();
 			if (playlistId) search.set('playlist', playlistId);
@@ -382,7 +376,6 @@
 	});
 
 	onDestroy(() => {
-		visit++;
 		const signal = watchSignal();
 		if (signal && screen && !earlier?.recorded && !handedOver) {
 			const watch = { signal, cancel: () => {}, recorded: false };
@@ -724,6 +717,7 @@
 		if (entry?.kind === 'watch') {
 			entry.time = live || currentTime <= 0 ? undefined : currentTime;
 			entry.paused = false;
+			entry.left = Date.now();
 		}
 		push({ kind: 'channel', id: data.video.authorId, name: data.video.author });
 	}
@@ -1347,8 +1341,8 @@
 						bind:segments
 						holdControls={controls}
 						notices={false}
-						startAt={startTime}
-						{startHeld}
+						startAt={start.at}
+						startHeld={start.held}
 						onYouTubeEmbedChange={(shown) => {
 							// The player taken down on leaving reports the frame gone: that is not a change back.
 							if (!away) embedded = shown;

@@ -3,29 +3,53 @@
 import { waitAtMost } from './player/latePosition';
 
 /** Past this the feed is not held back. */
-const FOLLOWS_WAIT_MS = 2000;
+const WAIT_MS = 2000;
+/** The pages of one screen, and a screen opened after another, go by one answer. */
+const KEEP_MS = 60_000;
 
-/** Callers that ask while a read is out share it. */
-export function shareInFlight<T>(read: () => Promise<T>): () => Promise<T> {
-	let inFlight: Promise<T> | undefined;
-	return () => {
+export function createFollows<T extends { channelId: string }>(
+	ask: () => Promise<T[]>,
+	now: () => number = Date.now,
+	waitMs = WAIT_MS
+) {
+	let inFlight: Promise<T[]> | undefined;
+	let known: { at: number; ids: Set<string> } | undefined;
+	// Followed here a moment ago: a list asked for before that does not have them.
+	const added = new Map<string, number>();
+
+	/** The account's list; callers that ask while a read is out share it. */
+	function read(): Promise<T[]> {
 		if (!inFlight) {
-			inFlight = read();
+			const mine = ask().then((list) => {
+				known = { at: now(), ids: new Set(list.map((channel) => channel.channelId)) };
+				return list;
+			});
+			inFlight = mine;
 			const clear = () => void (inFlight = undefined);
-			inFlight.then(clear, clear);
+			mine.then(clear, clear);
 		}
 		return inFlight;
-	};
-}
+	}
 
-/** The videos of followed channels; all of them when the follows cannot be read in time. */
-export async function followedOnly<T extends { authorId: string }>(
-	videos: T[],
-	follows: Promise<{ channelId: string }[]>,
-	waitMs = FOLLOWS_WAIT_MS
-): Promise<T[]> {
-	const answer = await waitAtMost(follows, waitMs, Symbol('timed-out'));
-	if (typeof answer === 'symbol') return videos;
-	const ids = new Set(answer.map((channel) => channel.channelId));
-	return videos.filter((video) => ids.has(video.authorId));
+	/** The videos of followed channels, by the last list known when it cannot be read in time; all without one. */
+	async function only<V extends { authorId: string }>(videos: V[]): Promise<V[]> {
+		if (!videos.length) return videos;
+		if (!known || now() - known.at >= KEEP_MS)
+			await waitAtMost(read(), waitMs, Symbol('timed-out'));
+		const ids = known?.ids;
+		if (!ids) return videos;
+		return videos.filter(
+			({ authorId }) => ids.has(authorId) || now() - (added.get(authorId) ?? -Infinity) < KEEP_MS
+		);
+	}
+
+	return {
+		read,
+		only,
+		followed: (channelId: string) => void added.set(channelId, now()),
+		unfollowed: (channelId: string) => {
+			added.delete(channelId);
+			known?.ids.delete(channelId);
+		}
+	};
 }

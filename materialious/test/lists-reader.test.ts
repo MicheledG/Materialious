@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createListsReader, setMembership } from '../src/lib/listsReader.ts';
 
 function setup() {
-	const server = { lists: ['old'], down: false, otherDown: false, asked: 0 };
+	const server = { lists: ['old'], other: [] as string[], down: false, otherDown: false, asked: 0 };
 	let cache: string[] | null = null;
 	const reader = createListsReader<string>({
 		cached: () => cache,
@@ -13,9 +13,13 @@ function setup() {
 			const main = server.down
 				? Promise.reject(new Error('offline'))
 				: Promise.resolve([...server.lists]);
-			return server.otherDown ? [main, Promise.reject(new Error('other'))] : [main];
+			return [
+				main,
+				server.otherDown ? Promise.reject(new Error('other')) : Promise.resolve(server.other)
+			];
 		},
-		version: () => 0
+		version: () => 0,
+		account: () => 'one'
 	});
 	return { server, reader, cache: () => cache };
 }
@@ -29,15 +33,30 @@ test('a fresh read sees what another device changed, and keeps it', async () => 
 	assert.deepEqual(cache(), ['new']);
 });
 
-test('a fresh read fails when a source does, and leaves the cache', async () => {
+test('a fresh read fails when no source answers, and leaves the cache', async () => {
 	const { server, reader, cache } = setup();
 	await reader.read();
-	server.down = true;
+	server.down = server.otherDown = true;
 	await assert.rejects(reader.read({}, true), /offline/);
-	server.down = false;
+	assert.deepEqual(cache(), ['old']);
+});
+
+test('a source that is down stands with its last lists, or fails a fresh read', async () => {
+	const { server, reader } = setup();
 	server.otherDown = true;
 	await assert.rejects(reader.read({}, true), /other/);
-	assert.deepEqual(cache(), ['old']);
+	server.otherDown = false;
+	server.other = ['theirs'];
+	await reader.read({}, true);
+	server.lists = ['new'];
+	server.otherDown = true;
+	assert.deepEqual(await reader.read({}, true), ['new', 'theirs']);
+});
+
+test('reads asked together are one request', async () => {
+	const { server, reader } = setup();
+	await Promise.all([reader.read(), reader.read()]);
+	assert.equal(server.asked, 1);
 });
 
 test('after expiring the lists are read once more, or shown as they were', async () => {

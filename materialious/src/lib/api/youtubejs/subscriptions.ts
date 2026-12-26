@@ -12,7 +12,7 @@ import {
 } from '#lib/store';
 import { getSubscriptionsBackend } from '../backend/subscriptions';
 import { isMaterialiousAccountActive } from '#lib/backend';
-import { followedOnly, shareInFlight } from '#lib/followedFeed';
+import { createFollows } from '#lib/followedFeed';
 
 const REQUEST_SPACING_MS = 1000;
 const MAX_CONCURRENT_REQUESTS = 4;
@@ -31,7 +31,7 @@ const requestQueue: QueuedRequest[] = [];
 const pendingChannels = new Map<string, Promise<boolean>>();
 const unsubscribedChannels = new Set<string>();
 const feedUpdateListeners = new Set<() => void>();
-const readFollows = shareInFlight(getSubscriptionsBackend);
+const follows = createFollows(getSubscriptionsBackend);
 
 function globalRetryAt(): number {
 	try {
@@ -159,6 +159,7 @@ export async function postSubscribeYTjs(
 		authorName = channel.author;
 	}
 	resumeChannelRSS(authorId);
+	follows.followed(authorId);
 	await localDb.channelSubscriptions.put({
 		channelId: authorId,
 		channelName: authorName,
@@ -169,6 +170,7 @@ export async function postSubscribeYTjs(
 
 export async function deleteUnsubscribeYTjs(authorId: string) {
 	cancelChannelRSS(authorId);
+	follows.unfollowed(authorId);
 	await localDb.channelSubscriptions.where('channelId').equals(authorId).delete();
 	await localDb.subscriptionFeed.where('authorId').equals(authorId).delete();
 	notifyFeedUpdated();
@@ -300,7 +302,7 @@ export async function clearFeedYTjs() {
 
 async function getStaleSubscriptions(): Promise<ChannelSubscriptions[]> {
 	const channelSubscriptions = get(rawMasterKeyStore)
-		? await readFollows()
+		? await follows.read()
 		: await localDb.channelSubscriptions.toArray();
 	const localSubscriptions = new Map(
 		(await localDb.channelSubscriptions.toArray()).map((channel) => [channel.channelId, channel])
@@ -345,7 +347,7 @@ export async function getFeedYTjs(maxResults: number, page: number): Promise<Fee
 	void ensureRefreshRunning();
 	const videos = await localDb.subscriptionFeed.toArray();
 	videos.sort((a, b) => b.published - a.published);
-	const shown = isMaterialiousAccountActive() ? await followedOnly(videos, readFollows()) : videos;
+	const shown = isMaterialiousAccountActive() ? await follows.only(videos) : videos;
 	const start = (page - 1) * maxResults;
 	const sliced = shown.slice(start, start + maxResults);
 	if (page === 1) {

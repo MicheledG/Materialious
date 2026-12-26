@@ -18,8 +18,8 @@ export type Screen =
 			videoId: string;
 			playlistId?: string | null;
 			time?: number;
-			/** The history already has what `time` stands for. */
-			held?: boolean;
+			/** When this player was taken down: another device may have moved the video since. */
+			left?: number;
 			/** Was paused when it was left: it waits for Play. */
 			paused?: boolean;
 			/** Opened from a Shorts shelf: up and down move between the clips. */
@@ -180,12 +180,12 @@ export function reopenVideo(
 	time: number | undefined,
 	watch: Entry['watch'],
 	paused = false,
-	held = false
+	left?: number
 ): void {
 	const current = currentScreen();
 	if (current?.kind !== 'watch') return;
 	const list = get(stack);
-	stack.set([...list.slice(0, -1), { ...current, time, watch, paused, held, uid: ++counter }]);
+	stack.set([...list.slice(0, -1), { ...current, time, watch, paused, left, uid: ++counter }]);
 }
 
 /** Back to the video this one replaced; it is taken off the list, not added again. */
