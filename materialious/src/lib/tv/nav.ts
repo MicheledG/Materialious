@@ -18,6 +18,8 @@ export type Screen =
 			videoId: string;
 			playlistId?: string | null;
 			time?: number;
+			/** The history already has what `time` stands for. */
+			held?: boolean;
 			/** Was paused when it was left: it waits for Play. */
 			paused?: boolean;
 			/** Opened from a Shorts shelf: up and down move between the clips. */
@@ -174,11 +176,16 @@ export function openVideo(
 }
 
 /** The video on screen built again from [time], as the same visit: its place, its list and what was watched stay. */
-export function reopenVideo(time: number | undefined, watch: Entry['watch'], paused = false): void {
+export function reopenVideo(
+	time: number | undefined,
+	watch: Entry['watch'],
+	paused = false,
+	held = false
+): void {
 	const current = currentScreen();
 	if (current?.kind !== 'watch') return;
 	const list = get(stack);
-	stack.set([...list.slice(0, -1), { ...current, time, watch, paused, uid: ++counter }]);
+	stack.set([...list.slice(0, -1), { ...current, time, watch, paused, held, uid: ++counter }]);
 }
 
 /** Back to the video this one replaced; it is taken off the list, not added again. */

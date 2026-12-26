@@ -182,6 +182,8 @@
 		short?: boolean;
 		// Where to start, over the saved position (a link with a time, a hand-over from the phone).
 		startAt?: number;
+		/** The history already has what `startAt` stands for: nothing is written until it moves. */
+		startHeld?: boolean;
 		// Built again over a video the viewer had paused: it waits for Play.
 		startPaused?: boolean;
 		// TV gets its own control overlay (TvControls) instead of the inline bar.
@@ -204,6 +206,7 @@
 		notices = true,
 		short = false,
 		startAt = undefined,
+		startHeld = false,
 		startPaused = false
 	}: Props = $props();
 
@@ -1597,6 +1600,12 @@
 				startupMarkOnce(data.video.videoId, 'history-ready');
 				if (controller.signal.aborted) return;
 				pendingStartTime = startTime;
+				// What the account holds is not sent back to it: another device may move it meanwhile.
+				if (
+					resumeTime === undefined &&
+					(resumedFromHistory || (startHeld && startTime === startAt))
+				)
+					savePosition.holds(data.video.videoId, startTime);
 				startupMark(data.video.videoId, 'player-load');
 				traceLine('startup', `player.load at start position ${startTime.toFixed(2)}`);
 				const startedVideoId = data.video.videoId;
@@ -2867,6 +2876,7 @@
 			)
 				return;
 			traceLine('skips', `late saved position ${position.toFixed(2)}`, playerElement.currentTime);
+			savePosition.holds(videoId, position);
 			lateSeekOwn = true;
 			playerElement.currentTime = position;
 			lateSeekOwn = false;

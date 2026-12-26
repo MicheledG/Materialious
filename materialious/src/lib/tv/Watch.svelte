@@ -15,6 +15,7 @@
 		deleteUnsubscribe,
 		getComments,
 		getPersonalPlaylists,
+		getVideoWatchHistory,
 		postSubscribe
 	} from '#lib/api/index';
 	import type { Comment, PlaylistPage, VideoPlay } from '#lib/api/model';
@@ -22,6 +23,8 @@
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { loadEntirePlaylist } from '#lib/playlist';
 	import { goToNextVideo, playlistIsOver } from '#lib/player/index';
+	import { TV_POSITION_WAIT_MS, waitAtMost } from '#lib/player/latePosition';
+	import { returnPosition } from '#lib/player/returnPosition';
 	import { get } from 'svelte/store';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { getWatchDetails } from '#lib/watch';
@@ -31,6 +34,8 @@
 		activeCaptionTrack,
 		playerAutoplayNextByDefaultStore,
 		playerDefaultPlaybackSpeed,
+		playerSavePlaybackPositionStore,
+		watchHistoryEnabledStore,
 		invidiousAuthStore,
 		rawMasterKeyStore,
 		videoQueueStore,
@@ -73,6 +78,7 @@
 		videoId,
 		playlistId = null,
 		startTime,
+		startHeld = false,
 		startPaused = false,
 		short = false,
 		shortIds = [],
@@ -81,6 +87,7 @@
 		videoId: string;
 		playlistId?: string | null;
 		startTime?: number;
+		startHeld?: boolean;
 		startPaused?: boolean;
 		short?: boolean;
 		shortIds?: string[];
@@ -157,7 +164,12 @@
 	// back, and picks the video up from where it was when it returns.
 	let away = $state(false);
 	let leftAt: number | undefined;
+	let leftTime = 0;
 	let leftPaused = false;
+	// Counts leaves and returns: a history read that one of them overtook is dropped.
+	let visit = 0;
+	// The YouTube frame took over from the player: it comes back as before.
+	let embedded = false;
 	// The watch went on to the screen that shows this video again: it is not recorded here.
 	let handedOver = false;
 
@@ -179,8 +191,10 @@
 	function onVisibility() {
 		if (!isTizenTv()) return;
 		if (document.hidden) {
+			visit++;
 			if (away || status !== 'ready') return;
 			leftAt = live ? undefined : currentTime;
+			leftTime = Date.now();
 			// Before the first frame, and while the stream is built again, the element is paused by itself.
 			leftPaused = starting
 				? startPaused
@@ -188,14 +202,38 @@
 			cancelCountdown();
 			away = true;
 		} else if (away) {
-			const signal = watchSignal();
-			handedOver = true;
-			reopenVideo(
-				leftAt,
-				signal && { signal, cancel: () => {}, recorded: earlier?.recorded ?? false },
-				leftPaused
-			);
+			void comeBack(++visit);
 		}
+	}
+
+	async function comeBack(mine: number) {
+		let start = leftAt;
+		let held = false;
+		const tracked = $watchHistoryEnabledStore && $playerSavePlaybackPositionStore;
+		if (leftAt !== undefined && !embedded && tracked) {
+			starting = true;
+			// Read before the video is opened again: opening it stamps the history entry.
+			const answer = await waitAtMost(
+				getVideoWatchHistory(videoId),
+				TV_POSITION_WAIT_MS,
+				Symbol('timed-out')
+			);
+			if (mine !== visit) return;
+			const saved = typeof answer === 'symbol' ? undefined : answer;
+			({ start, held } = returnPosition(
+				{ at: leftAt, time: leftTime },
+				saved,
+				data?.video.lengthSeconds || duration
+			));
+		}
+		const signal = watchSignal();
+		handedOver = true;
+		reopenVideo(
+			start,
+			signal && { signal, cancel: () => {}, recorded: earlier?.recorded ?? false },
+			leftPaused,
+			held
+		);
 	}
 
 	const SEEK_STEP = 10;
@@ -343,6 +381,7 @@
 	});
 
 	onDestroy(() => {
+		visit++;
 		const signal = watchSignal();
 		if (signal && screen && !earlier?.recorded && !handedOver) {
 			const watch = { signal, cancel: () => {}, recorded: false };
@@ -1307,6 +1346,11 @@
 						holdControls={controls}
 						notices={false}
 						startAt={startTime}
+						{startHeld}
+						onYouTubeEmbedChange={(shown) => {
+							// The player taken down on leaving reports the frame gone: that is not a change back.
+							if (!away) embedded = shown;
+						}}
 						{startPaused}
 						isEmbed={true}
 						onEnded={() => void ended()}

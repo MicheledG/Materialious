@@ -27,3 +27,12 @@ test('a write that failed is sent again', async () => {
 	await save('a', 30);
 	assert.equal(sent, 1);
 });
+
+test('a video reopened paused writes nothing until it moves', async () => {
+	const log: string[] = [];
+	const save = createPositionWrites(async (id, at) => void log.push(`${id} ${at}`));
+	save.holds('a', 1800);
+	await save('a', 1800.2);
+	await save('a', 1801);
+	assert.deepEqual(log, ['a 1801']);
+});
