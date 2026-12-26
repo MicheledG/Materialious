@@ -39,6 +39,7 @@
 	import ui from 'beercss';
 	import { onDestroy, onMount } from 'svelte';
 	import { derived } from 'svelte/store';
+	import { OVERLAYS } from '#lib/newui/overlays';
 	import Mousetrap from 'mousetrap';
 	import { _ } from '#lib/i18n/index';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
@@ -420,7 +421,9 @@
 		}
 	});
 
-	Mousetrap.bind($keybindStore.closePlayer, () => {
+	Mousetrap.bind($keybindStore.closePlayer, (event) => {
+		// The key closes the menu or dialog over the video, which listens for it too.
+		if (event.defaultPrevented || document.querySelector(OVERLAYS)) return;
 		if (fullscreenExited) return false;
 
 		if ($playerIsInWindowFullscreen) {

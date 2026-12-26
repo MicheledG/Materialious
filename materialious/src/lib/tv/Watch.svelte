@@ -21,7 +21,7 @@
 	import type { ParsedDescription } from '#lib/description';
 	import { isItemFiltered } from '#lib/filtering/index';
 	import { loadEntirePlaylist } from '#lib/playlist';
-	import { goToNextVideo } from '#lib/player/index';
+	import { goToNextVideo, playlistIsOver } from '#lib/player/index';
 	import { get } from 'svelte/store';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { getWatchDetails } from '#lib/watch';
@@ -73,6 +73,7 @@
 		videoId,
 		playlistId = null,
 		startTime,
+		startPaused = false,
 		short = false,
 		shortIds = [],
 		played = []
@@ -80,6 +81,7 @@
 		videoId: string;
 		playlistId?: string | null;
 		startTime?: number;
+		startPaused?: boolean;
 		short?: boolean;
 		shortIds?: string[];
 		played?: Played[];
@@ -155,6 +157,7 @@
 	// back, and picks the video up from where it was when it returns.
 	let away = $state(false);
 	let leftAt: number | undefined;
+	let leftPaused = false;
 	// The watch went on to the screen that shows this video again: it is not recorded here.
 	let handedOver = false;
 
@@ -178,6 +181,10 @@
 		if (document.hidden) {
 			if (away || status !== 'ready') return;
 			leftAt = live ? undefined : currentTime;
+			// Before the first frame, and while the stream is built again, the element is paused by itself.
+			leftPaused = starting
+				? startPaused
+				: !!playerElement?.paused && !playerElement.ended && playerElement.readyState >= 2;
 			cancelCountdown();
 			away = true;
 		} else if (away) {
@@ -185,7 +192,8 @@
 			handedOver = true;
 			reopenVideo(
 				leftAt,
-				signal && { signal, cancel: () => {}, recorded: earlier?.recorded ?? false }
+				signal && { signal, cancel: () => {}, recorded: earlier?.recorded ?? false },
+				leftPaused
 			);
 		}
 	}
@@ -425,7 +433,7 @@
 			}
 			case 'speed':
 				if (element) element.playbackRate = command.rate;
-				playerDefaultPlaybackSpeed.set(command.rate);
+				if (!live) playerDefaultPlaybackSpeed.set(command.rate);
 				break;
 			case 'next':
 				void playNext();
@@ -487,6 +495,8 @@
 		const wait = () => (buffering = true);
 		const go = () => {
 			buffering = false;
+			// Nothing plays to end the first wait.
+			if (startPaused) starting = false;
 			sync();
 		};
 		const started = () => {
@@ -671,7 +681,10 @@
 	function openChannel() {
 		if (!data) return;
 		const entry = currentScreen();
-		if (entry?.kind === 'watch') entry.time = live || currentTime <= 0 ? undefined : currentTime;
+		if (entry?.kind === 'watch') {
+			entry.time = live || currentTime <= 0 ? undefined : currentTime;
+			entry.paused = false;
+		}
 		push({ kind: 'channel', id: data.video.authorId, name: data.video.author });
 	}
 	const canNext = $derived(
@@ -686,11 +699,11 @@
 		if (menu || !endedBehindMenu) return;
 		endedBehindMenu = false;
 		untrack(() => {
-			if (playerElement?.ended) ended();
+			if (playerElement?.ended) void ended();
 		});
 	});
 
-	function ended() {
+	async function ended() {
 		if (!data) return;
 		if (short) {
 			// A panel is being read: the clip goes round again instead of taking it away.
@@ -705,11 +718,23 @@
 			return;
 		}
 		showControls(false);
+		// With autoplay off a playlist goes on to its own end, not to a suggestion after it.
+		let inPlaylist = !!playlistId;
+		if (inPlaylist && !$playerAutoplayNextByDefaultStore) {
+			const id = data.video.videoId;
+			inPlaylist = !(await playlistIsOver(id, playlistId));
+			// Replayed, left or a panel opened while the playlist was looked up.
+			if (data?.video.videoId !== id || !playerElement?.ended) return;
+			if (menu) {
+				endedBehindMenu = true;
+				return;
+			}
+		}
 		if (
 			!shouldCountdown({
 				live,
 				autoplayNext: $playerAutoplayNextByDefaultStore,
-				inPlaylist: !!playlistId,
+				inPlaylist,
 				queued: $videoQueueStore.length
 			})
 		) {
@@ -1011,7 +1036,8 @@
 
 	function pickSpeed(rate: number) {
 		if (playerElement) playerElement.playbackRate = rate;
-		playerDefaultPlaybackSpeed.set(rate);
+		// A live's speed is its own: the default is for the videos.
+		if (!live) playerDefaultPlaybackSpeed.set(rate);
 		speed = rate;
 		closeMenu();
 	}
@@ -1274,8 +1300,9 @@
 						holdControls={controls}
 						notices={false}
 						startAt={startTime}
+						{startPaused}
 						isEmbed={true}
-						onEnded={ended}
+						onEnded={() => void ended()}
 						{data}
 					/>
 				{/key}{/if}

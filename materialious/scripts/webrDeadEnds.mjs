@@ -529,6 +529,52 @@ await scenario('search-field', async (page) => {
 	check('search-field-typing', typed === 'cats', { typed });
 });
 
+await scenario('escape-dialog', async (page) => {
+	await page.goto(base);
+	await page.locator('a[href*="/watch/vid00000001"]').first().click();
+	await playing(page);
+	await page.keyboard.press('?');
+	await page.getByRole('dialog').waitFor();
+	await page.getByRole('dialog').getByRole('button').first().focus();
+	await page.keyboard.press('Escape');
+	await page.getByRole('dialog').waitFor({ state: 'detached' });
+	await T(800);
+	check('escape-dialog', page.url().includes('/watch/vid00000001'), { url: page.url() });
+	await page.keyboard.press('Escape');
+	await page.locator('[data-slot="miniplayer"]').waitFor();
+	check('escape-leaves-video', true);
+});
+
+await scenario('timed-link-back', async (page) => {
+	await page.goto(`${base}/subscriptions`);
+	await waitPage(page, 1000);
+	await page.goto(`${base}/watch/vid00000001?time=2`);
+	await playing(page);
+	const moved = await page.evaluate(() => {
+		const video = document.querySelector('video');
+		video.currentTime = video.duration / 2;
+		return video.duration / 2;
+	});
+	await T(1000);
+	await page.locator('a[href$="/subscriptions"]').first().click();
+	await page.locator('[data-slot="miniplayer"]').waitFor();
+	await page.goBack();
+	await page.waitForURL(/time=2/);
+	await T(1500);
+	const at = await page.evaluate(() => document.querySelector('video').currentTime);
+	check('timed-link-back', at >= moved, { at, moved });
+});
+
+await scenario(
+	'hide-shorts-channel',
+	async (page) => {
+		await page.goto(`${base}/channel/UC_anna`);
+		await page.getByRole('tab', { name: 'Videos' }).waitFor();
+		check('hide-shorts-channel', (await page.getByRole('tab', { name: 'Shorts' }).count()) === 0);
+	},
+	{ entries: { hideShorts: serialize(true) } }
+);
+
 await scenario('mini-other-video', async (page) => {
 	await page.goto(`${base}/watch/vid00000001?playlist=PLmock1`);
 	await playing(page);

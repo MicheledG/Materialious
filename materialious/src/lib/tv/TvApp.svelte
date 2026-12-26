@@ -397,6 +397,7 @@
 					videoId={top.videoId}
 					playlistId={top.playlistId ?? null}
 					startTime={top.time}
+					startPaused={top.paused ?? false}
 					short={top.short ?? false}
 					shortIds={top.shortIds ?? []}
 					played={top.played ?? []}

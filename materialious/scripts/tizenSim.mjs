@@ -2508,7 +2508,7 @@ const SCENARIOS = {
 			(await evaluate(`(document.querySelector('.tv-watch-title') || {}).textContent`)) === title
 		);
 		await barUp();
-		await evaluate(`document.querySelector('.tv-circle[aria-label="Avanti"]').focus()`);
+		await evaluate(`document.querySelector('.tv-circle[aria-label="Successivo"]').focus()`);
 		const next = await evaluate(`document.activeElement.disabled`);
 		check('Next can be pressed', !next);
 		await evaluate(`document.activeElement.click()`);

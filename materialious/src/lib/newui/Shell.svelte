@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import Mousetrap from 'mousetrap';
+	import { OVERLAYS } from '#lib/newui/overlays';
 	import { interfaceHideShorts, keybindStore } from '#lib/store';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -95,10 +96,6 @@
 	const compact = new MediaQuery('max-width: 47.99rem');
 	// Open at 80rem (1280 px at default text size) and wider, icons only below.
 	let sidebarOpen = $state(window.matchMedia('(min-width: 80rem)').matches);
-
-	const OVERLAYS = ['dialog', 'alert-dialog', 'sheet', 'dropdown-menu', 'select', 'popover']
-		.map((kind) => `[data-slot='${kind}-content'][data-state='open']`)
-		.join();
 
 	let scroller: HTMLDivElement | undefined = $state();
 	let cancelRestore = () => {};

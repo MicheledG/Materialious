@@ -3,14 +3,12 @@ import { Haptics } from '@capacitor/haptics';
 import { get } from 'svelte/store';
 import { addToast } from '#lib/components/Toast.svelte';
 import { _ } from '#lib/i18n/index';
-import { playerState } from '#lib/store';
 import { sleepTimerVibrateBeforeEnd } from '#lib/stores/player';
 import { createSleepTimer, sleepReached } from './sleepTimer';
 
 export const sleepTimer = createSleepTimer({
 	onEnd: () => {
-		// Whatever is playing by then, on the watch page or in the mini player.
-		get(playerState)?.playerElement?.pause();
+		// The players stop on `sleepReached` themselves.
 		// Any touch, click or key is the viewer being back.
 		for (const type of ['pointerdown', 'keydown'])
 			window.addEventListener(type, () => sleepReached.set(false), { capture: true, once: true });

@@ -19,8 +19,8 @@
 	import { _, locale } from '#lib/i18n/index';
 	import { audioName } from '#lib/languageNames';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { untrack } from 'svelte';
 	import ISO6391 from 'iso-639-1';
-	import { playerAlwaysLoopStore } from '#lib/store';
 	import { playbackRates } from '#lib/player/index';
 
 	let {
@@ -39,13 +39,15 @@
 	} = $props();
 
 	let playerSettings: 'quality' | 'speed' | 'language' | 'root' = $state('root');
-	let playerLoop = $state($playerAlwaysLoopStore);
+	// The video keeps its loop while this menu comes and goes with the mini player.
+	let playerLoop = $state(untrack(() => playerElement.loop));
 	let settingsOpen = $state(false);
 	let settingsButton: HTMLButtonElement | undefined = $state();
 
 	function onSettingsClick(e: MouseEvent) {
 		if ((e.target as HTMLElement).closest('menu')) return;
 		settingsOpen = !settingsOpen;
+		if (settingsOpen) playerLoop = playerElement.loop;
 		if (!settingsOpen) {
 			settingsButton?.blur();
 		}

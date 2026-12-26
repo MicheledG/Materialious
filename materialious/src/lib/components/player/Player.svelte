@@ -63,6 +63,7 @@
 	import { seekTarget } from '#lib/player/gestures';
 	import { keyBelongsToPage } from '#lib/player/pageKeys';
 	import { parseTimeParam } from '#lib/youtubeLink';
+	import { cameBack } from '#lib/newui/scrollMemory';
 	import { sleepReached } from '#lib/player/sleepTimer';
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { isItemFiltered } from '#lib/filtering/index';
@@ -151,7 +152,7 @@
 	import { Motion } from '@capacitor/motion';
 	import ClosedCaptions from './ClosedCaptions.svelte';
 	import { getVideo, getVideoWatchHistoryPrefetched, updateWatchHistory } from '#lib/api/index';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
 	import { resolve } from '$app/paths';
 
@@ -180,6 +181,8 @@
 		short?: boolean;
 		// Where to start, over the saved position (a link with a time, a hand-over from the phone).
 		startAt?: number;
+		// Built again over a video the viewer had paused: it waits for Play.
+		startPaused?: boolean;
 		// TV gets its own control overlay (TvControls) instead of the inline bar.
 	}
 
@@ -199,7 +202,8 @@
 		onEnded = undefined,
 		notices = true,
 		short = false,
-		startAt = undefined
+		startAt = undefined,
+		startPaused = false
 	}: Props = $props();
 
 	$effect(() => {
@@ -487,10 +491,13 @@
 		autoplayLeft = undefined;
 		endScreenOpen = false;
 	}
-	// The sleep timer ran out on the 'Up next' countdown: it must not start the next video.
+	// The sleep timer ran out: what plays stops (the watch page, the mini player, a Short), and the
+	// 'Up next' countdown must not start the next video.
 	onDestroy(
 		sleepReached.subscribe((reached) => {
-			if (reached && autoplayLeft !== undefined) cancelAutoplay();
+			if (!reached) return;
+			playerElement?.pause();
+			if (autoplayLeft !== undefined) cancelAutoplay();
 		})
 	);
 	let playerVolume = $state($playerPreferredVolumeStore);
@@ -768,13 +775,19 @@
 		});
 	}
 
+	// Whether anything has loaded into this player yet.
+	let everLoaded = false;
+
 	function timeFromUrl(): number | undefined {
 		return parseTimeParam(page.url.searchParams.get('time') ?? page.url.searchParams.get('t'));
 	}
 
-	$effect(() => {
+	// A timed link to the video that plays; the first load reads the address itself. Coming back
+	// to such an address is not asking for its time again.
+	afterNavigate(({ type }) => {
 		const time = timeFromUrl();
-		if (time !== undefined && playerElement) playerElement.currentTime = time;
+		if (type !== 'popstate' && time !== undefined && everLoaded && playerElement)
+			playerElement.currentTime = time;
 	});
 
 	function toggleFullscreen() {
@@ -924,7 +937,9 @@
 		embedAttempted = true;
 		userRetryPending = false;
 		playbackError = null;
-		const startTime = data.video.liveNow ? 0 : (timeFromUrl() ?? playbackPosition());
+		const startTime = data.video.liveNow
+			? 0
+			: ((everLoaded ? undefined : timeFromUrl()) ?? playbackPosition());
 		embedCurrentTime = startTime;
 		embedHasProgress = false;
 		embed = { startTime, autoplay: playerElement?.paused === false || $playerAutoPlayStore };
@@ -1140,6 +1155,8 @@
 		lastTimerProgress = performance.now();
 	}
 
+	const startsByItself = () => $playerAutoPlayStore && !get(sleepReached) && !startPaused;
+
 	/**
 	 * Plays once the video is loaded, if it is set to autoplay.
 	 *
@@ -1149,7 +1166,7 @@
 	 * resumed on another one) stayed paused until Play was pressed.
 	 */
 	function startOnLoad(): void {
-		if (!$playerAutoPlayStore || get(sleepReached)) return;
+		if (!startsByItself()) return;
 		const element = playerElement;
 		if (!element) return;
 		void element.play().catch((error: unknown) => {
@@ -1190,6 +1207,7 @@
 		muxedSwitchInProgress = true;
 		const videoId = data.video.videoId;
 		const wasPlaying = !playerElement.paused;
+		const speed = everLoaded ? lastSpeed : startSpeed();
 		console.warn('[Player] DASH stream refused; playing the muxed stream instead', {
 			itag: stream!.itag,
 			at: resumeAt
@@ -1210,10 +1228,13 @@
 			muxedFallbackActive = true;
 			playbackError = null;
 			const start = muxedResumeTime(resumeAt);
+			recoveringPlayback = true;
 			await player.load(stream!.url, start);
 			if (isDestroyed || data.video.videoId !== videoId) return false;
+			everLoaded = true;
+			setSpeed(speed);
 			playerIsSABR = false;
-			if (wasPlaying || ($playerAutoPlayStore && !get(sleepReached)))
+			if ((wasPlaying && !get(sleepReached)) || startsByItself())
 				playerElement?.play().catch(() => undefined);
 			startStallWatchdog();
 			return true;
@@ -1222,6 +1243,7 @@
 			muxedFallbackActive = false;
 			return false;
 		} finally {
+			recoveringPlayback = false;
 			muxedSwitchInProgress = false;
 		}
 	}
@@ -1640,8 +1662,9 @@
 
 		if (controller.signal.aborted) return;
 		if (playerElement) {
-			playerElement.playbackRate = effectivePlaybackSpeed($playerDefaultPlaybackSpeed);
+			setSpeed(startSpeed());
 		}
+		everLoaded = true;
 
 		// Playback started successfully; clear any previous error and resume
 		// normal recovery behaviour.
@@ -1668,6 +1691,8 @@
 	 */
 	async function playAfterRebuild() {
 		for (let attempt = 0; attempt < 3; attempt++) {
+			// The sleep timer ran out meanwhile.
+			if (get(sleepReached)) return;
 			try {
 				await playerElement?.play();
 				return;
@@ -1694,6 +1719,7 @@
 		}
 
 		const targetTime = resumeTime ?? playbackPosition();
+		const speed = everLoaded ? lastSpeed : undefined;
 		// An internal rebuild keeps playing what the viewer was watching, even
 		// when an earlier rebuild left the element paused.
 		const wasPlaying =
@@ -1731,6 +1757,7 @@
 
 		if (isDestroyed || data.video.videoId !== videoId || playbackError) return;
 
+		if (speed !== undefined) setSpeed(speed);
 		if (resumeOnLoad === undefined && targetTime > 0 && playerElement) {
 			playerElement.currentTime = targetTime;
 		}
@@ -1821,18 +1848,23 @@
 		hintTimer = setTimeout(() => (hint = null), 1200);
 	}
 
-	// Shaka holds the rate at 0 while it seeks, so the step starts from the last speed the viewer had.
-	let heldSpeed = 1;
+	// Shaka holds the rate at 0 while it seeks or waits for data: this is the last speed the viewer had.
+	let lastSpeed = 1;
+	// A live played faster only catches up with itself and stalls.
+	const startSpeed = () =>
+		data.video.liveNow ? 1 : effectivePlaybackSpeed($playerDefaultPlaybackSpeed);
+	function setSpeed(speed: number) {
+		if (!playerElement) return;
+		lastSpeed = speed;
+		playerElement.playbackRate = speed;
+	}
 	function onSpeedKey(event: KeyboardEvent) {
 		const direction = speedKeyDirection(event);
 		if (direction === null || !playerElement || isAndroidTv()) return;
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
-		const rate = playerElement.playbackRate;
-		if (rate > 0) heldSpeed = rate;
-		heldSpeed = stepPlaybackSpeed(heldSpeed, direction);
-		playerElement.playbackRate = heldSpeed;
-		showHint(`${heldSpeed}x`);
+		setSpeed(stepPlaybackSpeed(lastSpeed, direction));
+		showHint(`${lastSpeed}x`);
 		showPlayerUI();
 		event.preventDefault();
 	}
@@ -2645,14 +2677,14 @@
 
 		Mousetrap.bind($keybindStore.speedDown, () => {
 			if (!playerElement) return;
-			playerElement.playbackRate = playerElement.playbackRate - 0.25;
+			setSpeed(Math.max(0.25, lastSpeed - 0.25));
 			showPlayerUI();
 			return false;
 		});
 
 		Mousetrap.bind($keybindStore.speedUp, () => {
 			if (!playerElement) return;
-			playerElement.playbackRate = playerElement.playbackRate + 0.25;
+			setSpeed(lastSpeed + 0.25);
 			showPlayerUI();
 			return false;
 		});
@@ -2854,9 +2886,10 @@
 	async function getPlaybackHistory(controller: AbortController): Promise<number> {
 		resumedFromHistory = false;
 		const urlTime = timeFromUrl();
-		if (urlTime !== undefined) return urlTime;
+		// Back to a video opened by a timed link: it goes on from where it was left.
+		if (urlTime !== undefined && !cameBack()) return urlTime;
 		if (startAt !== undefined && startAt > 0) return startAt;
-		if (short || !$playerSavePlaybackPositionStore) return 0;
+		if (short || !$playerSavePlaybackPositionStore) return urlTime ?? 0;
 
 		let toSetTime = 0;
 
@@ -2893,7 +2926,8 @@
 			if (embedHasProgress) updateWatchHistory(historyVideo.videoId, embedCurrentTime);
 			return;
 		}
-		if (!playerElement) return;
+		// Left before it could start: where the viewer was the last time stays.
+		if (!playerElement || !everLoaded) return;
 		// A load (or SABR recovery reload) has not reached its start position
 		// yet; saving now would overwrite the stored progress with 0.
 		if (pendingStartTime !== undefined || latePositionPending) return;
@@ -3127,6 +3161,11 @@
 		class:audio-only={audioOnly}
 		controls={false}
 		bind:this={playerElement}
+		onratechange={() => {
+			// A load puts the element back to 1x: a rebuild keeps the speed there was.
+			if (!recoveringPlayback && playerElement && playerElement.playbackRate > 0)
+				lastSpeed = playerElement.playbackRate;
+		}}
 		poster={getBestThumbnail(data.video.videoThumbnails, 9999, 9999)}
 	></video>
 	{#if notices}<PlayerNotice raised={showControls || holdControls} />{/if}

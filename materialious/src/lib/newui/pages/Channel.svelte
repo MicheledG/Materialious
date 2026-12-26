@@ -19,7 +19,7 @@
 	import { proxyGoogleImage } from '#lib/images';
 	import { _ } from '#lib/i18n/index';
 	import { cleanNumber } from '#lib/numbers';
-	import { channelCacheStore } from '#lib/store';
+	import { channelCacheStore, interfaceHideShorts } from '#lib/store';
 	import { localDb } from '#lib/dexie';
 	import { readChannelTabSnapshot, saveChannelTabSnapshot } from '#lib/feed/channelTabSnapshot';
 	import { Button } from '#lib/newui/ui/button/index.js';
@@ -57,9 +57,10 @@
 
 	// Back from a video or the Shorts pager: the tab, the order and the pages it was left with.
 	const entry = currentEntry();
-	const left = untrack(() =>
-		cameBack() ? channelView(page.params.slug as string, entry) : undefined
-	);
+	const left = untrack(() => {
+		const view = cameBack() ? channelView(page.params.slug as string, entry) : undefined;
+		return view?.tab === 'shorts' && $interfaceHideShorts ? undefined : view;
+	});
 	if (left) {
 		({ tab, sortBy, displayContent } = left);
 		if (left.search) {
@@ -99,7 +100,10 @@
 			{ id: 'shorts', label: $_('videoTabs.shorts') },
 			{ id: 'streams', label: $_('newUi.chips.live') },
 			{ id: 'playlists', label: $_('videoTabs.playlists') }
-		].filter((entry) => channel?.tabs.includes(entry.id))
+		].filter(
+			(entry) =>
+				channel?.tabs.includes(entry.id) && !(entry.id === 'shorts' && $interfaceHideShorts)
+		)
 	);
 
 	const items = $derived(
