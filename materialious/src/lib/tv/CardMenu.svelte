@@ -184,9 +184,11 @@
 		<button
 			class="tv-menu-row"
 			onclick={() => {
+				// `item` is empty once the menu is closed.
+				const chosen = item;
 				close();
 				cardMenuOpener.element?.focus({ preventScroll: true });
-				openItem(item);
+				openItem(chosen);
 			}}
 		>
 			<span>{isVideo ? $_('player.playNow') : $_('newUi.select')}</span>
@@ -213,9 +215,10 @@
 			<button
 				class="tv-menu-row"
 				onclick={() => {
+					const { channelId, channel } = item;
 					close();
 					cardMenuOpener.element?.focus({ preventScroll: true });
-					push({ kind: 'channel', id: item.channelId, name: item.channel });
+					push({ kind: 'channel', id: channelId, name: channel });
 				}}
 			>
 				<span>{$_('newUi.openChannel')}</span>
