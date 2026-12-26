@@ -14,7 +14,7 @@
 		Video
 	} from '#lib/api/model';
 	import { isYTBackend } from '#lib/backend';
-	import { nextChannelPage } from '#lib/channelPaging';
+	import { joined, nextChannelPage } from '#lib/channelPaging';
 	import { openedChannel } from '#lib/shorts/store';
 	import { proxyGoogleImage } from '#lib/images';
 	import { _ } from '#lib/i18n/index';
@@ -33,7 +33,7 @@
 	import LoadError from '#lib/newui/LoadError.svelte';
 	import ShareMenu from '#lib/newui/ShareMenu.svelte';
 	import { channelView, keepView, type ChannelView, type Tab } from '#lib/newui/channelViews';
-	import { cameBack } from '#lib/newui/scrollMemory';
+	import { cameBack, currentEntry } from '#lib/newui/scrollMemory';
 	import { markChannelSeen } from '#lib/newui/uploadsSeen';
 	import SubscribeButton from '#lib/newui/SubscribeButton.svelte';
 
@@ -55,8 +55,18 @@
 	let displayContent = $state<ChannelContent | undefined>(undefined);
 
 	// Back from a video or the Shorts pager: the tab, the order and the pages it was left with.
-	const left = untrack(() => (cameBack() ? channelView(page.params.slug as string) : undefined));
-	if (left) ({ tab, sortBy, displayContent } = left);
+	const entry = currentEntry();
+	const left = untrack(() =>
+		cameBack() ? channelView(page.params.slug as string, entry) : undefined
+	);
+	if (left) {
+		({ tab, sortBy, displayContent } = left);
+		if (left.search) {
+			showSearch = true;
+			searchText = left.search.text;
+			displayContent = left.search.found;
+		}
+	}
 
 	const placeholders = Array.from({ length: 12 }, (_, index) => index);
 	const slug = $derived(page.params.slug as string);
@@ -107,24 +117,36 @@
 	}
 
 	onDestroy(() => {
+		clearTimeout(searchTimer);
 		remember();
-		if (settled) keepView(settled);
+		if (!settled) return;
+		const text = searchText.trim();
+		const search =
+			text && displayContent && tab === 'videos'
+				? { text: searchText, found: displayContent }
+				: undefined;
+		keepView({ ...settled, tab: tab === 'about' ? tab : settled.tab, search }, entry);
 	});
 
 	/** Before another choice: the list on screen, with the pages it has grown by. */
 	function remember() {
-		if (settled && displayContent) settled.displayContent = displayContent;
+		// What a search found is not the list of the tab.
+		if (settled && displayContent && searchText.trim() === '')
+			settled.displayContent = displayContent;
 	}
 
 	function goBack() {
 		if (settled) ({ tab, sortBy, displayContent } = settled);
 	}
 
+	/** The videos the search was opened over. */
+	const listed = () => settled?.displayContent ?? cached.displayContent.videos;
+
 	function onSearch() {
 		clearTimeout(searchTimer);
 		const mine = ++asked;
 		if (searchText.trim() === '') {
-			displayContent = cached.displayContent.videos;
+			displayContent = listed();
 			return;
 		}
 		searchTimer = setTimeout(async () => {
@@ -134,17 +156,18 @@
 	}
 
 	function closeSearch() {
-		clearTimeout(searchTimer);
 		asked++;
+		if (searchText.trim() !== '') displayContent = listed();
+		clearTimeout(searchTimer);
 		searchText = '';
 		showSearch = false;
-		displayContent = cached.displayContent.videos;
 	}
 
 	// With no network a tab shows the first page this account saw there, when there is one; a sort
 	// that cannot load leaves the page as it was.
 	async function changeTab(next: string) {
 		remember();
+		closeSearch();
 		const mine = ++asked;
 		tab = next as Tab;
 		if (tab === 'about') return;
@@ -169,6 +192,7 @@
 
 	async function changeSort(next: ChannelSortBy) {
 		remember();
+		closeSearch();
 		const mine = ++asked;
 		sortBy = next;
 		try {
@@ -197,9 +221,13 @@
 		}
 
 		if ('videos' in more && 'videos' in displayContent) {
-			displayContent.videos = [...displayContent.videos, ...more.videos];
+			displayContent.videos = joined(displayContent.videos, more.videos, (video) => video.videoId);
 		} else if ('playlists' in more && 'playlists' in displayContent) {
-			displayContent.playlists = [...displayContent.playlists, ...more.playlists];
+			displayContent.playlists = joined(
+				displayContent.playlists,
+				more.playlists,
+				(playlist) => playlist.playlistId
+			);
 		}
 		if (ended) event.detail.complete();
 		else event.detail.loaded();

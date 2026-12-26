@@ -104,7 +104,7 @@
 	let cancelRestore = () => {};
 
 	// Back puts the page where it was; any other navigation starts at the top.
-	beforeNavigate(({ from, type, cancel }) => {
+	beforeNavigate(({ from, type, delta, cancel }) => {
 		// Back closes what lies over the page (a menu, a dialog, a sheet) and leaves the page itself.
 		if (type === 'popstate' && document.querySelector(OVERLAYS)) {
 			cancel();
@@ -113,9 +113,9 @@
 			);
 			return;
 		}
-		noteNavigation(type);
 		cancelRestore();
 		if (from && scroller) rememberScroll(scrollKey(from.url), scroller.scrollTop);
+		noteNavigation(type, delta);
 	});
 	afterNavigate(({ type, to }) => {
 		if (!scroller || !to) return;

@@ -234,6 +234,42 @@ await scenario(
 				(await page.getByRole('link', { name: /sho00000010/ }).count()) > 0
 		);
 
+		// The same channel opened again from the pager: Back finds each as it was left, a search too.
+		const chosen = (name) => page.getByRole('tab', { name }).getAttribute('aria-selected');
+		await page
+			.getByRole('link', { name: /sho00000010/ })
+			.first()
+			.click();
+		await waitPage(page, 1500);
+		await page.locator('[data-testid=shorts-pager] a[href*="/channel/"]').first().click();
+		await waitPage(page, 1500);
+		const fresh = await chosen('Videos');
+		await page.goBack();
+		await waitPage(page, 1000);
+		await page.goBack();
+		await waitPage(page, 1000);
+		check('channel-twice-first-as-left', fresh === 'true' && (await chosen('Shorts')) === 'true', {
+			url: page.url()
+		});
+
+		// A search in the channel is still open after a video from it.
+		await page.getByRole('tab', { name: 'Videos' }).click();
+		await waitPage(page, 800);
+		await page.locator('main').getByRole('button', { name: 'Search' }).click();
+		await page.locator('main').getByPlaceholder('Search').fill('hit');
+		const hit = page.getByRole('link', { name: /hit00000001/ }).first();
+		await hit.waitFor({ timeout: 8000 });
+		await hit.click();
+		await waitPage(page, 1000);
+		await page.goBack();
+		await waitPage(page, 1000);
+		check(
+			'channel-search-as-left',
+			(await hit.count()) === 1 &&
+				(await page.locator('main').getByPlaceholder('Search').inputValue()) === 'hit'
+		);
+		await page.screenshot({ path: file('d1440', 'channel-search-back') });
+
 		// A link to it (a reload) starts at the same Short and still goes on through the channel.
 		await page.goto(`${base}/shorts?v=sho00000003&channel=UC_anna`);
 		await waitPage(page, 1500);
@@ -255,6 +291,7 @@ await scenario(
 				url.includes('continuation')
 					? { videos: cards('two', 12) }
 					: { videos: cards('one', 12), continuation: 'next' },
+			'channels/UC_anna/search': cards('hit', 3),
 			'channels/UC_anna/shorts': (url) =>
 				url.includes('continuation')
 					? { videos: cards('shp', 6) }

@@ -3,13 +3,22 @@
 // it per address and puts it back once the page has grown tall enough.
 
 const positions = new Map<string, number>();
-const MAX_ENTRIES = 50;
+const MAX_ENTRIES = 100;
 
 let back = false;
+// Which entry of the browser's history is open, counted from the first page: the same address can be
+// in it twice, each left in its own state. A replaced entry puts the count off by one; what is not
+// found under its entry is then looked up by its address alone.
+let entry = 0;
 
-/** Told before each navigation: whether it is the browser's Back or Forward. */
-export function noteNavigation(type: string): void {
+/** Told before each navigation, `delta` being how far Back or Forward goes. */
+export function noteNavigation(type: string, delta = -1): void {
 	back = type === 'popstate';
+	entry += back ? delta : 1;
+}
+
+export function currentEntry(): number {
+	return entry;
 }
 
 /** The page now opening was reached with Back or Forward, so it opens as it was left. */
@@ -22,13 +31,15 @@ export function scrollKey(url: { pathname: string; search: string }): string {
 }
 
 export function rememberScroll(key: string, top: number): void {
-	positions.delete(key);
-	positions.set(key, top);
-	if (positions.size > MAX_ENTRIES) positions.delete(positions.keys().next().value as string);
+	for (const name of [key, `${entry} ${key}`]) {
+		positions.delete(name);
+		positions.set(name, top);
+		if (positions.size > MAX_ENTRIES) positions.delete(positions.keys().next().value as string);
+	}
 }
 
 export function recalledScroll(key: string): number {
-	return positions.get(key) ?? 0;
+	return positions.get(`${entry} ${key}`) ?? positions.get(key) ?? 0;
 }
 
 /**

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { nextChannelPage } from '../src/lib/channelPaging.ts';
+import { joined, nextChannelPage } from '../src/lib/channelPaging.ts';
 import { withoutRepeats } from '../src/lib/shorts/shelf.ts';
 
 const video = (id: string) => ({ videoId: id }) as never;
@@ -47,4 +47,21 @@ test('a clip that a later page brings again is listed once', () => {
 		(v) => v.videoId
 	);
 	assert.deepEqual(ids, ['a', 'b']);
+});
+
+test('a list that has ended keeps no marker, so coming back to it asks for nothing', async () => {
+	const list = {
+		videos: [],
+		continuation: 'logicalPlaceholder',
+		getContinuation: async () => ({ videos: [video('b')] })
+	};
+	await nextChannelPage(list, 'UC1', {}, async () => assert.fail('asked'));
+	const again = await nextChannelPage(list, 'UC1', {}, async () => assert.fail('asked'));
+	assert.deepEqual(again, { ended: true });
+});
+
+test('the same page arriving twice is added once', () => {
+	const id = (item: { videoId: string }) => item.videoId;
+	const once = joined([{ videoId: 'a' }], [{ videoId: 'b' }, { videoId: 'b' }], id);
+	assert.deepEqual(joined(once, [{ videoId: 'b' }], id).map(id), ['a', 'b']);
 });

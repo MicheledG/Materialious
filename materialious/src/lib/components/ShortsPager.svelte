@@ -46,7 +46,10 @@
 
 	// What failed is asked for again while the pager is open: at the last clip no swipe would do it.
 	let waiting: ReturnType<typeof setTimeout> | undefined;
+	// Set when the pager closes: a request still on its way then must not start asking again.
+	let gone = false;
 	function again(ask: () => void) {
+		if (gone) return;
 		clearTimeout(waiting);
 		waiting = setTimeout(ask, 5000);
 	}
@@ -261,6 +264,7 @@
 	});
 
 	onDestroy(() => {
+		gone = true;
 		clearTimeout(waiting);
 		playerElement?.pause();
 	});

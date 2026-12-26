@@ -16,11 +16,23 @@ export async function nextChannelPage(
 	if (list.getContinuation) {
 		const more = await list.getContinuation();
 		list.getContinuation = more.getContinuation;
+		// Such a list may carry a marker too, which only repeats the first page.
+		if (!more.getContinuation) list.continuation = undefined;
 		return { more, ended: more.getContinuation === undefined };
 	}
 	if (typeof list.continuation === 'undefined') return { ended: true };
 	const more = await ask(channelId, { ...options, continuation: list.continuation });
 	const ended = more.continuation === undefined || list.continuation === more.continuation;
-	list.continuation = more.continuation;
+	// A list kept for Back is not asked again once it has ended.
+	list.continuation = ended ? undefined : more.continuation;
 	return { more, ended };
+}
+
+/**
+ * `list` with a page after it, without what it already has: YouTube repeats entries across pages, and a
+ * page asked for before the viewer left can arrive beside the one asked for after they came back.
+ */
+export function joined<T extends object>(list: T[], page: T[], id: (item: T) => string): T[] {
+	const known = new Set(list.map(id));
+	return [...list, ...page.filter((item) => !known.has(id(item)) && known.add(id(item)))];
 }

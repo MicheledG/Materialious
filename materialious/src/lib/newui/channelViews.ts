@@ -8,17 +8,24 @@ export type ChannelView = {
 	tab: Tab;
 	sortBy: ChannelSortBy;
 	displayContent: ChannelContent;
+	/** The search open over the videos, and what it found. */
+	search?: { text: string; found: ChannelContent };
 };
 
 const KEPT = 5;
 const views = new Map<string, ChannelView>();
 
-export function keepView(view: ChannelView): void {
-	views.delete(view.slug);
-	views.set(view.slug, view);
+/** `entry` is the history entry the page was open in: the same channel can be there twice. */
+export function keepView(view: ChannelView, entry: number): void {
+	const key = `${entry} ${view.slug}`;
+	views.delete(key);
+	views.set(key, view);
 	if (views.size > KEPT) views.delete(views.keys().next().value as string);
 }
 
-export function channelView(slug: string): ChannelView | undefined {
-	return views.get(slug);
+export function channelView(slug: string, entry: number): ChannelView | undefined {
+	return (
+		views.get(`${entry} ${slug}`) ??
+		[...views.values()].reverse().find((view) => view.slug === slug)
+	);
 }
