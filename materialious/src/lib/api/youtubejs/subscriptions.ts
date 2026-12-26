@@ -11,6 +11,8 @@ import {
 	rawMasterKeyStore
 } from '#lib/store';
 import { getSubscriptionsBackend } from '../backend/subscriptions';
+import { isMaterialiousAccountActive } from '#lib/backend';
+import { followedOnly, shareInFlight } from '#lib/followedFeed';
 
 const REQUEST_SPACING_MS = 1000;
 const MAX_CONCURRENT_REQUESTS = 4;
@@ -29,6 +31,7 @@ const requestQueue: QueuedRequest[] = [];
 const pendingChannels = new Map<string, Promise<boolean>>();
 const unsubscribedChannels = new Set<string>();
 const feedUpdateListeners = new Set<() => void>();
+const readFollows = shareInFlight(getSubscriptionsBackend);
 
 function globalRetryAt(): number {
 	try {
@@ -297,7 +300,7 @@ export async function clearFeedYTjs() {
 
 async function getStaleSubscriptions(): Promise<ChannelSubscriptions[]> {
 	const channelSubscriptions = get(rawMasterKeyStore)
-		? await getSubscriptionsBackend()
+		? await readFollows()
 		: await localDb.channelSubscriptions.toArray();
 	const localSubscriptions = new Map(
 		(await localDb.channelSubscriptions.toArray()).map((channel) => [channel.channelId, channel])
@@ -342,8 +345,9 @@ export async function getFeedYTjs(maxResults: number, page: number): Promise<Fee
 	void ensureRefreshRunning();
 	const videos = await localDb.subscriptionFeed.toArray();
 	videos.sort((a, b) => b.published - a.published);
+	const shown = isMaterialiousAccountActive() ? await followedOnly(videos, readFollows()) : videos;
 	const start = (page - 1) * maxResults;
-	const sliced = videos.slice(start, start + maxResults);
+	const sliced = shown.slice(start, start + maxResults);
 	if (page === 1) {
 		const cullAfter = get(engineCullYTStore);
 		if (videos.length > cullAfter) {
