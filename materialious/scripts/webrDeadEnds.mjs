@@ -166,6 +166,32 @@ const toBottom = (page) =>
 		for (const node of document.querySelectorAll('*'))
 			if (node.scrollHeight > node.clientHeight) node.scrollTop = node.scrollHeight;
 	});
+// Home that nothing answers says so and starts over; its end is offered again too.
+await scenario('home-unreachable', async (page) => {
+	let down = true;
+	await page.route(
+		(url) => /\/api\/v1\//.test(decodeURIComponent(url.href)),
+		(route) =>
+			down && route.request().method() !== 'OPTIONS' ? route.fulfill(refused) : route.fallback()
+	);
+	await page.goto(base);
+	const retry = page.getByRole('alert').getByRole('button', { name: 'Retry' });
+	await retry.waitFor({ timeout: 15000 });
+	await page.screenshot({ path: file('d1440', 'home-unreachable') });
+	check('home-unreachable-says-so', (await retry.count()) === 1);
+	down = false;
+	await retry.click();
+	await page.locator('[data-slot=feed] a[href*="/watch/"]').first().waitFor({ timeout: 15000 });
+	check('home-unreachable-retry', (await retry.count()) === 0);
+	down = true;
+	for (let i = 0; i < 12 && (await retry.count()) === 0; i++) {
+		await toBottom(page);
+		await T(500);
+	}
+	check('home-end-offers-retry', (await retry.count()) === 1);
+	await page.screenshot({ path: file('d1440', 'home-end-retry') });
+});
+
 await scenario(
 	'list-retry',
 	async (page) => {

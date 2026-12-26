@@ -30,6 +30,7 @@
 	import GroupEditor from './GroupEditor.svelte';
 	import PullToRefresh from './PullToRefresh.svelte';
 	import ItemGrid from './ItemGrid.svelte';
+	import LoadError from './LoadError.svelte';
 	import ShortsShelf from './ShortsShelf.svelte';
 	import VideoCard from './VideoCard.svelte';
 	import WhySheet from './WhySheet.svelte';
@@ -41,6 +42,7 @@
 	// Set once the first sources and feed page have answered, whatever they said.
 	let sourcesAnswered = $state(false);
 	let feedAnswered = $state(false);
+	let feedFailed = $state(false);
 	const ready = $derived(sourcesAnswered && feedAnswered);
 	let whyOpen = $state(false);
 	let why = $state<{ video: ThumbnailVideo; text: string } | undefined>();
@@ -59,15 +61,21 @@
 	const chips = $derived(inPlace(topicChips(snapshot, now)));
 	const topic = $derived(groupId.startsWith('topic:') ? groupId.slice(6) : undefined);
 	let topicSources = $state<HomeSources['recommendations']>([]);
+	let topicLoading = $state(false);
 	$effect(() => {
 		const wanted = topic;
+		topicLoading = !!wanted;
 		if (!wanted) return void (topicSources = []);
 		void loadTopicSources(
 			wanted,
 			untrack(() => [...(sources?.history ?? []), ...feed] as KnownVideo[])
-		).then((found) => {
-			if (topic === wanted) topicSources = found;
-		});
+		)
+			.then((found) => {
+				if (topic === wanted) topicSources = found;
+			})
+			.finally(() => {
+				if (topic === wanted) topicLoading = false;
+			});
 	});
 	const result = $derived(
 		buildHome(feed as never[], sources, snapshot, {
@@ -85,6 +93,7 @@
 	let feedPage = 1;
 	let loadingMore = false;
 	let exhausted = $state(false);
+	let moreFailed = $state(false);
 	// Bumped after each batch so the observer looks again: a sentinel still in view fires no new event.
 	let batch = $state(0);
 	let sentinel: HTMLElement | undefined = $state();
@@ -109,21 +118,29 @@
 			}
 			const more = await loadMoreSources(sources);
 			if (!more) {
-				exhausted = true;
+				if (page) exhausted = true;
+				else moreFailed = true;
 				return;
 			}
 			sources = more;
 			refresh();
+		} catch {
+			moreFailed = true;
 		} finally {
 			loadingMore = false;
 			batch++;
 		}
 	}
 
+	function retryMore() {
+		moreFailed = false;
+		void loadMore();
+	}
+
 	$effect(() => {
 		void batch;
 		void sources;
-		if (!sentinel || exhausted) return;
+		if (!sentinel || exhausted || moreFailed) return;
 		const observer = new IntersectionObserver(
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) void loadMore();
@@ -147,10 +164,19 @@
 			});
 		}
 		if (loaded) sources = loaded;
+		feedFailed = !first;
 		feedPage = 1;
 		exhausted = false;
+		moreFailed = false;
 		refresh();
 		void loadSubscribedChannels(true);
+	}
+
+	/** Home came up empty for want of an answer: from the start, as when it opens. */
+	async function retry() {
+		feedAnswered = false;
+		await reload();
+		feedAnswered = true;
 	}
 
 	function refresh() {
@@ -262,7 +288,7 @@
 				feedCacheStore.set({ ...get(feedCacheStore), subscription: list as never });
 				refresh();
 			})
-			.catch(() => undefined)
+			.catch(() => (feedFailed = true))
 			.finally(() => (feedAnswered = true));
 	});
 </script>
@@ -300,7 +326,15 @@
 
 		{#if groupId === 'all' && !$interfaceHideShorts}<ShortsShelf />{/if}
 
-		{#if !ready && blocks.length === 0}<CardSkeletons />{/if}
+		{#if blocks.length === 0}
+			{#if !ready || topicLoading}
+				<CardSkeletons />
+			{:else if feedFailed}
+				<LoadError onretry={() => void retry()} />
+			{:else}
+				<p class="text-muted-foreground p-8 text-center text-sm">{$_('tv.nothingYet')}</p>
+			{/if}
+		{/if}
 
 		{#each blocks as block, index (index)}
 			{#if block.kind === 'grid'}
@@ -318,7 +352,11 @@
 				</section>
 			{/if}
 		{/each}
-		{#if !exhausted}<div bind:this={sentinel} class="h-px" aria-hidden="true"></div>{/if}
+		{#if moreFailed && blocks.length > 0}
+			<LoadError onretry={retryMore} />
+		{:else if !exhausted}
+			<div bind:this={sentinel} class="h-px" aria-hidden="true"></div>
+		{/if}
 	</div>
 </PullToRefresh>
 

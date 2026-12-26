@@ -93,9 +93,14 @@ function withShort<T extends object>(item: T): T & { short: boolean } {
 async function relatedOf(seeds: readonly VideoWatchHistory[]) {
 	return Promise.all(
 		seeds.map((seed) =>
-			cached(`seed:${seed.videoId}`, () => getRelatedVideos(seed.videoId), []).then((list) => ({
+			cached<Awaited<ReturnType<typeof getRelatedVideos>> | undefined>(
+				`seed:${seed.videoId}`,
+				() => getRelatedVideos(seed.videoId),
+				undefined
+			).then((list) => ({
 				seedVideoId: seed.videoId,
-				items: list.slice(0, RELATED_PER_SEED) as unknown as Raw[]
+				items: (list ?? []).slice(0, RELATED_PER_SEED) as unknown as Raw[],
+				failed: !list
 			}))
 		)
 	);
@@ -142,7 +147,8 @@ export async function loadSources(profile: Profile): Promise<HomeSources> {
 
 /**
  * The next few watched videos' related lists, for a Home that has scrolled to its end. Undefined
- * when there are none left; the caller then has nothing more to offer.
+ * when there are none left; the caller then has nothing more to offer. Throws when none of the lists
+ * answers, so that the same videos are asked again.
  */
 export async function loadMoreSources(sources: HomeSources): Promise<HomeSources | undefined> {
 	const used = sources.seedsUsed ?? RELATED_SEEDS;
@@ -155,9 +161,11 @@ export async function loadMoreSources(sources: HomeSources): Promise<HomeSources
 	);
 	const seeds = started.map((e) => sources.history.find((h) => h.videoId === e.videoId)!);
 	if (!seeds.length) return undefined;
+	const lists = await relatedOf(seeds);
+	if (lists.every((list) => list.failed)) throw new Error('No related list answered');
 	const known = new Set(sources.recommendations.map((r) => r.item.videoId));
 	const added: HomeSources['recommendations'] = [];
-	for (const { seedVideoId, items } of await relatedOf(seeds))
+	for (const { seedVideoId, items } of lists)
 		for (const item of items) {
 			if (!toCandidate(item, 'relatedRecent', seedVideoId) || known.has(item.videoId)) continue;
 			known.add(item.videoId);
