@@ -7,7 +7,7 @@ import { pageObjectUrl } from '#lib/player/proxiedFetch';
 import { buildPlainManifest } from './dash';
 import { fetchPlainPlayer, type PlainAnswer } from './plainApi';
 
-export { reportPlain } from './plainApi';
+export { liveUrlOf, reportPlain } from './plainApi';
 export { plainRefusalAction } from './recovery';
 
 export interface PlainPlayback {

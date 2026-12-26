@@ -1,5 +1,6 @@
 import { Helpers, ReloadContinuationItemsCommand, YT, YTNodes } from 'youtubei.js';
 import { getInnertube } from '.';
+import { extractNumber } from '#lib/numbers';
 import type {
 	ChannelContent,
 	ChannelContentPlaylists,
@@ -41,30 +42,6 @@ function getSubscriberCountText(channel: YT.Channel): string | undefined {
 	return undefined;
 }
 
-function parseSubscriberCount(countText: string | undefined): number {
-	if (!countText) return 0;
-
-	const match = countText.match(/([\d,.]+)\s*([KMBT])?/i);
-	if (!match) return 0;
-
-	const countTextValue = match[1] ?? '';
-	const normalizedCount =
-		match[2] && countTextValue.includes(',') && !countTextValue.includes('.')
-			? countTextValue.replace(',', '.')
-			: countTextValue.replace(/,/g, '');
-	const count = Number(normalizedCount);
-	const suffix = match[2]?.toUpperCase();
-	const multipliers: Record<string, number> = {
-		K: 1_000,
-		M: 1_000_000,
-		B: 1_000_000_000,
-		T: 1_000_000_000_000
-	};
-	const multiplier = multipliers[suffix ?? ''] ?? 1;
-
-	return Math.round(count * multiplier);
-}
-
 export async function getChannelYTjs(channelId: string): Promise<ChannelPage> {
 	const innertube = await getInnertube();
 
@@ -83,7 +60,7 @@ export async function getChannelYTjs(channelId: string): Promise<ChannelPage> {
 	if (innerResults.metadata.avatar) await associateAvatar(channelId, innerResults.metadata.avatar);
 
 	const description = innerResults.metadata.description ?? '';
-	const subCount = parseSubscriberCount(getSubscriberCountText(innerResults));
+	const subCount = extractNumber(getSubscriberCountText(innerResults) ?? '') || 0;
 
 	return {
 		type: 'channel',

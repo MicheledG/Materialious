@@ -1,6 +1,15 @@
 import humanNumber from 'human-number';
 
+const SCALE: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
+
+/** The number in a count text, "1,234 views" or "15.8M subscribers"; NaN when it has none. */
 export function extractNumber(input: string): number {
+	const short = /(\d[\d.,]*)\s?([KMBT])(?![\p{L}\d])/iu.exec(input);
+	if (short) {
+		// A mark followed by exactly three digits groups them; any other is the decimal mark.
+		const figure = short[1].replace(/[.,](?=\d{3}(?!\d))/g, '').replace(',', '.');
+		return Math.round(Number(figure) * SCALE[short[2].toUpperCase()]);
+	}
 	const digits = input.replace(/\D+/g, '');
 	return digits === '' ? NaN : Number(digits);
 }

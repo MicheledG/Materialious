@@ -26,6 +26,10 @@ through the backend's own `/api/proxy`, as SABR already does.
      expiresInSeconds}`. `details` is the video's own title, channel (name and id), view count and
      thumbnails from the same response, optional: the web watch page shows them before its own
      responses arrive, and a client that ignores the field loses nothing;
+   - a live: `{source: "sabr", reason: "live", live: {client, hlsUrl}, details}`. The playlist needs
+     no session, so it plays also where the page's own WEB client is walled;
+   - a scheduled video: `{source: "sabr", reason: "upcoming", startsAt, details}`, `startsAt` in
+     seconds. In both cases `source` stays `sabr` so that an older app ignores the new fields;
    - every client walled: one new visitor identity and one more pass; still
      walled: global pause and a 90 s memo of the video, `{source: "sabr", reason: "walled"}`.
 4. On `plain`, the page builds a DASH manifest (`src/lib/player/plain/dash.ts`),
@@ -33,7 +37,8 @@ through the backend's own `/api/proxy`, as SABR already does.
    and hands it to Shaka. `video.plain` is set, so `injectSabr` does nothing and no
    playback token is minted (one is minted only for the captions' URLs, and a
    failed mint only costs the captions).
-5. On `sabr` (or any failure to ask) the page does exactly what it did before.
+5. On `sabr` with `live`, the page hands the playlist to Shaka, which plays it through the proxy;
+   with reason `upcoming` it shows the start time. On any other `sabr` (or any failure to ask) the page does exactly what it did before.
 6. A 403 on a plain stream (`Player.svelte` `fallBackFromPlain`): after playback
    began (more than 5 s in) it is a cut-off, so the page calls
    `POST /api/plainPlayer/report {kind: "cutoff"}`; the server remembers SABR for that video for

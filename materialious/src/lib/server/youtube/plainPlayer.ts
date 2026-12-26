@@ -63,6 +63,10 @@ export type SabrReason =
 	| 'cooldown'
 	| 'walled'
 	| 'no-plain-formats'
+	/** On air: `live` has its playlist, which needs no session. */
+	| 'live'
+	/** Scheduled: nothing to play yet. */
+	| 'upcoming'
 	| 'unplayable'
 	| 'error';
 
@@ -79,7 +83,17 @@ export type PlainPlayerResult =
 			/** Seconds the addresses live, as YouTube says. */
 			expiresInSeconds: number;
 	  }
-	| { source: 'sabr'; reason: SabrReason; detail?: string };
+	| {
+			source: 'sabr';
+			reason: SabrReason;
+			detail?: string;
+			/** A live's HLS playlist: a page whose own client is walled plays it from here. */
+			live?: { client: string; hlsUrl: string };
+			/** When an upcoming video starts, seconds since the epoch. */
+			startsAt?: number;
+			/** The facts of a live or upcoming video. */
+			details?: PlainVideoDetails;
+	  };
 
 /** What a client's /player call came back with. */
 export interface PlayerCallResult {
@@ -124,11 +138,20 @@ interface RawFormat {
 }
 
 interface RawPlayer {
-	playabilityStatus?: { status?: string; reason?: string };
+	playabilityStatus?: {
+		status?: string;
+		reason?: string;
+		liveStreamability?: {
+			liveStreamabilityRenderer?: {
+				offlineSlate?: { liveStreamOfflineSlateRenderer?: { scheduledStartTime?: string } };
+			};
+		};
+	};
 	videoDetails?: {
 		videoId?: string;
 		lengthSeconds?: string;
 		isLive?: boolean;
+		isUpcoming?: boolean;
 		isLiveContent?: boolean;
 		title?: string;
 		author?: string;
@@ -275,6 +298,8 @@ function answersFor(data: RawPlayer, videoId: string): boolean {
 
 type ClientVerdict =
 	| { kind: 'ok'; client: PlainClient; data: RawPlayer; formats: PlainFormat[] }
+	| { kind: 'live'; client: PlainClient; data: RawPlayer; hlsUrl: string }
+	| { kind: 'upcoming'; data: RawPlayer }
 	| { kind: 'walled' }
 	| { kind: 'other'; detail: string; unplayable?: boolean };
 
@@ -299,6 +324,12 @@ async function askClient(
 		return { kind: 'other', detail: `${client.name}: answered for another video` };
 	}
 	if (isBotWall(data)) return { kind: 'walled' };
+	if (
+		data.playabilityStatus?.status === 'LIVE_STREAM_OFFLINE' &&
+		data.videoDetails?.isUpcoming === true
+	) {
+		return { kind: 'upcoming', data };
+	}
 	if (data.playabilityStatus?.status !== 'OK') {
 		return {
 			kind: 'other',
@@ -306,8 +337,10 @@ async function askClient(
 			detail: `${client.name}: ${data.playabilityStatus?.status ?? 'no status'} ${data.playabilityStatus?.reason ?? ''}`.trim()
 		};
 	}
+	const hlsUrl = data.streamingData?.hlsManifestUrl;
+	if (data.videoDetails?.isLive && hlsUrl) return { kind: 'live', client, data, hlsUrl };
 	const formats = plainFormatsOf(data);
-	// Live streams and anything without formats a manifest can describe stay on the existing path.
+	// A live without a playlist and anything without formats a manifest can describe stay on the existing path.
 	if (data.videoDetails?.isLive || formats.length === 0) {
 		return { kind: 'other', detail: `${client.name}: no plain formats` };
 	}
@@ -350,6 +383,28 @@ export async function resolvePlainPlayer(
 						captionTracks: captionTracksOf(verdict.data),
 						details: videoDetailsOf(verdict.data),
 						expiresInSeconds: num(sd?.expiresInSeconds) ?? 6 * 3600
+					};
+				}
+				if (verdict.kind === 'live' || verdict.kind === 'upcoming') {
+					deps.cooldown.clear();
+					deps.walled.delete(videoId);
+					const details = videoDetailsOf(verdict.data);
+					if (verdict.kind === 'live') {
+						return {
+							source: 'sabr',
+							reason: 'live',
+							live: { client: verdict.client.name, hlsUrl: verdict.hlsUrl },
+							details
+						};
+					}
+					return {
+						source: 'sabr',
+						reason: 'upcoming',
+						startsAt: num(
+							verdict.data.playabilityStatus?.liveStreamability?.liveStreamabilityRenderer
+								?.offlineSlate?.liveStreamOfflineSlateRenderer?.scheduledStartTime
+						),
+						details
 					};
 				}
 				if (verdict.kind === 'other') {

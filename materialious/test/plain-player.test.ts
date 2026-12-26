@@ -228,7 +228,50 @@ test('an unavailable video is SABR with no pause', async () => {
 	assert.equal(t.deps.cooldown.active(), false);
 });
 
-test('a live stream or an answer with no usable formats is SABR', async () => {
+test('a live answers with its playlist, the first client that has it', async () => {
+	const t = setup(() =>
+		json({
+			playabilityStatus: { status: 'OK' },
+			videoDetails: { videoId: VIDEO, isLive: true, title: 'On air', channelId: 'UCx' },
+			streamingData: { hlsManifestUrl: 'https://manifest.googlevideo.com/api/manifest/hls_variant/x' }
+		})
+	);
+	const result = await resolvePlainPlayer(t.deps, VIDEO);
+	assert.equal(t.calls.length, 1);
+	assert.equal(result.source, 'sabr');
+	assert.ok(result.source === 'sabr');
+	assert.equal(result.reason, 'live');
+	assert.equal(result.live?.hlsUrl, 'https://manifest.googlevideo.com/api/manifest/hls_variant/x');
+	assert.equal(result.details?.title, 'On air');
+});
+
+test('a scheduled video says so, with its start', async () => {
+	const t = setup(() =>
+		json({
+			playabilityStatus: {
+				status: 'LIVE_STREAM_OFFLINE',
+				reason: 'This live event will begin in 2 days.',
+				liveStreamability: {
+					liveStreamabilityRenderer: {
+						offlineSlate: {
+							liveStreamOfflineSlateRenderer: { scheduledStartTime: '1798455600' }
+						}
+					}
+				}
+			},
+			videoDetails: { videoId: VIDEO, isUpcoming: true, title: 'Later' }
+		})
+	);
+	const result = await resolvePlainPlayer(t.deps, VIDEO);
+	assert.equal(t.calls.length, 1);
+	assert.ok(result.source === 'sabr');
+	assert.equal(result.reason, 'upcoming');
+	assert.equal(result.startsAt, 1798455600);
+	assert.equal(result.live, undefined);
+	assert.equal(t.deps.cooldown.active(), false);
+});
+
+test('a live without a playlist or an answer with no usable formats is SABR', async () => {
 	const live = setup(() => json(okAnswer(VIDEO, { videoDetails: { videoId: VIDEO, isLive: true } })));
 	assert.equal((await resolvePlainPlayer(live.deps, VIDEO)).source, 'sabr');
 	const bare = setup(() => json({ playabilityStatus: { status: 'OK' }, streamingData: {} }));

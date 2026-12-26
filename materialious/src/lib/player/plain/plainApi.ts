@@ -7,6 +7,15 @@ import type { PlainStreamFormat } from './dash';
 export const PLAIN_PLAYER_ROUTE = '/api/plainPlayer';
 export const PLAIN_PLAYER_REPORT_ROUTE = '/api/plainPlayer/report';
 
+/** The video's own facts, shown before the page's own responses arrive. */
+export interface PlainDetails {
+	title?: string;
+	author?: string;
+	channelId?: string;
+	viewCount?: number;
+	thumbnails?: { url: string; width: number; height: number }[];
+}
+
 export type PlainAnswer =
 	| {
 			source: 'plain';
@@ -15,17 +24,24 @@ export type PlainAnswer =
 			formats: PlainStreamFormat[];
 			lengthSeconds?: number;
 			captionTracks?: { baseUrl: string; name: string; languageCode: string }[];
-			/** The video's own facts, shown before the page's own responses arrive. */
-			details?: {
-				title?: string;
-				author?: string;
-				channelId?: string;
-				viewCount?: number;
-				thumbnails?: { url: string; width: number; height: number }[];
-			};
+			details?: PlainDetails;
 			expiresInSeconds: number;
 	  }
-	| { source: 'sabr'; reason: string; detail?: string };
+	| {
+			source: 'sabr';
+			/** `live` and `upcoming` say what the video is; any other is why there is no plain answer. */
+			reason: string;
+			detail?: string;
+			live?: { client: string; hlsUrl: string };
+			/** Seconds since the epoch. */
+			startsAt?: number;
+			details?: PlainDetails;
+	  };
+
+/** The playlist of a live, which plays without a response of this page's own. */
+export function liveUrlOf(answer: PlainAnswer | undefined): string | undefined {
+	return answer?.source === 'sabr' ? answer.live?.hlsUrl : undefined;
+}
 
 /**
  * The backend's answer for a video. Any failure to ask is the same as "use

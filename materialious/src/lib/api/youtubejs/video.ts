@@ -25,7 +25,7 @@ import {
 } from '#lib/player/sabr/playerResponseRetry';
 import { recommendationVideosOf } from './related';
 import { pageObjectUrl } from '#lib/player/proxiedFetch';
-import { askPlain, plainPlaybackFrom, reportPlain, type PlainAnswer } from '#lib/player/plain';
+import { askPlain, liveUrlOf, plainPlaybackFrom, reportPlain, type PlainAnswer } from '#lib/player/plain';
 import { originalAudioLanguage } from '#lib/player/plain/dash';
 import { isBotWall } from '#lib/youtube/botWall';
 import { watchMetaOf } from './watchMeta';
@@ -228,7 +228,9 @@ async function loadFullPage(
 	const [innertube, plain] = await Promise.all([innertubeRequest, plainRequest]);
 	// Plain streams play without this page's own formats: its `/player` is then asked for the
 	// metadata alone, once, and the player script is never downloaded.
-	const needsStreams = plain.source !== 'plain';
+	// So does a live the backend has the playlist of; a scheduled video has no streams at all.
+	const needsStreams =
+		plain.source !== 'plain' && !liveUrlOf(plain) && plain.reason !== 'upcoming';
 
 	const watchEndpoint = new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } });
 	// YouTube sometimes answers /player without formats or a stream address;
@@ -341,15 +343,21 @@ async function loadFullPage(
 
 	startupMark(videoId, 'page-ready');
 
-	const isUpcoming = isUpcomingAnswer(
-		video.basic_info.is_upcoming,
-		video.playability_status?.status
-	);
+	// This page's own response may be walled where the backend's answer is not.
+	const liveUrl = liveUrlOf(plainAnswer);
+	const scheduled = plainAnswer.source === 'sabr' && plainAnswer.reason === 'upcoming';
+	const isUpcoming =
+		!liveUrl &&
+		(scheduled ||
+			isUpcomingAnswer(video.basic_info.is_upcoming, video.playability_status?.status));
+	const startsAt =
+		video.basic_info.start_timestamp?.getTime() ||
+		(plainAnswer.source === 'sabr' ? (plainAnswer.startsAt ?? 0) * 1000 : 0);
 	const page: VideoPlay = {
 		type: 'video',
 		// The player's title is the author's own; the page's may be a translation (originalTitles.ts).
 		title:
-			(plainAnswer.source === 'plain' ? plainAnswer.details?.title : undefined) ||
+			plainAnswer.details?.title ||
 			video.basic_info.title ||
 			video.primary_info?.title?.toString() ||
 			'',
@@ -376,9 +384,9 @@ async function loadFullPage(
 		descriptionHtml: video.secondary_info.description?.toHTML() || descString,
 		published: meta.published,
 		publishedText: meta.publishedText,
-		premiereTimestamp: isUpcoming ? video.basic_info.start_timestamp?.getTime() || 0 : undefined,
-		hlsUrl: video.streaming_data?.hls_manifest_url || undefined,
-		liveNow: video.basic_info.is_live || false,
+		premiereTimestamp: isUpcoming ? startsAt : undefined,
+		hlsUrl: liveUrl || video.streaming_data?.hls_manifest_url || undefined,
+		liveNow: !!liveUrl || video.basic_info.is_live || false,
 		premium: (video as any)?.playability_status?.error_screen?.offer_id === 'sponsors_only_video',
 		storyboards: storyboard,
 		isUpcoming,
@@ -670,6 +678,18 @@ export async function continueVideoPlayerYTjs(
 			startupMark(videoId, 'plain-ready');
 			return result;
 		}
+	}
+
+	const liveUrl = liveUrlOf(intermediate.plainAnswer);
+	if (liveUrl) {
+		startupMark(videoId, 'live-ready');
+		return {
+			dashUrl: liveUrl,
+			adaptiveFormats: [],
+			captions: [],
+			hlsUrl: liveUrl,
+			ytjs: { innertube, video, clientPlaybackNonce, rawApiResponse: rawPlayerResponse }
+		};
 	}
 
 	// Walled here and no plain answer either: say so now, not after a token
