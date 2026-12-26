@@ -46,7 +46,10 @@ export function createFollows<T extends { channelId: string }>(
 	return {
 		read,
 		only,
-		followed: (channelId: string) => void added.set(channelId, now()),
+		followed: (channelId: string) => {
+			added.set(channelId, now());
+			known?.ids.add(channelId);
+		},
 		unfollowed: (channelId: string) => {
 			added.delete(channelId);
 			known?.ids.delete(channelId);

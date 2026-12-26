@@ -2,6 +2,7 @@
 // container with `transform: translate`, never by the browser's own scrolling:
 // Chromium 69 has no scroll-snap or smooth options worth relying on, and a
 // transform is the one thing that animates cheaply there.
+import { tick } from 'svelte';
 
 /**
  * The scroll offset that shows [start, end] inside a frame `size` long, moving
@@ -123,6 +124,17 @@ export function reveal(element: HTMLElement) {
 			)
 		);
 	}
+}
+
+/** Runs `change` on the cards of the screen; when it takes the focused one, its place has the focus. */
+export async function keepingFocus(change: () => void): Promise<void> {
+	const cards = Array.from(document.querySelectorAll<HTMLElement>('.tv-screen-top .tv-card'));
+	const at = cards.indexOf(document.activeElement as HTMLElement);
+	change();
+	if (at < 0) return;
+	await tick();
+	if (document.activeElement && document.activeElement !== document.body) return;
+	if (!focusCardAt(at)) document.querySelector<HTMLElement>('.tv-screen-top .tv-tab-on')?.focus();
 }
 
 /** After a card leaves a grid of the top screen: focus the one that took its place. */

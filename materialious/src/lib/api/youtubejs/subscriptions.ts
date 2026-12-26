@@ -69,6 +69,7 @@ export function cancelChannelRSS(channelId: string) {
 
 export function resumeChannelRSS(channelId: string) {
 	unsubscribedChannels.delete(channelId);
+	follows.followed(channelId);
 }
 
 function pumpQueue() {
@@ -159,7 +160,6 @@ export async function postSubscribeYTjs(
 		authorName = channel.author;
 	}
 	resumeChannelRSS(authorId);
-	follows.followed(authorId);
 	await localDb.channelSubscriptions.put({
 		channelId: authorId,
 		channelName: authorName,

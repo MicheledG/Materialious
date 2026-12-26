@@ -69,7 +69,14 @@ export function video(index, extra = {}) {
 // A scenario sets `feedShift` to make the subscription feed answer with other videos (new uploads).
 // `fail`: api paths answered with a 500. `chapters`: how many the video page lists. `links`: how many
 // accounts the phone remote's stream reports (unset: there is no stream).
-export const mockState = { feedShift: 0, playlists: 5, fail: null, chapters: 0, links: undefined };
+export const mockState = {
+	feedShift: 0,
+	playlists: 5,
+	firstPlaylist: 0,
+	fail: null,
+	chapters: 0,
+	links: undefined
+};
 
 export const videos = (count, offset = 0) =>
 	Array.from({ length: count }, (_, i) => video(i + offset));
@@ -320,7 +327,9 @@ export function answer(method, p, parsed, seen) {
 		return reply(CHANNELS.map(([authorId, author]) => ({ authorId, author })));
 	if (api.startsWith('auth/subscriptions/')) return reply({}, 204);
 	if (api === 'auth/playlists')
-		return reply(Array.from({ length: mockState.playlists }, (_, i) => playlist(i)));
+		return reply(
+			Array.from({ length: mockState.playlists }, (_, i) => playlist(i + mockState.firstPlaylist))
+		);
 	if (api.startsWith('auth/playlists/') || api.startsWith('playlists/')) return reply(playlist(1));
 	if (api === 'auth/notifications') return reply([]);
 	if (api === 'search/suggestions')

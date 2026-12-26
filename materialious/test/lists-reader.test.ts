@@ -3,23 +3,33 @@ import test from 'node:test';
 import { createListsReader, setMembership } from '../src/lib/listsReader.ts';
 
 function setup() {
-	const server = { lists: ['old'], other: [] as string[], down: false, otherDown: false, asked: 0 };
+	const server = {
+		lists: ['old'],
+		other: [] as string[],
+		down: false,
+		hangs: false,
+		otherDown: false,
+		asked: 0
+	};
 	let cache: string[] | null = null;
 	const reader = createListsReader<string>({
 		cached: () => cache,
 		keep: (lists) => (cache = lists),
 		sources: () => {
 			server.asked++;
-			const main = server.down
-				? Promise.reject(new Error('offline'))
-				: Promise.resolve([...server.lists]);
+			const main = server.hangs
+				? new Promise<string[]>(() => {})
+				: server.down
+					? Promise.reject(new Error('offline'))
+					: Promise.resolve([...server.lists]);
 			return [
 				main,
 				server.otherDown ? Promise.reject(new Error('other')) : Promise.resolve(server.other)
 			];
 		},
 		version: () => 0,
-		account: () => 'one'
+		account: () => 'one',
+		waitMs: 5
 	});
 	return { server, reader, cache: () => cache };
 }
@@ -82,4 +92,15 @@ test('asking for a video to be in a list never takes it out, and the reverse', a
 	await setMembership(true, [], add, remove);
 	await setMembership(false, ['x', 'y'], add, remove);
 	assert.deepEqual(log, ['add', 'remove x', 'remove y']);
+});
+
+test('known lists stand in for a request that hangs', async () => {
+	const { server, reader } = setup();
+	await reader.read();
+	server.hangs = true;
+	reader.expire();
+	assert.deepEqual(await reader.read(), ['old']);
+	server.hangs = false;
+	server.lists = ['new'];
+	assert.deepEqual(await reader.read(), ['new']);
 });

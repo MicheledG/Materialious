@@ -7,6 +7,7 @@
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openItem } from './open';
+	import { keepingFocus } from './scroll';
 
 	let { embedded = false }: { embedded?: boolean } = $props();
 
@@ -17,8 +18,10 @@
 		if (!quiet) status = 'loading';
 		try {
 			const playlists = await getPersonalPlaylists();
-			items = playlists.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry);
-			status = items.length ? 'ready' : 'empty';
+			await keepingFocus(() => {
+				items = playlists.map((entry) => toItem(entry)).filter((entry): entry is TvItem => !!entry);
+				status = items.length ? 'ready' : 'empty';
+			});
 		} catch {
 			// A quiet reload that fails leaves the list on screen.
 			if (!quiet) status = 'error';

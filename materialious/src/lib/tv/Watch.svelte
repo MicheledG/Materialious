@@ -200,6 +200,10 @@
 			away = true;
 		} else if (away) {
 			comeBack();
+		} else if (status === 'loading' && leftTime !== undefined && startTime !== undefined) {
+			// Asleep again before the account answered: it may have moved since.
+			startKnown = false;
+			void load();
 		}
 	}
 

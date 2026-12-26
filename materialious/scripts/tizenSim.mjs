@@ -3469,6 +3469,56 @@ SCENARIOS.elsewhere = async function elsewhere() {
 	await playing();
 	const under = await video('v.currentTime');
 	check('and the same from under a channel page', near(under, there), `${under} / ${there}`);
+
+	// A list read again after an absence keeps the highlight on its card.
+	await homeOnLoad();
+	await focusRail('Libreria');
+	await press('ok');
+	await T(1200);
+	for (let i = 0; i < 3; i++) await press('right');
+	await press('ok');
+	await T(1200);
+	const card = (at) =>
+		evaluate(
+			`(function(){ var c = document.querySelectorAll('.tv-screen-top .tv-card')[${at}]; c.focus(); return c.textContent.trim(); })()`
+		);
+	const focused = () =>
+		evaluate(
+			`(function(){ var c = document.activeElement.closest('.tv-card'); return c ? c.textContent.trim() : ''; })()`
+		);
+	const absence = async () => {
+		await hide(true);
+		await evaluate(
+			`(function(){ var now = Date.now; var from = now.call(Date); Date.now = function () { return now.call(Date) + 300000; }; return from; })()`
+		);
+		await hide(false);
+		await T(4500);
+	};
+	const third = await card(2);
+	mockState.firstPlaylist = 1;
+	mockState.playlists = 4;
+	await absence();
+	check(
+		'a list that lost an entry elsewhere keeps the highlight on its card',
+		third !== '' &&
+			(await focused()) === third &&
+			(await evaluate(`document.querySelectorAll('.tv-screen-top .tv-card').length`)) === 4,
+		`${await focused()} / ${third}`
+	);
+	const next = await evaluate(
+		`document.querySelectorAll('.tv-screen-top .tv-card')[1].textContent.trim()`
+	);
+	await card(0);
+	mockState.firstPlaylist = 2;
+	mockState.playlists = 3;
+	await absence();
+	check(
+		'and moves it to the next one when its own card is gone',
+		next !== '' && (await focused()) === next,
+		`${await focused()} / ${next}`
+	);
+	mockState.firstPlaylist = 0;
+	mockState.playlists = 5;
 };
 
 // What follows a video: the countdown gives way to the viewer, waits behind an open panel and names the

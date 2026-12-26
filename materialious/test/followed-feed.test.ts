@@ -50,9 +50,12 @@ test('the pages of a screen go by one answer', async () => {
 });
 
 test('a channel followed here shows before the list has it', async () => {
-	const { follows } = setup('a');
+	const { server, follows } = setup('a');
 	await follows.only(videos);
 	follows.followed('b');
+	assert.deepEqual(await follows.only(videos), videos);
+	server.down = true;
+	server.time = 60_000;
 	assert.deepEqual(await follows.only(videos), videos);
 	follows.unfollowed('b');
 	assert.deepEqual(await follows.only(videos), only('a'));

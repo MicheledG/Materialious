@@ -9,7 +9,7 @@
 	import Status from './Status.svelte';
 	import { toItem, type TvItem } from './items';
 	import { openVideo, removedFromList } from './nav';
-	import { focusCardAt } from './scroll';
+	import { focusCardAt, keepingFocus } from './scroll';
 	import { findLiked } from '#lib/likedList';
 	import { findWatchLater } from '#lib/watchLaterList';
 
@@ -33,7 +33,7 @@
 			const playlist = await loadEntirePlaylist(found.playlistId, true);
 			// Read before a card was removed here: it would bring the card back.
 			if (quiet && gone !== $removedFromList) return;
-			items = playlist.videos
+			const next = playlist.videos
 				.filter((video) => !isItemFiltered(video))
 				.map((video) => {
 					const item = toItem(video);
@@ -47,7 +47,10 @@
 					return item;
 				})
 				.filter((entry): entry is TvItem => !!entry);
-			status = items.length ? 'ready' : 'empty';
+			await keepingFocus(() => {
+				items = next;
+				status = items.length ? 'ready' : 'empty';
+			});
 		} catch {
 			// A quiet reload that fails leaves the list on screen.
 			if (!quiet) status = 'error';

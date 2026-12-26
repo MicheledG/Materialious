@@ -1,4 +1,9 @@
 // Reading the personal playlists, which another device may change at any time.
+import { waitAtMost } from './player/latePosition';
+
+/** Lists already known stand in for a request that hangs, as after a sleep. */
+const KNOWN_AFTER_MS = 5000;
+const LATE = Symbol('late');
 
 /**
  * A read served from the cache until `expire`. A `fresh` read asks every source again: a save must
@@ -13,6 +18,7 @@ export function createListsReader<T>(deps: {
 	version: () => number;
 	/** Whose lists they are: a source that is down stands with its last ones only for the same account. */
 	account: () => unknown;
+	waitMs?: number;
 }) {
 	let expired = false;
 	let inFlight: { version: number; lists: Promise<T[]> } | undefined;
@@ -24,7 +30,12 @@ export function createListsReader<T>(deps: {
 		if (fresh) return ask(options, true);
 		const version = deps.version();
 		if (inFlight?.version === version) return inFlight.lists;
-		const lists = ask(options, false);
+		const asked = ask(options, false);
+		const lists = cached
+			? waitAtMost(asked, deps.waitMs ?? KNOWN_AFTER_MS, LATE).then((answer) =>
+					typeof answer === 'symbol' ? cached : answer
+				)
+			: asked;
 		const mine = { version, lists };
 		inFlight = mine;
 		const done = () => {

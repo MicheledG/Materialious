@@ -12,7 +12,7 @@ const TICK_MS = 15_000;
 export function onReturnAfterAway(
 	listener: () => void,
 	page: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'> = document,
-	now: () => number = Date.now,
+	now: () => number = () => Date.now(),
 	settleMs = SETTLE_MS,
 	tickMs = TICK_MS
 ): () => void {
