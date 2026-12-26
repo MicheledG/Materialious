@@ -278,6 +278,8 @@ export function assembleHome(input: HomeInput): HomeResult {
 			title: h.title,
 			channelId: h.authorId,
 			progress: ratio,
+			watchedSeconds: Math.min(h.progressSeconds, h.lengthSeconds),
+			remainingSeconds: Math.max(0, h.lengthSeconds - h.progressSeconds),
 			at: h.watchedMs
 		});
 		recentWatches.push({

@@ -349,6 +349,8 @@ add(
 						title: 'partially watched video',
 						channelId: 'chA',
 						progress: 0.4,
+						watchedSeconds: 240,
+						remainingSeconds: 360,
 						at: NOW - HOUR
 					},
 					{
@@ -356,6 +358,8 @@ add(
 						title: 'barely started',
 						channelId: 'chB',
 						progress: 0.02,
+						watchedSeconds: 12,
+						remainingSeconds: 588,
 						at: NOW - 2 * HOUR
 					},
 					{
@@ -363,6 +367,8 @@ add(
 						title: 'nearly done',
 						channelId: 'chB',
 						progress: 0.95,
+						watchedSeconds: 570,
+						remainingSeconds: 30,
 						at: NOW - 3 * HOUR
 					},
 					{
@@ -370,6 +376,8 @@ add(
 						title: 'older partial',
 						channelId: 'chB',
 						progress: 0.6,
+						watchedSeconds: 360,
+						remainingSeconds: 240,
 						at: NOW - 5 * HOUR
 					}
 				],
@@ -425,11 +433,74 @@ add(
 			ctx: {
 				now: NOW,
 				partial: [
-					{ videoId: 'p1', title: 'hidden', channelId: 'chA', progress: 0.4, at: NOW - HOUR },
-					{ videoId: 'p2', title: 'kept', channelId: 'chA', progress: 0.5, at: NOW - 2 * HOUR },
-					{ videoId: 'p3', title: 'gone', channelId: 'chB', progress: 0.6, at: NOW - 3 * HOUR }
+					{
+						videoId: 'p1',
+						title: 'hidden',
+						channelId: 'chA',
+						progress: 0.4,
+						watchedSeconds: 240,
+						remainingSeconds: 360,
+						at: NOW - HOUR
+					},
+					{
+						videoId: 'p2',
+						title: 'kept',
+						channelId: 'chA',
+						progress: 0.5,
+						watchedSeconds: 300,
+						remainingSeconds: 300,
+						at: NOW - 2 * HOUR
+					},
+					{
+						videoId: 'p3',
+						title: 'gone',
+						channelId: 'chB',
+						progress: 0.6,
+						watchedSeconds: 360,
+						remainingSeconds: 240,
+						at: NOW - 3 * HOUR
+					}
 				]
 			}
+		}
+	}
+);
+
+const HOURS_10 = 36_000;
+const longWatch = (
+	videoId: string,
+	progressSeconds: number,
+	ago: number,
+	lengthSeconds = HOURS_10
+): HomeHistoryEntry => ({
+	videoId,
+	title: videoId,
+	authorId: 'chA',
+	lengthSeconds,
+	progressSeconds,
+	watchedMs: NOW - ago * HOUR
+});
+add(
+	'home-continue-long-videos',
+	'Continue takes a video at 5 % or with 10 minutes watched, and drops it past 90 % only with under 10 minutes left.',
+	{
+		kind: 'home',
+		input: {
+			profile: emptyProfile(),
+			now: NOW,
+			feed: [],
+			recommendations: [],
+			history: [
+				longWatch('long-25-minutes', 1500, 1),
+				longWatch('long-10-minutes', 600, 2),
+				longWatch('long-under-10-minutes', 599, 3),
+				longWatch('long-55-minutes-left', 32_700, 4),
+				longWatch('long-10-minutes-left', 35_400, 5),
+				longWatch('long-under-10-minutes-left', 35_401, 6),
+				longWatch('short-started', 40, 7, 600),
+				longWatch('short-over', 560, 8, 600)
+			],
+			shorts: false
 		}
 	}
 );

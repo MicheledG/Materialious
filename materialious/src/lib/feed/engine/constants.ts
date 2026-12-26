@@ -123,6 +123,10 @@ export const WATCHED_DROP = 0.9;
 
 export const CONTINUE_MIN = 0.05;
 export const CONTINUE_MAX = 0.9;
+/** A very long video stays on the shelf by time: this much watched is enough... */
+export const CONTINUE_MIN_SECONDS = 600;
+/** ...and past CONTINUE_MAX it is finished only with less than this left. */
+export const CONTINUE_END_SECONDS = 600;
 export const CONTINUE_LIMIT = 10;
 export const BECAUSE_SHELVES = 2;
 export const BECAUSE_MIN_ITEMS = 3;

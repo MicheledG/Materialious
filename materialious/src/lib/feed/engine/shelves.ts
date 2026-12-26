@@ -3,10 +3,12 @@ import {
 	BECAUSE_MIN_ITEMS,
 	BECAUSE_SEED_MIN_COMPLETION,
 	BECAUSE_SHELVES,
+	CONTINUE_END_SECONDS,
 	CONTINUE_LIMIT,
 	CONTINUE_MAX,
 	CHANNEL_CAP,
 	CONTINUE_MIN,
+	CONTINUE_MIN_SECONDS,
 	CTR_PRIOR_CLICKS,
 	CTR_PRIOR_IMPRESSIONS,
 	DAY_MS,
@@ -44,6 +46,8 @@ export interface PartialWatch {
 	channelId: string;
 	/** fraction watched, [0, 1] */
 	progress: number;
+	watchedSeconds: number;
+	remainingSeconds: number;
 	/** ms since epoch of the last watch */
 	at: number;
 }
@@ -76,6 +80,10 @@ export type Section =
 	| { kind: 'explore'; items: ShelfItem[] };
 
 const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** Started enough to go back to, and not finished. */
+const toContinue = (p: PartialWatch) =>
+	(p.progress >= CONTINUE_MIN || p.watchedSeconds >= CONTINUE_MIN_SECONDS) &&
+	(p.progress < CONTINUE_MAX || p.remainingSeconds >= CONTINUE_END_SECONDS);
 const toItem = (r: RankedItem): ShelfItem => ({
 	videoId: r.videoId,
 	channelId: r.channelId,
@@ -98,8 +106,7 @@ export function buildFeed(
 	const continueItems: ShelfItem[] = (ctx.topic ? [] : (ctx.partial ?? []))
 		.filter(
 			(p) =>
-				p.progress >= CONTINUE_MIN &&
-				p.progress < CONTINUE_MAX &&
+				toContinue(p) &&
 				priorityOf(profile, p.channelId) !== 'never' &&
 				!isHidden(profile, 'hiddenVideos', p.videoId) &&
 				!isHidden(profile, 'hiddenChannels', p.channelId) &&
