@@ -30,22 +30,29 @@
 	const invidiousAvailable = $derived(!!$invidiousAuthStore && !isYTBackend());
 	const privacyOptions = ['public', 'unlisted', 'private'] as const;
 
-	// A list that was made but could not take its video is not made again.
-	let made = '';
+	// A list that was made but could not take its video is not made again on the next press.
+	let made: { id: string; as: string } | undefined;
+	$effect(() => {
+		if (!open) made = undefined;
+	});
 	async function create(event: Event) {
 		event.preventDefault();
 		if (saving) return;
 		saving = true;
 		failure = '';
 		try {
-			made ||= await postPersonalPlaylist(
-				title.trim(),
-				provider === 'materialious' ? 'private' : privacy,
-				{},
-				provider
-			);
-			await oncreated?.(made);
-			made = '';
+			const as = [provider, privacy, title.trim()].join(':');
+			if (made?.as !== as)
+				made = {
+					as,
+					id: await postPersonalPlaylist(
+						title.trim(),
+						provider === 'materialious' ? 'private' : privacy,
+						{},
+						provider
+					)
+				};
+			await oncreated?.(made.id);
 			void ensurePersonalPlaylists();
 			title = '';
 			open = false;

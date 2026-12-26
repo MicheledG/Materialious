@@ -10,9 +10,10 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import X from '@lucide/svelte/icons/x';
 	import { bookmarkletSaveToUrl } from '#lib/externalSettings/index';
-	import { letterCase, titleCases, type TitleCase } from '#lib/letterCasing';
+	import { titleCases, type TitleCase } from '#lib/letterCasing';
 	import { isContentRegion } from '#lib/regions';
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import { regionName } from '#lib/languageNames';
 	import { isUnrestrictedPlatform, isYTBackend, remoteMaterialiousSupported } from '#lib/backend';
 	import { timeout } from '#lib/utils';
 	import { shareURL } from '#lib/download';
@@ -134,15 +135,23 @@
 
 	const backends = [
 		{ label: 'Invidious', value: 'ivg' },
-		{ label: 'YouTube (Experimental)', value: 'yt' }
+		{ label: $_('newUi.youtubeExperimental'), value: 'yt' }
 	];
-	const regions = iso31661
-		.filter((region) => isContentRegion(region.alpha2))
-		.map((region) => ({ label: region.name, value: region.alpha2 }));
-	const cases = titleCases.map((caseType) => ({
-		label: letterCase(`${caseType}`, caseType),
-		value: caseType as string
-	}));
+	const regions = $derived(
+		iso31661
+			.filter((region) => isContentRegion(region.alpha2))
+			.map((region) => ({
+				label: regionName(region.alpha2, $locale, region.name),
+				value: region.alpha2 as string
+			}))
+			.sort((a, b) => a.label.localeCompare(b.label, $locale))
+	);
+	const cases = $derived(
+		titleCases.map((caseType) => ({
+			label: $_(`letterCases.${caseType}`),
+			value: caseType as string
+		}))
+	);
 
 	const toggles = [
 		{

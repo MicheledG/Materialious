@@ -65,7 +65,8 @@
 			.then(() => (listStatus = 'ready'))
 			.catch(() => {
 				listStatus = 'failed';
-				again(readList);
+				// Beside clips of the feed the channels' own can wait for the next visit.
+				if (id || clips.length === 0) again(readList);
 			});
 	}
 	function retryList() {

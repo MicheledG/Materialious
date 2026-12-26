@@ -121,6 +121,10 @@ test('the meta line is worded by the format it is given, not by the server', () 
 		videos: (count: number) => `${count} video`,
 		subscribers: (count: string) => `${count} iscritti`,
 		decimal: () => '.',
+		watching: (count: string) => `${count} spettatori`,
+		waiting: (count: string) => `${count} in attesa`,
+		none: () => 'Nessuna visualizzazione',
+		dated: (text: string) => text,
 		ago: (_seconds: number, _now: number) => '3 ore fa'
 	};
 	const item = toItem(
@@ -163,6 +167,10 @@ test('a video card keeps its meta line in parts, so a long one can drop the view
 		videos: (count: number) => `${count} video`,
 		subscribers: (count: string) => `${count} iscritti`,
 		decimal: () => '.',
+		watching: (count: string) => `${count} spettatori`,
+		waiting: (count: string) => `${count} in attesa`,
+		none: () => 'Nessuna visualizzazione',
+		dated: (text: string) => text,
 		ago: (_seconds: number, _now: number) => '5 giorni fa'
 	};
 	const item = toItem(
@@ -222,6 +230,10 @@ test('a related video word its English age again in the UI locale', () => {
 		videos: (n: number) => `${n}`,
 		subscribers: (v: string) => v,
 		decimal: () => '.',
+		watching: (count: string) => `${count} spettatori`,
+		waiting: (count: string) => `${count} in attesa`,
+		none: () => 'Nessuna visualizzazione',
+		dated: (text: string) => text,
 		ago: (seconds: number, now: number) => `ago:${Math.round((now / 1000 - seconds) / 86400)}d`
 	};
 	assert.equal(
@@ -248,6 +260,10 @@ test('a views text with no number is worded again from its digits and suffix', (
 		videos: (count: number) => `${count} video`,
 		subscribers: (count: string) => `${count} iscritti`,
 		decimal: () => '.',
+		watching: (count: string) => `${count} spettatori`,
+		waiting: (count: string) => `${count} in attesa`,
+		none: () => 'Nessuna visualizzazione',
+		dated: (text: string) => text,
 		ago: (_seconds: number, _now: number) => '3 ore fa'
 	};
 	const base = { type: 'video', videoId: 'v', title: 't', author: 'Geopop' };
@@ -255,8 +271,9 @@ test('a views text with no number is worded again from its digits and suffix', (
 		toItem({ ...base, viewCountText, published: NOW / 1000 - 3 * 3600 }, NOW, 0, format)?.stats;
 	assert.equal(text('81K views'), '81K visualizzazioni · 3 ore fa');
 	assert.equal(text('1.2M views'), '1.2M visualizzazioni · 3 ore fa');
-	assert.equal(text('1,234 views'), '1,234 visualizzazioni · 3 ore fa');
-	assert.equal(text('No views'), 'No views · 3 ore fa');
+	assert.equal(text('1,234 views'), '1.2K visualizzazioni · 3 ore fa');
+	assert.equal(text('No views'), 'Nessuna visualizzazione · 3 ore fa');
+	assert.equal(text('1.2K watching'), '1.2K spettatori · 3 ore fa');
 });
 
 test('counts, views and subscribers use the decimal mark of the format', () => {
@@ -265,6 +282,10 @@ test('counts, views and subscribers use the decimal mark of the format', () => {
 		videos: (count: number) => `${count} video`,
 		subscribers: (count: string) => `${count} iscritti`,
 		decimal: () => ',',
+		watching: (count: string) => `${count} spettatori`,
+		waiting: (count: string) => `${count} in attesa`,
+		none: () => 'Nessuna visualizzazione',
+		dated: (text: string) => text,
 		ago: () => '3 ore fa'
 	};
 	assert.equal(compactCount(1_300_000, format), '1,3M');

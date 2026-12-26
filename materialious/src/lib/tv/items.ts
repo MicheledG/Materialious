@@ -1,6 +1,7 @@
 // What a card on the TV shows, read from the shapes the API returns. Pure, so it
 // runs under `node --test`.
 
+import { countText } from '../countText';
 import { isShortItem } from '../filtering/shorts.js';
 
 type Img = { url: string; width: number; height: number };
@@ -59,6 +60,11 @@ export function pickThumbnail(images: Img[] | null | undefined, wanted = 480): s
 /** The words a card's meta line is made of; the app's locale supplies them (format.ts). */
 export type TvFormat = {
 	views: (count: string) => string;
+	watching: (count: string) => string;
+	waiting: (count: string) => string;
+	none: () => string;
+	/** A server text with a date in it, "Premiered Mar 3, 2024". */
+	dated: (text: string) => string;
 	videos: (count: number) => string;
 	subscribers: (count: string) => string;
 	/** The decimal mark of the viewer's language. */
@@ -69,6 +75,10 @@ export type TvFormat = {
 
 const englishFormat: TvFormat = {
 	views: (count) => `${count} views`,
+	watching: (count) => `${count} watching`,
+	waiting: (count) => `${count} waiting`,
+	none: () => 'No views',
+	dated: (text) => text,
 	videos: (count) => `${count} videos`,
 	subscribers: (count) => `${count} subscribers`,
 	decimal: () => '.',
@@ -118,7 +128,7 @@ function ageText(
 	if (typeof publishedText !== 'string') return '';
 	// A related video carries only the server's English "3 months ago": worded again by the UI locale.
 	const approximate = relativeSeconds(publishedText);
-	return approximate ? format.ago(now / 1000 - approximate, now) : publishedText;
+	return approximate ? format.ago(now / 1000 - approximate, now) : format.dated(publishedText);
 }
 
 const UNIT_SECONDS: Record<string, number> = {
@@ -193,15 +203,18 @@ export function commentChunks(text: string, lines = 12, width = 50): string[] {
 }
 
 /**
- * A channel page lists a video by its text only ("81K views", in YouTube's language, not the
- * viewer's): the number and its suffix are kept so the line can be worded again. Text that is not
- * that shape is left as the server wrote it.
+ * The count of a card. The number comes first: the server's text is worded in the server's
+ * language. A channel page has the text only, which is read and worded again; text that is not
+ * a count is left as the server wrote it.
  */
-function viewsFromText(text: string, decimal: string): string {
-	const match = /^\s*([\d.,]+)\s*([KMB])?\s+views?\s*$/i.exec(text);
-	if (!match) return text;
-	// Without a suffix a mark separates thousands, and is left alone.
-	return match[2] ? `${match[1].replace('.', decimal)}${match[2].toUpperCase()}` : match[1];
+function countLineOf(item: Loose, format: TvFormat): string {
+	const count = countText(item);
+	if (!count) return typeof item.viewCountText === 'string' ? item.viewCountText : '';
+	// The exact number, where the list has it, beside what the text says it counts.
+	const exact = typeof item.viewCount === 'number' && item.viewCount > 0 ? item.viewCount : 0;
+	if (count.kind === 'none')
+		return exact ? format.views(compactCount(exact, format)) : format.none();
+	return format[count.kind](compactCount(exact || count.value, format));
 }
 
 /**
@@ -270,14 +283,7 @@ export function toItem(
 	const live = item.liveNow === true || item.type === 'stream';
 	const history = item.type === 'historyVideo';
 	const watched = history && typeof item.progress === 'number' ? item.progress : progressSeconds;
-	// The number, not the server's text: that is worded in the server's language.
-	const views =
-		typeof item.viewCount === 'number' && item.viewCount > 0
-			? compactCount(item.viewCount, format)
-			: typeof item.viewCountText === 'string'
-				? viewsFromText(item.viewCountText, format.decimal())
-				: '';
-	const viewsLine = views && !/[^\d.,\sKMBkmb]/.test(views) ? format.views(views) : views;
+	const viewsLine = countLineOf(item, format);
 	const published = history ? item.watched : item.published;
 	const age = ageText(
 		published instanceof Date ? published.getTime() / 1000 : published,

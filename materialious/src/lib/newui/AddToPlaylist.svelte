@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ListPlus from '@lucide/svelte/icons/list-plus';
 	import { addPlaylistVideo, ensurePersonalPlaylists } from '#lib/api/index';
+	import type { PlaylistPage } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
 	import { invidiousAuthStore, personalPlaylistsCacheStore, rawMasterKeyStore } from '#lib/store';
 	import { isMaterialiousAccountActive, isYTBackend } from '#lib/backend';
@@ -30,16 +31,18 @@
 		void ensurePersonalPlaylists().then((read) => (loadFailed = !read));
 	}
 
-	async function add(playlistId: string) {
+	async function add({ playlistId, videos }: PlaylistPage) {
 		if (working) return;
 		failure = '';
 		working = playlistId;
 		try {
-			for (const id of videoIds) await addPlaylistVideo(playlistId, id);
+			const held = new Set(videos.map((video) => video.videoId));
+			for (const id of videoIds) if (!held.has(id)) await addPlaylistVideo(playlistId, id);
 			open = false;
 			ondone?.();
 		} catch {
 			failure = $_('newUi.saveFailed');
+			load();
 		}
 		working = '';
 	}
@@ -66,7 +69,7 @@
 							variant="ghost"
 							class="justify-start"
 							disabled={!!working}
-							onclick={() => add(playlist.playlistId)}
+							onclick={() => add(playlist)}
 						>
 							<span class="truncate">{playlist.title}</span>
 						</Button>

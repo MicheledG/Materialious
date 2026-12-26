@@ -2,7 +2,8 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { noteWatch } from '#lib/feed/feedActions';
 	import type shaka from 'shaka-player/dist/shaka-player.ui';
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import { captionName } from '#lib/languageNames';
 	import Player from '#lib/components/player/Player.svelte';
 	import {
 		selectTextTrack,
@@ -791,6 +792,7 @@
 	async function saveLater() {
 		try {
 			playlists = await getPersonalPlaylists();
+			playlistsFailed = false;
 			const list = playlists.find((entry) => WATCH_LATER(entry.playlistId, entry.title));
 			if (list) return void (await saveTo(list));
 		} catch {
@@ -1514,7 +1516,7 @@
 									class:tv-selected={$activeCaptionTrack === track.url}
 									onclick={() => pickCaptions(track.url)}
 								>
-									<span>{track.label}</span>
+									<span>{captionName(track, $locale, $_)}</span>
 									{#if $activeCaptionTrack === track.url}<Icon name="check" size={36} />{/if}
 								</button>
 							{/each}

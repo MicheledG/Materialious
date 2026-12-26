@@ -74,12 +74,12 @@
 		{#if full}
 			<button
 				class="tv-key tv-key-fn"
-				aria-label="Shift"
+				aria-label={$_('tv.shift')}
 				onclick={() => (layer = layer === 'upper' ? 'lower' : 'upper')}>Aa</button
 			>
 			<button
 				class="tv-key tv-key-fn"
-				aria-label="Symbols"
+				aria-label={$_('tv.symbols')}
 				onclick={() => (layer = layer === 'sym' ? 'lower' : 'sym')}>#+=</button
 			>
 			<button class="tv-key" aria-label="." onclick={() => press('.')}>.</button>

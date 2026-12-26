@@ -22,6 +22,7 @@
 
 <script lang="ts">
 	import type { VideoPlay } from '#lib/api/model';
+	import { _ } from '#lib/i18n/index';
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { get } from 'svelte/store';
@@ -99,10 +100,10 @@
 	const rollLines = $derived(
 		buildLines(rollWords, { maxChars: charsPerLine(bounds.width, fontPx) })
 	);
-	const sampleRows: RollRow[] = [
-		{ key: 0, text: 'This is how captions look' },
-		{ key: 1, text: 'while you change the settings' }
-	];
+	const sampleRows = $derived<RollRow[]>([
+		{ key: 0, text: $_('player.captionSampleFirst') },
+		{ key: 1, text: $_('player.captionSampleSecond') }
+	]);
 	const previewing = $derived($captionPreview && $activeCaptionTrack === null);
 	const shownRows = $derived(previewing ? sampleRows : rollRows);
 	const rowAlign = $derived(
@@ -233,7 +234,7 @@
 			lastTrack = track.url;
 			activeCaptionTrack.set(track.url);
 		} catch {
-			if (request === generation) addToast({ data: { text: 'Unable to fetch captions' } });
+			if (request === generation) addToast({ data: { text: $_('player.captionsFetchFailed') } });
 		} finally {
 			if (request === generation) loadingCaptionTrack.set(null);
 		}

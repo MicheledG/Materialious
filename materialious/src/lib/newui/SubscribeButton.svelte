@@ -5,7 +5,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Star from '@lucide/svelte/icons/star';
 	import UserMinus from '@lucide/svelte/icons/user-minus';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { amSubscribed, deleteUnsubscribe, postSubscribe } from '#lib/api/index';
 	import { isYTBackend } from '#lib/backend';
 	import { addToast } from '#lib/components/Toast.svelte';
@@ -39,10 +39,22 @@
 		localDb.favouriteChannels.filter((item) => item.channelId === authorId)
 	);
 
-	onMount(async () => {
+	let asking: ReturnType<typeof setTimeout> | undefined;
+	let gone = false;
+	function read(wait = 5000) {
 		amSubscribed(authorId)
 			.then((value) => (subscribed = value))
-			.catch(() => {});
+			.catch(() => {
+				if (!gone) asking = setTimeout(() => read(Math.min(wait * 2, 60_000)), wait);
+			});
+	}
+	onDestroy(() => {
+		gone = true;
+		clearTimeout(asking);
+	});
+
+	onMount(async () => {
+		read();
 		favourited = (await favouriteItem.count()) > 0;
 	});
 

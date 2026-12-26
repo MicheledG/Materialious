@@ -197,14 +197,16 @@ await scenario('lists-unreachable', async (page) => {
 	let down = true;
 	await page.route(
 		(url) =>
-			/\/api\/v1\/(auth\/(subscriptions|playlists|history)|comments|channels)/.test(url.href),
+			/\/api\/v1\/(auth\/(subscriptions|playlists|history)|comments|channels)/.test(
+				decodeURIComponent(url.href)
+			),
 		(route) =>
 			down && route.request().method() !== 'OPTIONS' ? route.fulfill(refused) : route.fallback()
 	);
 	const retry = page.getByRole('button', { name: 'Retry' });
 	for (const [name, path, after] of [
 		['subscriptions', '/subscriptions', '[data-slot=subscription-channels] li'],
-		['shorts', '/shorts', '.slide'],
+		['shorts', '/shorts?channel=UC_anna', '.slide'],
 		['you', '/you', '[data-slot=you] section a[href*="/playlist/"]'],
 		['comments', '/watch/vid00000001', '[data-slot=collapsible-trigger]:has-text("comments")']
 	]) {
@@ -241,8 +243,8 @@ await scenario(
 			await page.goto(base + path);
 			await waitPage(page, 2500);
 			const text = await page.evaluate(() => document.body.innerText);
-			const english = text.match(/[^\n]*\b(ago|days?|hours?|months?|weeks?|years?)\b[^\n]*/g) ?? [];
-			check('ages-in-italian', english.length === 0 && / fa\b/.test(text), {
+			const english = text.match(/[^\n]*\b(ago|views|watching)\b[^\n]*/g) ?? [];
+			check('ages-in-italian', english.length === 0 && /\sfa\b/.test(text), {
 				path,
 				english: english.slice(0, 4)
 			});

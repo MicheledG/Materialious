@@ -2,6 +2,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { deleteUnsubscribe, postSubscribe } from '#lib/api/index';
@@ -36,6 +37,9 @@
 	} from './subscriptionChannels';
 
 	let { videos }: { videos: FeedItems } = $props();
+
+	// A guest of the YouTube backend gets here without the shell having asked.
+	onMount(() => void loadSubscribedChannels());
 
 	let query = $state('');
 	let adding = $state(false);

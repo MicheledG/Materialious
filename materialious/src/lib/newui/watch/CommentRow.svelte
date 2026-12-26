@@ -140,7 +140,7 @@
 		<div class="text-muted-foreground flex flex-wrap items-center gap-3 text-xs">
 			<span class="flex items-center gap-1">
 				<ThumbsUp class="size-3.5" />
-				{numberWithCommas(comment.likeCount)}
+				{numberWithCommas(comment.likeCount, $locale)}
 			</span>
 			{#if comment.replies}
 				<Button variant="ghost" size="xs" aria-expanded={open} onclick={toggleReplies}>

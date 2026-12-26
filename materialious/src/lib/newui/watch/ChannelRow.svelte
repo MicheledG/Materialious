@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Image } from '#lib/api/model';
 	import { _ } from '#lib/i18n/index';
+	import { countValue } from '#lib/countText';
+	import { cleanNumber } from '#lib/numbers';
 	import { resolveChannelPath } from '#lib/paths';
 	import ChannelAvatar from '../ChannelAvatar.svelte';
 	import SubscribeButton from '../SubscribeButton.svelte';
@@ -12,9 +14,11 @@
 	} = $props();
 
 	// YouTube's own label comes in English ("1.26M subscribers"); Invidious sends the number alone.
-	const subscribers = $derived(
-		channel.subCountText.replace(/ subscribers?$/, ` ${$_('subscribers')}`)
-	);
+	const subscribers = $derived.by(() => {
+		const text = channel.subCountText.replace(/ subscribers?$/, '');
+		const count = countValue(text);
+		return `${count === undefined ? text : cleanNumber(count)} ${$_('subscribers')}`;
+	});
 </script>
 
 <div class="flex min-w-0 flex-wrap items-center gap-3">

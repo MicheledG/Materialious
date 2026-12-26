@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
-	import { cleanNumber, videoLength } from '#lib/numbers';
+	import { videoLength } from '#lib/numbers';
+	import { countLine, unbroken } from '#lib/countText';
 	import { videoAge } from '#lib/age';
 	import { _, locale } from '#lib/i18n/index';
 	import { resolveWatchHref } from '#lib/paths';
@@ -19,15 +20,9 @@
 		'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails)
 	);
 	const live = $derived('liveNow' in video && video.liveNow === true);
-	const views = $derived(
-		'viewCountText' in video && video.viewCountText
-			? video.viewCountText
-			: 'viewCount' in video && video.viewCount !== undefined
-				? cleanNumber(video.viewCount)
-				: ''
-	);
-	const published = $derived(videoAge(video, $locale));
-	const meta = $derived([views, published].filter(Boolean).join(' · '));
+	const views = $derived(countLine(video, $_));
+	const published = $derived(videoAge(video, $locale, undefined, $_));
+	const meta = $derived([views, published].filter(Boolean).map(unbroken).join(' · '));
 </script>
 
 <a

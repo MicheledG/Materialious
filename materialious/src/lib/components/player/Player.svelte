@@ -294,7 +294,7 @@
 
 	interface PlaybackError {
 		source: PlaybackErrorSource;
-		detail?: string;
+		code?: number;
 	}
 
 	let playbackError = $state<PlaybackError | null>(null);
@@ -834,34 +834,10 @@
 		}
 	}
 
-	function errorDetail(error: unknown): string | undefined {
-		if (error === undefined || error === null) return undefined;
-
-		if (typeof error === 'string') return error;
-
-		if (error instanceof Error) {
-			return error.message || error.name;
-		}
-
-		if (typeof error === 'object') {
-			const shakaError = error as { category?: unknown; code?: unknown; message?: unknown };
-			const message = typeof shakaError.message === 'string' ? shakaError.message : undefined;
-			const code = [shakaError.category, shakaError.code]
-				.filter((value) => value !== undefined && value !== null)
-				.join(' / ');
-
-			if (message || code) {
-				return [code, message].filter(Boolean).join(' - ');
-			}
-
-			try {
-				return JSON.stringify(error);
-			} catch {
-				// Continue with String() below
-			}
-		}
-
-		return String(error);
+	/** Shaka's numeric code, the one part of a failure the overlay shows; the rest is logged. */
+	function shakaCode(error: unknown): number | undefined {
+		const { code, category } = (error ?? {}) as { code?: unknown; category?: unknown };
+		return typeof code === 'number' && typeof category === 'number' ? code : undefined;
 	}
 
 	/**
@@ -906,15 +882,7 @@
 
 		stopStallWatchdog();
 
-		playbackError = {
-			source,
-			detail:
-				source === 'sabr'
-					? error instanceof shaka.util.Error
-						? String(error.code)
-						: undefined
-					: errorDetail(error)
-		};
+		playbackError = { source, code: shakaCode(error) };
 
 		if (
 			($playerYouTubeJsFallback || $playerYouTubeEmbedFallback) &&
@@ -3439,8 +3407,10 @@
 					</nav>
 					<h5>{$_('player.playbackErrorTitle')}</h5>
 					<p>{playbackErrorMessage(playbackError.source)}</p>
-					{#if playbackError.detail}
-						<p class="player-error-detail">{playbackError.detail}</p>
+					{#if playbackError.code !== undefined}
+						<p class="player-error-detail">
+							{$_('player.errorCode', { code: playbackError.code })}
+						</p>
 					{/if}
 					{#if isUnrestrictedPlatform() && !isYTBackend() && data.video.fallbackPatch !== 'youtubejs'}
 						<p>{$_('player.retryText')}</p>

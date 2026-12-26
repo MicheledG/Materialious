@@ -3,7 +3,8 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import ISO6391 from 'iso-639-1';
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import { languageName } from '#lib/languageNames';
 	import { captionRules } from '#lib/store';
 	import { normalizeCaptionRules, type CaptionAction } from '#lib/player/captionRules';
 	import {
@@ -18,10 +19,14 @@
 	import * as Select from '#lib/newui/ui/select/index.js';
 
 	const rules = $derived(normalizeCaptionRules($captionRules));
-	const languages = ISO6391.getAllCodes().map((code) => ({
-		label: ISO6391.getName(code),
-		value: code
-	}));
+	const languages = $derived(
+		ISO6391.getAllCodes()
+			.map((code) => ({
+				label: languageName(code, $locale, ISO6391.getName(code)),
+				value: code as string
+			}))
+			.sort((a, b) => a.label.localeCompare(b.label, $locale))
+	);
 	const spoken = $derived([{ label: $_('player.captionRuleAny'), value: '*' }, ...languages]);
 	const actions = $derived(
 		captionActions.map((action) => ({

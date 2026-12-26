@@ -4,7 +4,8 @@
 	import { Capacitor } from '@capacitor/core';
 	import ISO6391 from 'iso-639-1';
 	import { fromStore } from 'svelte/store';
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import { languageName } from '#lib/languageNames';
 	import {
 		backendInUseStore,
 		interfaceWatchOnYouTubeButton,
@@ -47,21 +48,21 @@
 		return $playerYouTubeJsFallback ? 'local' : 'disabled';
 	});
 
-	const languageNames = ISO6391.getAllCodes().map((code) =>
-		ISO6391.getName(code).toLocaleLowerCase()
-	);
-
-	languageNames.unshift('original');
-
-	const languages = languageNames.map((language) => ({
-		label: titleCase(language),
-		value: language
-	}));
+	// The stored value stays the English name in lower case.
+	const languages = $derived([
+		{ label: $_('newUi.originalLanguage'), value: 'original' },
+		...ISO6391.getAllCodes()
+			.map((code) => ({
+				label: languageName(code, $locale, titleCase(ISO6391.getName(code))),
+				value: ISO6391.getName(code).toLocaleLowerCase()
+			}))
+			.sort((a, b) => a.label.localeCompare(b.label, $locale))
+	]);
 
 	const qualities = [
 		{ label: $_('player.controls.auto'), value: 'auto' },
-		{ label: '144p (Ultra low)', value: '144' },
-		{ label: '240p (Low)', value: '240' },
+		{ label: '144p', value: '144' },
+		{ label: '240p', value: '240' },
 		{ label: '360p (SD)', value: '360' },
 		{ label: '480p (SD+)', value: '480' },
 		{ label: '720p (HD)', value: '720' },

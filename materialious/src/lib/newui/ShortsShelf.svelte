@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
 	import { _ } from '#lib/i18n/index';
-	import { cleanNumber } from '#lib/numbers';
+	import { countLine } from '#lib/countText';
 	import { shelvedShorts } from '#lib/shorts/store';
 	import * as Card from '#lib/newui/ui/card/index.js';
 	import type { ThumbnailVideo } from '#lib/thumbnail';
@@ -32,11 +32,9 @@
 						</div>
 						<Card.Header class="gap-1 p-2">
 							<Card.Title class="line-clamp-2 text-sm leading-snug">{video.title}</Card.Title>
-							{#if 'viewCountText' in video && video.viewCountText}
-								<Card.Description class="truncate text-xs">{video.viewCountText}</Card.Description>
-							{:else if 'viewCount' in video && video.viewCount !== undefined}
-								<Card.Description class="truncate text-xs"
-									>{cleanNumber(video.viewCount)}</Card.Description
+							{#if countLine(video, $_)}
+								<Card.Description class="line-clamp-2 text-xs"
+									>{countLine(video, $_)}</Card.Description
 								>
 							{/if}
 						</Card.Header>

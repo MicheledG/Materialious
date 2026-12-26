@@ -14,7 +14,8 @@
 	} from '#lib/api/index';
 	import type { VideoPlay } from '#lib/api/model';
 	import { addToast } from '#lib/components/Toast.svelte';
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import { audioName } from '#lib/languageNames';
 	import { isOwnBackend } from '#lib/shared/index';
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import * as Dialog from '#lib/newui/ui/dialog/index.js';
@@ -136,10 +137,11 @@
 	function audioLabel(format: FormatRow): string {
 		const parts: string[] = [];
 
-		if (format.audioTrackName) {
+		if (format.language && format.language !== 'und') {
+			const fallback = format.audioTrackName || ISO6391.getName(format.language) || format.language;
+			parts.push(audioName(format.language, format.audioTrackName, $locale, fallback, $_));
+		} else if (format.audioTrackName) {
 			parts.push(format.audioTrackName);
-		} else if (format.language) {
-			parts.push(ISO6391.getName(format.language) || format.language);
 		}
 		if (format.bitrate) parts.push(`${Math.round(format.bitrate / 1000)} kbps`);
 		if (format.container && format.container !== 'unknown') {

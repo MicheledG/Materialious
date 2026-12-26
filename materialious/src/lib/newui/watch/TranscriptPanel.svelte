@@ -4,7 +4,8 @@
 	import { get } from 'svelte/store';
 	import { parseResponse } from 'media-captions';
 	import type { VideoPlay } from '#lib/api/model';
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import { captionName } from '#lib/languageNames';
 	import { videoLength } from '#lib/numbers';
 	import { fetchCaption, getCaptionUrls } from '#lib/player/captions';
 	import { transcriptLines, type TranscriptLine } from '#lib/player/transcript';
@@ -152,9 +153,11 @@
 		}
 	}
 
-	const languageLabel = $derived(
-		language === '' ? $_('selectLang') : (video.captions[Number(language)]?.label ?? '')
-	);
+	const languageLabel = $derived.by(() => {
+		if (language === '') return $_('selectLang');
+		const caption = video.captions[Number(language)];
+		return caption ? captionName(caption, $locale, $_) : '';
+	});
 </script>
 
 <Card.Root bind:ref={panel} class="gap-0 py-0">
@@ -165,7 +168,7 @@
 			<Select.Content>
 				<Select.Item value="">{$_('selectLang')}</Select.Item>
 				{#each video.captions as caption, index (index)}
-					<Select.Item value={String(index)}>{caption.label}</Select.Item>
+					<Select.Item value={String(index)}>{captionName(caption, $locale, $_)}</Select.Item>
 				{/each}
 			</Select.Content>
 		</Select.Root>

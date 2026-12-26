@@ -28,3 +28,23 @@ test('a video tells its age by its date, else by the words of its list', () => {
 	assert.equal(videoAge({ published: 0, publishedText: '5 years ago' }, 'it', now), '5 anni fa');
 	assert.equal(videoAge({}, 'it', now), '');
 });
+
+test('the words before a date are said in the words of the reader', () => {
+	const t = (key: string, options?: Record<string, unknown>) => `${key} ${options?.date}`;
+	assert.equal(translatedAge('Premiered Mar 3, 2024', 'it', t), 'newUi.premieredOn 3 mar 2024');
+	assert.equal(translatedAge('Premieres 3/4/2027', 'it', t), 'newUi.premieresOn 4 mar 2027');
+	assert.equal(
+		translatedAge('Streamed live on Mar 3, 2024', 'it', t),
+		'newUi.streamedLiveOn 3 mar 2024'
+	);
+	assert.match(
+		translatedAge('Scheduled for 12/27/26, 6:00 PM', 'it', t),
+		/^newUi\.scheduledFor 27 dic 2026.*18:00$/
+	);
+	assert.equal(translatedAge('Premiered 3 hours ago', 'it', t), '3 ore fa');
+	assert.equal(translatedAge('Premieres in 5 days', 'it', t), 'Premieres in 5 days');
+	assert.equal(
+		videoAge({ publishedText: 'Premiered Mar 3, 2024' }, 'it', 0, t).slice(0, 5),
+		'newUi'
+	);
+});

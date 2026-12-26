@@ -16,7 +16,8 @@
 </script>
 
 <script lang="ts">
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import { audioName } from '#lib/languageNames';
 	import { SvelteSet } from 'svelte/reactivity';
 	import ISO6391 from 'iso-639-1';
 	import { playerAlwaysLoopStore } from '#lib/store';
@@ -67,6 +68,12 @@
 		}
 
 		return uniqueTracks;
+	}
+
+	function trackName(track: shaka.extern.AudioTrack): string {
+		if (track.language === 'und') return track.label ?? '';
+		const fallback = ISO6391.getName(track.language) || track.language;
+		return audioName(track.language, track.label, $locale, fallback, $_);
 	}
 </script>
 
@@ -137,9 +144,7 @@
 
 						<span class="chip">
 							{#if playerCurrentAudioTrack}
-								{playerCurrentAudioTrack.language !== 'und'
-									? ISO6391.getName(playerCurrentAudioTrack.language)
-									: playerCurrentAudioTrack.label}
+								{trackName(playerCurrentAudioTrack)}
 							{/if}
 						</span>
 					</nav>
@@ -237,10 +242,7 @@
 					}}
 				>
 					<i>language</i>
-					{#if track.language !== 'und'}
-						{ISO6391.getName(track.language)} -
-					{/if}
-					{track.label}
+					{trackName(track)}
 				</li>
 			{/each}
 		{/if}

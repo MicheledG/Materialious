@@ -25,7 +25,7 @@
 		"controls": {
 			"auto": "Auto",
 			"back": "Indietro",
-			"off": "Spento",
+			"off": "Disattivato",
 			"on": "Attivo",
 			"pause": "Pausa",
 			"play": "Riproduci",
@@ -52,7 +52,20 @@
 			"reset": "Ripristina predefiniti",
 			"cast": "Trasmetti",
 			"pip": "Picture in picture",
-			"fitScreen": "Adatta alla finestra"
+			"fitScreen": "Adatta alla finestra",
+			"sizeSmall": "Piccolo",
+			"sizeMedium": "Medio",
+			"sizeLarge": "Grande",
+			"fontDefault": "Predefinito",
+			"alignLeft": "Sinistra",
+			"alignCenter": "Centro",
+			"alignRight": "Destra",
+			"shadowLight": "Leggera",
+			"shadowHeavy": "Marcata",
+			"textColorValue": "Colore del testo {{color}}",
+			"bgColorValue": "Colore di sfondo {{color}}",
+			"delayDown": "Riduci il ritardo dei sottotitoli",
+			"delayUp": "Aumenta il ritardo dei sottotitoli"
 		},
 		"resumedAt": "Ripreso da {{time}}",
 		"captionRuleAdd": "Aggiungi regola",
@@ -125,7 +138,14 @@
 		"youtubeEmbedUnavailable": "Il player incorporato di YouTube non può riprodurre questo video.",
 		"retrying": "Nuovo tentativo…",
 		"replay": "Riguarda",
-		"closePlayer": "Chiudi player"
+		"closePlayer": "Chiudi player",
+		"autoCaption": "{{language}} (generati automaticamente)",
+		"originalAudio": "originale",
+		"describedAudio": "audiodescrizione",
+		"captionSampleFirst": "Ecco come appaiono i sottotitoli",
+		"captionSampleSecond": "mentre modifichi le impostazioni",
+		"captionsFetchFailed": "Impossibile caricare i sottotitoli",
+		"errorCode": "Codice errore {{code}}"
 	},
 	"newUi": {
 		"edited": "modificato",
@@ -352,7 +372,19 @@
 		"deleteFailed": "Eliminazione non riuscita",
 		"saveFailed": "Salvataggio non riuscito",
 		"loadFailed": "Caricamento non riuscito. Controlla la connessione.",
-		"moreReplies": "Mostra altre risposte"
+		"moreReplies": "Mostra altre risposte",
+		"noViews": "Nessuna visualizzazione",
+		"oneView": "1 visualizzazione",
+		"watchingCount": "{{n}} spettatori",
+		"oneWatching": "{{n}} spettatore",
+		"waitingCount": "{{n}} in attesa",
+		"scheduledFor": "In programma per {{date}}",
+		"premieresOn": "Première il {{date}}",
+		"premieredOn": "Première del {{date}}",
+		"streamedLiveOn": "Trasmesso in live streaming il {{date}}",
+		"pageNotFound": "Pagina non trovata",
+		"originalLanguage": "Originale",
+		"youtubeExperimental": "YouTube (sperimentale)"
 	},
 	"quickConnect": {
 		"title": "Quick connect",
@@ -386,7 +418,7 @@
 		"home": "Home",
 		"space": "spazio",
 		"delete": "Cancella",
-		"next": "Avanti",
+		"next": "Successivo",
 		"allProfiles": "Tutti i profili",
 		"codeHint": "Inserisci questo codice in Impostazioni, Connessione rapida, da un dispositivo già connesso",
 		"preparing": "Preparazione dell'accesso",
@@ -404,10 +436,10 @@
 		"pinRepeat": "Ripeti il PIN",
 		"pinMismatch": "I PIN non coincidono",
 		"autoplayNext": "Riproduzione automatica del prossimo",
-		"autoplayOn": "Autoplay attivo",
-		"autoplayOff": "Autoplay spento",
+		"autoplayOn": "Autoplay: sì",
+		"autoplayOff": "Autoplay: no",
 		"more": "Altro",
-		"upNext": "Prossimo",
+		"upNext": "Prossimi video",
 		"noNext": "Nessun video successivo",
 		"viewCount": "{{n}} visualizzazioni",
 		"videoCount": "{{n}} video",
@@ -449,7 +481,9 @@
 		"undo": "Annulla",
 		"priorityMore": "Più video di questo canale",
 		"priorityLess": "Meno video di questo canale",
-		"why": "Perché questo video"
+		"why": "Perché questo video",
+		"shift": "Maiuscole",
+		"symbols": "Simboli"
 	},
 	"cancel": "Annulla",
 	"invalidPassword": "Password non valida",
@@ -689,7 +723,9 @@
 			"title": "DeArrow",
 			"thumbnailInstanceUrl": "URL dell'istanza miniature",
 			"titleOnly": "Solo titolo"
-		}
+		},
+		"loadUsersFailed": "Impossibile caricare gli utenti",
+		"deleteUserFailed": "Impossibile eliminare l'utente"
 	},
 	"thumbnail": {
 		"live": "LIVE",
@@ -865,6 +901,13 @@
 	"noCaptionData": "I sottotitoli sono vuoti.",
 	"selectLang": "Seleziona lingua",
 	"letterCase": "Maiuscole nei titoli",
+	"letterCases": {
+		"original": "Come pubblicati",
+		"lowercase": "minuscolo",
+		"uppercase": "MAIUSCOLO",
+		"title case": "Iniziali Maiuscole",
+		"sentence case": "Solo la prima maiuscola"
+	},
 	"hideReplies": "Nascondi risposte",
 	"hideVideo": "Nascondi video",
 	"hideAuthor": "Nascondi autore",

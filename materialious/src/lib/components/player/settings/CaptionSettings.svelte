@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
+	import { captionName } from '#lib/languageNames';
 	import { Slider } from 'melt/builders';
 	import type { VideoPlay } from '#lib/api/model';
 	import {
@@ -32,34 +33,34 @@
 		ccOpen = false;
 	}
 
-	const sizeOptions = [
+	const sizeOptions = $derived([
 		{ value: 1, label: 'XS' },
-		{ value: 2, label: 'Small' },
-		{ value: 3, label: 'Medium' },
-		{ value: 4, label: 'Large' },
+		{ value: 2, label: $_('player.controls.sizeSmall') },
+		{ value: 3, label: $_('player.controls.sizeMedium') },
+		{ value: 4, label: $_('player.controls.sizeLarge') },
 		{ value: 5, label: 'XL' },
 		{ value: 6, label: 'XXL' }
-	] as const;
+	] as const);
 
-	const fontOptions = [
-		{ value: 'var(--font)', label: 'Default' },
+	const fontOptions = $derived([
+		{ value: 'var(--font)', label: $_('player.controls.fontDefault') },
 		{ value: 'Arial, sans-serif', label: 'Arial' },
 		{ value: 'Verdana, sans-serif', label: 'Verdana' },
 		{ value: 'Georgia, serif', label: 'Georgia' },
 		{ value: 'monospace', label: 'Monospace' }
-	];
+	]);
 
-	const alignmentOptions = [
-		{ value: 'start', label: 'Left' },
-		{ value: 'center', label: 'Center' },
-		{ value: 'end', label: 'Right' }
-	] as const;
+	const alignmentOptions = $derived([
+		{ value: 'start', label: $_('player.controls.alignLeft') },
+		{ value: 'center', label: $_('player.controls.alignCenter') },
+		{ value: 'end', label: $_('player.controls.alignRight') }
+	] as const);
 
-	const textShadowOptions = [
-		{ value: 'none', label: 'None' },
-		{ value: '1px 1px 2px rgba(0,0,0,0.8)', label: 'Light' },
-		{ value: '2px 2px 4px rgba(0,0,0,0.9)', label: 'Heavy' }
-	] as const;
+	const textShadowOptions = $derived([
+		{ value: 'none', label: $_('newUi.bell.none') },
+		{ value: '1px 1px 2px rgba(0,0,0,0.8)', label: $_('player.controls.shadowLight') },
+		{ value: '2px 2px 4px rgba(0,0,0,0.9)', label: $_('player.controls.shadowHeavy') }
+	] as const);
 
 	const colorPresets = ['#ffffff', '#ffeb3b', '#00e5ff', '#76ff03', '#ff4081', '#ff9100'] as const;
 
@@ -213,7 +214,7 @@
 					{:else}
 						<i>subtitles</i>
 					{/if}
-					{track.label}
+					{captionName(track, $locale, $_)}
 				</li>
 			{/each}
 		</menu>
@@ -229,8 +230,10 @@
 	<div class="cc-dialog-inner">
 		<nav class="no-wrap dialog-header">
 			<h6 class="max no-margin">{$_('layout.customize')}</h6>
-			<button class="circle transparent" aria-label="Close" onclick={() => dialog.close()}
-				><i>close</i></button
+			<button
+				class="circle transparent"
+				aria-label={$_('newUi.close')}
+				onclick={() => dialog.close()}><i>close</i></button
 			>
 		</nav>
 
@@ -288,7 +291,7 @@
 							style="background:{presetColor};border-radius:50%;"
 							onclick={() => (color = presetColor)}
 							title={presetColor}
-							aria-label="Text color {presetColor}"
+							aria-label={$_('player.controls.textColorValue', { color: presetColor })}
 							aria-pressed={color === presetColor}
 						></button>
 					{/each}
@@ -311,7 +314,7 @@
 							style="background:{presetBg};border-radius:50%;"
 							onclick={() => selectBackgroundBase(presetBg)}
 							title={presetBg}
-							aria-label="Background color {presetBg}"
+							aria-label={$_('player.controls.bgColorValue', { color: presetBg })}
 							aria-pressed={presetBg === backgroundColor}
 						></button>
 					{/each}
@@ -362,7 +365,7 @@
 				<nav class="no-wrap no-margin cc-inline">
 					<button
 						class="small surface-container-highest"
-						aria-label="Decrease subtitle delay"
+						aria-label={$_('player.controls.delayDown')}
 						onclick={() => (offset -= 0.5)}
 					>
 						<i>remove</i>
@@ -370,7 +373,7 @@
 					<span class="cc-offset-value">{offset.toFixed(1)}s</span>
 					<button
 						class="small surface-container-highest"
-						aria-label="Increase subtitle delay"
+						aria-label={$_('player.controls.delayUp')}
 						onclick={() => (offset += 0.5)}
 					>
 						<i>add</i>

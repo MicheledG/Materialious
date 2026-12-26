@@ -91,6 +91,13 @@
 	"noCaptionData": "Captions don't have any data.",
 	"selectLang": "Select language",
 	"letterCase": "Letter case for titles",
+	"letterCases": {
+		"original": "As published",
+		"lowercase": "lowercase",
+		"uppercase": "UPPERCASE",
+		"title case": "Title Case",
+		"sentence case": "Sentence case"
+	},
 	"hideReplies": "Hide replies",
 	"hideVideo": "Hide video",
 	"hideAuthor": "Hide author",
@@ -317,11 +324,31 @@
 			"reset": "Reset defaults",
 			"cast": "Cast",
 			"pip": "Picture in picture",
-			"fitScreen": "Fit to window"
+			"fitScreen": "Fit to window",
+			"sizeSmall": "Small",
+			"sizeMedium": "Medium",
+			"sizeLarge": "Large",
+			"fontDefault": "Default",
+			"alignLeft": "Left",
+			"alignCenter": "Center",
+			"alignRight": "Right",
+			"shadowLight": "Light",
+			"shadowHeavy": "Heavy",
+			"textColorValue": "Text color {{color}}",
+			"bgColorValue": "Background color {{color}}",
+			"delayDown": "Decrease subtitle delay",
+			"delayUp": "Increase subtitle delay"
 		},
 		"resumedAt": "Resumed at {{time}}",
 		"replay": "Replay",
-		"closePlayer": "Close player"
+		"closePlayer": "Close player",
+		"autoCaption": "{{language}} (auto-generated)",
+		"originalAudio": "original",
+		"describedAudio": "audio description",
+		"captionSampleFirst": "This is how captions look",
+		"captionSampleSecond": "while you change the settings",
+		"captionsFetchFailed": "Unable to fetch captions",
+		"errorCode": "Error code {{code}}"
 	},
 	"quickConnect": {
 		"title": "Quick connect",
@@ -580,7 +607,9 @@
 		"logoutOthersDone": "1 other device signed out",
 		"logoutOthersDoneMany": "{{count}} other devices signed out",
 		"logoutOthersNone": "No other devices were signed in",
-		"logoutOthersFailed": "Couldn't sign out the other devices. Try again."
+		"logoutOthersFailed": "Couldn't sign out the other devices. Try again.",
+		"loadUsersFailed": "Failed to load users",
+		"deleteUserFailed": "Failed to delete user"
 	},
 	"subscribe": "Subscribe",
 	"subscribeFailed": "Failed to subscribe",
@@ -889,7 +918,19 @@
 		"deleteFailed": "Could not delete",
 		"saveFailed": "Could not save",
 		"loadFailed": "Could not load. Check your connection.",
-		"moreReplies": "Show more replies"
+		"moreReplies": "Show more replies",
+		"noViews": "No views",
+		"oneView": "1 view",
+		"watchingCount": "{{n}} watching",
+		"oneWatching": "{{n}} watching",
+		"waitingCount": "{{n}} waiting",
+		"scheduledFor": "Scheduled for {{date}}",
+		"premieresOn": "Premieres {{date}}",
+		"premieredOn": "Premiered {{date}}",
+		"streamedLiveOn": "Streamed live on {{date}}",
+		"pageNotFound": "Page not found",
+		"originalLanguage": "Original",
+		"youtubeExperimental": "YouTube (experimental)"
 	},
 	"tv": {
 		"like": "Like",
@@ -961,7 +1002,9 @@
 		"undo": "Undo",
 		"priorityMore": "Show more from this channel",
 		"priorityLess": "Show less from this channel",
-		"why": "Why this video"
+		"why": "Why this video",
+		"shift": "Shift",
+		"symbols": "Symbols"
 	},
 	"watchLater": {
 		"title": "Watch later",

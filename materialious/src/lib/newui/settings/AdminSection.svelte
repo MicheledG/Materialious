@@ -24,10 +24,11 @@
 		error = '';
 		try {
 			const resp = await fetch('/api/admin/users');
-			if (!resp.ok) throw new Error('Failed to load users');
+			if (!resp.ok) throw new Error(`Loading users answered ${resp.status}`);
 			users = await resp.json();
 		} catch (e) {
-			error = (e as Error).message;
+			console.error(e);
+			error = $_('layout.loadUsersFailed');
 		} finally {
 			loading = false;
 		}
@@ -43,11 +44,12 @@
 		pendingDeleteUser = null;
 		try {
 			const resp = await fetch(`/api/admin/users/${deletingUserId}`, { method: 'DELETE' });
-			if (!resp.ok) throw new Error('Failed to delete user');
+			if (!resp.ok) throw new Error(`Deleting a user answered ${resp.status}`);
 			users = users.filter((u) => u.id !== deletingUserId);
 			addToast({ data: { text: $_('layout.userDeleted') } });
 		} catch (e) {
-			error = (e as Error).message;
+			console.error(e);
+			error = $_('layout.deleteUserFailed');
 		} finally {
 			deletingUserId = null;
 		}

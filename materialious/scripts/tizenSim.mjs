@@ -2283,7 +2283,7 @@ const SCENARIOS = {
 		);
 		for (let i = 0; i < 4; i++) await press('ok');
 		await T(800);
-		check('the right PIN turns the lock off', await active(`/Spento/.test(a.textContent)`));
+		check('the right PIN turns the lock off', await active(`/Disattivato/.test(a.textContent)`));
 		await evaluate(`${byLabel('.tv-settings button.tv-setting', 'Esci da')}.focus()`);
 		await press('ok');
 		await T(500);

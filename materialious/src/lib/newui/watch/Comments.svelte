@@ -2,7 +2,7 @@
 	import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import type { Comments } from '#lib/api/model';
-	import { _ } from '#lib/i18n/index';
+	import { _, locale } from '#lib/i18n/index';
 	import { numberWithCommas } from '#lib/numbers';
 	import { interfaceAutoExpandComments } from '#lib/store';
 	import { Button } from '#lib/newui/ui/button/index.js';
@@ -64,7 +64,7 @@
 				class="flex w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium"
 			>
 				<span class="flex min-w-0 flex-1 flex-col gap-2">
-					<span>{numberWithCommas(comments.commentCount)} {$_('comments')}</span>
+					<span>{numberWithCommas(comments.commentCount, $locale)} {$_('comments')}</span>
 					{#if compact.current && !open}
 						<span class="flex min-w-0 items-center gap-2 font-normal">
 							<ChannelAvatar label={top.author} thumbnails={top.authorThumbnails} size="sm" />

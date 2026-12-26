@@ -4,7 +4,8 @@
 	import { authTokenStore } from '#lib/store';
 	import { resolveWatchHref } from '#lib/paths';
 	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
-	import { cleanNumber, videoLength } from '#lib/numbers';
+	import { videoLength } from '#lib/numbers';
+	import { countLine, unbroken } from '#lib/countText';
 	import { videoAge } from '#lib/age';
 	import { _, locale } from '#lib/i18n/index';
 	import { Badge } from '#lib/newui/ui/badge/index.js';
@@ -65,14 +66,8 @@
 		'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails)
 	);
 	const live = $derived('liveNow' in video && video.liveNow === true);
-	const views = $derived(
-		'viewCountText' in video && video.viewCountText
-			? video.viewCountText
-			: 'viewCount' in video && video.viewCount !== undefined
-				? cleanNumber(video.viewCount)
-				: ''
-	);
-	const published = $derived(videoAge(video, $locale));
+	const views = $derived(countLine(video, $_, small));
+	const published = $derived(videoAge(video, $locale, undefined, $_));
 	const description = $derived(
 		'description' in video && typeof video.description === 'string' ? video.description : ''
 	);
@@ -92,7 +87,7 @@
 			(!!avatarThumbnails ||
 				('authorId' in video && !!video.authorId && !!$channelAvatarUrls[video.authorId]))
 	);
-	const meta = $derived([views, published].filter(Boolean).join(' · '));
+	const meta = $derived([views, published].filter(Boolean).map(unbroken).join(' · '));
 	// Where this video was left, from the watch history (feed items carry none).
 	let savedProgress = $state(0);
 	$effect(() => {
@@ -194,7 +189,7 @@
 						{#if !upright}
 							<Card.Description class="truncate text-xs">{video.author}</Card.Description>
 						{/if}
-						{#if meta}<Card.Description class="truncate text-xs">{meta}</Card.Description>{/if}
+						{#if meta}<Card.Description class="line-clamp-2 text-xs">{meta}</Card.Description>{/if}
 					</div>
 				</div>
 				{#if horizontal && description}

@@ -18,14 +18,43 @@ export function agoText(milliseconds: number, locale?: string): string {
 	return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(-count, unit);
 }
 
-/** The server's English "2 days ago" in the reader's language; "(edited)" and other text stay. */
-export function translatedAge(text: string, locale?: string): string {
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+const LEADS: Record<string, string> = {
+	'scheduled for': 'newUi.scheduledFor',
+	premieres: 'newUi.premieresOn',
+	premiered: 'newUi.premieredOn',
+	'streamed live on': 'newUi.streamedLiveOn'
+};
+
+/** "Premiered Mar 3, 2024" in the reader's words; anything but a lead and a date stays. */
+export function datedText(text: string, locale: string | undefined, t: Translate): string {
+	const match = /^(scheduled for|premieres|premiered|streamed live on)\s+(.+)$/i.exec(text);
+	if (!match) return text;
+	const [, lead, date] = match;
+	// Date.parse reads a date into almost anything with a number in it: a year is asked for.
+	const at = /\b\d{4}\b|\d+\/\d+\/\d+/.test(date) ? Date.parse(date) : NaN;
+	if (Number.isNaN(at)) return text;
+	const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
+	if (/\d:\d\d/.test(date)) Object.assign(options, { hour: 'numeric', minute: '2-digit' });
+	return t(LEADS[lead.toLowerCase()], {
+		date: new Intl.DateTimeFormat(locale, options).format(at),
+		interpolation: { escapeValue: false }
+	});
+}
+
+/**
+ * The server's English "2 days ago" in the reader's language; "(edited)" and other text stay.
+ * With `t`, the words before a date ("Premiered ...") are translated too.
+ */
+export function translatedAge(text: string, locale?: string, t?: Translate): string {
 	const age = ageOfText(text);
-	return age === null ? text : text.replace(/^.*\bago\b/i, agoText(age, locale));
+	if (age !== null) return text.replace(/^.*\bago\b/i, agoText(age, locale));
+	return t ? datedText(text, locale, t) : text;
 }
 
 /** When a listed video came out, or will: from its date, or from the words a list gives in its place. */
-export function videoAge(video: object, locale?: string, now = Date.now()): string {
+export function videoAge(video: object, locale?: string, now = Date.now(), t?: Translate): string {
 	const { published, publishedText } = video as { published?: unknown; publishedText?: unknown };
 	const at =
 		typeof published === 'string'
@@ -41,5 +70,5 @@ export function videoAge(video: object, locale?: string, now = Date.now()): stri
 			minute: '2-digit'
 		});
 	if (at > 0) return agoText(now - at, locale);
-	return typeof publishedText === 'string' ? translatedAge(publishedText, locale) : '';
+	return typeof publishedText === 'string' ? translatedAge(publishedText, locale, t) : '';
 }

@@ -1,6 +1,7 @@
 import i18next, { type InitOptions } from 'i18next';
 import { writable, type Writable } from 'svelte/store';
 
+import { setCountLocale } from '../numbers';
 import { loadDayjsLocale } from './dayjsLocale';
 
 const defaultLocale = 'en';
@@ -66,6 +67,7 @@ export async function initI18n(selectedLocale: string = getUserLocale()): Promis
 
 	await i18next.init(options);
 
+	setCountLocale(langToLoad);
 	locale.set(langToLoad);
 
 	_.set(i18next.t.bind(i18next));

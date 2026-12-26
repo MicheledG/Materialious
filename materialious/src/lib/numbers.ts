@@ -5,15 +5,20 @@ export function extractNumber(input: string): number {
 	return digits === '' ? NaN : Number(digits);
 }
 
-export function numberWithCommas(number: number) {
+export function numberWithCommas(number: number, locale?: string) {
 	if (typeof number === 'undefined') return;
-	return number.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+	return number.toLocaleString(locale, { useGrouping: 'always' } as Intl.NumberFormatOptions);
+}
+
+let countLocale = 'en';
+
+/** The interface's language, which counts follow; i18n sets it with the language. */
+export function setCountLocale(locale: string): void {
+	countLocale = locale;
 }
 
 export function cleanNumber(number: number): string {
-	return humanNumber(number, (number: number) =>
-		Number.parseFloat(number.toString()).toFixed(1)
-	).replace('.0', '');
+	return humanNumber(number, countLocale);
 }
 
 export function videoLength(lengthSeconds: number): string {

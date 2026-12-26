@@ -64,7 +64,11 @@
 			} else {
 				await addPlaylistVideo(playlist.playlistId, videoId);
 			}
-			await ensurePersonalPlaylists();
+			if (!(await ensurePersonalPlaylists())) {
+				// The ticks on screen no longer say what is saved.
+				known = null;
+				loadFailed = true;
+			}
 		} catch {
 			failure = $_('newUi.saveFailed');
 		}

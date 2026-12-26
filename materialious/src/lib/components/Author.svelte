@@ -29,7 +29,9 @@
 	});
 
 	onMount(async () => {
-		amSubscribed(channel.authorId).then((subbed) => (subscribed = subbed));
+		amSubscribed(channel.authorId)
+			.then((subbed) => (subscribed = subbed))
+			.catch(() => {});
 
 		favoritedChannel = (await favoriteChannelItem.count()) > 0;
 	});

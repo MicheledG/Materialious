@@ -123,7 +123,7 @@
 		if (!settled) return;
 		const text = searchText.trim();
 		const search =
-			text && displayContent && tab === 'videos'
+			text && displayContent && !searchFailed && tab === 'videos'
 				? { text: searchText, found: displayContent }
 				: undefined;
 		keepView({ ...settled, tab: tab === 'about' ? tab : settled.tab, search }, entry);
