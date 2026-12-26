@@ -68,14 +68,16 @@ export function video(index, extra = {}) {
 }
 // A scenario sets `feedShift` to make the subscription feed answer with other videos (new uploads).
 // `fail`: api paths answered with a 500. `chapters`: how many the video page lists. `links`: how many
-// accounts the phone remote's stream reports (unset: there is no stream).
+// accounts the phone remote's stream reports (unset: there is no stream). `video`: fields laid over
+// every video page (a live, a video that has not started).
 export const mockState = {
 	feedShift: 0,
 	playlists: 5,
 	firstPlaylist: 0,
 	fail: null,
 	chapters: 0,
-	links: undefined
+	links: undefined,
+	video: null
 };
 
 export const videos = (count, offset = 0) =>
@@ -205,7 +207,11 @@ export function videoPage(id) {
 			publishedText: ['3 days ago', '2 weeks ago', '5 months ago'][index % 3]
 		}))
 	};
-	return mockState.chapters ? { ...page, ...chapterList(mockState.chapters) } : page;
+	return {
+		...page,
+		...(mockState.chapters ? chapterList(mockState.chapters) : {}),
+		...mockState.video
+	};
 }
 
 /** A storyboard of 8 tiles (4 x 2) for the 40 s mock clip, one tile per 5 s. */

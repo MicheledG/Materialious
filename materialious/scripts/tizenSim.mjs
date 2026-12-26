@@ -12,7 +12,7 @@
 // The TV's own font is not available: every sans-serif family the stylesheet names
 // is mapped to Ubuntu, whose widths measured within 2% of the TV's (a sample line
 // 737 px against 723 at 28 px). `--font "DejaVu Sans"` is the wide stress case.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -58,6 +58,8 @@ const T = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ----------------------------------------------------------------- the mock
 
+// The files of the live stream the `live` scenario makes.
+let liveDir;
 // SponsorBlock segments the mock answers with: [category, start, end] each.
 let sbSegments = [];
 // Requests for the subscription feed the mock has answered, for the scenarios that count them.
@@ -86,6 +88,12 @@ function respond(method, url) {
 		return { status: 200, type: 'application/json', body: JSON.stringify(signIn[p]) };
 	if (p.startsWith('/api/user/keyValue') || p === '/api/user/history')
 		return { status: 404, type: 'application/json', body: '{}' };
+	if (p.startsWith('/live/') && liveDir) {
+		const part = `${liveDir}/${path.basename(p)}`;
+		if (!existsSync(part)) return { status: 404, type: 'text/plain', body: '' };
+		const type = p.endsWith('.mpd') ? 'application/dash+xml' : 'video/webm';
+		return { status: 200, type, body: readFileSync(part) };
+	}
 	const DASH = process.env.TIZEN_SIM_DASH ?? '/tmp/tv-parity/media/dash';
 	if (p.startsWith('/api/manifest/dash/') && existsSync(`${DASH}/manifest.mpd`)) {
 		const mpd = readFileSync(`${DASH}/manifest.mpd`, 'utf8').replace(
@@ -3927,6 +3935,150 @@ SCENARIOS.focus = async function focus() {
 		(await focusedButton()) === 'Fatto',
 		await focusedButton()
 	);
+};
+
+/**
+ * A live stream for the player: ten minutes of test picture in 2 s pieces, behind a manifest
+ * that says it began five minutes ago, so its edge moves with the clock.
+ */
+function makeLive() {
+	liveDir = mkdtempSync(path.join(tmpdir(), 'tizen-sim-live-'));
+	process.on('exit', () => rmSync(liveDir, { recursive: true, force: true }));
+	execFileSync(
+		'ffmpeg',
+		[
+			'-loglevel error -f lavfi -i testsrc2=size=320x180:rate=10 -t 600',
+			'-c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 80k -g 20 -keyint_min 20',
+			'-f dash -seg_duration 2 -use_template 1 -use_timeline 0 -dash_segment_type webm',
+			'-init_seg_name init.webm -media_seg_name chunk-$Number$.webm'
+		]
+			.join(' ')
+			.split(' ')
+			.concat(path.join(liveDir, 'vod.mpd'))
+	);
+	const start = new Date(Date.now() - 300_000).toISOString();
+	writeFileSync(
+		path.join(liveDir, 'live.mpd'),
+		`<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="dynamic" profiles="urn:mpeg:dash:profile:isoff-live:2011" availabilityStartTime="${start}" minimumUpdatePeriod="PT30S" timeShiftBufferDepth="PT240S" minBufferTime="PT4S" suggestedPresentationDelay="PT6S"><Period id="0" start="PT0S"><AdaptationSet mimeType="video/webm" segmentAlignment="true"><Representation id="v" codecs="vp09.00.10.08" bandwidth="80000" width="320" height="180"><SegmentTemplate timescale="1" duration="2" startNumber="1" initialization="${MOCK}/live/init.webm" media="${MOCK}/live/chunk-$Number$.webm"/></Representation></AdaptationSet></Period></MPD>`
+	);
+}
+
+// A video that has not started and then does, and a live with its pill.
+SCENARIOS.live = async function live() {
+	const has = (selector) => evaluate(`!!document.querySelector('${selector}')`);
+	const text = (selector) =>
+		evaluate(`(document.querySelector('${selector}') || {}).textContent || ''`);
+	const until = async (expression, seconds) => {
+		for (let i = 0; i < seconds * 4; i++) {
+			if (await evaluate(expression)) return true;
+			await T(250);
+		}
+		return false;
+	};
+	const open = async () => {
+		await evaluate(`document.querySelector('.tv-card').focus()`);
+		await press('ok');
+		await T(1500);
+	};
+
+	mockState.video = {
+		isUpcoming: true,
+		premiereTimestamp: Math.floor(Date.now() / 1000) + 3600,
+		dashUrl: '',
+		formatStreams: []
+	};
+	await load();
+	await open();
+	check(
+		'a scheduled video shows its screen, not the player',
+		(await has('[data-tv-upcoming]')) && !(await has('video'))
+	);
+	const when = await text('[data-tv-upcoming] .tv-status-text');
+	check('it says when it starts', /\d{1,2}:\d{2}/.test(when), when);
+	check(
+		'its button has the focus',
+		await evaluate(`!!document.activeElement.closest('[data-tv-upcoming]')`)
+	);
+	await after('live-upcoming');
+	await press('back');
+	await T(800);
+	check('Back leaves the scheduled video', !(await has('.tv-watch')));
+
+	await open();
+	mockState.video = null;
+	check(
+		'it starts by itself once it can be played',
+		await until(
+			`(function () { var v = document.querySelector('video'); return !!v && v.currentTime > 0.5 && !document.querySelector('[data-tv-upcoming]'); })()`,
+			50
+		)
+	);
+	await after('live-started', { focus: false });
+	await press('back');
+	await press('back');
+	await T(800);
+
+	makeLive();
+	mockState.video = {
+		liveNow: true,
+		lengthSeconds: 0,
+		fallbackPatch: 'youtubejs',
+		dashUrl: `${MOCK}/live/live.mpd`,
+		formatStreams: [],
+		captions: [],
+		storyboards: []
+	};
+	await load();
+	await open();
+	check(
+		'the live plays',
+		await until(
+			`(function () { var v = document.querySelector('video'); return !!v && !v.paused && v.readyState > 2; })()`,
+			30
+		)
+	);
+	await T(1500);
+	if (!(await has('.tv-controls-on'))) await press('ok');
+	await T(1500);
+	check('a live has a LIVE button', await has('[data-tv-live]'));
+	check(
+		'and no timeline or 10 s buttons',
+		!(await has('.tv-timeline')) && !(await has('.tv-circle-text'))
+	);
+	check('at the edge it is not dimmed', !(await has('.tv-live-behind')));
+	await after('live-edge');
+
+	const position = () => evaluate(`document.querySelector('video').currentTime`);
+	// The viewer raises the bar, which puts the focus on Play, before pausing.
+	if (!(await has('.tv-controls-on'))) await press('ok');
+	await T(400);
+	await evaluate(
+		`(function () { var v = document.querySelector('video'); v.pause(); v.currentTime = v.currentTime - 60; })()`
+	);
+	check(
+		'a minute behind it is dimmed',
+		await until(`!!document.querySelector('.tv-live-behind')`, 10)
+	);
+	await press('up');
+	await T(300);
+	check(
+		'Up from the buttons reaches it',
+		await evaluate(`document.activeElement.hasAttribute('data-tv-live')`)
+	);
+	await after('live-behind');
+	const behind = await position();
+	await press('ok');
+	await T(2500);
+	const edge = await position();
+	check('OK goes to the edge', edge - behind > 40, `${behind.toFixed(1)} to ${edge.toFixed(1)}`);
+	check('and the dimming goes', !(await has('.tv-live-behind')));
+	await press('down');
+	await T(300);
+	check(
+		'Down goes back to the buttons',
+		await evaluate(`!!document.activeElement.closest('.tv-buttons')`)
+	);
+	mockState.video = null;
 };
 
 for (const [name, run] of Object.entries(SCENARIOS)) {
