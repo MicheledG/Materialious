@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isUpcomingAnswer, readyToPlay, startsAtMs } from '../src/lib/upcoming.ts';
+import { isUpcomingAnswer, readyToPlay, startedVideos, startsAtMs } from '../src/lib/upcoming.ts';
 
 test('only a schedule is upcoming, not every unplayable video', () => {
 	assert.equal(isUpcomingAnswer(true, 'OK'), true);
@@ -20,4 +20,12 @@ test('the player starts only once it has streams', () => {
 	assert.equal(readyToPlay({ isUpcoming: true, dashUrl: 'a' }), false);
 	assert.equal(readyToPlay({ isUpcoming: false }), false);
 	assert.equal(readyToPlay({ hlsUrl: 'a' }), true);
+});
+
+test('autoplay passes over what has not started', () => {
+	const videos = [{ id: 'a', isUpcoming: true }, { id: 'b' }, { id: 'c', isUpcoming: false }];
+	assert.deepEqual(
+		startedVideos(videos).map((video) => video.id),
+		['b', 'c']
+	);
 });

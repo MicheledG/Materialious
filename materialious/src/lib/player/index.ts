@@ -19,6 +19,7 @@ import { isItemFiltered } from '#lib/filtering/index';
 import { _ } from '#lib/i18n/index';
 import { nextInPlaylist, previousInPlaylist, shuffledNext } from './playlistStep';
 import { sleepReached } from './sleepTimer';
+import { startedVideos } from '#lib/upcoming';
 import { watchPageVideo } from './watchPage';
 import type shaka from 'shaka-player/dist/shaka-player.ui';
 import ISO6391 from 'iso-639-1';
@@ -172,7 +173,7 @@ export async function goToNextVideo(
 		return false;
 	}
 
-	const nextVideo = video.recommendedVideos.find((v) => !isItemFiltered(v));
+	const nextVideo = startedVideos(video.recommendedVideos).find((v) => !isItemFiltered(v));
 	if (!nextVideo) return false;
 	return openVideo(nextVideo.videoId, null, inMiniPlayer);
 }

@@ -19,3 +19,8 @@ export function startsAtMs(video: { premiereTimestamp?: number }): number {
 export function readyToPlay(video: { isUpcoming?: boolean; dashUrl?: string; hlsUrl?: string }) {
 	return !video.isUpcoming && !!(video.dashUrl || video.hlsUrl);
 }
+
+/** The videos autoplay may pick from: one that has not started has nothing to play. */
+export function startedVideos<T extends object>(videos: readonly T[]): T[] {
+	return videos.filter((video) => (video as { isUpcoming?: boolean }).isUpcoming !== true);
+}

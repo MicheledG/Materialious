@@ -29,7 +29,7 @@
 	import { AUTOPLAY_SECONDS, shouldCountdown, startCountdown } from '#lib/player/autoplayCountdown';
 	import { getWatchDetails } from '#lib/watch';
 	import { scheduledText } from '#lib/age';
-	import { readyToPlay, startsAtMs } from '#lib/upcoming';
+	import { readyToPlay, startedVideos, startsAtMs } from '#lib/upcoming';
 	import { behindLiveEdge } from '#lib/player/liveEdge';
 	import { mergeWatchDetails } from '#lib/watchDetails';
 	import { startupBegin } from '#lib/startupTiming';
@@ -406,7 +406,7 @@
 			// The recommendations below are the fallback.
 		}
 		if (items.length === 0) {
-			for (const entry of video.recommendedVideos) {
+			for (const entry of startedVideos(video.recommendedVideos)) {
 				if (isItemFiltered(entry)) continue;
 				const item = toItem(entry);
 				if (item) items.push(item);
@@ -754,7 +754,9 @@
 			(await goToNextVideo(data.video, playlistId))
 		)
 			return;
-		const next = data.video.recommendedVideos.find((entry) => !isItemFiltered(entry));
+		const next = startedVideos(data.video.recommendedVideos).find(
+			(entry) => !isItemFiltered(entry)
+		);
 		if (next) openVideo(next.videoId);
 		else showToast($_('tv.noNext'));
 	}
