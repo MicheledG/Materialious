@@ -10,8 +10,9 @@ export function shouldCountdown(options: {
 	inPlaylist: boolean;
 	queued: number;
 }): boolean {
-	if (options.live) return false;
-	return options.autoplayNext || options.inPlaylist || options.queued > 0;
+	// A live that ends is followed only by what was lined up, never by a suggestion.
+	const lined = options.inPlaylist || options.queued > 0;
+	return lined || (!options.live && options.autoplayNext);
 }
 
 /**

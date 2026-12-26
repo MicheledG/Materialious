@@ -2745,17 +2745,13 @@
 					inPlaylist: !!data.playlistId,
 					queued: $videoQueueStore.length
 				});
-			if (
-				!counting &&
-				!isAndroidTv() &&
-				!data.video.liveNow &&
-				$newInterfaceActive &&
-				!import.meta.env.TIZEN_BUILD
-			) {
+			if (!counting && !isAndroidTv() && $newInterfaceActive && !import.meta.env.TIZEN_BUILD) {
 				endScreen ??= (await import('#lib/newui/EndScreen.svelte')).default;
 				endScreenOpen = true;
 				return;
 			}
+			// Without an end screen a finished live stays where it is.
+			if (!counting && data.video.liveNow) return;
 			if (isAndroidTv() || !counting) {
 				await goToNextVideo(data.video, data.playlistId, false, playerIsPip);
 				return;
