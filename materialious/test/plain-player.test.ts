@@ -267,6 +267,7 @@ test('a scheduled video says so, with its start', async () => {
 	assert.ok(result.source === 'sabr');
 	assert.equal(result.reason, 'upcoming');
 	assert.equal(result.startsAt, 1798455600);
+	assert.equal(result.detail, 'This live event will begin in 2 days.');
 	assert.equal(result.live, undefined);
 	assert.equal(t.deps.cooldown.active(), false);
 });

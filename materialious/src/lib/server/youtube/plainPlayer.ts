@@ -400,6 +400,7 @@ export async function resolvePlainPlayer(
 					return {
 						source: 'sabr',
 						reason: 'upcoming',
+						detail: verdict.data.playabilityStatus?.reason,
 						startsAt: num(
 							verdict.data.playabilityStatus?.liveStreamability?.liveStreamabilityRenderer
 								?.offlineSlate?.liveStreamOfflineSlateRenderer?.scheduledStartTime
