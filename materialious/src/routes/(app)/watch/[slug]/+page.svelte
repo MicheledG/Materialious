@@ -34,7 +34,8 @@
 	import Comment from '#lib/components/watch/Comment.svelte';
 	import { expandSummery } from '#lib/utils';
 	import { humanizeSeconds, relativeTimestamp } from '#lib/time';
-	import { getWatchPage } from '#lib/watch';
+	import { getWatchDetails } from '#lib/watch';
+	import { readyToPlay, startsAtMs } from '#lib/upcoming';
 	import { sleepTimer } from '#lib/player/appSleepTimer';
 	import { mergeWatchDetails } from '#lib/watchDetails';
 	import { page } from '$app/state';
@@ -104,7 +105,7 @@
 			data.video.lengthSeconds > 0 &&
 			!data.video.liveNow &&
 			!data.video.premium &&
-			!hasPremiere()
+			!data.video.isUpcoming
 	);
 
 	$effect(() => {
@@ -153,16 +154,41 @@
 
 	let playerCurrentTime: number = $state(0);
 
-	function hasPremiere() {
-		return (
-			data.video?.premiereTimestamp &&
-			data.video.premiereTimestamp !== 0 &&
-			data.video.premiereTimestamp > Date.now()
-		);
+	// A scheduled video shows its start in place of the player, and is asked about
+	// until it has streams.
+	const UPCOMING_POLL_MS = 60_000;
+	let premiereTime = $state('');
+	let premiereUpdateInterval: ReturnType<typeof setInterval> | undefined;
+	let checkingStart = false;
+	let left = false;
+
+	function tellStart() {
+		const at = startsAtMs(data.video);
+		premiereTime = at > Date.now() ? relativeTimestamp(at) : '';
 	}
 
-	let premiereTime = $state('');
-	let premiereUpdateInterval: ReturnType<typeof setTimeout>;
+	async function checkStart() {
+		if (checkingStart) return;
+		checkingStart = true;
+		try {
+			// The player's data too: the page alone has no streams to play.
+			const { video, content } = await getWatchDetails(data.video.videoId, page.url, {
+				comments: false
+			});
+			if (left) return;
+			// Started, but the streams are not there yet: the placeholder stays.
+			if (!video.isUpcoming && !video.premium && !readyToPlay(video)) return;
+			data = { ...data, video, content };
+			tellStart();
+			if (video.isUpcoming) return;
+			clearInterval(premiereUpdateInterval);
+			if (!video.premium) playerState.set({ data });
+		} catch {
+			// The next round asks again.
+		} finally {
+			checkingStart = false;
+		}
+	}
 
 	async function load(state: PlayerState) {
 		playerElement = state.playerElement;
@@ -184,8 +210,6 @@
 			});
 		}
 	}
-
-	let playerReady = $state(false);
 
 	/**
 	 * Replaces the video the page and the player hold with `update` of it, as a new
@@ -239,22 +263,12 @@
 				commitVideo((current) => mergeWatchDetails(current, details.video), details.content);
 			});
 
-			if (hasPremiere()) {
-				premiereTime = relativeTimestamp(data.video.premiereTimestamp as number);
-				premiereUpdateInterval = setInterval(async () => {
-					const refreshed = await getWatchPage(data.video.videoId, page.url);
-					data.video = refreshed.video;
-					data.content = refreshed.content;
-
-					if (hasPremiere()) {
-						premiereTime = relativeTimestamp(data.video.premiereTimestamp as number);
-					} else {
-						clearInterval(premiereUpdateInterval);
-						if (playerReady) {
-							playerState.set({ ...$playerState, data: { ...data } });
-						}
-					}
-				}, 60000);
+			if (data.video?.isUpcoming && !left) {
+				// A video left playing from before must not sit over the placeholder.
+				if ($playerState && $playerState.data.video.videoId !== data.video.videoId)
+					playerState.set(undefined);
+				tellStart();
+				premiereUpdateInterval = setInterval(checkStart, UPCOMING_POLL_MS);
 			}
 		},
 		() => {}
@@ -296,11 +310,10 @@
 			}
 
 			returnYTDislikes = playerResult.returnYTDislikes;
-			playerReady = true;
 
 			if (
 				data.video &&
-				!hasPremiere() &&
+				!data.video.isUpcoming &&
 				!data.video.premium &&
 				(!$playerState || $playerState.data.video.videoId !== data.video.videoId)
 			) {
@@ -342,11 +355,10 @@
 			}
 
 			playerLoadingStore.set(false);
-			playerReady = true;
 
 			if (
 				data.video &&
-				!hasPremiere() &&
+				!data.video.isUpcoming &&
 				!data.video.premium &&
 				(!$playerState || $playerState.data.video.videoId !== data.video.videoId)
 			) {
@@ -366,9 +378,8 @@
 		// Reset title when page left.
 		document.title = 'Materialious';
 
-		if (premiereUpdateInterval) {
-			clearInterval(premiereUpdateInterval);
-		}
+		left = true;
+		clearInterval(premiereUpdateInterval);
 
 		if (
 			!playerElement ||
@@ -492,7 +503,7 @@
 		{playerCurrentTime}
 		placeholder={data.video.premium
 			? { text: $_('premium') }
-			: hasPremiere()
+			: data.video.isUpcoming
 				? { text: $_('player.premiere'), time: premiereTime }
 				: null}
 		{showTranscript}
@@ -525,7 +536,7 @@
 						<p>{$_('premium')}</p>
 					</article>
 					<div class="space"></div>
-				{:else if hasPremiere()}
+				{:else if data.video.isUpcoming}
 					<article class="video-placeholder">
 						<p>{$_('player.premiere')}</p>
 						<h6 class="no-margin no-padding">
