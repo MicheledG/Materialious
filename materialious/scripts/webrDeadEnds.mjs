@@ -330,6 +330,15 @@ await scenario('short-link', async (page) => {
 		}
 	);
 	await page.screenshot({ path: file('d1440', 'short-link') });
+	// The whole picture pauses and resumes, not a strip of it.
+	const paused = () => page.evaluate(() => document.querySelector('.slide video').paused);
+	const before = await paused();
+	await page.mouse.click(720, 600);
+	await T(300);
+	const stopped = await paused();
+	await page.mouse.click(720, 200);
+	await T(300);
+	check('short-tap-anywhere', !before && stopped && !(await paused()), { before, stopped });
 });
 
 await scenario('delete-playlist', async (page) => {

@@ -460,10 +460,19 @@
 		position: absolute;
 		inset: 0;
 		z-index: 30;
+		box-sizing: border-box;
+		width: 100%;
+		height: 100%;
 		padding: 0;
 		border: 0;
+		border-radius: 0;
 		background: transparent;
 		touch-action: pan-y;
+	}
+
+	/* No veil of a button over the whole picture. */
+	.tap::after {
+		display: none;
 	}
 
 	.paused {
