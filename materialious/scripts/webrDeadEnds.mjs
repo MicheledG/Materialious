@@ -10,6 +10,7 @@
 import { deserialize, serialize } from '@macfja/serializer';
 import sodium from 'libsodium-wrappers-sumo';
 import { makePinRecord } from '../src/lib/newui/pin.ts';
+import { videoPage } from './newuiShots.mjs';
 import { channel } from './tvMock.mjs';
 import { T, args, base, file, launch, open, print, waitPage } from './webrHarness.mjs';
 
@@ -92,6 +93,67 @@ await scenario('mini-ended', async (page) => {
 		url: page.url()
 	});
 });
+
+{
+	// A scheduled video: the placeholder, then the player once the poll finds streams.
+	let started = false;
+	const startsAt = Math.floor(Date.now() / 1000) + 3600;
+	await scenario(
+		'upcoming-starts',
+		async (page) => {
+			await page.clock.install();
+			await page.goto(`${base}/watch/vid00000000`);
+			await page.getByText('Video will be available').waitFor({ timeout: 20000 });
+			await T(1500);
+			check('upcoming-placeholder', (await page.locator('video').count()) === 0);
+			await page.screenshot({ path: file('d1440', 'upcoming') });
+			started = true;
+			await page.clock.fastForward(61_000);
+			await playing(page);
+			check('upcoming-starts', (await page.getByText('Video will be available').count()) === 0);
+		},
+		{
+			routes: {
+				'videos/vid00000000': () =>
+					started
+						? videoPage('vid00000000')
+						: {
+								...videoPage('vid00000000'),
+								isUpcoming: true,
+								premiereTimestamp: startsAt,
+								dashUrl: ''
+							}
+			}
+		}
+	);
+}
+
+// A live that ends stays, with its end screen, though autoplay is on.
+await scenario(
+	'live-ends',
+	async (page) => {
+		await page.goto(`${base}/watch/vid00000000`);
+		await playing(page);
+		await T(2000);
+		// The test stream is played from its start: far behind its end.
+		check('live-behind', (await page.locator('.live.behind').count()) > 0);
+		await toEnd(page);
+		await page.locator('[data-slot="end-screen"]').waitFor({ timeout: 15000 });
+		await T(7000);
+		check('live-ends', page.url().includes('vid00000000'), { url: page.url() });
+	},
+	{
+		entries: { autoplayNextByDefault: serialize(true) },
+		routes: {
+			'videos/vid00000000': () => ({
+				...videoPage('vid00000000'),
+				liveNow: true,
+				lengthSeconds: 0,
+				fallbackPatch: 'youtubejs'
+			})
+		}
+	}
+);
 
 for (const [name, path, broken] of [
 	['video', '/watch/vid00000000', /api\/v1\/videos\//],

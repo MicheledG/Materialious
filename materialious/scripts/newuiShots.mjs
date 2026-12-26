@@ -244,7 +244,7 @@ function storyboardVtt() {
 	return body;
 }
 
-function videoPage(id) {
+export function videoPage(id) {
 	const index = Number(id.replace(/\D/g, '')) || 0;
 	return {
 		...video(index),
