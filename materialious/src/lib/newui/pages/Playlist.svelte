@@ -81,8 +81,8 @@
 		<div class="flex flex-col gap-2">
 			<h1 class="text-2xl font-semibold">{playlist.info.title}</h1>
 			<p class="text-muted-foreground text-sm">
-				{cleanNumber(playlist.info.viewCount)}
-				{$_('views')} · {playlist.info.videoCount}
+				{#if playlist.info.viewCount > 0}{cleanNumber(playlist.info.viewCount)} {$_('views')} ·{/if}
+				{playlist.info.videoCount}
 				{$_('videos')}
 			</p>
 			{#if playlist.info.description}

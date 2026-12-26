@@ -433,10 +433,13 @@ await scenario('delete-playlist', async (page) => {
 	let deleted = 0;
 	page.on('request', (request) => request.method() === 'DELETE' && deleted++);
 	await page.goto(`${base}/playlists`);
-	await page
-		.getByRole('button', { name: /^More:/ })
-		.first()
-		.click();
+	const menus = page.getByRole('button', { name: /^More:/ });
+	await menus.first().waitFor();
+	const named = await menus.evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
+	check('watch-later-stays', named.length > 1 && !named.some((name) => /Watch later/.test(name)), {
+		named
+	});
+	await menus.first().click();
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 	await page.getByRole('alertdialog').waitFor();
 	check('delete-playlist-asks', deleted === 0);

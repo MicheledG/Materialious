@@ -11,6 +11,8 @@
 	import { Button } from '#lib/newui/ui/button/index.js';
 	import CreatePlaylist from '#lib/newui/CreatePlaylist.svelte';
 	import PlaylistCard from '#lib/newui/PlaylistCard.svelte';
+	import { findLiked } from '#lib/likedList';
+	import { findWatchLater } from '#lib/watchLaterList';
 
 	let { data }: { data: { playlists: PlaylistPage[] } } = $props();
 
@@ -21,6 +23,9 @@
 	const sourceOf = (playlistId: string) =>
 		isMaterialiousPlaylist(playlistId) ? 'Materialious' : 'Invidious';
 	const mixed = $derived(new Set(playlists.map((item) => sourceOf(item.playlistId))).size > 1);
+
+	// The account's own two lists are not thrown away with all they hold.
+	const kept = $derived([findWatchLater(playlists), findLiked(playlists)]);
 
 	let confirming = $state<PlaylistPage | null>(null);
 
@@ -51,7 +56,7 @@
 			<PlaylistCard
 				{playlist}
 				source={mixed ? sourceOf(playlist.playlistId) : undefined}
-				onDelete={() => (confirming = playlist)}
+				onDelete={kept.includes(playlist) ? undefined : () => (confirming = playlist)}
 			/>
 		{/each}
 	</div>
